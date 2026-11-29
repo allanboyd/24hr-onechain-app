@@ -56,6 +56,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-31 | The system administrator can do everything a director can (human asked 29 Nov) ([plan](plans/V3-31.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-31-admin` | V3-30 | see the plan | 5256 |
 | V3-32 | Sign-in: the truck shows what is happening, grey page (human asked directly 29 Nov) ([plan](plans/V3-32.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-32` | none | `Login.svelte`, `LoginTruck.svelte` | |
 | V3-33 | The administrator records loadings and check-ins (human asked directly 29 Nov) ([plan](plans/V3-33.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-33` | V3-31 | `access.ts`, `logistics.service.ts` | |
+| V3-34 | Period plans: one line per company, what is planned and what to plan next (human asked 29 Nov) ([plan](plans/V3-34.md)) | 📝 planned | claude | `v3/V3-34` | none | `PeriodPlans.svelte`, `PlanYear.svelte` | |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
