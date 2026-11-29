@@ -104,7 +104,7 @@
     <BarChart label="Top customers by sales value" horizontal categories={(d.topCustomers ?? []).slice(0, 6).map((x: any) => x.label)} series={[{ name: 'Sales', values: (d.topCustomers ?? []).slice(0, 6).map((x: any) => x.value), ink: 'teal' }]} format={money} height={220} />
   </DashboardPanel>
 {:else if key === 'customer-balances'}
-  <DashboardPanel span={span ?? 1} subtitle="{C} · {d.terms}-day terms · overdue in red" decision="Call the customers in the overdue bands." {...fr} title="Balances by age" rows={() => [['Customer', ...(d.bands ?? []).map((b: any) => `${b.name} (${C})`)], ...(d.customers ?? []).map((c: string, i: number) => [c, ...d.bands.map((b: any) => cvRow(b.values[i]))])]} filename="customer-balances" {drill}>
+  <DashboardPanel span={span ?? 1} subtitle="{C} · credit days per client ({d.terms} unless set) · overdue in red" decision="Call the customers in the overdue bands." {...fr} title="Balances by age" rows={() => [['Customer', ...(d.bands ?? []).map((b: any) => `${b.name} (${C})`)], ...(d.customers ?? []).map((c: string, i: number) => [c, ...d.bands.map((b: any) => cvRow(b.values[i]))])]} filename="customer-balances" {drill}>
     <AgeingBars label="Customer balances by ageing band" entities={d.customers ?? []} bands={d.bands ?? []} tones={['good', 'warn', 'bad']} format={money} onselect={() => go('#/sales?show=owed')} />
     <p class="caption">Owed {money(d.total)}, of which overdue {money(d.overdue)}.</p>
   </DashboardPanel>

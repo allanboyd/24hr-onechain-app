@@ -35,10 +35,12 @@
     // Report bridge: sales total in navy, every cost step in the cost ink, profit in green (red when negative).
     const fill = (i: number, k: string, d: number, level: number) => (k === 'step' ? (d > 0 ? t.vizGood : t.cost) : i === b.length - 1 ? (level < 0 ? t.vizBad : t.vizGood) : t.series[0]);
     const text = b.map((x) => (x.kind === 'step' ? `${sign(x.delta)}${format(Math.abs(x.delta))}` : format(x.delta)));
+    // a phone has no room for the currency on every bar (it is in the card and on hover)
+    const shown = ctx.narrow ? text.map((s) => s.replace(/^([+−]?)(?:[A-Z]{3}\s)/, '$1')) : text;
     const data = [{
       type: 'bar', x: b.map((x) => x.label), y: b.map((x) => x.len || 0.0001), base: b.map((x) => x.base),
       marker: { color: b.map((x, i) => fill(i, x.kind, x.delta, x.level)), line: { width: 0 } },
-      text, texttemplate: '%{text}', textposition: 'outside', cliponaxis: false, constraintext: 'none', textfont: { color: t.text, size: ctx.narrow ? 10 : 11 },
+      text, texttemplate: shown, textposition: 'outside', cliponaxis: false, constraintext: 'none', textfont: { color: t.text, size: ctx.narrow ? 9 : 11 },
       customdata: b.map((x) => [x.kind === 'step' ? (x.delta < 0 ? 'Decrease' : 'Increase') : x.kind === 'subtotal' ? 'Subtotal' : 'Total', format(x.level)]),
       hovertemplate: '<b>%{text}</b>  %{x}<br>%{customdata[0]} · running total %{customdata[1]}<extra></extra>', showlegend: false,
     }];
@@ -50,7 +52,7 @@
     const lo = Math.min(0, ...b.map((x) => x.base)), hi = Math.max(0, ...b.map((x) => x.base + x.len));
     lay.yaxis = { ...lay.yaxis, showgrid: true, gridcolor: t.grid, tickformat: autoTick([hi]), range: [lo < 0 ? lo * 1.15 : 0, hi * 1.12], fixedrange: true, zeroline: lo < 0, zerolinecolor: t.axis };
     const x = b.map((s) => s.label);
-    lay.xaxis = { ...lay.xaxis, type: 'category', fixedrange: true, tickangle: 0, automargin: true, tickmode: 'array', tickvals: x, ticktext: x.map((c) => wrapLabel(c, ctx.narrow ? 9 : 14)) };
+    lay.xaxis = { ...lay.xaxis, type: 'category', fixedrange: true, tickangle: 0, automargin: true, tickmode: 'array', tickvals: x, ticktext: x.map((c) => wrapLabel(c, ctx.narrow ? 9 : 14)), ...(ctx.narrow ? { tickfont: { color: t.muted, size: 9 } } : {}) };
     return { data, layout: lay };
   }
 </script>

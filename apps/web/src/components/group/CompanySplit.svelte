@@ -44,9 +44,9 @@
           <tbody>
             {#each rows as r (r.id)}
               <tr class="clickable" onclick={() => user && setCompany(user, r.id)}><td><span class="co"><CompanyMark entityId={r.id} size={18} />{r.name}</span></td>
-                {#each metrics as m, i}<td class="num">{r.vals[i] == null ? '—' : m.format(r.vals[i]!)}</td>{/each}</tr>
+                {#each metrics as m, i}<td class="num">{r.vals[i] == null ? '-' : m.format(r.vals[i]!)}</td>{/each}</tr>
             {/each}
-            <tr class="grand"><td>Group</td>{#each metrics as m, i}<td class="num">{total[i] == null ? '—' : m.format(total[i]!)}</td>{/each}</tr>
+            <tr class="grand"><td>Group</td>{#each metrics as m, i}<td class="num">{total[i] == null ? '-' : m.format(total[i]!)}</td>{/each}</tr>
           </tbody>
         </table></div>
       </div>

@@ -3,6 +3,8 @@
   // inside the person's scope. The company is the switcher in the top bar. Directors also pick a currency.
   import { lookup, type DashFilter, type DashResponse } from '@btw/api';
   import { company, GROUP } from '../../lib/company.svelte';
+  import Sheet from '../../components/phone/Sheet.svelte';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import { CODES, currency, setCurrency } from './fmt.svelte';
   import { DEFAULT_PERIOD, PERIODS, datesOf, type PeriodKey } from './period';
   let {
@@ -60,6 +62,11 @@
       chip = dim ? `${p} · filtered` : p;
     }
   });
+  // phones: one Filters button with a count; the choices open in a bottom sheet (V3-6 request)
+  const mq = matchMedia('(max-width: 600px)');
+  let phone = $state(mq.matches), open = $state(false);
+  $effect(() => { const on = () => (phone = mq.matches); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on); });
+  const count = $derived([filter.supplierId, filter.routeId, filter.warehouseId, filter.productId].filter(Boolean).length + (preset !== DEFAULT_PERIOD ? 1 : 0));
   export function reset() {
     preset = DEFAULT_PERIOD;
     filter = { ...datesOf(DEFAULT_PERIOD) };
@@ -88,6 +95,12 @@
   <div class="embed" role="group" aria-label="Dashboard filters">
     {@render fields()}
   </div>
+{:else if phone}
+  <div class="pbar">
+    <button type="button" class="btn btn-secondary" aria-haspopup="dialog" onclick={() => (open = true)}><SlidersHorizontal size={18} aria-hidden="true" />Filters{#if count}<span class="cnt">{count}</span>{/if}</button>
+    <span class="caption">{PERIODS.find((x) => x.key === preset)?.label}</span>
+  </div>
+  <Sheet bind:open label="Filters"><div class="embed sheet">{@render fields()}</div></Sheet>
 {:else}
   <div class="fbar card" role="group" aria-label="Dashboard filters">
     <div class="fbar-row">
@@ -118,6 +131,8 @@
 {/if}
 
 <style>
+  .pbar { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+  .cnt { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-full); background: var(--primary); color: var(--text-on-primary); font: 700 12px/1 var(--ff-body); }
   .fbar {
     padding: 10px 14px;
     margin: 16px 0 18px;
@@ -136,6 +151,8 @@
   .fbar .sel-seg { flex-wrap: nowrap; max-width: none; }
   .fbar .sel-seg > button { padding: 5px 8px; font-size: 12px; }
   .fbar .btn { align-self: flex-end; flex: none; }
+  .embed.sheet { padding-bottom: var(--space-3); }
+  .embed.sheet .select { height: 44px; }
   .embed {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
@@ -171,7 +188,9 @@
     }
     .fbar-row { flex-wrap: wrap; }
     .fbar label { flex: 1 1 45%; max-width: none; }
-    .embed {
+    .embed.sheet { padding-bottom: var(--space-3); }
+  .embed.sheet .select { height: 44px; }
+  .embed {
       grid-template-columns: 1fr;
     }
   }

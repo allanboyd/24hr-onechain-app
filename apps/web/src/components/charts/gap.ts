@@ -11,4 +11,4 @@ export function gapOf(from: number | null | undefined, to: number | null | undef
 const sgn = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '±');
 /** "−40 (−3.3%)" */
 export const gapText = (g: Gap, format: (n: number) => string = (n) => n.toLocaleString('en-US')) =>
-  g.pct == null && g.status === 'none' ? '—' : `${sgn(g.abs)}${format(Math.abs(g.abs))}${g.pct != null ? ` (${sgn(g.pct)}${Math.abs(g.pct * 100).toFixed(1)}%)` : ''}`;
+  g.pct == null && g.status === 'none' ? '-' : `${sgn(g.abs)}${format(Math.abs(g.abs))}${g.pct != null ? ` (${sgn(g.pct)}${Math.abs(g.pct * 100).toFixed(1)}%)` : ''}`;

@@ -10,7 +10,7 @@
   import { watch } from '../../lib/load.svelte';
   import { isGroup } from '../../lib/company.svelte';
   import { companyLabel } from '../../lib/companies';
-  import { destinationLabel, flagTone, monthLabel, onPlanningChange, periodFor, plannedVsActual, setPvThresholds, type PlannedVsActual, type PvFlag } from '../../lib/planning';
+  import { destinationLabel, flagTone, monthLabel, onPlanningChange, periodFor, plannedVsActual, type PlannedVsActual, type PvFlag } from '../../lib/planning';
   let { user, focus }: { user: User; /** one plan: same report, limited to that plan's company and dates */ focus?: { id: string; ref: string; title: string; from: string; to: string; entityId: string } } = $props();
 
   const r = ref();
@@ -42,12 +42,7 @@
   const toneOf = (f: PvFlag) => (f === 'On track' ? 'success' : f === 'Behind plan' ? 'warning' : f === 'Over plan' ? 'danger' : 'accent') as 'success' | 'warning' | 'danger' | 'accent';
   const key = (l: { lineId: string | null; entityId: string; supplierId: string; productId: string }) => l.lineId ?? `u-${l.entityId}-${l.supplierId}-${l.productId}`;
   const entities = $derived(Object.entries(data?.byEntity ?? {}));
-  const canEditTh = $derived(user.roles.includes('director')); // thresholds: directors (PUT settings/pv-thresholds)
-
-  async function saveTh() {
-    try { await setPvThresholds({ behind: behindPct / 100, over: overPct / 100 }); editTh = false; say('Thresholds saved — flags recalculated'); w.retry(); }
-    catch (e) { say((e as Error).message); }
-  }
+  const canEditTh = $derived(user.roles.includes('director')); // directors change them in one place: Settings & alerts → Thresholds
 
   // Running totals by month (single axis: cases), "today" as a vertical marker.
   function runningSpec(t: Theme) {
@@ -105,16 +100,8 @@
       <button class="flag" aria-pressed={flagFilter === f} onclick={() => (flagFilter = flagFilter === f ? '' : f)}><Badge tone={flagTone(f)}>{f}</Badge><strong class="num">{flagCount(f)}</strong></button>
     {/each}
     <span class="caption th">Behind &lt; {behindPct}% of expected · Over &gt; {overPct}% of plan
-      {#if canEditTh && !editTh}<button class="btn btn-ghost btn-sm" onclick={() => (editTh = true)}>Change</button>{/if}</span>
+      {#if canEditTh} · <a href="#/system/thresholds">Change in Settings & alerts</a>{/if}</span>
   </div>
-  {#if editTh}
-    <div class="card thbox">
-      <label class="field"><span>“Behind plan” below (% of expected to date)</span><input class="input num" type="number" min="50" max="99" bind:value={behindPct} /></label>
-      <label class="field"><span>“Over plan” above (% of plan)</span><input class="input num" type="number" min="101" max="200" bind:value={overPct} /></label>
-      <div class="row"><button class="btn btn-primary btn-sm" onclick={saveTh}>Save thresholds</button><button class="btn btn-ghost btn-sm" onclick={() => (editTh = false)}>Cancel</button></div>
-    </div>
-  {/if}
-
   <div class="charts-grid">
     <ChartCard title="Running total by month" subtitle="planned vs ordered, cases · dotted line = today" span={2}
       rows={() => [['Month', 'Planned', 'Ordered', 'Planned (running)', 'Ordered (running)'], ...data!.months.map((k) => [monthLabel(k.month), k.planned, k.ordered, k.cumPlanned, k.cumOrdered])]}>
@@ -181,7 +168,6 @@
   .flag[aria-pressed='true'] { border-color: var(--sel-line); box-shadow: inset 0 0 0 1px var(--sel-line); background: var(--sel-bg); font-weight: 700; }
   .flag[aria-pressed='true']::before { content: ''; width: 4px; height: 8px; margin: -3px 2px 0 0; border: solid var(--sel-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
   .th { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
-  .thbox { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; margin-bottom: var(--space-4); }
   .meters { display: flex; flex-direction: column; gap: var(--space-3); }
   .meter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: end; }
   .chev :global(svg) { transition: transform var(--motion-fast); } .chev.on :global(svg) { transform: rotate(90deg); }

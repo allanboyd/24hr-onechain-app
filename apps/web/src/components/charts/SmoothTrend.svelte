@@ -66,7 +66,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="st" bind:clientWidth={w} style:height="{height}px" role="application" aria-label="{label} — use the left and right arrow keys to read each point" tabindex="0" onpointermove={move} onpointerleave={() => (hover = null)} onkeydown={key} onblur={() => (hover = null)}>
+<div class="st" bind:clientWidth={w} style:height="{height}px" role="application" aria-label="{label}. Use the left and right arrow keys to read each point" tabindex="0" onpointermove={move} onpointerleave={() => (hover = null)} onkeydown={key} onblur={() => (hover = null)}>
   <svg width={w} {height} aria-hidden="true">
     {#each ticks as tv}
       <line x1={pad.l} x2={w - pad.r} y1={y(tv)} y2={y(tv)} class="grid" class:zero={tv === 0} />
