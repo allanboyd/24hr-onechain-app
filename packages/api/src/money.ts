@@ -357,6 +357,7 @@ export function transferError(input: Partial<CashTransferInput>, today: string):
   return null;
 }
 // ---- Bank accounts and the trip statement (V3-22) ----------------------------------------------------------------------
+export { confirmationError, expectedDates, expectedDaysError, expectedFor, hasSteps, loadBlock, poSteps, stopsForDays } from './po-steps';
 export const maskBank = (a: BankAccount): BankAccount => { const { number: _n, ...rest } = a; return rest; };
 export const bankLabel = (a: Pick<BankAccount, 'bank' | 'accountName' | 'last4'>) => `${a.bank} · ${a.accountName} · ending ${a.last4}`;
 export function bankAccountError(x: Partial<BankAccountInput>, companyIds: ID[]): string | null {

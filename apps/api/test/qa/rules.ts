@@ -1,4 +1,5 @@
 // Business rules over HTTP, against docs/inspiration requirements and packages/api/src/rules.ts.
+import { payPo } from './pay';
 import { client, expectStatus, ok, section, type Env } from './harness';
 
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -62,6 +63,7 @@ export async function rulesSuite(env: Env) {
   const ld = loadings[0];
   const qty = (o: number, p: number) => ({ [ld.lines[0].planLineId]: o, [ld.lines[1].planLineId]: p });
   const truck = ref.trucks.find((x: any) => x.reg === 'SSD 879T');
+  await payPo(c, T.dir, 'e-btw', poId);
   expectStatus(await c.req('POST', `/loadings/${ld.id}/confirm`, { token: T.joel, body: { truckId: truck.id, driverId: 'd3', loadedQty: qty(1500, 900), agreedTransport: 1500 } }), 422, `over capacity (2,400 > ${truck.capacityCases}) refused`);
   r = await c.req('POST', `/loadings/${ld.id}/confirm`, { token: T.joel, body: { truckId: truck.id, driverId: 'd3', loadedQty: qty(1000, 800), agreedTransport: 1500 } });
   ok(r.status === 422 && /Below the 5% loading allowance/.test(r.body.title), 'config allowance (±5 %) enforced: 1,800 of 1,900 refused', r.body);

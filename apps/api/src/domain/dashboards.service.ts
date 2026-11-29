@@ -1,3 +1,4 @@
+import { expectedDays } from './po-steps';
 // docs/15 — P1 dashboards (GET /v1/dashboards). Loads the company-wide data of the caller's company scope once, then runs the
 // shared pure builders (@btw/api/dashboards), which cut it down to the caller's own scope (roles document §7: pairs, loading
 // points, warehouses, routes; no money for loaders / receivers) — the in-browser mock runs the same code.
@@ -33,7 +34,7 @@ export class DashboardsService {
     const office: Principal = { ...p, roles: ['director'] as Role[], pairs: [], routeIds: [] };
     const data = await this.reports.data(office, { report: 'reports' });
     const scope = p.scope;
-    const [expenses, prices, orders, waiting, people, fees, users, cps, ses, ces] = await Promise.all([
+    const [expenses, prices, orders, waiting, people, fees, users, cps, ses, ces, exp] = await Promise.all([
       hasFeature(p.roles, 'warehouse-expenses') ? db.select().from(t.warehouseExpenses) : Promise.resolve([]),
       hasFeature(p.roles, 'selling-prices') ? db.select().from(t.sellingPrices).where(inArray(t.sellingPrices.entityId, scope)) : Promise.resolve([]),
       hasFeature(p.roles, 're-export') ? db.select().from(t.reexportOrders).where(inArray(t.reexportOrders.entityId, scope)) : Promise.resolve([]),
@@ -47,6 +48,7 @@ export class DashboardsService {
       this.money.supplierEntries(p),
       // V3-12 step 4: cash at start and cash sent to the company account (Cash and closing)
       this.money.cashEntries(p),
+      expectedDays(),
     ]);
     return buildDashboards({
       ...data,
@@ -56,6 +58,7 @@ export class DashboardsService {
       waiting: waiting.map(map.waiting),
       supplierEntries: ses,
       cashEntries: ces,
+      expectedDays: exp,
       clientPayments: cps.map((r): ClientPayment => ({ id: r.id, entityId: r.entityId, saleId: r.saleId, saleRef: '', clientId: r.clientId ?? undefined, customer: '', warehouseId: r.warehouseId, amount: r.amount, currency: r.currency as ClientPayment['currency'], amountUsd: r.amountUsd, at: iso(r.at)!, method: (r.method as ClientPayment['method']) ?? null, reference: r.reference ?? undefined })),
       people: people.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, roles: u.roles as Role[], warehouseIds: u.warehouseIds, loadingPointIds: u.loadingPointIds, pairs: u.pairs })),
       fees, users: users ? (users.map((u) => ({ ...u, lastLoginAt: iso(u.lastLoginAt) })) as unknown as UserAdmin[]) : null,

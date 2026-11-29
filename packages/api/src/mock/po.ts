@@ -99,7 +99,7 @@ export function createPo(ctx: PoCtx, entityId: ID, input: PoInput): PurchaseOrde
     history: [{ at, byUserId: by.id, action: 'created' }, ...(awaiting ? [] : [{ at, byUserId: by.id, action: 'issued' as const, comment: 'Approved automatically' }])] };
   plan = R.applyPlanLinks(plan, d.periodPlans ?? [], d.plans, destOf(d));
   const po: PurchaseOrder = { id: uid('po'), ref, planId: plan.id, entityId, supplierId: sup.id, currency: head.currency, date, title: head.title, instruction: head.instruction, version: 1,
-    approvedById: awaiting ? '' : by.id, approvedAt: at, approval: 'issued', status: awaiting ? 'Awaiting approval' : 'Issued' };
+    approvedById: awaiting ? '' : by.id, approvedAt: at, approval: 'issued', status: awaiting ? 'Awaiting approval' : 'Issued', steps: true };
   plan.poId = po.id;
   d.plans.push(plan); d.pos.push(po);
   snapshot(d, po, plan, po.id, 0, 'original', [], null, by.id, at);

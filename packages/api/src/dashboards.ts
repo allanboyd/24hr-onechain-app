@@ -13,11 +13,12 @@ import { resolvePeriod, scopeReportData, planningReport, plannedVsActual, PV_MET
 import { performanceReport, PERFORMANCE_METHOD, type PerformanceReport } from './performance';
 import * as M from './money';
 import * as A from './access';
+import { expectedDates, expectedFor } from './po-steps';
 import { truckDesk, type TruckRow } from './trucks';
 import * as MX from './metrics';
 import { METRICS, type MetricSource } from './metric-registry';
 import type {
-  Acknowledgement, AppConfig, CostKind, FeatureKey, ID, Leg, Plan, PurchaseOrder, ReexportOrder, Role, SellingPrice, Shipment, TransportFeeRow,
+  ExpectedDays, Acknowledgement, AppConfig, CostKind, FeatureKey, ID, Leg, Plan, PurchaseOrder, ReexportOrder, Role, SellingPrice, Shipment, TransportFeeRow,
   UserAdmin, WaitingEntry, WarehouseExpense, ClientPayment, SupplierEntry, CashEntry,
 } from './types';
 
@@ -164,6 +165,7 @@ export const FILTER_KEYS: (keyof DashFilter)[] = ['entityId', 'supplierId', 'rou
 /** Company-wide data of the caller's companies (server: ReportsService.data for the company scope; mock: its database). */
 export interface DashSource extends ReportData {
   expenses?: WarehouseExpense[]; sellingPrices?: SellingPrice[]; reexports?: ReexportOrder[];
+  /** V3-23: expected days per supplier and route */ expectedDays?: ExpectedDays | null;
   /** V3-12 step 2: money received from clients, by date (absent = not loaded: Cash falls back to the sales' paid amounts) */ clientPayments?: ClientPayment[];
   /** V3-12 step 3: pro-formas, advances, credit notes and uses recorded on the POs (absent = not loaded) */ supplierEntries?: SupplierEntry[];
   /** V3-12 step 4: cash at start and cash sent to the company account (absent = not loaded) */ cashEntries?: CashEntry[];
@@ -395,7 +397,7 @@ const finalAck = (c: Ctx, s: Shipment): Acknowledgement | undefined => { const l
 interface PoFact {
   id: ID; ref: string; entityId: ID; supplierId: ID; date: string; stage: 'Created' | 'Sent' | 'Loading' | 'On the road' | 'Delivered';
   ordered: number; loaded: number | null; delivered: number | null; trucks: number; trucksLoaded: number; value: number | null;
-  docs: number; photos: number; lastAt: string | null; daysWaiting: number | null;
+  docs: number; photos: number; lastAt: string | null; daysWaiting: number | null; routeId?: ID | null;
 }
 function poFacts(c: Ctx): PoFact[] {
   return memo(c, 'po', () => {
@@ -428,6 +430,7 @@ function poFacts(c: Ctx): PoFact[] {
         delivered: acks.length ? sum(acks, (a) => sum(a.lines, (l) => l.received)) : null, trucks, trucksLoaded: done.length, value,
         docs: docs.filter((x) => x.kind !== 'photo' && x.kind !== 'signature').length, photos: docs.filter((x) => x.kind === 'photo').length,
         lastAt: newest(po.date, po.approvedAt, done.map((l) => l.loadedAt), acks.map((a) => a.at)),
+        routeId: (curPlan ?? rootPlan)?.lines[0]?.routeId ?? null,
         daysWaiting: done.length < trucks && Number.isFinite(raised) ? Math.max(0, Math.floor((c.now - raised) / DAY)) : null,
       };
     });
@@ -477,7 +480,15 @@ function alerts(c: Ctx): DashAlert[] {
       else if (x.status === 'Not recorded' && x.ageDays >= 2 && !x.reexport) out.push({ id: `agreed-${x.shipmentId}`, kind: 'Agreed price missing', severity: 'low', impact: 'Medium', title: `Agreed transport price not recorded · ${x.ref}`, detail: `${n.truck(x.truckId)} · loaded ${x.ageDays} d ago`, owner: tf, due: x.loadedAt ? iso(t(x.loadedAt) + DAY) : null, status: 'Not recorded', href: '#/trucks', at: x.loadedAt });
     }
     for (const p of poFacts(c)) {
-      if (p.stage === 'Delivered' || p.daysWaiting === null || p.daysWaiting < 3) continue;
+      if (p.stage === 'Delivered' || p.daysWaiting === null) continue;
+      // V3-23: with expected days set, the order is late after its own date; otherwise after 3 days as before
+      const due = p.routeId !== undefined ? expectedDates(p.date, expectedFor(c.src.expectedDays, p.supplierId, p.routeId)).load : null;
+      if (due) {
+        const late = Math.floor((c.now - Date.parse(`${due}T23:59:59Z`)) / DAY) + 1;
+        if (late >= 1) out.push({ id: `po-${p.id}`, kind: 'Order waiting', severity: late > 4 ? 'high' : 'medium', impact: 'Medium', title: `${p.ref} not loaded, expected ${late} d ago`, detail: `${n.entity(p.entityId)}–${n.supplier(p.supplierId)} · expected to load ${due}`, owner: plannerOf(c, p.entityId, p.supplierId), due: `${due}T00:00:00.000Z`, status: 'Late', href: `#/pos/${p.id}`, at: p.date });
+        continue;
+      }
+      if (p.daysWaiting < 3) continue;
       out.push({ id: `po-${p.id}`, kind: 'Order waiting', severity: p.daysWaiting > 7 ? 'medium' : 'low', impact: p.daysWaiting > 7 ? 'Medium' : 'Low', title: `${p.ref} raised ${p.daysWaiting} d ago, not loaded`, detail: `${n.entity(p.entityId)}–${n.supplier(p.supplierId)} · ${p.ordered.toLocaleString('en-US')} cases`, owner: plannerOf(c, p.entityId, p.supplierId), due: iso(t(p.date) + 7 * DAY), status: 'Waiting to load', href: `#/pos/${p.id}`, at: p.date });
     }
     if (c.src.moves.length) for (const x of stockItems(c).filter((i) => i.cover !== null && i.cover < 7 && i.held > 0).slice(0, 6))

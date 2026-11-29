@@ -172,7 +172,7 @@
             <td class="mono"><a href="#/pos/{l.poId}">{poRef(l.poId)}</a></td>
             <td class="num"><strong>{l.truckNo}</strong></td>
             <td class="small">{#each l.lines as x}<div>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack} — <span class="num">{fmtNum(x.orderedQty)}</span></div>{/each}</td>
-            <td>{#if canRecord}{#if ent}<RecordFor entityId={ent} cue={false}><button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button></RecordFor>{:else}<button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button>{/if}{:else}<span class="caption">Recorded by the loader</span>{/if}</td>
+            <td>{#if l.blocked}<span class="caption">{l.blocked}</span>{:else if canRecord}{#if ent}<RecordFor entityId={ent} cue={false}><button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button></RecordFor>{:else}<button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button>{/if}{:else}<span class="caption">Recorded by the loader</span>{/if}</td>
           </tr>
         {:else}<tr><td colspan="4" class="empty">{ready ? 'Nothing to load here — new lines appear when a plan for this supplier is approved' : 'Loading…'}</td></tr>{/each}
       </tbody>

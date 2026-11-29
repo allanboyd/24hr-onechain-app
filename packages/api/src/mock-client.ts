@@ -5,12 +5,13 @@ import { placedWarehouse } from './names';
 import * as m from './mock/db';
 import * as seed from './mock/seed';
 import * as R from './rules';
+import { loadBlock } from './po-steps';
 import * as A from './access';
 import * as RP from './reports';
 import * as PO from './mock/po';
 import type {
   AckLine, AppConfig, AuditFilter, AuditPage, Checkpoint, EntityInput, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
-  BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
+  ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
 
@@ -215,6 +216,7 @@ export const periodPlans = {
   async versions(_id: ID) { return wait([] as { version: number; snapshot: PeriodPlan; reason: string | null; at: string }[]); },
 };
 
+const stepCtx = () => ({ current: current!, me, inScope, planAccess: (po: PurchaseOrder) => !!planAccess(poPlan(po)), poPlan, log, commit, wait, httpErr, forbid });
 const pos0 = {
   /** Effective POs (latest revision) with their stage; `{ all: true }` also lists deleted ones. */
   async list(opts: { all?: boolean } = {}) {
@@ -292,6 +294,10 @@ const pos0 = {
     log('POST', `/pos/${id}/decision`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref} ${action}` });
     return commit(po);
   },
+  // V3-23: the steps live in their own chunk (demo only)
+  async steps(id: ID): Promise<PoStepsView> { ensure(); return (await import('./mock/po-steps')).steps(stepCtx(), id); },
+  async confirmSupplier(id: ID, input: PoConfirmationInput): Promise<PoStepsView> { ensure(); return (await import('./mock/po-steps')).confirmSupplier(stepCtx(), id, input); },
+  async allowEarly(id: ID, reason: string): Promise<PoStepsView> { ensure(); return (await import('./mock/po-steps')).allowEarly(stepCtx(), id, reason); },
   async markSent(id: ID) {
     ensure(); const po = m.db.pos.find((p) => p.id === id)!; assertScope(po?.entityId); canEditPlan(poPlan(po));
     if (po.status === 'Deleted') throw httpErr('A deleted purchase order is not sent', 409);
@@ -328,6 +334,15 @@ const assertLp = (lp: ID) => { if (!seesLp(lp)) throw httpErr('Not your loading 
 const canQueue = (lp: ID) => { assertLp(lp); if (!A.canEditQueue(me(), lp)) throw httpErr('Only the truck follow-up officer, the planner of that loading point and its loaders change the waiting list', 403); };
 const loadingOut = <T extends import('./types').Loading>(l: T): T => (A.seesPrices(me()) ? l : (A.loadingWithoutPrice(l) as T));
 const queueAt = (lp: ID) => m.db.waiting.filter((w) => w.loadingPointId === lp && w.status === 'Waiting').sort((a, b) => a.position - b.position);
+/** V3-23: why a pending truck of an unpaid order may not be loaded yet. */
+function blockedOf(l: { poId: ID; status: string }): { blocked?: string } {
+  if (l.status !== 'Pending') return {};
+  const base = basePo(l.poId); if (!base?.steps) return {};
+  const es = (m.db.supplierEntries ?? []).filter((e) => e.poId === base.id && e.status !== 'Rejected');
+  const s = (f: (k: string, st: string) => boolean) => es.filter((e) => f(e.kind, e.status)).reduce((a, e) => a + e.amount, 0), paid = (k: string) => k === 'advance' || k === 'use';
+  const why = loadBlock(base, { proforma: s((k) => k === 'proforma'), advances: s((k, st) => paid(k) && st === 'Recorded'), pending: s((k, st) => paid(k) && st === 'Pending approval') });
+  return why ? { blocked: why } : {};
+}
 export const loading = {
   async waiting(loadingPointId?: ID) { ensure(); if (!current || !R.hasFeature(current.roles, 'loading')) return wait([]); return wait(m.db.waiting.filter((w) => inScope(w.entityId) && seesLp(w.loadingPointId, w.entityId) && (!loadingPointId || w.loadingPointId === loadingPointId)).sort((a, b) => a.position - b.position)); },
   async addWaiting(loadingPointId: ID, truckId: ID, driverId: ID, entityId?: ID) {
@@ -341,7 +356,7 @@ export const loading = {
     const e = { id: m.uid('wl'), entityId: company, loadingPointId, truckId, driverId, arrivedAt: new Date().toISOString(), position: pos, status: 'Waiting' as const };
     m.db.waiting.push(e); log('POST', `/loading-points/${loadingPointId}/waiting`, { recordType: 'waiting', recordId: e.id, entityId: company }); return commit(e);
   },
-  async list(loadingPointId?: ID) { ensure(); if (!current || !R.hasFeature(current.roles, 'loading')) return wait([]); return wait(m.db.loadings.filter((l) => inScope(l.entityId) && seesLp(l.loadingPointId, l.entityId) && (!loadingPointId || l.loadingPointId === loadingPointId)).map(withNextRevision).map((l) => loadingOut({ ...l, poRef: lookup.poRef(l.poId) }))); },
+  async list(loadingPointId?: ID) { ensure(); if (!current || !R.hasFeature(current.roles, 'loading')) return wait([]); return wait(m.db.loadings.filter((l) => inScope(l.entityId) && seesLp(l.loadingPointId, l.entityId) && (!loadingPointId || l.loadingPointId === loadingPointId)).map(withNextRevision).map((l) => loadingOut({ ...l, poRef: lookup.poRef(l.poId), ...blockedOf(l) }))); },
   /** Loading against the PO: per-line quantities and (config loading.allowAlternatives) substitutes from the supplier's
    *  price list; the total must stay within ±allowancePct of the order and the truck's capacity. Any difference writes
    *  a PO revision (…-rev001, -rev002 …) that every truck of the order then follows. */
@@ -362,6 +377,7 @@ export const loading = {
     if (check.error) throw Object.assign(new Error(check.error), { status: 422 });
     for (const l of ld.lines) { const v = input.loadedQty?.[l.planLineId]; l.loadedQty = v === undefined || v === null || !Number.isFinite(Number(v)) ? l.orderedQty : Math.max(0, Math.round(Number(v))); }
     if (po.status === 'Deleted' || po.status === 'Awaiting approval') throw httpErr(po.status === 'Deleted' ? 'This purchase order was deleted — nothing to load' : 'This purchase order is awaiting approval — load it once a director has approved it', 409);
+    { const { blocked } = blockedOf(ld); if (blocked) throw httpErr(blocked, 409); }
     if (check.deviates) PO.reviseAtLoading(poCtx(), ld, { loadedQty: input.loadedQty, alternatives }, check, truck.reg); // same counter as office updates
     ld.documents = input.documents.map((n) => ({ id: m.uid('doc'), kind: 'delivery-note', name: n }));
     const sh = m.completeLoading(ld, input.truckId, input.driverId, price);
@@ -429,19 +445,8 @@ export const inventory = {
 };
 /** V3-22: bank accounts (directors, administrator). */
 export const bankAccounts = {
-  async list(): Promise<BankAccount[]> { ensure(); if (!fullAccess(current?.roles ?? [])) throw forbid('Bank accounts are kept by the directors and the administrator'); return wait([...(m.db.bankAccounts ?? [])]); },
-  async save(id: ID | null, input: Partial<BankAccountInput>): Promise<BankAccount> {
-    ensure(); if (!fullAccess(current?.roles ?? [])) throw forbid('Bank accounts are kept by the directors and the administrator');
-    const M = await import('./money'); const all = (m.db.bankAccounts ??= []); const cur = all.find((x) => x.id === id);
-    const v = { active: true, ...cur, ...input } as BankAccountInput;
-    const err = M.bankAccountError(v, [...ref().entities, ...ref().receivingCompanies].map((x) => x.id)); if (err) throw httpErr(err, 422);
-    const key = (n: string) => n.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
-    if (all.some((x) => x.id !== id && x.bank.toLowerCase() === v.bank.trim().toLowerCase() && key(x.number!) === key(v.number))) throw httpErr('That account is already listed', 409);
-    const row: BankAccount = { id: cur?.id ?? m.uid('ba'), companyId: v.companyId, bank: v.bank.trim(), branch: v.branch?.trim() || undefined, accountName: v.accountName.trim(), number: v.number.trim(), last4: M.last4(v.number), currency: v.currency, active: v.active !== false };
-    if (cur) Object.assign(cur, row); else all.push(row);
-    log('POST', '/warehouse/bank-accounts', { recordType: 'bank-account', recordId: row.id, summary: M.bankLabel(row) });
-    return commit(row);
-  },
+  async list(): Promise<BankAccount[]> { ensure(); return (await import('./mock/po-steps')).bankList(stepCtx()); },
+  async save(id: ID | null, input: Partial<BankAccountInput>): Promise<BankAccount> { ensure(); return (await import('./mock/po-steps')).bankSave(stepCtx(), id, input); },
 };
 // ---- Warehouse cash (V3-12 step 4) ---------------------------------------------------------------------------------
 const today10 = () => new Date().toISOString().slice(0, 10);
@@ -964,7 +969,7 @@ export const field = {
     return wait({
       loadingPoints: lps,
       waiting: m.db.waiting.filter((w) => inScope(w.entityId) && u.loadingPointIds.includes(w.loadingPointId) && w.status === 'Waiting').sort((a, b) => a.position - b.position),
-      toLoad: m.db.loadings.filter((l) => l.status === 'Pending' && inScope(l.entityId) && u.loadingPointIds.includes(l.loadingPointId)).map(withNextRevision).map((l) => loadingOut({ ...l, poRef: lookup.poRef(l.poId), poTitle: m.db.pos.find((p) => p.id === l.poId)?.title ?? '' })),
+      toLoad: m.db.loadings.filter((l) => l.status === 'Pending' && inScope(l.entityId) && u.loadingPointIds.includes(l.loadingPointId)).map(withNextRevision).map((l) => loadingOut({ ...l, ...blockedOf(l), poRef: lookup.poRef(l.poId), poTitle: m.db.pos.find((p) => p.id === l.poId)?.title ?? '' })),
       handover: m.db.shipments.filter((s) => inScope(s.entityId)).flatMap((s) => s.legs.filter((l) => ['Planned', 'Loaded'].includes(l.status) && cps.includes(l.fromId)).map((l) => legView(s, l))),
     });
   },
@@ -1259,6 +1264,12 @@ export const settings = {
     return commit(rate);
   },
   /** §8.14: planned-vs-actual flag thresholds (behind < behind × expected; over > over × planned). */
+  async expectedDays(): Promise<ExpectedDays> { ensure(); return wait(m.db.expectedDays ?? { rows: [] }); },
+  async setExpectedDays(v: ExpectedDays): Promise<ExpectedDays> {
+    ensure(); if (!fullAccess(current?.roles ?? []) && !current?.roles.includes('planner')) throw forbid('Expected days are set by the planner, the directors and the administrator');
+    const err = (await import('./money')).expectedDaysError(v, seed.suppliers.map((x) => x.id), m.db.routes.map((x) => x.id)); if (err) throw httpErr(err, 422);
+    m.db.expectedDays = { rows: v.rows.map((r) => ({ ...r })) }; return commit(m.db.expectedDays);
+  },
   async pvThresholds(): Promise<PvThresholds> { ensure(); return wait(m.db.pvThresholds ?? R.defaultPvThresholds); },
   async setPvThresholds(t: Partial<PvThresholds>): Promise<PvThresholds> {
     ensure();

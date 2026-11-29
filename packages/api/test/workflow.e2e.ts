@@ -14,6 +14,10 @@ api.demo.setConfig({ approvals: { purchaseOrders: false } });
 await api.auth.login('u-kabonge', '');
 let locked = false; try { await api.pos.update(po.id, { title: 'Test order', lines: [], reason: '' }); } catch { locked = true; } ok(locked, 'an update needs a reason');
 const p = { ref: po.ref, poId: po.id };
+await api.auth.login('u-daniel', '');
+let unpaid = ''; await api.auth.login('u-sbl-loader', ''); try { const l0 = (await api.loading.list('s-sbl')).find((l) => l.poId === p.poId)!; ok(/pro-forma is not recorded/.test(l0.blocked ?? ''), 'a new unpaid order says why it may not load'); await api.loading.confirm(l0.id, { truckId: 't6', driverId: 'd6', loadedQty: {}, documents: [] }); } catch (e) { unpaid = (e as Error).message; } ok(/cannot be loaded yet/.test(unpaid), 'and it is refused');
+await api.auth.login('u-daniel', '');
+await api.supplierMoney.record(p.poId, { kind: 'proforma', amount: 1000 }); await api.supplierMoney.record(p.poId, { kind: 'advance', amount: 1000 }); // V3-23: new orders load once paid
 // the loader at SBL records the loading (directors only view loadings, §7)
 await api.auth.login('u-sbl-loader', '');
 const ld = (await api.loading.list('s-sbl')).find((l) => l.poId === p.poId)!;

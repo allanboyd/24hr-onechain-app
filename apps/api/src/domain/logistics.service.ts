@@ -1,3 +1,5 @@
+import { expectedFor, stopsForDays } from '@btw/api/money';
+import { expectedDays, loadBlocks, loadState } from './po-steps';
 import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -181,11 +183,13 @@ export class LogisticsService implements InboundHandler {
     // (truck planners see loadings but not purchase orders).
     const pos = (await db.select({ id: t.pos.id, ref: t.pos.ref, revisionOf: t.pos.revisionOf, revision: t.pos.revision }).from(t.pos));
     const byId = new Map(pos.map((x) => [x.id, x]));
+    const blocks = await loadBlocks(db, [...new Set(mine.filter((l) => l.status === 'Pending').map((l) => l.poId))]); // V3-23: unpaid orders
     return mine.map((l0) => {
-      const l = { ...l0, poRef: byId.get(l0.poId)?.ref ?? '' };
+      let l: Loading = { ...l0, poRef: byId.get(l0.poId)?.ref ?? '' };
       if (l.status !== 'Pending') return l;
       const po = byId.get(l.poId); if (!po) return l;
-      const baseId = po.revisionOf ?? po.id; const base = byId.get(baseId) ?? po;
+      const baseId = po.revisionOf ?? po.id;
+      const why = blocks.get(baseId); if (why) l = { ...l, blocked: why }; const base = byId.get(baseId) ?? po;
       const n = pos.filter((x) => x.revisionOf === baseId).reduce((a, x) => Math.max(a, x.revision ?? 0), 0) + 1;
       return { ...l, nextRevisionRef: revisionRef(base.ref, appConfig.loading.revisionSuffix, n) };
     });
@@ -223,6 +227,9 @@ export class LogisticsService implements InboundHandler {
       if (po0.entityId !== ld.entityId) fail('This loading belongs to another company', 409, 'entity-mismatch');
       if (po0.status === 'Deleted') fail('This purchase order was deleted — nothing to load', 409, 'deleted');
       if (po0.status === 'Awaiting approval') fail('This purchase order is awaiting approval — load it once a director has approved it', 409, 'state');
+      // V3-23: new orders load once the whole pro-forma is paid (or a director allowed it)
+      const { block } = await loadState(tx, po0.id);
+      if (block) fail(block, 409, 'not-paid');
       let po = map.po(po0);
       if (input.alternatives !== undefined && !Array.isArray(input.alternatives)) fail('alternatives must be a list', 400, 'bad-request');
       const alternatives = (input.alternatives ?? []).slice(0, 20);
@@ -274,7 +281,7 @@ export class LogisticsService implements InboundHandler {
 
       const firstLoaded = ld.lines.find((l) => l.loadedQty > 0)?.planLineId;
       const pl = plan.lines.find((l) => l.id === firstLoaded) ?? plan.lines.find((l) => l.truckNo === ld.truckNo)!;
-      const routeStops = bundle.routes.find((r) => r.id === pl.routeId)!.stops;
+      const routeStops = stopsForDays(bundle.routes.find((r) => r.id === pl.routeId)!.stops, expectedFor(await expectedDays(tx), po.supplierId, pl.routeId).arriveDays); // V3-23: expected days
       const wh = bundle.warehouses.find((w) => w.receivingCompanyId === pl.deliveredToId && routeStops.at(-1)!.checkpointId === w.checkpointId) ?? bundle.warehouses.find((w) => w.receivingCompanyId === pl.deliveredToId)!;
       const refs = (await tx.select({ ref: t.shipments.ref }).from(t.shipments)).map((r) => +r.ref.split('-').at(-1)!);
       const year = new Date(at).getFullYear();

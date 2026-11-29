@@ -6,7 +6,7 @@ import * as RP from './reports';
 import { placedWarehouse } from './names';
 import type {
   AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
-  BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
+  ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
   PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
   DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
@@ -227,6 +227,10 @@ export const pos = {
   remove: (id: ID, reason: string) => mutate(post<PurchaseOrder>(`/pos/${id}/delete`, { reason })),
   /** Approvals on: approve (signature) or reject (comment → deleted). */
   decide: (id: ID, action: 'approved' | 'rejected', comment?: string, signature?: string) => mutate(post<PurchaseOrder>(`/pos/${id}/decision`, { action, comment, signature })),
+  /** V3-23: the steps of an order; the supplier's confirmation; a director lets it load before payment. */
+  steps: (id: ID) => get<PoStepsView>(`/pos/${id}/steps`),
+  confirmSupplier: (id: ID, input: PoConfirmationInput) => mutate(post<PoStepsView>(`/pos/${id}/confirm`, input)),
+  allowEarly: (id: ID, reason: string) => mutate(post<PoStepsView>(`/pos/${id}/load-early`, { reason })),
   markSent: (id: ID) => mutate(post<PurchaseOrder>(`/pos/${id}/sent`)),
   send: (id: ID) => mutate(post<PurchaseOrder>(`/pos/${id}/send`)),
   /** Server-rendered PO letter (Typst) — any version of the chain by its id. */
@@ -482,6 +486,8 @@ export const settings = {
   /** Directors approve exchange rates (units of currency per 1 USD) for a month. */
   setFx: (rate: FxRate) => mutate(call<FxRate>('PUT', '/settings/fx', rate)),
   /** §8.14: planned-vs-actual flag thresholds (directors change them). */
+  /** V3-23 */ expectedDays: () => get<ExpectedDays>('/settings/expected-days'),
+  setExpectedDays: (v: ExpectedDays) => mutate(call<ExpectedDays>('PUT', '/settings/expected-days', v)),
   pvThresholds: () => get<PvThresholds>('/settings/pv-thresholds'),
   setPvThresholds: (t: Partial<PvThresholds>) => mutate(call<PvThresholds>('PUT', '/settings/pv-thresholds', t)),
   /** V3-12: Management → Settings (directors and the system administrator change it). */
