@@ -87,8 +87,8 @@
   </div>
 </div>
 
-<div class="split">
-  <div class="year-grid" role="list" aria-label={`Months in ${year}`}>
+<div class="split" class:wide={panel === 'actual'}>
+  {#if panel !== 'actual'}<div class="year-grid" role="list" aria-label={`Months in ${year}`}>
     {#each months as m (m.key)}
       <button type="button" class="mo" class:on={panel === 'month' && month === m.key} title={canCreate ? 'Double-click to add or update a plan' : 'Double-click to open a plan'} onclick={() => openMonth(m.key)} ondblclick={() => onDouble(m)}>
         <span class="name">{m.name}</span>
@@ -97,11 +97,11 @@
         {:else}<span class="empty">No plan</span>{/if}
       </button>
     {/each}
-  </div>
+  </div>{/if}
 
   <aside class="side card" aria-label="Plan detail">
     {#if panel === 'actual'}
-      <h2>Plan vs actual</h2>
+      <div class="ah"><h2>Plan vs actual</h2><button type="button" class="btn btn-secondary btn-sm" onclick={() => (panel = 'check')}>Back to the year</button></div>
       <p class="caption">{year}. Orders against the plans that cover this year.</p>
       {#await import('../components/reports/PlannedVsActualTab.svelte') then M}
         <M.default {user} />
@@ -174,6 +174,10 @@
   .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
   .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: var(--space-4); align-items: start; }
+  /* WA-24: the report needs the page, not a side panel */
+  .split.wide { grid-template-columns: minmax(0, 1fr); }
+  .split.wide .side { max-height: none; }
+  .ah { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
   .year-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .mo { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 92px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
   .mo:hover { border-color: var(--border-strong); }
