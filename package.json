@@ -31,6 +31,7 @@
     "e2e": "node tests/e2e/run.mjs",
     "reports:walk": "node tests/reports/walk.mjs",
     "share": "node scripts/share.mjs",
+    "live": "node tools/live/live.mjs",
     "bootstrap": "docker compose up -d --wait db mail && pnpm --filter @btw/server db:migrate && pnpm --filter @btw/server db:seed:if-empty",
     "docker:up": "docker compose up -d --build --wait",
     "docker:down": "docker compose down",
