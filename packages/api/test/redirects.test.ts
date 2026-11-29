@@ -6,7 +6,7 @@ import path from 'node:path';
 import { redirectOf } from '../../../apps/web/src/lib/redirects';
 import { parse } from '../../../apps/field/src/team/routes';
 import { DASHBOARDS, DASH_GROUPS, canSeeDash, dashboardsFor } from '../src/dashboards';
-import { HOME_TAB } from '../../../apps/web/src/screens/dash/room';
+import { HOME_TAB, reportKeys } from '../../../apps/web/src/screens/dash/room';
 import { REPORTS, reportsFor, topicsFor } from '../../../apps/web/src/screens/dash/reports';
 import { featuresFor } from '../src/rules';
 import type { Role, User } from '../src/types';
@@ -73,13 +73,15 @@ ok(JSON.stringify(ops) === JSON.stringify(OPS), `one sidebar in process order ($
 ok(mgmt.length === 7 && mgmt.every((h) => isRoute(h)), `reports: the 7 Management pages, all routes (${mgmt.length})`, mgmt);
 ok(REPORTS.every((r) => isRoute(r.href)), 'every report is a route');
 ok(!/managementNav|sideOf/.test(nav), 'the switch is gone');
-// nobody gains or loses a report: the same rule as the old Home tabs and the old Management menu, role by role
+// nobody gains or loses a report: the same rule as the old Home tabs and the old Management menu, role by role; only a
+// tab whose every card is hidden for the role (it opened an empty page) is left out
 for (const role of ['director', 'admin', 'planner', 'truck_planner', 'loader', 'receiver', 'reexport', 'accounts', 'operations', 'fleet'] as Role[]) {
   const me = { roles: [role] } as User;
   const got = reportsFor(me, false).map((r) => r.href).sort();
   const old = [
     ...new Set(dashboardsFor(me).map((d) => HOME_TAB[d.key] ?? d.group).filter((g) => DASH_GROUPS.some((x) => x.key === g))),
-  ].map((g) => `#/dashboards/${g}`).concat(featuresFor([role]).includes('reports') ? mgmt.map((h) => `#${h}`) : []).sort();
+  ].filter((g) => reportKeys(g, dashboardsFor(me).filter((d) => (HOME_TAB[d.key] ?? d.group) === g).map((d) => d.key), me.roles).length)
+    .map((g) => `#/dashboards/${g}`).concat(featuresFor([role]).includes('reports') ? mgmt.map((h) => `#${h}`) : []).sort();
   ok(JSON.stringify(got) === JSON.stringify(old), `${role}: the same reports as before (${got.length})`, { got, old });
   ok(topicsFor(me, false).every((t) => t.reports.length > 0), `${role}: no empty topic tab`);
 }

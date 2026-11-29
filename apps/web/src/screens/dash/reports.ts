@@ -4,7 +4,7 @@
 import type { User } from '@btw/api';
 import { DASH_GROUPS, dashDef, dashboardsFor, type DashGroup } from '@btw/api/dashboards';
 import { can } from '../../lib/features';
-import { HOME_TAB } from './room';
+import { HOME_TAB, reportKeys } from './room';
 
 export type TopicKey = 'business' | 'orders' | 'trucks' | 'warehouses' | 'sales' | 'money' | 'alerts';
 export const TOPICS: { key: TopicKey; label: string }[] = [
@@ -46,7 +46,9 @@ const isDirector = (u: User) => u.roles.includes('director') || u.roles.includes
 
 /** The reports this person may open, in reading order. */
 export function reportsFor(u: User, groupView: boolean): Report[] {
-  const groups = new Set(dashboardsFor(u).map((d) => placed(d.key)));
+  // a group whose every card is hidden for this role would open an empty page: no tab
+  const mine = dashboardsFor(u);
+  const groups = new Set(mine.map((d) => placed(d.key)).filter((g) => reportKeys(g, mine.filter((d) => placed(d.key) === g).map((d) => d.key), u.roles).length));
   const known = new Set<string>(DASH_GROUPS.map((g) => g.key));
   return REPORTS.filter((r) =>
     r.group ? known.has(r.group) && groups.has(r.group)
