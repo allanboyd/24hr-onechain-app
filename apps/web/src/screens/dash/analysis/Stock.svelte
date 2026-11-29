@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // Home · Warehouse: stock positions (was the Inventory Overview tab, docs/17 Phase 2). Values only with prices (A-04).
   import { analytics, inventory, type StockRow, type User, type VelocityRow } from '@btw/api';
   import { seesPrices } from '@btw/api/access';
@@ -8,7 +9,7 @@
   let rows = $state<StockRow[] | null>(null);
   let vel = $state<VelocityRow[]>([]);
   $effect(() => { Promise.all([inventory.stock(), analytics.velocity().catch(() => [])]).then(([r, v]) => { rows = r; vel = v; }).catch(() => (rows = [])); });
-  const scoped = $derived(user.roles.includes('director') || !user.warehouseIds.length ? null : user.warehouseIds);
+  const scoped = $derived(fullAccess(user.roles) || !user.warehouseIds.length ? null : user.warehouseIds);
   const pace = $derived(MX.paceFromVelocity(vel));
   const cover = (x: StockRow) => { const p = pace(x); return p.perDay ? Math.round(x.closing / p.perDay) : 999; };
   const levelOf = (x: StockRow) => { const p = pace(x); const k = MX.stockRisk(x.closing, p.perDay, p.daysSinceSale); return k === 'out' ? 'Out of stock' : k === 'stock-out risk' || k === 'low' ? 'Low' : k === 'ok' ? 'OK' : 'Overstock'; };

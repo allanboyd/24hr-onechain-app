@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // Sales → Clients (V3-12 step 1): every client of the company, with what each owes and how much is past its credit days.
   // Clients come from the sales themselves (a new name on a sale adds one); here people who sell fix names and phones, and
   // the directors or accounts set the credit days. A sale keeps the days it was made with.
@@ -17,7 +18,7 @@
 
   let { user }: { user: User } = $props();
   const setDays = $derived(canSetCreditDays(user.roles));
-  const scoped = $derived(user.roles.includes('director') || !user.warehouseIds.length ? null : user.warehouseIds);
+  const scoped = $derived(fullAccess(user.roles) || !user.warehouseIds.length ? null : user.warehouseIds);
 
   let list = $state<ClientRow[] | null>(null);
   const w = watch(async () => { list = await clients.list(); });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // Sales work page (docs/17 Phase 1): opens on the sales list (latest first) with a strip of the registry's sales figures
   // (same numbers as Home · Sales and Today), filters in the address and one "New sale" action. Charts: Home · Sales.
   // No needs-action default: people come here to record and look up sales; overdue balances are one click (the strip) and
@@ -22,7 +23,7 @@
   import ExportMenu from '../components/ExportMenu.svelte';
   let { user }: { params?: any; user: User } = $props();
   const r = ref();
-  const scoped = $derived(user.roles.includes('director') || !user.warehouseIds.length ? null : user.warehouseIds);
+  const scoped = $derived(fullAccess(user.roles) || !user.warehouseIds.length ? null : user.warehouseIds);
   const warehouses = $derived(r.warehouses.filter((w) => !scoped || scoped.includes(w.id)));
 
   let list = $state<Sale[] | null>(null);
@@ -143,7 +144,7 @@
   // V3-12 step 2: Record payment on a sale that still owes money (paid amount and status follow; Cash counts it on its date)
   const METHODS: ClientPaymentMethod[] = ['Cash', 'Mobile money', 'Bank'];
   const balanceOf = (s: Sale) => Math.max(0, Math.round((total(s) - s.paid) * 100) / 100);
-  const canPay = (s: Sale) => open(s) && user.roles.some((r) => r === 'director' || r === 'accounts' || r === 'sales');
+  const canPay = (s: Sale) => open(s) && user.roles.some((r) => r === 'director' || r === 'accounts' || r === 'sales' || r === 'admin');
   let payDialog = $state<HTMLDialogElement>();
   let paying = $state<Sale | null>(null);
   let payHist = $state<ClientPayment[]>([]);
@@ -260,7 +261,7 @@
             <td style="min-width:240px"><select class="select" bind:value={l.productId} onchange={() => (l.price = sellPrice(l.productId))}>{#each inStock as x}<option value={x.productId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select></td>
             <td class="num" class:muted={l.qty <= avail(l.productId)} class:accent-text={l.qty > avail(l.productId)}>{fmtNum(avail(l.productId))}</td>
             <td class="num"><input class="input num" type="number" min="0" step="1" bind:value={l.qty} style="width:90px" aria-invalid={l.qty > avail(l.productId)} /></td>
-            <td class="num"><input class="input num" type="number" step="0.01" bind:value={l.price} style="width:90px" disabled={!user.roles.includes('director')} /></td>
+            <td class="num"><input class="input num" type="number" step="0.01" bind:value={l.price} style="width:90px" disabled={!fullAccess(user.roles)} /></td>
             <td class="num">{fmtNum(amount(l.qty || 0, l.price || 0), 2)}</td>
             <td><button type="button" class="btn btn-ghost btn-sm" onclick={() => lines.splice(i, 1)} aria-label="Remove"><Trash size={16} /></button></td>
           </tr>
@@ -275,7 +276,7 @@
         <label class="field" style="width:180px"><span>Amount paid (USD)</span><input class="input num" type="number" step="0.01" bind:value={paid} /></label>
       </div>
     </div>
-    {#if user.roles.includes('director')}<label class="row small"><input type="checkbox" bind:checked={override} /> Override stock check (authorised, logged)</label>{/if}
+    {#if fullAccess(user.roles)}<label class="row small"><input type="checkbox" bind:checked={override} /> Override stock check (authorised, logged)</label>{/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
     <p class="caption">Only SKUs with stock at this warehouse are offered. Default price = the directors' selling price (Selling prices), else the price list × 1.35; changes need permission. Stock reduces automatically on save. {#if kind === 'Batch'}Batch sale terms are still to be confirmed.{/if}</p>
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Record sale</button></div>

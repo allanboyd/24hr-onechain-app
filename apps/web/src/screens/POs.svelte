@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // docs/09 §4 + docs/17 Phase 1: the Purchase orders work page — opens on the order list with a summary strip (orders by
   // stage, from the metric registry), filters in the address, and one "Create purchase order" action. Charts: Home · Purchasing.
   // Needs-action default (no filter in the address): directors with approvals on → Awaiting approval; planners → Not sent.
@@ -46,7 +47,7 @@
     if (defaulted || !list) return;
     defaulted = true;
     if (readQuery('stage') || readQuery('q') || readQuery('entity') || readQuery('supplier') || readQuery('amount')) return;
-    if (approvals && user.roles.includes('director') && fig.awaiting) auto = 'Awaiting approval';
+    if (approvals && fullAccess(user.roles) && fig.awaiting) auto = 'Awaiting approval';
     else if (user.roles.includes('planner') && fig.notSent) auto = 'Created';
     if (auto) f.set('stage', auto);
   });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // Shipments work page (TR-02, docs/17 Phase 1–2): opens on the list with the fleet strip (metric registry, same numbers as
   // Home and the Truck desk), filters in the address, and a Map view toggle (replaces the separate Tracking page).
   // Needs-action default (no filter in the address): truck follow-up roles (Truck desk users) open on Delayed when any truck
@@ -38,7 +39,7 @@
   let shown = $state(0);
 
   const activeLeg = (sh: Shipment): Leg => sh.legs.find((l) => l.status !== 'Acknowledged') ?? sh.legs.at(-1)!;
-  const scoped = $derived((list ?? []).filter((sh) => !user.roles.includes('receiver') || user.roles.includes('director') || user.warehouseIds.includes(sh.warehouseId)));
+  const scoped = $derived((list ?? []).filter((sh) => !user.roles.includes('receiver') || fullAccess(user.roles) || user.warehouseIds.includes(sh.warehouseId)));
   // docs/18: the same figures as Home and the phone (metrics registry); each tile filters the list to its figure
   const fig = $derived(shipmentTiles(scoped, stopsOf));
   const TEST: Record<string, (s: Shipment) => boolean> = { road: (s) => fig.is.road(s), delayed: (s) => fig.is.delayed(s), border: (s) => fig.is.border(s), noCheckin: (s) => fig.is.noCheckin(s), delivered: (s) => fig.is.delivered(s) };

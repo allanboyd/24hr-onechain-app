@@ -1,5 +1,6 @@
 // In-browser mock implementation of the client API (VITE_API=mock, the default).
 // http.ts implements the same exports against the real API; index.ts picks one. Screens import only '@btw/api'.
+import { fullAccess } from './rules';
 import { placedWarehouse } from './names';
 import * as m from './mock/db';
 import * as seed from './mock/seed';
@@ -248,7 +249,7 @@ const pos0 = {
     const strip = (x: PurchaseOrder): PurchaseOrder => (money ? x : (({ signature: _s, ...rest }) => ({ ...rest, pricesHidden: true }))(x));
     return wait({
       po: { ...strip(c.asked), stage: R.poStage(c.effective, lds, shs) }, plan: planOut(m.db.plans.find((p) => p.id === c.asked.planId)!), revisions: c.chain.length > 1 ? c.chain.map(strip) : [], versions: vs, effectiveId: c.effective.id, loaded,
-      actions: { update: editor && !updBlock, delete: editor && !delBlock, approve: current.roles.includes('director') && mockConfig.approvals.purchaseOrders && c.effective.status === 'Awaiting approval', ...(delBlock ? { deleteBlocked: delBlock } : {}), ...(updBlock ? { updateBlocked: updBlock } : {}) },
+      actions: { update: editor && !updBlock, delete: editor && !delBlock, approve: fullAccess(current.roles) && mockConfig.approvals.purchaseOrders && c.effective.status === 'Awaiting approval', ...(delBlock ? { deleteBlocked: delBlock } : {}), ...(updBlock ? { updateBlocked: updBlock } : {}) },
     });
   },
   /** "Create purchase order": issued at once (approved automatically), or awaiting a director when approvals are on. */
@@ -496,7 +497,7 @@ async function supplierMoneyOf(poId: ID): Promise<{ po: PurchaseOrder; money: Su
   const approvalOn = !!m.db.moneySettings?.advanceApproval;
   return { po, money: { entityId: po.entityId, supplierId: po.supplierId, currency: po.currency, po: M.poMoney(entries, po.id), held: M.supplierHeld(shorts, entries, po.entityId, po.supplierId),
     entries: entries.filter((e) => e.poId === po.id || e.kind === 'credit-note' || e.kind === 'use').sort((a, b) => (a.at < b.at ? 1 : -1)),
-    canRecord: M.canRecordSupplierMoney(current, po.entityId, po.supplierId), canDecide: current.roles.includes('director'), approvalOn } };
+    canRecord: M.canRecordSupplierMoney(current, po.entityId, po.supplierId), canDecide: fullAccess(current.roles), approvalOn } };
 }
 export const supplierMoney = {
   async forPo(poId: ID): Promise<SupplierMoney> { ensure(); return wait((await supplierMoneyOf(poId)).money); },
@@ -528,12 +529,12 @@ export const supplierMoney = {
   },
   async decide(entryId: ID, approve: boolean): Promise<SupplierEntry[]> {
     ensure();
-    if (!current?.roles.includes('director')) throw forbid('A director approves advance payments');
+    if (!fullAccess(current?.roles ?? [])) throw forbid('A director approves advance payments');
     const e = (m.db.supplierEntries ?? []).find((x) => x.id === entryId && inScope(x.entityId));
     if (!e) throw httpErr('Not found', 404);
     if (e.status !== 'Pending approval') throw Object.assign(new Error('Already decided'), { status: 409 });
     const both = (m.db.supplierEntries ?? []).filter((x) => x.id === e.id || x.id === e.linkedId || x.linkedId === e.id);
-    for (const x of both) { x.status = approve ? 'Recorded' : 'Rejected'; x.decidedById = current.id; x.decidedAt = new Date().toISOString(); }
+    for (const x of both) { x.status = approve ? 'Recorded' : 'Rejected'; x.decidedById = current!.id; x.decidedAt = new Date().toISOString(); }
     log('POST', `/supplier-entries/${e.id}/decision`, { recordType: 'po', recordId: e.poId ?? e.id, entityId: e.entityId, summary: `${e.poRef ?? ''}: advance ${approve ? 'approved' : 'rejected'}` });
     return commit(both);
   },
@@ -718,7 +719,7 @@ export const finance = {
   },
   /** docs/14 B-04: each trip's transport fee — paid / part paid / unpaid against references, with its age (Testfie, directors). */
   fees: mo('fees'),
-  async approve(paymentId: ID) { ensure(); if (!current?.roles.includes('director')) throw httpErr('Only directors approve payments above the threshold', 403); const p = m.db.payments.find((x) => x.id === paymentId)!; assertScope(p?.entityId); p.status = 'Paid'; p.approvedById = current?.id; log('POST', `/finance/payments/${paymentId}/approve`, { recordType: 'payment', recordId: paymentId, entityId: p.entityId }); return commit(p); },
+  async approve(paymentId: ID) { ensure(); if (!fullAccess(current?.roles ?? [])) throw httpErr('Only directors approve payments above the threshold', 403); const p = m.db.payments.find((x) => x.id === paymentId)!; assertScope(p?.entityId); p.status = 'Paid'; p.approvedById = current?.id; log('POST', `/finance/payments/${paymentId}/approve`, { recordType: 'payment', recordId: paymentId, entityId: p.entityId }); return commit(p); },
 };
 
 // ---- Analytics & notifications --------------------------------------------
@@ -758,7 +759,7 @@ const analytics0 = {
   },
 };
 export const notifications = {
-  async list() { ensure(); return wait(m.db.notifications.filter((n) => (!n.entityId || inScope(n.entityId)) && (!current || current.roles.some((r) => n.forRoles.includes(r)) || current.roles.includes('director')))); },
+  async list() { ensure(); return wait(m.db.notifications.filter((n) => (!n.entityId || inScope(n.entityId)) && (!current || current.roles.some((r) => n.forRoles.includes(r)) || fullAccess(current.roles)))); },
   async readAll() { ensure(); m.db.notifications.forEach((n) => (n.read = true)); return commit(true); },
   async markRead(id: ID) { ensure(); const n = m.db.notifications.find((x) => x.id === id); if (n) n.read = true; return commit(true); },
 };
@@ -1193,7 +1194,7 @@ export const settings = {
   /** Directors approve exchange rates (units of currency per 1 USD) for a month. */
   async setFx(rate: FxRate) {
     ensure();
-    if (!current?.roles.includes('director')) throw Object.assign(new Error('Only directors approve exchange rates'), { status: 403 });
+    if (!fullAccess(current?.roles ?? [])) throw Object.assign(new Error('Only directors approve exchange rates'), { status: 403 });
     if (!/^\d{4}-\d{2}$/.test(rate.month) || !(rate.avg > 0) || !(rate.closing > 0) || rate.currency === 'USD') throw new Error('Give a month (YYYY-MM), a currency other than USD and rates above zero');
     m.db.fxRates ??= seed.seedFxRates();
     const i = m.db.fxRates.findIndex((x) => x.currency === rate.currency && x.month === rate.month);
@@ -1204,7 +1205,7 @@ export const settings = {
   async pvThresholds(): Promise<PvThresholds> { ensure(); return wait(m.db.pvThresholds ?? R.defaultPvThresholds); },
   async setPvThresholds(t: Partial<PvThresholds>): Promise<PvThresholds> {
     ensure();
-    if (!current?.roles.includes('director')) throw Object.assign(new Error('Only directors change the planned-vs-actual thresholds'), { status: 403 });
+    if (!fullAccess(current?.roles ?? [])) throw Object.assign(new Error('Only directors change the planned-vs-actual thresholds'), { status: 403 });
     const next = { ...(m.db.pvThresholds ?? R.defaultPvThresholds), ...t };
     if (!(next.behind > 0 && next.behind <= 1) || !(next.over >= 1 && next.over <= 2)) throw Object.assign(new Error('Behind must be between 0 and 1, over between 1 and 2 (e.g. 0.85 and 1.05)'), { status: 422 });
     m.db.pvThresholds = next; return commit(next);

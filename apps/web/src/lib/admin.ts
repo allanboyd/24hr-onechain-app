@@ -1,4 +1,5 @@
 // Admin + server-only features for the web: users & devices (MA-08), integrations status, SMS tester, PO PDF/send.
+import { fullAccess } from '@btw/api/rules';
 import { API_MODE } from './mode';
 // Built on @btw/api (`users`, `devices`, `pos`), which works in both mock and http mode. The dev endpoints
 // (/v1/dev/*) exist only on non-production servers; the screens show a calm "not available" otherwise.
@@ -23,7 +24,7 @@ export const users = {
     if (input.roles.includes('loader') && !input.loadingPointIds.length) throw rule('A loading-point user needs at least one loading point.');
     if (input.roles.includes('receiver') && !input.warehouseIds.length) throw rule('A receiver needs at least one warehouse.');
     const { id, ...rest } = input;
-    if (input.pairs.some((p) => !input.entityIds.includes(p.entityId)) && !input.roles.includes('director')) throw rule('Every buyer–supplier pair must be for one of the user’s companies.');
+    if (input.pairs.some((p) => !input.entityIds.includes(p.entityId)) && !fullAccess(input.roles)) throw rule('Every buyer–supplier pair must be for one of the user’s companies.');
     const scopes = { roles: rest.roles, entityIds: rest.entityIds, loadingPointIds: rest.loadingPointIds, warehouseIds: rest.warehouseIds, pairs: rest.pairs, routeIds: rest.routeIds };
     return id ? apiUsers.update(id, { name: rest.name.trim(), ...scopes }) : apiUsers.create({ name: rest.name.trim(), phone, ...scopes });
   },
@@ -48,7 +49,7 @@ export const OFFICE_ROLES: { role: Role; label: string; hint?: string }[] = [
   { role: 'planner', label: 'Purchase planner · static data', hint: 'Plans and POs for their buyer–supplier pairs; companies, suppliers, goods, transport data' },
   { role: 'truck_planner', label: 'Truck follow-up officer', hint: 'Follows every truck, truck expenses, agreed transport price; loads at the loading points on the profile' },
   { role: 'operations', label: 'Operations (unassigned)' }, { role: 'fleet', label: 'Fleet (unassigned)' },
-  { role: 'accounts', label: 'Accounts (unassigned)' }, { role: 'sales', label: 'Sales (unassigned)' }, { role: 'admin', label: 'Administrator (unassigned)' },
+  { role: 'accounts', label: 'Accounts (unassigned)' }, { role: 'sales', label: 'Sales (unassigned)' }, { role: 'admin', label: 'System administrator' },
 ];
 
 // ---------------- integrations (dev endpoints, non-production servers only) ----------------

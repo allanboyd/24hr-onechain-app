@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // Sales velocity (was the Sales velocity page; docs/17 §4: retired into Home · Warehouse next to Fast & slow products).
   // Rolling 30 days: velocity index = actual ÷ benchmark × 100 (benchmark = director target, else the same product's
   // average across warehouses); heatmap, ranking, suggested transfers, thresholds, flags and the full table.
@@ -27,7 +28,7 @@
   // §9.2 thresholds — directors adjust; the mock applies them live, the real build stores them per brand/branch (Q13)
   const t = analytics.thresholds;
   let edit = $state({ ...t });
-  const isDirector = $derived(user.roles.includes('director'));
+  const isDirector = $derived(fullAccess(user.roles));
   const dirty = $derived(Object.keys(edit).some((k) => edit[k as keyof typeof edit] !== t[k as keyof typeof t]));
   async function applyThresholds() {
     if (!(edit.fast > edit.normal && edit.normal > edit.slow && edit.slow > 0)) return say('Thresholds must be Fast > Normal > Slow > 0');

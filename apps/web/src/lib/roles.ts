@@ -4,7 +4,7 @@ import type { Role } from '@btw/api';
 export const ROLE_LABEL: Record<Role, string> = {
   director: 'Director', planner: 'Purchase planner · static data', truck_planner: 'Truck follow-up officer', loader: 'Loader',
   receiver: 'Warehouse', reexport: 'Goods transfer planner', driver: 'Driver',
-  fleet: 'Fleet (unassigned)', operations: 'Operations (unassigned)', accounts: 'Accounts (unassigned)', sales: 'Sales (unassigned)', admin: 'Administrator (unassigned)',
+  fleet: 'Fleet (unassigned)', operations: 'Operations (unassigned)', accounts: 'Accounts (unassigned)', sales: 'Sales (unassigned)', admin: 'System administrator',
 };
 /** Roles offered when creating a user: the assigned ones first, the unassigned ones kept in code after. */
 export const ROLE_ORDER: Role[] = ['director', 'planner', 'truck_planner', 'loader', 'receiver', 'reexport', 'driver', 'fleet', 'operations', 'accounts', 'sales', 'admin'];
