@@ -25,5 +25,13 @@ const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const th = (t: string) => req('PUT', '/settings/pv-thresholds', { token: t, body: { behind: 0.8, over: 1.1 } });
   ok((await th(P)).status === 403 && (await th(A)).status < 300, 'thresholds: administrator yes, planner no');
   for (const p of ['/audit', '/users', '/dashboards?keys=director-today', '/dashboards?keys=mgmt-overview']) { const r = await req('GET', p, { token: A }); ok(r.status === 200, `opens ${p}`, r.status); }
+  // V3-33: loadings and check-ins (a director still only views)
+  const D = await login('michael'), L = (await req('GET', '/loadings?loadingPointId=s-kbl', { token: A })).body.find((l: any) => l.status === 'Pending' && !l.blocked);
+  const conf = (t: string, id: string) => req('POST', `/loadings/${id}/confirm`, { token: t, body: { truckId: 't2', driverId: 'd3', loadedQty: {}, documents: [] } });
+  ok((await conf(D, L.id)).status === 403, 'a director still cannot record a loading');
+  const sh = await conf(A, L.id); ok(sh.status === 201, 'the administrator records a loading', sh.body);
+  const leg = sh.body.legs[0], cp = leg.passes[0].checkpointId, dep = (t: string) => req('POST', `/legs/${leg.id}/passes`, { token: t, body: { checkpointId: cp, kind: 'departed' } });
+  ok((await dep(D)).status === 403, 'a director still cannot check a truck in or out'); const r1 = await dep(A); ok(r1.status < 300, 'the administrator does', [r1.status, r1.body]);
+  const b = (await req('GET', '/loadings?loadingPointId=s-kbl', { token: A })).body.find((l: any) => l.blocked); if (b) ok((await conf(A, b.id)).status === 409, 'an unpaid new order is refused for the administrator too'); else ok(false, 'there is an unpaid order to check');
   await e.stop(); console.log(fails ? `${fails} FAILED` : 'all admin access checks passed'); process.exit(fails ? 1 : 0);
 })().catch((x) => { console.error(x); process.exit(1); });

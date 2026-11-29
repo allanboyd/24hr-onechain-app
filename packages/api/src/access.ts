@@ -50,7 +50,7 @@ export function seesLoadingPoint(u: Pick<Subject, 'roles' | 'loadingPointIds'>, 
 }
 /** May record a loading (hand-over) at `lp`: loaders and the truck follow-up officer at the points on their profile
  *  (Joel/Eric KBL, Moses UBL, Testfie GBI). Directors and Kabonge only VIEW loadings (§7). */
-export const canRecordLoading = (u: Pick<Subject, 'roles' | 'loadingPointIds'>, lp: ID) => has(u, 'loader', 'truck_planner') && u.loadingPointIds.includes(lp);
+export const canRecordLoading = (u: Pick<Subject, 'roles' | 'loadingPointIds'>, lp: ID) => has(u, 'admin') || (has(u, 'loader', 'truck_planner') && u.loadingPointIds.includes(lp)); // V3-33: the administrator anywhere
 /** Change a loading queue at `lp` (add, reorder, remove): the truck follow-up officer anywhere, a planner on the loading
  *  points of their pairs (Q11 — both Testfie and Kabonge, to confirm), a loader at their own point (a truck arrives). */
 export function canEditQueue(u: Pick<Subject, 'roles' | 'loadingPointIds' | 'pairs'>, lp: ID): boolean {
@@ -100,7 +100,7 @@ export function seesShipment(u: Subject, sh: ShipmentLike, ctx: { loadingPointId
   return false;
 }
 /** Check-ins, issues, fixes, undo and GPS on a leg: the truck follow-up officer (all trucks) or the leg's own driver. */
-export const canUpdateTrip = (u: Subject, leg: { driverId: ID }) => has(u, ...TRIP_ROLES) || (has(u, 'driver') && !!u.driverId && leg.driverId === u.driverId);
+export const canUpdateTrip = (u: Subject, leg: { driverId: ID }) => has(u, 'admin', ...TRIP_ROLES) || (has(u, 'driver') && !!u.driverId && leg.driverId === u.driverId);
 /** Dispatch (leaves the first checkpoint): also the loader at that loading point and the re-export planner at that warehouse. */
 export const canDispatch = (u: Subject, leg: { driverId: ID; fromId: ID }, ctx: { myLoadingCps: ID[]; myWarehouseCps: ID[] }) =>
   canUpdateTrip(u, leg) || (has(u, 'loader', 'truck_planner') && ctx.myLoadingCps.includes(leg.fromId)) || (has(u, 'reexport', 'receiver') && ctx.myWarehouseCps.includes(leg.fromId));
