@@ -1,19 +1,17 @@
 <script lang="ts">
-  // V3-6: More (phone): who I am (opens Profile), Operations | Management, the company, every menu entry as a tile,
+  // V3-6: More (phone): who I am (opens Profile), the company, every menu entry as a tile,
   // the theme, and Sign out. Theme and sign-out moved here from the top bar (decided 26 Nov).
   import type { User } from '@btw/api';
-  import { router } from '@btw/ui';
   import Sheet from './Sheet.svelte';
   import CompanySwitcher from '../CompanySwitcher.svelte';
-  import { navFor, sideOf, canSeeManagement } from '../../routes';
+  import { navFor } from '../../routes';
   import { theme, type Theme } from '../../lib/theme.svelte';
   import { signOut } from '../../lib/session.svelte';
   import { roleText } from '../../lib/roles';
   import LogOut from '@lucide/svelte/icons/log-out';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   let { open = $bindable(false), user }: { open?: boolean; user: User } = $props();
-  const side = $derived(sideOf(router.path));
-  const items = $derived(navFor(user, side).flatMap((g) => g.items));
+  const items = $derived(navFor(user).flatMap((g) => g.items));
   const initials = $derived(user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase());
   const themes: { v: Theme; label: string }[] = [{ v: '', label: 'Device' }, { v: 'light', label: 'Light' }, { v: 'dark', label: 'Dark' }];
   const close = () => (open = false);
@@ -25,12 +23,6 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="more" {onclick}>
     <a class="me" href="#/system/profile"><span class="av" aria-hidden="true">{initials}</span><span class="who"><strong>{user.name}</strong><span class="caption">{roleText(user.roles)} · My profile</span></span><ChevronRight size={18} aria-hidden="true" /></a>
-    {#if canSeeManagement(user)}
-      <div class="seg" role="group" aria-label="Operations or management">
-        <a href="#/" class:on={side === 'operations'} aria-current={side === 'operations' ? 'true' : undefined}>Operations</a>
-        <a href="#/management/overview" class:on={side === 'management'} aria-current={side === 'management' ? 'true' : undefined}>Management</a>
-      </div>
-    {/if}
     <div class="co"><CompanySwitcher {user} /></div>
     <div class="tiles">
       {#each items as it, i (it.href + i)}{@const I = it.icon}
@@ -50,7 +42,7 @@
   .me .who { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .av { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: var(--text-on-primary, #fff); font: 700 14px/1 var(--ff-body); }
   .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-sunken); }
-  .seg a, .seg button { all: unset; box-sizing: border-box; text-align: center; padding: 8px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+  .seg button { all: unset; box-sizing: border-box; text-align: center; padding: 8px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
   .seg .on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
   .seg.small { width: 220px; } .seg.small button { padding: 6px; font-size: 13px; }
   .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

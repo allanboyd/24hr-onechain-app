@@ -45,7 +45,7 @@
 
 {#if pv && st}
   <section class="card blk" aria-labelledby="th-pv">
-    <header><h3 id="th-pv">Planned vs actual</h3><p class="caption">Flags on period plans and Management → Plans and orders.</p></header>
+    <header><h3 id="th-pv">Planned vs actual</h3><p class="caption">Flags on period plans and Reports → Plans and orders.</p></header>
     <div class="grid">
       <label class="field"><span>Behind when ordered to date is below</span><span class="unit"><input class="input num" type="number" min="1" max="100" step="1" bind:value={pvf.behind} disabled={!canEdit} /><i>% of expected</i></span></label>
       <label class="field"><span>Over when ordered is above</span><span class="unit"><input class="input num" type="number" min="100" max="200" step="1" bind:value={pvf.over} disabled={!canEdit} /><i>% of plan</i></span></label>

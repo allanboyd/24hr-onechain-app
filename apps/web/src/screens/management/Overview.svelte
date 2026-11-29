@@ -38,7 +38,7 @@
 
 <section class="ov" aria-labelledby="ov-h">
   <header class="hd">
-    <h1 id="ov-h">Overview</h1>
+    <h1 id="ov-h">Business overview</h1>
     <p class="muted">{whName} · all brands · {periodLabel}</p>
   </header>
   <ReportFilters {f} />
