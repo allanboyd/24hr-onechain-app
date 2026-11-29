@@ -190,8 +190,11 @@ export class MoneyService {
     this.feat(p, 're-export');
     const { bundle } = await this.ref.get();
     const from = bundle.warehouses.find((w) => w.id === input?.fromWarehouseId); if (!from) fail('Pick the warehouse the goods leave from');
-    if (!M.canRaiseReexport(p, from!.id)) forbidden('Goods transfers are raised by the goods transfer planner of that warehouse');
-    const routeId = typeof input.routeId === 'string' ? input.routeId : M.REEXPORT_ROUTE;
+    if (!M.canRaiseReexport(p, from!.id)) forbidden('Goods transfers are raised by the warehouse that sends them');
+    const dest = typeof input.toWarehouseId === 'string' ? bundle.warehouses.find((w) => w.id === input.toWarehouseId) : undefined;
+    if (input.toWarehouseId && (!dest || dest.id === from!.id)) fail('Pick the warehouse the goods go to');
+    const routeId = typeof input.routeId === 'string' ? input.routeId : dest ? M.transferRoute(bundle.routes, from!, dest)?.id : M.REEXPORT_ROUTE;
+    if (!routeId) fail(`There is no route from ${warehouseName(from!)} to ${warehouseName(dest!)} yet. Add it in Master data, Routes & checkpoints`);
     const route = bundle.routes.find((r) => r.id === routeId); if (!route) fail('Route not found');
     const to = bundle.warehouses.find((w) => (input.toWarehouseId ? w.id === input.toWarehouseId : w.checkpointId === route!.stops.at(-1)!.checkpointId));
     if (!to || to.id === from!.id) fail('Pick the warehouse the goods go to');
@@ -204,7 +207,7 @@ export class MoneyService {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'stock:' + from!.id}))`);
       await this.checkLines(tx, entityId, from!.id, input.lines);
       const refs = (await tx.select({ ref: t.reexportOrders.ref }).from(t.reexportOrders)).map((r) => r.ref);
-      const row = { id: uid('rx'), ref: M.nextReexportRef(refs, rc, new Date().getFullYear()), entityId, fromWarehouseId: from!.id, toWarehouseId: to!.id, routeId,
+      const row = { id: uid('rx'), ref: M.nextReexportRef(refs, rc, new Date().getFullYear()), entityId, fromWarehouseId: from!.id, toWarehouseId: to!.id, routeId: routeId!,
         lines: input.lines.map((l) => ({ productId: l.productId, qty: l.qty })), status: 'Open', note: input.note?.trim() || null, createdById: p.id, createdAt: iso(), followUpById: testfie,
         truckId: typeof input.truckId === 'string' ? input.truckId : null, driverId: typeof input.driverId === 'string' ? input.driverId : null };
       await tx.insert(t.reexportOrders).values(row);
@@ -222,7 +225,7 @@ export class MoneyService {
       const [r] = await tx.select().from(t.reexportOrders).where(eq(t.reexportOrders.id, id)).for('update');
       const o = r ? toOrder(r) : null;
       if (!o || !canSeeEntity(p, o.entityId) || !M.seesReexport(p, o)) return notFound('Goods transfer');
-      if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The goods transfer planner of that warehouse loads it');
+      if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The warehouse that sends it loads it');
       if (o.status !== 'Open') fail('This order is already loaded', 409, 'state');
       if (input?.market) {
         const reg = normReg(input.market.reg);
@@ -270,7 +273,7 @@ export class MoneyService {
   async cancelReexport(p: Principal, id: string, reason?: string) {
     this.feat(p, 're-export');
     const o = await this.order(p, id);
-    if (!(M.canRaiseReexport(p, o.fromWarehouseId) || isGlobal(p))) forbidden('Only the goods transfer planner or a director cancels it');
+    if (!(M.canRaiseReexport(p, o.fromWarehouseId) || isGlobal(p))) forbidden('Only the warehouse that sends it or a director cancels it');
     if (o.status !== 'Open') fail('Only an order not loaded yet can be cancelled', 409, 'state');
     const note = [o.note, typeof reason === 'string' && reason.trim() ? `Cancelled: ${reason.trim().slice(0, 200)}` : 'Cancelled'].filter(Boolean).join(' · ');
     await db.update(t.reexportOrders).set({ status: 'Cancelled', note }).where(eq(t.reexportOrders.id, id));

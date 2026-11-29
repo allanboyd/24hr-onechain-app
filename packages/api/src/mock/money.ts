@@ -150,8 +150,11 @@ function checkLines(c: Ctx, entityId: ID, from: ID, lines: { productId: ID; qty:
 export async function createReexport(c: Ctx, input: ReexportInput): Promise<ReexportOrder> {
   start(c); feat(c, 're-export');
   const from = wh(input?.fromWarehouseId); if (!from) throw c.httpErr('Pick the warehouse the goods leave from', 422);
-  if (!M.canRaiseReexport(u(c), from.id)) throw c.httpErr('Goods transfers are raised by the goods transfer planner of that warehouse', 403);
-  const routeId = input.routeId ?? M.REEXPORT_ROUTE;
+  if (!M.canRaiseReexport(u(c), from.id)) throw c.httpErr('Goods transfers are raised by the warehouse that sends them', 403);
+  const dest = input.toWarehouseId ? wh(input.toWarehouseId) : undefined;
+  if (input.toWarehouseId && (!dest || dest.id === from.id)) throw c.httpErr('Pick the warehouse the goods go to', 422);
+  const routeId = input.routeId ?? (dest ? M.transferRoute(m.db.routes, from, dest)?.id : M.REEXPORT_ROUTE);
+  if (!routeId) throw c.httpErr(`There is no route from ${warehouseName(from)} to ${warehouseName(dest!)} yet. Add it in Master data, Routes & checkpoints`, 422);
   const route = m.db.routes.find((r) => r.id === routeId); if (!route) throw c.httpErr('Route not found', 422);
   const to = seed.warehouses.find((w) => w.id === (input.toWarehouseId ?? '') || (!input.toWarehouseId && w.checkpointId === route.stops.at(-1)!.checkpointId));
   if (!to || to.id === from.id) throw c.httpErr('Pick the warehouse the goods go to', 422);
@@ -173,7 +176,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
   if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
-  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The goods transfer planner of that warehouse loads it', 403);
+  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The warehouse that sends it loads it', 403);
   if (o.status !== 'Open') throw c.httpErr('This order is already loaded', 409);
   let truckId = input?.truckId, driverId = input?.driverId;
   if (input?.market) {
@@ -209,7 +212,7 @@ export async function cancelReexport(c: Ctx, id: ID, reason?: string): Promise<R
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
   if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
-  if (!(M.canRaiseReexport(u(c), o.fromWarehouseId) || A_isDirector(c))) throw c.httpErr('Only the goods transfer planner or a director cancels it', 403);
+  if (!(M.canRaiseReexport(u(c), o.fromWarehouseId) || A_isDirector(c))) throw c.httpErr('Only the warehouse that sends it or a director cancels it', 403);
   if (o.status !== 'Open') throw c.httpErr('Only an order not loaded yet can be cancelled', 409);
   o.status = 'Cancelled'; o.note = [o.note, reason ? `Cancelled: ${reason}` : 'Cancelled'].filter(Boolean).join(' · ');
   c.log('POST', `/reexports/${id}/cancel`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} cancelled` });

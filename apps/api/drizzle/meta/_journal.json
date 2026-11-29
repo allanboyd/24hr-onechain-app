@@ -127,6 +127,13 @@
       "when": 1795689599240,
       "tag": "0017_cash_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795948799240,
+      "tag": "0018_warehouse_routes",
+      "breakpoints": true
     }
   ]
 }

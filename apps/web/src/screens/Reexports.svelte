@@ -7,7 +7,7 @@
   // Needs-action default: the person who loads (Asie) opens on Open orders when there are any.
   import { lookup, ref, reexports, warehouse, type ReexportOrder, type User, type WarehouseStockRow } from '@btw/api';
   import { fmtDateTime, fmtNum, say } from '@btw/ui';
-  import { REEXPORT_ROUTE, canRaiseReexport } from '@btw/api/money';
+  import { ESTIMATED_ROUTES, canRaiseReexport, transferRoute } from '@btw/api/money';
   import { StatusBadge } from '../components/dashboard';
   import { attempt, watch } from '../lib/load.svelte';
   import { companyLabel } from '../lib/companies';
@@ -24,7 +24,7 @@
   let stock = $state<WarehouseStockRow[]>([]);
   const w = watch(async () => {
     orders = await reexports.list();
-    if (raiser) stock = (await warehouse.stock({ warehouseId: fromWhs[0].id })).filter((r) => r.held > 0);
+    if (raiser) stock = (await warehouse.stock({})).filter((r) => r.held > 0);
   });
   const f = queryFilters({ show: '', q: '', route: '', company: '' });
   // V3-8: search + From → to / Company filters in the table; Status = the strip (and its choice in the toolbar)
@@ -63,15 +63,25 @@
   const pname = (id: string) => `${lookup.product(id)?.brand ?? id} · ${lookup.product(id)?.pack ?? ''}`;
 
   // raise
-  let draft = $state<{ entityId: string; lines: { productId: string; qty: number | null }[]; note: string } | null>(null);
-  const companies = $derived([...new Set(stock.map((r) => r.entityId))]);
-  const heldOf = (e: string, p: string) => stock.find((r) => r.entityId === e && r.productId === p)?.held ?? 0;
+  let draft = $state<{ from: string; to: string; entityId: string; lines: { productId: string; qty: number | null }[]; note: string } | null>(null);
+  const here = $derived(stock.filter((r) => r.warehouseId === draft?.from));
+  const companies = $derived([...new Set(here.map((r) => r.entityId))]);
+  const heldOf = (e: string, p: string) => here.find((r) => r.entityId === e && r.productId === p)?.held ?? 0;
+  const allWhs = ref().warehouses;
+  const road = $derived.by(() => { const a = allWhs.find((x) => x.id === draft?.from), b = allWhs.find((x) => x.id === draft?.to); return a && b ? transferRoute(ref().routes, a, b) ?? null : undefined; });
+  /** another From (or company): its goods, and never the same warehouse twice */
+  function startAt(from: string) {
+    if (!draft) return;
+    const e = stock.find((r) => r.warehouseId === from)?.entityId ?? '';
+    draft = { ...draft, from, to: draft.to === from ? '' : draft.to, entityId: e, lines: [{ productId: stock.find((r) => r.warehouseId === from && r.entityId === e)?.productId ?? '', qty: null }] };
+  }
   let err = $state(''); let busy = $state(false);
-  function newDraft() { const e = companies[0] ?? ''; draft = { entityId: e, lines: [{ productId: stock.find((r) => r.entityId === e)?.productId ?? '', qty: null }], note: '' }; err = ''; }
+  function newDraft() { draft = { from: '', to: '', entityId: '', lines: [], note: '' }; err = ''; startAt((fromWhs.find((x) => stock.some((r) => r.warehouseId === x.id)) ?? fromWhs[0]).id); }
   async function raise() {
     if (!draft) return;
+    if (!draft.to) { err = 'Pick the warehouse the goods go to.'; return; }
     const lines = draft.lines.filter((l) => l.productId && l.qty).map((l) => ({ productId: l.productId, qty: Number(l.qty) }));
-    busy = true; err = await attempt(() => reexports.create({ fromWarehouseId: fromWhs[0].id, entityId: draft!.entityId, lines, note: draft!.note || undefined })); busy = false;
+    busy = true; err = await attempt(() => reexports.create({ fromWarehouseId: draft!.from, toWarehouseId: draft!.to, entityId: draft!.entityId, lines, note: draft!.note || undefined })); busy = false;
     if (!err) { say('Goods transfer raised — load it when the truck is there'); draft = null; }
   }
   // load
@@ -90,7 +100,7 @@
   async function cancel(o: ReexportOrder) { if (!confirm(`Cancel ${o.ref}?`)) return; const e = await attempt(() => reexports.cancel(o.id, 'Cancelled from the web')); say(e || `${o.ref} cancelled`); }
 </script>
 
-<PageHeader overline="Logistics" title="Goods transfers" description="Goods transferred from Gisenyi (Rwanda) to Juba." analysis="warehouse"
+<PageHeader overline="Logistics" title="Goods transfers" description="Goods sent from one of our warehouses to another." analysis="warehouse"
   info="Asie raises an order from her Gisenyi stock and loads it at the warehouse (no prices). It ships as a new shipment with the order's reference and Yonas signs for it in Juba. Truck follow-up: Testfie (to confirm).">
   {#snippet primary()}{#if raiser}<button class="btn btn-primary" onclick={newDraft} disabled={!stock.length}><Plus size={16} aria-hidden="true" />New goods transfer</button>{/if}{/snippet}
 </PageHeader>
@@ -99,21 +109,25 @@
 
 {#if draft}
   <section class="card form-card" aria-label="New goods transfer">
-    <h2 class="h4">From {fromWhs[0]?.name} to Juba · {ref().routes.find((r) => r.id === REEXPORT_ROUTE)?.name}</h2>
+    <h2 class="h4">New goods transfer</h2>
     <div class="form-grid">
-      <label class="field"><span>Whose stock</span><select class="select" bind:value={draft.entityId} onchange={() => (draft!.lines = [{ productId: stock.find((r) => r.entityId === draft!.entityId)?.productId ?? '', qty: null }])}>{#each companies as e}<option value={e}>{companyLabel(e)}</option>{/each}</select></label>
-      <label class="field"><span>Note</span><input class="input" bind:value={draft.note} maxlength="500" placeholder="e.g. Juba order for Konyo Konyo Traders" /></label>
+      <label class="field"><span>From</span><select class="select" value={draft.from} onchange={(e) => startAt(e.currentTarget.value)}>{#each fromWhs as x (x.id)}<option value={x.id}>{whName(x.id)}</option>{/each}</select></label>
+      <label class="field"><span>To</span><select class="select" bind:value={draft.to}><option value="">Pick the warehouse</option>{#each allWhs.filter((x) => x.id !== draft!.from) as x (x.id)}<option value={x.id}>{whName(x.id)}</option>{/each}</select></label>
+      <label class="field"><span>Whose stock</span><select class="select" bind:value={draft.entityId} onchange={() => (draft!.lines = [{ productId: here.find((r) => r.entityId === draft!.entityId)?.productId ?? '', qty: null }])}>{#each companies as e}<option value={e}>{companyLabel(e)}</option>{/each}</select></label>
+      <label class="field"><span>Note</span><input class="input" bind:value={draft.note} maxlength="500" placeholder="What it is for" /></label>
     </div>
     {#each draft.lines as l, i (i)}
       <div class="line">
-        <label class="field grow"><span>Product</span><select class="select" bind:value={l.productId}>{#each stock.filter((r) => r.entityId === draft!.entityId) as r (r.productId)}<option value={r.productId}>{pname(r.productId)} — {fmtNum(r.held)} held</option>{/each}</select></label>
+        <label class="field grow"><span>Product</span><select class="select" bind:value={l.productId}>{#each here.filter((r) => r.entityId === draft!.entityId) as r (r.productId)}<option value={r.productId}>{pname(r.productId)} — {fmtNum(r.held)} held</option>{/each}</select></label>
         <label class="field"><span>Cases</span><input class="input num" type="number" min="1" max={heldOf(draft.entityId, l.productId)} bind:value={l.qty} /></label>
         {#if draft.lines.length > 1}<button class="btn btn-ghost btn-sm" onclick={() => draft!.lines.splice(i, 1)}>Remove</button>{/if}
       </div>
     {/each}
     <button class="btn btn-ghost btn-sm" onclick={() => draft!.lines.push({ productId: '', qty: null })}>Add a product</button>
+    {#if !here.length}<p class="caption">Nothing in stock at this warehouse.</p>{/if}
+    {#if road}<p class="caption">{road.name} · about {Math.round(road.stops.at(-1)!.plannedHours)} hours{ESTIMATED_ROUTES.includes(road.id) ? ', estimated' : ''}</p>{:else if road === null}<p class="error small">There is no route between these warehouses yet. Add it in Master data, Routes & checkpoints.</p>{/if}
     {#if err}<p class="error small" role="alert">{err}</p>{/if}
-    <div class="row"><button class="btn btn-primary" disabled={busy} onclick={raise}>Raise order</button><button class="btn btn-ghost" onclick={() => (draft = null)}>Cancel</button></div>
+    <div class="row"><button class="btn btn-primary" disabled={busy || !here.length} onclick={raise}>Raise order</button><button class="btn btn-ghost" onclick={() => (draft = null)}>Cancel</button></div>
   </section>
 {/if}
 

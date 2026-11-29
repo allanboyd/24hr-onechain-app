@@ -29,7 +29,7 @@ export const ADJUST_KINDS: { kind: StockAdjustKind; label: string; reason: strin
   { kind: 'found', label: 'Extra stock found', reason: 'Found', sign: 1 },
 ];
 export const CURRENCIES: Currency[] = ['USD', 'KES', 'UGX', 'TZS', 'RWF'];
-/** Re-export lane: Asie's Gisenyi warehouse → Yonas Juba (route "Rwanda → Juba"). */
+/** The transfer used when an older phone sends no destination: Gisenyi → Juba. */
 export const REEXPORT_ROUTE = 'r-kgl-juba';
 
 // ---- Access (roles document §7; docs/14 §2) ---------------------------------------------------------------------
@@ -40,8 +40,11 @@ export const seesWarehouse = (u: U, wh: ID) => isDirector(u) || (has(u, 'receive
 export const canRecordWarehouse = (u: U, wh: ID) => seesWarehouse(u, wh);
 /** Change or delete an expense: directors, or the person who recorded it (own warehouse). */
 export const canEditExpense = (u: U & { id?: ID }, e: Pick<WarehouseExpense, 'warehouseId' | 'byUserId'>) => isDirector(u) || (seesWarehouse(u, e.warehouseId) && !!u.id && e.byUserId === u.id);
-/** Raise / load a re-export from `wh`: the re-export planner of that warehouse (Asie). */
-export const canRaiseReexport = (u: U, wh: ID) => has(u, 'reexport') && u.warehouseIds.includes(wh);
+/** Raise / load a goods transfer from `wh`: the people of that warehouse; directors and the administrator (V3-21). */
+export const canRaiseReexport = (u: U, wh: ID) => isDirector(u) || (has(u, 'reexport', 'receiver') && u.warehouseIds.includes(wh));
+
+// V3-21: the roads between warehouses live in warehouse-routes.ts (small, so the apps' entry chunks don't grow)
+export * from './warehouse-routes';
 /** Who sees a re-export order: directors, Testfie (follow-up, Q3 to confirm), Asie (from her warehouse), Yonas (to his). */
 export const seesReexport = (u: U, o: Pick<ReexportOrder, 'fromWarehouseId' | 'toWarehouseId'>) =>
   isDirector(u) || has(u, 'truck_planner', 'fleet', 'operations') || (has(u, 'receiver', 'reexport') && (u.warehouseIds.includes(o.fromWarehouseId) || u.warehouseIds.includes(o.toWarehouseId)));

@@ -147,11 +147,22 @@ const adjs = await api.warehouse.adjustments();
 ok(adjs[0].reason === 'Count difference' && adjs.every((x) => x.warehouseId === 'w-juba'), 'adjustment history (newest first, own warehouse)');
 await as('u-testfie'); await rejects(api.warehouse.stock(), /403/, 'Testfie: no warehouse inventory');
 
+// ---- V3-21: any warehouse to any other -----------------------------------------------------------------------------------
+{
+  const { transferRoute, reverseStops, joinStops, canRaiseReexport } = await import('../src/money');
+  const whs = api.ref().warehouses;
+  for (const a of whs) for (const b of whs.filter((x) => x.id !== a.id)) { const r = transferRoute(api.ref().routes, a, b); ok(r && r.stops.every((s, i) => i === 0 || s.plannedHours > r.stops[i - 1].plannedHours), `route ${a.town} → ${b.town}, times go up (${r?.id})`); }
+  const R0 = api.ref().routes.find((r) => r.id === 'r-kgl-juba')!;
+  ok(JSON.stringify(reverseStops(reverseStops(R0.stops)).map((s) => [s.checkpointId, s.plannedHours])) === JSON.stringify(R0.stops.map((s) => [s.checkpointId, s.plannedHours])), 'there and back gives the same road and times');
+  ok(joinStops(reverseStops(R0.stops), R0.stops).at(-1)!.plannedHours === 2 * R0.stops.at(-1)!.plannedHours, 'joined roads add up');
+  const u = (roles: string[], warehouseIds: string[] = []) => ({ roles, warehouseIds }) as never;
+  ok(canRaiseReexport(u(['receiver'], ['w-juba']), 'w-juba') && !canRaiseReexport(u(['receiver'], ['w-juba']), 'w-kgl') && canRaiseReexport(u(['admin']), 'w-kgl') && canRaiseReexport(u(['director']), 'w-goma') && !['planner', 'truck_planner', 'loader', 'accounts', 'driver'].some((r) => canRaiseReexport(u([r], ['w-kgl']), 'w-kgl')), 'who sends: the warehouse itself, directors, the administrator');
+}
 // ---- B-03 re-export Asie → Yonas end to end ------------------------------------------------------------------------------
 await as('u-asie');
 const g0 = (await api.warehouse.stock({ warehouseId: 'w-kgl' })).find((r) => r.productId === 'p-b500' && r.entityId === 'e-btw')!;
 await rejects(api.reexports.create({ fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: g0.held + 1 }] }), /422/, 'cannot re-export more than held');
-await rejects(api.reexports.create({ fromWarehouseId: 'w-juba', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] }), /403/, 'not from a warehouse that is not hers');
+await rejects(api.reexports.create({ fromWarehouseId: 'w-juba', toWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] }), /403/, 'not from a warehouse that is not hers');
 const o = await api.reexports.create({ fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 120 }], note: 'QA re-export' });
 ok(o.status === 'Open' && o.toWarehouseId === 'w-juba' && o.routeId === 'r-kgl-juba' && /^ASIE-RX-/.test(o.ref) && o.followUpById === 'u-testfie', 'Asie raises ASIE-RX-… Gisenyi → Juba (follow-up Testfie, to confirm)', o);
 const lo = await api.reexports.load(o.id, { market: { company: 'Gisenyi Movers', reg: 'RAD 777Q', driverName: 'Jean Bosco', driverPhone: '+250788000111' }, loadedQty: { 'p-b500': 118 } });

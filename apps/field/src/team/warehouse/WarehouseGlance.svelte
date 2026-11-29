@@ -18,7 +18,7 @@
   let { user, incoming, rev = 0, onreceive, ontool }: { user: User; incoming: LegView[]; /** bump to reload (a warehouse sheet closed) */ rev?: number; onreceive: (v: LegView) => void; ontool: (t: 'expense' | 'stock' | 'reexport') => void } = $props();
 
   const has = (f: string) => !!user.features?.includes(f as never);
-  const isAsie = $derived(user.roles.includes('reexport'));
+  const isAsie = $derived(user.roles.includes('receiver') || user.roles.includes('reexport')); // any warehouse (V3-21)
   let stock = $state<WarehouseStockRow[] | null>(null);
   let spent = $state<WarehouseExpense[] | null>(null);
   let rx = $state<ReexportOrder[] | null>(null);

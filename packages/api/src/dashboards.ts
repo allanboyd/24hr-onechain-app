@@ -106,7 +106,7 @@ export const DASHBOARDS: DashDef[] = [
   d('stock-on-hand', 'C-P1-21', 'Stock on hand', 'warehouse', ['rcv', 'dir'], 'Which stock needs action — running out or not moving?', 'Stock-cover bands + bars against minimum', '#/stock'),
   d('stock-in-transit', 'C-P1-22', 'Stock in transit', 'warehouse', ['dir', 'rcv'], 'What is on the road to each warehouse, and when does it arrive?', 'Timeline of expected arrivals + totals per warehouse', '#/shipments'),
   d('warehouse-expenses', 'C-P1-23', 'Warehouse expenses', 'warehouse', ['rcv', 'dir'], 'What do the warehouses spend, by category and month?', 'Stacked monthly columns + category share', '#/warehouse-expenses'),
-  d('reexports', 'B-03', 'Goods transfers', 'warehouse', ['rx', 'rcv', 'dir'], 'Where are the Rwanda → Juba goods transfers?', 'Status list', '#/re-exports'),
+  d('reexports', 'B-03', 'Goods transfers', 'warehouse', ['rx', 'rcv', 'dir'], 'Where are the goods transfers between our warehouses?', 'Status list', '#/re-exports'),
   d('stock-movements', 'C-P2', 'Stock movements', 'warehouse', ['rcv', 'dir'], 'What came in and went out, and where is the balance heading?', 'Daily in and out columns with a running balance; movement log', '#/stock'),
   d('sales-summary', 'C-P1-24', 'Sales summary', 'sales', ['dir'], 'How do cash, credit and batch sales move; who and what sells most?', 'Stacked columns by month + ranked bars', '#/sales'),
   d('customer-balances', 'C-P1-25', 'Customer balances', 'sales', ['dir'], 'Who owes what, and how old is it?', 'Ageing stacked bars per customer', '#/sales?show=owed'),
@@ -1629,7 +1629,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
       id: o.id, ref: o.ref, status: o.status, from: n.warehouse(o.fromWarehouseId), to: n.warehouse(o.toWarehouseId), cases: sum(o.lines, (l) => l.loadedQty ?? l.qty), truck: o.truckId ? n.truck(o.truckId) : null,
       createdAt: o.createdAt, loadedAt: o.loadedAt ?? null, deliveredAt: o.deliveredAt ?? null, owner: o.followUpById ? people.get(o.followUpById) ?? null : null, shipmentId: o.shipmentId ?? null,
     }));
-    return out({ rows }, { definition: 'Goods transfers Rwanda → Juba raised from Asie\'s stock and acknowledged by Yonas. Follow-up owner to confirm (Q3).', unit: 'cases', period: null, freshness: newest((c.src.reexports ?? []).flatMap((o) => [o.createdAt, o.loadedAt, o.deliveredAt])), empty: !rows.length });
+    return out({ rows }, { definition: 'Goods transfers between our warehouses, raised by the one that sends them and acknowledged by the one that receives them. Follow-up owner to confirm (Q3).', unit: 'cases', period: null, freshness: newest((c.src.reexports ?? []).flatMap((o) => [o.createdAt, o.loadedAt, o.deliveredAt])), empty: !rows.length });
   },
   // C-P1-24 ----------------------------------------------------------------------------------------------------
   'sales-summary': (c) => {
