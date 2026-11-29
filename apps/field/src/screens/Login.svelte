@@ -5,6 +5,7 @@
   import { DEMO_PIN, ROLE_LABEL, WEB_URL, fieldRole, signIn } from '../lib';
   import { logoDark, logoLight } from '../brand';
   import Delete from '@lucide/svelte/icons/delete';
+  import Check from '@lucide/svelte/icons/check';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   let { onlogin }: { onlogin: (u: User) => void } = $props();
   const prefill = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('phone') || '' : '';
@@ -24,14 +25,18 @@
   const webHref = (p: string) => `${WEB_URL.replace(/\/?$/, '/')}?phone=${encodeURIComponent(p)}`;
   function next(e?: Event) { e?.preventDefault(); error = ''; if (phone.replace(/\D/g, '').length < 9) { error = 'Enter your phone number'; return; } step = 'pin'; }
   function pick(u: User) { phone = u.phone; next(); }
+  // BUG-6: a PIN has 4 to 6 digits (rules.ts secretError). Demo accounts have 4; otherwise six are sent at once, fewer with the tick.
+  const LEN = auth.demoUsers().length ? 4 : 6;
   async function key(d: string) {
     if (busy) return;
     haptic('tap'); error = '';
-    pin = d === 'del' ? pin.slice(0, -1) : (pin + d).slice(0, 4);
-    if (pin.length === 4) {
-      busy = true;
-      try { onlogin(await signIn(phone, pin)); } catch (e) { error = (e as Error).message; pin = ''; haptic('warning'); } finally { busy = false; }
-    }
+    pin = d === 'del' ? pin.slice(0, -1) : (pin + d).slice(0, LEN);
+    if (pin.length === LEN) await send();
+  }
+  async function send() {
+    if (busy || pin.length < 4) return;
+    busy = true;
+    try { onlogin(await signIn(phone, pin)); } catch (e) { error = (e as Error).message; pin = ''; haptic('warning'); } finally { busy = false; }
   }
 </script>
 <div class="wrap">
@@ -46,7 +51,7 @@
         <input class="input big" type="tel" inputmode="tel" autocomplete="tel" placeholder="+254 7xx xxx xxx" bind:value={phone} aria-invalid={!!error} /></label>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <button class="btn btn-primary btn-lg btn-block">Continue <ArrowRight size={20} /></button>
-      <div class="demo">
+      {#if field.length || office.length}<div class="demo">
         <div class="overline">Field · PIN {DEMO_PIN} · web password demo1234</div>
         {#each field as u (u.id)}
           {@const r = fieldRole(u)!}
@@ -64,17 +69,18 @@
             </div>
           {/each}
         {/if}
-      </div>
+      </div>{/if}
     </form>
   {:else}
     <div class="stack center">
       <h1>Enter your PIN</h1>
       <p class="muted">{phone} · <button class="link" onclick={() => { step = 'phone'; pin = ''; error = ''; }}>change</button></p>
-      <div class="dots" aria-label="{pin.length} of 4 digits entered">{#each [0, 1, 2, 3] as i}<span class:on={i < pin.length}></span>{/each}</div>
+      <div class="dots" aria-label="{pin.length} of {LEN} digits entered">{#each Array(LEN) as _, i}<span class:on={i < pin.length}></span>{/each}</div>
       <p class="error" role="alert">{error}</p>
       <div class="pad">
         {#each ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'] as d}
-          {#if d === ''}<span></span>
+          {#if d === '' && LEN > 4}<button type="button" class="ok" aria-label="Sign in" onclick={send} disabled={busy || pin.length < 4}><Check size={26} /></button>
+          {:else if d === ''}<span></span>
           {:else}<button type="button" aria-label={d === 'del' ? 'Delete' : d} onclick={() => key(d)} disabled={busy}>{#if d === 'del'}<Delete size={26} />{:else}{d}{/if}</button>{/if}
         {/each}
       </div>
@@ -101,5 +107,7 @@
   .dots span.on { background: var(--primary); border-color: var(--primary); }
   .pad { display: grid; grid-template-columns: repeat(3, 84px); gap: 14px; justify-content: center; }
   .pad button { width: 84px; height: 72px; border-radius: 18px; border: 0; background: var(--surface-sunken); color: var(--text); font: 600 28px var(--ff-body); display: grid; place-items: center; cursor: pointer; }
+  .pad .ok { background: var(--primary); color: var(--text-on-primary); }
+  .pad .ok:disabled { opacity: .35; }
   .pad button:active { background: var(--primary-subtle); }
 </style>
