@@ -15,7 +15,7 @@
   const go = (h: string) => (location.hash = h.replace(/^#/, ''));
 
   const cards = $derived(key === 'fleet-board' ? (d.cards ?? []).map((c: any): KanbanCard & { shipmentId?: string; where?: string; etaLabel?: string; updated?: string } => ({
-    id: c.id, column: c.column, title: c.title, group: c.group, subtitle: c.subtitle + (c.reexport ? ' · re-export' : ''),
+    id: c.id, column: c.column, title: c.title, group: c.group, subtitle: c.subtitle + (c.reexport ? ' · goods transfer' : ''),
     where: c.where, etaLabel: c.eta ? day(c.eta) : '', updated: c.lastUpdate ? ago(c.lastUpdate) : '',
     meta: `${c.where}${c.eta ? ` · ETA ${day(c.eta)}` : ''}${c.lastUpdate ? ` · update ${ago(c.lastUpdate)}` : ''}`, status: c.status, statusLabel: c.statusLabel, stale: c.stale, shipmentId: c.shipmentId,
   })) : []);

@@ -197,7 +197,7 @@
 <dialog class="sheet" bind:this={addDlg} aria-labelledby="add-title">
   <div class="body stack">
     <div><h3 id="add-title">Add truck to queue</h3><div class="caption">{lookup.supplier(lp)?.name}, {lookup.supplier(lp)?.city} — goes to the end of the line</div></div>
-    <div class="sel-seg" role="radiogroup" aria-label="Which truck">
+    <div class="sel-seg two" role="radiogroup" aria-label="Which truck">
       <button type="button" role="radio" aria-checked={addMode === 'known'} onclick={() => (addMode = 'known')}>Regular / known truck</button>
       <button type="button" role="radio" aria-checked={addMode === 'market'} onclick={() => (addMode = 'market')}>New market truck</button>
     </div>
@@ -260,4 +260,5 @@
   }
   .qwrap { margin-top: var(--space-3); }
   .pad { padding: var(--space-4) var(--space-5); margin: 0; }
+  .two { display: flex; } .two > button { flex: 1; min-width: 0; white-space: normal; text-align: center; line-height: 1.2; }
 </style>

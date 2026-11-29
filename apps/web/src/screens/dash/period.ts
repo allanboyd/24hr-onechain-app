@@ -7,7 +7,7 @@ export function utcDay(ms = Date.now()) {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
 
-export type PeriodKey = 'today' | '7' | '30' | 'month' | 'last-month' | '90' | 'ytd';
+export type PeriodKey = 'today' | '7' | '30' | 'month' | 'last-month' | '90' | 'ytd' | 'custom';
 export const DEFAULT_PERIOD: PeriodKey = '30';
 
 export const PERIODS: { key: PeriodKey; label: string; short: string; range: () => [number, number] }[] = [
@@ -20,6 +20,12 @@ export const PERIODS: { key: PeriodKey; label: string; short: string; range: () 
   { key: 'ytd', label: 'Year to date', short: 'This year', range: () => { const d = new Date(); return [Date.UTC(d.getUTCFullYear(), 0, 1), utcDay()]; } },
 ];
 
+/** A range picked by hand: both days count (the API's `to` is the day after). Empty or reversed dates fall back to one day. */
+export function customDates(from: string, to: string): { from: string; to: string } {
+  const a = from || to || iso(utcDay()), b = to || from || iso(utcDay());
+  const [x, y] = a <= b ? [a, b] : [b, a];
+  return { from: x, to: iso(Date.parse(`${y}T00:00:00Z`) + DAY) };
+}
 /** Inclusive calendar range as `from` / exclusive `to` date strings (what the dashboards API accepts). */
 export function datesOf(key: PeriodKey | string): { from: string; to: string } {
   const p = PERIODS.find((x) => x.key === key) ?? PERIODS[0];

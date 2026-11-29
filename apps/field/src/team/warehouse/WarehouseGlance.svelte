@@ -54,9 +54,9 @@
     { key: 'low' as Key, label: `${low.length} low`, tone: low.length ? 'danger' : 'neutral', icon: TrendingDown, show: !!stock },
     { key: 'over' as Key, label: `${over.length} overstock`, tone: over.length ? 'warning' : 'neutral', icon: PackageX, show: !!stock },
     { key: 'spent' as Key, label: `$${Math.round(spentUsd).toLocaleString('en-US')} · ${monthName}`, tone: 'neutral', icon: Receipt, show: !!spent },
-    { key: 'rx' as Key, label: `${openRx.length} re-export${openRx.length === 1 ? '' : 's'}`, tone: openRx.length ? 'info' : 'neutral', icon: ArrowRightLeft, show: isAsie && !!rx },
+    { key: 'rx' as Key, label: `${openRx.length} goods transfer${openRx.length === 1 ? '' : 's'}`, tone: openRx.length ? 'info' : 'neutral', icon: ArrowRightLeft, show: isAsie && !!rx },
   ].filter((c) => c.show));
-  const TITLE: Record<Key, string> = { sign: 'Waiting for your signature', way: 'On the way · by expected arrival', low: 'Running low · under 14 days', over: 'Overstock · over 60 days or not selling', spent: `Warehouse expenses · ${monthName}`, rx: 'Re-export orders' };
+  const TITLE: Record<Key, string> = { sign: 'Waiting for your signature', way: 'On the way · by expected arrival', low: 'Running low · under 14 days', over: 'Overstock · over 60 days or not selling', spent: `Warehouse expenses · ${monthName}`, rx: 'Goods transfers' };
   const name = (pid: string) => { const p = lookup.product(pid); return p ? `${p.brand} ${p.pack}` : pid; };
   const total = (v: LegView) => v.leg.lines.reduce((a, x) => a + x.loadedQty, 0);
   const byCat = $derived(Object.entries((spent ?? []).reduce<Record<string, number>>((a, e) => ((a[e.category] = (a[e.category] ?? 0) + e.amountUsd), a), {})).sort((a, b) => b[1] - a[1]));
@@ -98,11 +98,11 @@
       {:else if open === 'rx'}
         {#each openRx as o (o.id)}
           <li><button onclick={() => pick(() => ontool('reexport'))}><CompanyDot entityId={o.entityId} /><span class="grow"><strong>{o.ref}</strong><span class="caption">{cases(o.lines.reduce((a, l) => a + (l.loadedQty ?? l.qty), 0))} · to {warehouseLabel(o.toWarehouseId)}</span></span><span class="tag tone-{o.status === 'Open' ? 'warning' : 'info'}">{o.status === 'Open' ? 'To load' : o.status}</span><ChevronRight size={18} /></button></li>
-        {:else}<li class="none">No open re-export orders.</li>{/each}
+        {:else}<li class="none">No open goods transfers.</li>{/each}
       {/if}
     </ul>
     {#if open === 'spent'}<button class="btn btn-accent btn-lg btn-block" onclick={() => pick(() => ontool('expense'))}>Record an expense</button>{/if}
-    {#if open === 'rx'}<button class="btn btn-secondary btn-lg btn-block" onclick={() => pick(() => ontool('reexport'))}>Open re-exports</button>{/if}
+    {#if open === 'rx'}<button class="btn btn-secondary btn-lg btn-block" onclick={() => pick(() => ontool('reexport'))}>Open goods transfers</button>{/if}
   </Sheet>
 {/if}
 

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { destinationLabel } from './lib/planning';
   import { lookup, notifications, onChange } from '@btw/api';
   import { router, Toast, say } from '@btw/ui';
   import { session, restore, signOut, expire } from './lib/session.svelte';
@@ -25,6 +24,7 @@
   import LogOut from '@lucide/svelte/icons/log-out';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import { sidebar, toggleSidebar } from './lib/sidebar.svelte';
@@ -69,15 +69,6 @@
   const redirect = $derived(redirectOf(router.path));
   $effect(() => { if (redirect) location.replace(`#${redirect}`); });
   const matched = $derived(router.match(routes as any) as { route: WebRoute; params: Record<string, string> } | null);
-  // UA-02 / §17.7: show the user's data scope in words, not ids
-  const scope = $derived.by(() => {
-    if (!user) return '';
-    const parts = [
-      ...user.loadingPointIds.map((id) => `${lookup.supplier(id)?.code} ${lookup.supplier(id)?.city}`),
-      ...user.warehouseIds.map((id) => destinationLabel(id)),
-    ].filter(Boolean);
-    return parts.join(' · ');
-  });
   const visibleNav = $derived(navFor(user));
   const bellCount = $derived(unread > 99 ? '99+' : String(unread));
   const crumbs = $derived.by(() => {
@@ -93,6 +84,10 @@
     else if (!hit && path !== '/' && matched?.route.title) list.push({ href: here, label: matched.route.title, icon: home.icon });
     return list;
   });
+  // WA-9: back to the page before; opened straight on this page (a link), it goes Home
+  let steps = 0, last = router.path;
+  $effect(() => { if (router.path !== last) { last = router.path; steps++; } });
+  function goBack() { if (steps > 0) { steps = Math.max(0, steps - 2); history.back(); } else location.hash = `#${homeOf(user)}`; }
   const initials = $derived(user ? user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() : '');
   let scrolled = $state(false);
   $effect(() => { const on = () => (scrolled = scrollY > 4); on(); addEventListener('scroll', on, { passive: true }); return () => removeEventListener('scroll', on); });
@@ -177,6 +172,7 @@
           {#if isPhone ? !navOpen : sidebar.collapsed}<PanelLeftOpen size={16} />{:else}<PanelLeftClose size={16} />{/if}
         </button>
         <header class="top" class:scrolled>
+        {#if router.path.split('?')[0] !== '/'}<button class="ibtn back" onclick={goBack} aria-label="Back" title="Back"><ArrowLeft size={18} /></button>{/if}
         <div class="ptitle phone-only"><CompanyMark entityId={company.active === GROUP ? null : company.active} size={26} /><span class="pt">{crumbs.at(-1)?.label ?? ''}</span></div>
         <nav class="trail desk-only" aria-label="Breadcrumb">
           <ol>
@@ -190,8 +186,6 @@
             {/each}
           </ol>
         </nav>
-        <div class="grow desk-only"></div>
-        {#if scope}<span class="scope small" title="Your data scope">Scope: <strong>{scope}</strong></span>{/if}
         <button class="ibtn phone-only" onclick={() => (searchOpen = true)} aria-label="Search"><Search size={19} /></button>
         <button class="ibtn desk-only" onclick={toggleTheme} aria-label="Toggle theme">{#if theme.value === 'dark'}<Sun size={18} />{:else}<Moon size={18} />{/if}</button>
         <a class="ibtn bell" href="#/system/alerts" aria-label="Alerts{unread ? `, ${unread} unread` : ''}"><Bell size={18} />{#if unread}<span class="dotcount">{bellCount}</span>{/if}</a>
@@ -273,14 +267,14 @@
   .top.scrolled { box-shadow: var(--elevation-2); }
   .ibtn { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer; text-decoration: none; transition: background var(--motion-fast) var(--motion-easing), color var(--motion-fast) var(--motion-easing); }
   .ibtn:hover { background: var(--primary); color: var(--nav-strong); text-decoration: none; }
-  .trail { min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: thin; }
-  .trail ol { display: flex; align-items: center; gap: 2px; margin: 0; padding: 2px 0; list-style: none; width: max-content; }
+  .trail { min-width: 0; flex: 1; overflow: hidden; }
+  .trail ol { display: flex; align-items: center; gap: 2px; margin: 0; padding: 2px 0; list-style: none; min-width: 0; }
+  .trail li:last-child { min-width: 0; flex: 0 1 auto; } .trail li:last-child span { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 32px; } .trail li:last-child span :global(svg) { display: inline-block; vertical-align: -2px; margin-right: 5px; }
   .trail li { display: inline-flex; align-items: center; gap: 2px; color: var(--text-subtle); }
   .trail a, .trail span { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--text-muted); white-space: nowrap; text-decoration: none; }
   .trail a:hover { background: var(--primary); color: var(--nav-strong); }
   .trail a:hover :global(svg), .ibtn:hover :global(svg), .edge:hover :global(svg) { color: var(--nav-strong); }
   .trail [aria-current='page'] { color: var(--text); font-weight: 700; }
-  .scope { color: var(--text-muted); max-width: 32ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bell .dotcount { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center; background: var(--danger-solid); color: var(--text-on-danger); font: 700 10.5px/1 var(--ff-body); box-shadow: 0 0 0 2px var(--surface); }
   .acct { display: flex; align-items: center; gap: var(--space-2); padding: 4px 10px 4px 4px; margin-left: var(--space-1); border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
   a.acct { color: inherit; text-decoration: none; } a.acct:hover { border-color: var(--border-strong, var(--border)); text-decoration: none; }
@@ -301,7 +295,7 @@
     .nav-open .side { transform: none; box-shadow: var(--elevation-3); }
     .side-col { display: contents; }
     .scrim { display: block; }
-    .who, .scope { display: none; }
+    .who { display: none; }
     .acct { padding: 3px; }
     .frame { padding: var(--space-3) var(--space-3) 0; }
     .edge { left: 8px; }

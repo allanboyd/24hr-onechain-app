@@ -134,7 +134,7 @@ export function profitList(d: DirectorData): GList {
 // Transport fees (Testfie, directors): unpaid ageing and missing agreed prices
 // =====================================================================================================================
 const feeRow = (f: TransportFeeRow): GRow => ({
-  id: f.shipmentId, title: `${lookup.truck(f.truckId)?.reg ?? f.ref}${f.reexport ? ' · re-export' : ''}`,
+  id: f.shipmentId, title: `${lookup.truck(f.truckId)?.reg ?? f.ref}${f.reexport ? ' · goods transfer' : ''}`,
   meta: `${f.ref} · ${lookup.provider(f.providerId ?? '')?.name ?? 'Transporter'}`,
   meta2: f.loadedAt ? `Loaded ${dayLabel(f.loadedAt)} · ${plural(f.ageDays, 'day')} ago` : undefined,
   amount: f.balanceUsd != null ? usd(f.balanceUsd) : undefined,

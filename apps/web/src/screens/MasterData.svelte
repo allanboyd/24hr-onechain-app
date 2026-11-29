@@ -63,7 +63,7 @@
   const rcCols = $derived<Column<Rc>[]>([
     { key: 'name', label: 'Company', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
     { key: 'countries', label: 'Countries', value: (x) => x.countries.join(', ') },
-    { key: 'whs', label: 'Warehouses', value: (x) => r.warehouses.filter((w) => w.receivingCompanyId === x.id).map((w) => w.name).join(', ') || '-', class: 'small' },
+    { key: 'whs', label: 'Warehouses', value: (x) => r.warehouses.filter((w) => w.receivingCompanyId === x.id).map((w) => lookup.warehouse(w.id)?.name).join(', ') || '-', class: 'small' },
     { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },
     ...(acts ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: rcActs, mobile: 'actions' as const }] : []),
   ]);

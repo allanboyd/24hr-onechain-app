@@ -1,3 +1,4 @@
+import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
@@ -438,9 +439,9 @@ export class LogisticsService implements InboundHandler {
         if (l.damaged) await tx.insert(t.stockMoves).values({ entityId: sh.entityId, warehouseId: ack.warehouseId, productId: l.productId, kind: 'damaged', qty: l.damaged, at: ack.at, ref: sh.ref });
       }
       await this.derive(sh); await saveShipment(tx, sh);
-      auditNote({ recordType: 'ack', recordId: ack.id, summary: `${sh.ref} leg ${leg.seq} received at ${wh?.name ?? ''}`, entityId: sh.entityId });
+      auditNote({ recordType: 'ack', recordId: ack.id, summary: `${sh.ref} leg ${leg.seq} received at ${wh ? warehouseName(wh) : ''}`, entityId: sh.entityId });
       if (hasDiscrepancy) await this.notify.notify(tx, 'Delivery discrepancy', `${sh.ref} leg ${leg.seq}: ${input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`, `#/shipments/${sh.id}`, ['director', 'operations', 'accounts'], { email: true, entityId: sh.entityId });
-      else await this.notify.notify(tx, 'Delivery acknowledged', `${sh.ref} leg ${leg.seq} received in full at ${wh?.name ?? ''}`, `#/shipments/${sh.id}`, ['operations', 'fleet'], { entityId: sh.entityId });
+      else await this.notify.notify(tx, 'Delivery acknowledged', `${sh.ref} leg ${leg.seq} received in full at ${wh ? warehouseName(wh) : ''}`, `#/shipments/${sh.id}`, ['operations', 'fleet'], { entityId: sh.entityId });
       return { ...ack, signature: ack.signature ?? undefined, isFinal };
     });
     return res;
@@ -454,7 +455,7 @@ export class LogisticsService implements InboundHandler {
   /** Doc 08 §2: move goods on from the warehouse where `fromShipmentId` was received, as a NEW shipment.
    *  Stock leaves that warehouse now (transferOut) and posts into the next one on acknowledgement (transferIn). */
   async sendOn(p: Principal, fromShipmentId: string, input: { routeId: string; truckId: string; driverId: string; lines?: Leg['lines'] }) {
-    if (!has(p, ...TRIP_ROLES, 'reexport')) forbidden('Only the truck follow-up officer (or the re-export planner of that warehouse) sends goods on');
+    if (!has(p, ...TRIP_ROLES, 'reexport')) forbidden('Only the truck follow-up officer (or the goods transfer planner of that warehouse) sends goods on');
     if (typeof input?.routeId !== 'string' || typeof input.truckId !== 'string' || typeof input.driverId !== 'string') fail('Pick the route, truck and driver');
     const { bundle } = await this.ref.get();
     if (!bundle.trucks.some((x) => x.id === input.truckId)) fail('Unknown truck');
@@ -473,7 +474,7 @@ export class LogisticsService implements InboundHandler {
       if (stops[0].checkpointId !== prev.toId) fail('The onward route must start at the warehouse where the goods were received');
       const toWh = bundle.warehouses.find((w) => w.checkpointId === stops.at(-1)!.checkpointId);
       if (!toWh) fail('The onward route must end at a warehouse');
-      if ((toWh as { active?: boolean }).active === false) fail(`${toWh!.name} is not active`);
+      if ((toWh as { active?: boolean }).active === false) fail(`${warehouseName(toWh!)} is not active`);
       const [ack] = prev.ackId ? await tx.select().from(t.acks).where(eq(t.acks.id, prev.ackId)) : [];
       const want = input.lines ?? ack?.lines.map((l) => ({ productId: l.productId, loadedQty: l.received - l.damaged })) ?? prev.lines;
       if (!Array.isArray(want) || want.some((l) => typeof l?.productId !== 'string' || !Number.isInteger(l.loadedQty) || l.loadedQty < 0)) fail('Each line needs a product and a whole number of cases');
@@ -483,7 +484,7 @@ export class LogisticsService implements InboundHandler {
       for (const l of lines) {
         const [r] = await tx.select({ n: sql<number>`coalesce(sum(case when ${t.stockMoves.kind} in ('received','transferIn','adjustment') then ${t.stockMoves.qty} else -${t.stockMoves.qty} end), 0)::int` })
           .from(t.stockMoves).where(and(eq(t.stockMoves.entityId, from.entityId), eq(t.stockMoves.warehouseId, fromWh!.id), eq(t.stockMoves.productId, l.productId)));
-        if (l.loadedQty > (r?.n ?? 0)) fail(`Only ${r?.n ?? 0} cases of ${bundle.products.find((x) => x.id === l.productId)?.brand ?? l.productId} in stock at ${fromWh!.name}`, 422);
+        if (l.loadedQty > (r?.n ?? 0)) fail(`Only ${r?.n ?? 0} cases of ${bundle.products.find((x) => x.id === l.productId)?.brand ?? l.productId} in stock at ${warehouseName(fromWh!)}`, 422);
       }
       const at = Date.now();
       const refs = (await tx.select({ ref: t.shipments.ref }).from(t.shipments)).map((r) => +r.ref.split('-').at(-1)!);
@@ -497,8 +498,8 @@ export class LogisticsService implements InboundHandler {
       const leg = this.newLeg(sh, input.routeId, stops, input.truckId, input.driverId, at + 2 * H, lines);
       leg.status = 'Loaded';
       await this.derive(sh); await saveShipment(tx, sh);
-      auditNote({ recordType: 'shipment', recordId: sh.id, summary: `${sh.ref} from ${fromWh!.name} to ${toWh!.name}`, entityId: sh.entityId });
-      await this.notify.notify(tx, 'Goods sent on', `${sh.ref}: ${await this.ref.truckReg(input.truckId)} from ${fromWh!.name} to ${toWh!.name} (after ${from.ref})`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'loader', 'receiver'], { entityId: sh.entityId });
+      auditNote({ recordType: 'shipment', recordId: sh.id, summary: `${sh.ref} from ${warehouseName(fromWh!)} to ${warehouseName(toWh!)}`, entityId: sh.entityId });
+      await this.notify.notify(tx, 'Goods sent on', `${sh.ref}: ${await this.ref.truckReg(input.truckId)} from ${warehouseName(fromWh!)} to ${warehouseName(toWh!)} (after ${from.ref})`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'loader', 'receiver'], { entityId: sh.entityId });
       return sh;
     });
     void this.notify.pushToDriver(input.driverId, 'Trip assigned', `${await this.ref.truckReg(input.truckId)} · ${result.ref}. Slide “I’m leaving” when you depart.`, `#/trip/${result.legs[0].id}`);
@@ -560,7 +561,7 @@ export class LogisticsService implements InboundHandler {
       entity: ent ? pdfEntity(ent) : undefined,
       shipmentRef: sh.ref, legSeq: leg.seq, legCount: sh.legs.length, truckReg: bundle.trucks.find((x) => x.id === leg.truckId)?.reg ?? '', driverName: bundle.drivers.find((d) => d.id === leg.driverId)?.name,
       from: bundle.checkpoints.find((c) => c.id === leg.fromId)?.name ?? '', to: bundle.checkpoints.find((c) => c.id === leg.toId)?.name ?? '',
-      warehouse: wh?.name ?? '', receivingCompany: bundle.receivingCompanies.find((r) => r.id === sh.receivingCompanyId)?.name ?? '',
+      warehouse: wh ? warehouseName(wh) : '', receivingCompany: bundle.receivingCompanies.find((r) => r.id === sh.receivingCompanyId)?.name ?? '',
       receivedAt: a.at, receiverName: a.receiverName, finalDestination: a.warehouseId === sh.warehouseId,
       lines: a.lines.map((l) => ({ brand: product(l.productId)?.brand ?? l.productId, pack: product(l.productId)?.pack ?? '', expected: l.expected, received: l.received, damaged: l.damaged, remarks: l.remarks })),
       signature: a.signature?.startsWith('data:') || /^[a-f0-9]{40}\./.test(a.signature ?? '') ? a.signature : undefined,

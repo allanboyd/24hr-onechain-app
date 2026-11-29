@@ -12,7 +12,7 @@
 
   const f = reportFilters();
   let res = $state<DashResult | null>(null);
-  const w = watch(async () => { res = (await dashboards.get(['mgmt-cash'], apiFilter(f))).results['mgmt-cash'] ?? null; }, () => [f.values.wh, f.values.p]);
+  const w = watch(async () => { res = (await dashboards.get(['mgmt-cash'], apiFilter(f))).results['mgmt-cash'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtCash | undefined);
   const usd = (n: number | null | undefined) => (n == null ? '-' : `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`);
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));

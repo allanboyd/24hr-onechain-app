@@ -92,7 +92,7 @@
   <section class="card form-card" aria-label="Set a selling price">
     <h2 class="h4">{p?.brand} · {p?.pack} <span class="caption">{companyLabel(entityId)}</span></h2>
     <div class="form-grid">
-      <label class="field"><span>Applies to</span><select class="select" bind:value={form.warehouseId}><option value="">All warehouses (company price)</option>{#each whs as x (x.id)}<option value={x.id}>{x.name} only</option>{/each}</select></label>
+      <label class="field"><span>Applies to</span><select class="select" bind:value={form.warehouseId}><option value="">All warehouses (company price)</option>{#each whs as x (x.id)}<option value={x.id}>{lookup.warehouse(x.id)?.name} only</option>{/each}</select></label>
       <label class="field"><span>Price per case (USD)</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.price} /></label>
       <label class="field"><span>Effective from</span><input class="input" type="date" bind:value={form.from} /></label>
       <label class="field"><span>Note</span><input class="input" bind:value={form.note} maxlength="300" /></label>

@@ -82,6 +82,7 @@
       <div class="kinds" role="radiogroup" aria-label="What happened">
         {#each ADJUST_KINDS as k (k.kind)}<label class="sel-chip"><input type="radio" name="kind" value={k.kind} bind:group={kind} />{k.label}</label>{/each}
       </div>
+      {#if kind === 'found'}<p class="caption">Use this when you find cases that the system does not have, for example after moving pallets. They are added to the stock held.</p>{/if}
       <div class="form-grid">
         {#if kind === 'count'}
           <label class="field"><span>Cases counted</span><input class="input num" type="number" min="0" step="1" bind:value={counted} /></label>

@@ -72,7 +72,7 @@
     if (!draft) return;
     const lines = draft.lines.filter((l) => l.productId && l.qty).map((l) => ({ productId: l.productId, qty: Number(l.qty) }));
     busy = true; err = await attempt(() => reexports.create({ fromWarehouseId: fromWhs[0].id, entityId: draft!.entityId, lines, note: draft!.note || undefined })); busy = false;
-    if (!err) { say('Re-export order raised — load it when the truck is there'); draft = null; }
+    if (!err) { say('Goods transfer raised — load it when the truck is there'); draft = null; }
   }
   // load
   let loading = $state<{ o: ReexportOrder; mode: 'list' | 'market'; truckId: string; driverId: string; reg: string; company: string; driverName: string; driverPhone: string; qty: Record<string, number> } | null>(null);
@@ -90,15 +90,15 @@
   async function cancel(o: ReexportOrder) { if (!confirm(`Cancel ${o.ref}?`)) return; const e = await attempt(() => reexports.cancel(o.id, 'Cancelled from the web')); say(e || `${o.ref} cancelled`); }
 </script>
 
-<PageHeader overline="Logistics" title="Re-export orders" description="Goods re-exported from Gisenyi (Rwanda) to Juba." analysis="warehouse"
+<PageHeader overline="Logistics" title="Goods transfers" description="Goods transferred from Gisenyi (Rwanda) to Juba." analysis="warehouse"
   info="Asie raises an order from her Gisenyi stock and loads it at the warehouse (no prices). It ships as a new shipment with the order's reference and Yonas signs for it in Juba. Truck follow-up: Testfie (to confirm).">
-  {#snippet primary()}{#if raiser}<button class="btn btn-primary" onclick={newDraft} disabled={!stock.length}><Plus size={16} aria-hidden="true" />New re-export order</button>{/if}{/snippet}
+  {#snippet primary()}{#if raiser}<button class="btn btn-primary" onclick={newDraft} disabled={!stock.length}><Plus size={16} aria-hidden="true" />New goods transfer</button>{/if}{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
-<SummaryStrip {tiles} bind:value={f.values.show} param="show" label="Re-export orders summary" allValue="all" noun="orders" total={orders ? orders.length : null} shown={orders ? shown : null} {auto} labels={KEY} />
+<SummaryStrip {tiles} bind:value={f.values.show} param="show" label="Goods transfers summary" allValue="all" noun="orders" total={orders ? orders.length : null} shown={orders ? shown : null} {auto} labels={KEY} />
 
 {#if draft}
-  <section class="card form-card" aria-label="New re-export order">
+  <section class="card form-card" aria-label="New goods transfer">
     <h2 class="h4">From {fromWhs[0]?.name} to Juba · {ref().routes.find((r) => r.id === REEXPORT_ROUTE)?.name}</h2>
     <div class="form-grid">
       <label class="field"><span>Whose stock</span><select class="select" bind:value={draft.entityId} onchange={() => (draft!.lines = [{ productId: stock.find((r) => r.entityId === draft!.entityId)?.productId ?? '', qty: null }])}>{#each companies as e}<option value={e}>{companyLabel(e)}</option>{/each}</select></label>
@@ -139,10 +139,10 @@
 {/if}
 
 
-<DataTable id="reexports" label="Re-export orders" noun="orders" rows={orders ? listed : null} {columns} rowKey={(o) => o.id} initialSort={{ key: 'raised', dir: 'desc' }} filename="re-export-orders"
+<DataTable id="reexports" label="Goods transfers" noun="orders" rows={orders ? listed : null} {columns} rowKey={(o) => o.id} initialSort={{ key: 'raised', dir: 'desc' }} filename="re-export-orders"
   searchable searchPlaceholder="Order, note, product, truck…" {searchExtra} bind:search={tq.search.get, tq.search.set} bind:filters={tq.filters.get, tq.filters.set} bind:shown>
   {#snippet toolbar()}<select class="select" aria-label="Status" value={f.values.show || 'all'} onchange={(e) => f.set('show', e.currentTarget.value)}><option value="all">All statuses</option>{#each Object.entries(KEY) as [k, v]}<option value={k}>{v}</option>{/each}</select>{/snippet}
-  {#snippet empty()}{#if orders?.length}<EmptyState title="No re-export orders match these filters" icon={SearchX} compact><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState>{:else}<EmptyState title="No re-export orders yet" compact />{/if}{/snippet}
+  {#snippet empty()}{#if orders?.length}<EmptyState title="No goods transfers match these filters" icon={SearchX} compact><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState>{:else}<EmptyState title="No goods transfers yet" compact />{/if}{/snippet}
 </DataTable>
 
 {#snippet refCell(o: ReexportOrder)}<strong>{o.ref}</strong>{#if o.note}<div class="caption">{o.note}</div>{/if}{/snippet}

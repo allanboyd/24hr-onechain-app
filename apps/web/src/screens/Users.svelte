@@ -2,7 +2,7 @@
   import { DataTable, type Column } from '../components/page';
   // Users & devices: the people on the field app (giver / driver / receiver) and office staff; scopes (UA-02, §17.7);
   // PIN reset and remote sign-out of lost phones (MA-08).
-  import { ref, type User } from '@btw/api';
+  import { lookup, ref, type User } from '@btw/api';
   import Tabs from '../components/page/Tabs.svelte';
   const GROUP_LABEL = { all: 'Active', field: 'Field app', office: 'Office', inactive: 'Deactivated' } as const;
   import { Badge, ago, say } from '@btw/ui';
@@ -42,7 +42,7 @@
   function scopeText(u: AdminUser) {
     const parts = [
       ...u.loadingPointIds.map((id) => r.suppliers.find((s) => s.id === id)?.code),
-      ...u.warehouseIds.map((id) => r.warehouses.find((w) => w.id === id)?.name),
+      ...u.warehouseIds.map((id) => lookup.warehouse(id)?.name),
       ...(u.entityIds.length === r.entities.length ? ['All companies'] : u.entityIds.map((id) => r.entities.find((e) => e.id === id)?.code)),
       ...(u.pairs ?? []).map((p) => `${code(p.entityId)}–${code(p.supplierId)}`),
       ...((u.routeIds ?? []).length ? [`${u.routeIds!.length} route${u.routeIds!.length > 1 ? 's' : ''}`] : []),
@@ -137,7 +137,7 @@
     <div class="scopes">
       <fieldset><legend class="label">Companies</legend>{#each r.entities as e}<label class="check"><input type="checkbox" checked={form.entityIds.includes(e.id)} onchange={() => (form.entityIds = toggle(form.entityIds, e.id))} />{e.shortName || e.code}<span class="caption">{e.name}</span></label>{/each}</fieldset>
       <fieldset><legend class="label">Loading points {#if form.roles.includes('loader')}<span class="accent-text">· required</span>{/if}</legend>{#each r.suppliers as s}<label class="check"><input type="checkbox" checked={form.loadingPointIds.includes(s.id)} onchange={() => (form.loadingPointIds = toggle(form.loadingPointIds, s.id))} />{s.code}<span class="caption">{s.city}</span></label>{/each}</fieldset>
-      <fieldset><legend class="label">Warehouses {#if form.roles.includes('receiver')}<span class="accent-text">· required</span>{/if}</legend>{#each r.warehouses as wh}<label class="check"><input type="checkbox" checked={form.warehouseIds.includes(wh.id)} onchange={() => (form.warehouseIds = toggle(form.warehouseIds, wh.id))} />{wh.name}</label>{/each}</fieldset>
+      <fieldset><legend class="label">Warehouses {#if form.roles.includes('receiver')}<span class="accent-text">· required</span>{/if}</legend>{#each r.warehouses as wh}<label class="check"><input type="checkbox" checked={form.warehouseIds.includes(wh.id)} onchange={() => (form.warehouseIds = toggle(form.warehouseIds, wh.id))} />{lookup.warehouse(wh.id)?.name}</label>{/each}</fieldset>
     </div>
     <div class="scopes two">
       <fieldset><legend class="label">Buyer–supplier pairs <span class="caption">· none ticked = no pair limit</span></legend>

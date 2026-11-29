@@ -4,6 +4,7 @@
   //  · Sign-in and security: change their own password (web) or PIN (field app); the current one is asked; other sessions
   //    end and this one stays signed in. Signed-in phones, each with Sign out this phone.
   //  · Preferences on this device: theme, and the company the app opens in.
+  import { roleText } from '../../lib/roles';
   import { lookup, profile, ref, type MyDevice, type MyProfile, type User } from '@btw/api';
   import { ago, say } from '@btw/ui';
   import ErrorState from '../../components/ErrorState.svelte';
@@ -42,7 +43,7 @@
     if (!me) return [] as { label: string; value: string }[];
     const all = me.entityIds.length === 0 || me.entityIds.length === r.entities.length;
     return [
-      { label: 'Roles', value: me.roles.join(', ') || '-' },
+      { label: 'Roles', value: roleText(me.roles) || '-' },
       { label: 'Companies', value: all ? 'All companies' : me.entityIds.map((id) => companyLabel(id)).join(', ') },
       ...(me.warehouseIds.length ? [{ label: 'Warehouses', value: me.warehouseIds.map((id) => lookup.warehouse(id)?.name ?? id).join(', ') }] : []),
       ...(me.loadingPointIds.length ? [{ label: 'Loading points', value: me.loadingPointIds.map((id) => lookup.supplier(id)?.code ?? id).join(', ') }] : []),

@@ -177,7 +177,7 @@
       {/each}
       <li class="end"><span class="dot"></span><div><div class="caption">Final warehouse</div><strong>{destinationLabel(sh.warehouseId)}</strong></div></li>
     </ol>
-    {#if atWarehouse && mayOnward}<p class="small note">Goods are in stock at <strong>{atWarehouse}</strong>. {last?.toId === finalCp ? 'To move them further (e.g. on to Goma or a re-export), send them on as a new shipment.' : 'Send them on as a new shipment when the next truck is ready.'}</p>{/if}
+    {#if atWarehouse && mayOnward}<p class="small note">Goods are in stock at <strong>{atWarehouse}</strong>. {last?.toId === finalCp ? 'To move them further (e.g. on to Goma or a goods transfer), send them on as a new shipment.' : 'Send them on as a new shipment when the next truck is ready.'}</p>{/if}
   </section>
 
   <div class="stack">

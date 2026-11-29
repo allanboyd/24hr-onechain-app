@@ -8,6 +8,7 @@
 // Scope: `scopeSource` cuts the company-wide data down to what one person may see (roles document §7, access.ts / money.ts),
 // then `narrow` applies the dashboard filters (company, supplier, route, warehouse, product, date range).
 import { DAY, H, etaOf, featuresFor, hasFeature, fxFor } from './rules';
+import { warehouseName } from './names';
 import { resolvePeriod, scopeReportData, planningReport, plannedVsActual, PV_METHOD, type ReportData, type PvMeasures, type PvFlag } from './reports';
 import { performanceReport, PERFORMANCE_METHOD, type PerformanceReport } from './performance';
 import * as M from './money';
@@ -33,7 +34,7 @@ export const DASH_GROUPS: { key: DashGroup; label: string; blurb: string }[] = [
   { key: 'fleet', label: 'Fleet', blurb: 'Every truck by status, delays, issues, driver updates, border waits' },
   { key: 'fees', label: 'Truck expenses & fees', blurb: 'Agreed price vs actual, fee payments, unpaid fees, expenses per truck' },
   { key: 'deliveries', label: 'Deliveries', blurb: 'Incoming trucks, received / damaged / short, delivery losses' },
-  { key: 'warehouse', label: 'Warehouse', blurb: 'Stock on hand and cover, stock on the road, warehouse expenses, re-exports' },
+  { key: 'warehouse', label: 'Warehouse', blurb: 'Stock on hand and cover, stock on the road, warehouse expenses, goods transfers' },
   { key: 'sales', label: 'Sales', blurb: 'Cash / credit / batch sales, top products and customers, balances' },
   { key: 'admin', label: 'Admin & alerts', blurb: 'Alerts centre, users and logins, audit log' },
 ];
@@ -74,7 +75,7 @@ export const DASHBOARDS: DashDef[] = [
   { key: 'mgmt-plans', id: 'M-03', title: 'Plans and orders', group: 'management', who: ['dir'], features: ['reports'], question: 'Are we ordering what we planned, by month and by brand?', visual: 'KPIs, planned vs PO issued by month, by brand', link: '#/management/plans' },
   { key: 'mgmt-overview', id: 'M-01', title: 'Overview', group: 'management', who: ['dir'], features: ['reports'], question: 'How does the company make profit, and what needs action first?', visual: 'KPI cards with sparklines, profit waterfall, act-on-these-first, sales and profit by month and warehouse, where each $100 went, best and weakest brands', link: '#/management/overview' },
   d('director-today', 'C-05', 'Today', 'home', ['dir'], 'What needs a director\'s decision today, and where does the business stand?', 'KPI strip with sparklines, daily sales and profit, decision list, stock health, sales by company / warehouse, top products'),
-  d('warehouse-today', 'C-05b', 'Warehouse today', 'home', ['rcv', 'dir'], 'What do I sign, what arrives this week, and what is running out?', 'Tiles: to sign, arriving, stock at risk, losses; re-exports for Asie', '#/shipments'),
+  d('warehouse-today', 'C-05b', 'Warehouse today', 'home', ['rcv', 'dir'], 'What do I sign, what arrives this week, and what is running out?', 'Tiles: to sign, arriving, stock at risk, losses; goods transfers for Asie', '#/shipments'),
   d('order-this-week', 'C-05c', 'Order this week', 'home', ['kab', 'dir'], 'What should we order this week, and by when?', 'Suggested orders by urgency with cases, supplier and order-by date', '#/pos/new'),
   d('exec-overview', 'C-P1-01', 'Executive overview', 'business', ['dir'], 'Where does the business stand today?', 'KPI scorecard + exception list', '#/notifications'),
   d('combined-performance', 'C-P1-02', 'Combined performance', 'business', ['dir'], 'Quantity, landed cost, sales, profit and margin at product / warehouse / company / business level', 'Link card + level report', '#/performance'),
@@ -105,7 +106,7 @@ export const DASHBOARDS: DashDef[] = [
   d('stock-on-hand', 'C-P1-21', 'Stock on hand', 'warehouse', ['rcv', 'dir'], 'Which stock needs action — running out or not moving?', 'Stock-cover bands + bars against minimum', '#/stock'),
   d('stock-in-transit', 'C-P1-22', 'Stock in transit', 'warehouse', ['dir', 'rcv'], 'What is on the road to each warehouse, and when does it arrive?', 'Timeline of expected arrivals + totals per warehouse', '#/shipments'),
   d('warehouse-expenses', 'C-P1-23', 'Warehouse expenses', 'warehouse', ['rcv', 'dir'], 'What do the warehouses spend, by category and month?', 'Stacked monthly columns + category share', '#/warehouse-expenses'),
-  d('reexports', 'B-03', 'Re-export orders', 'warehouse', ['rx', 'rcv', 'dir'], 'Where are the Rwanda → Juba re-exports?', 'Status list', '#/re-exports'),
+  d('reexports', 'B-03', 'Goods transfers', 'warehouse', ['rx', 'rcv', 'dir'], 'Where are the Rwanda → Juba goods transfers?', 'Status list', '#/re-exports'),
   d('stock-movements', 'C-P2', 'Stock movements', 'warehouse', ['rcv', 'dir'], 'What came in and went out, and where is the balance heading?', 'Daily in and out columns with a running balance; movement log', '#/stock'),
   d('sales-summary', 'C-P1-24', 'Sales summary', 'sales', ['dir'], 'How do cash, credit and batch sales move; who and what sells most?', 'Stacked columns by month + ranked bars', '#/sales'),
   d('customer-balances', 'C-P1-25', 'Customer balances', 'sales', ['dir'], 'Who owes what, and how old is it?', 'Ageing stacked bars per customer', '#/sales?show=owed'),
@@ -329,7 +330,7 @@ function names(src: DashSource) {
     category: (id: ID) => P.get(id)?.category ?? 'other',
     truck: (id: ID) => T.get(id)?.reg ?? id, truckProvider: (id: ID) => T.get(id)?.providerId ?? null,
     route: (id: ID) => R.get(id)?.name ?? id, stops: (id: ID) => R.get(id)?.stops ?? [],
-    warehouse: (id: ID) => W.get(id)?.name ?? id, warehouseCp: (id: ID) => W.get(id)?.checkpointId,
+    warehouse: (id: ID) => { const w = W.get(id); return w ? warehouseName(w) : id; }, warehouseCp: (id: ID) => W.get(id)?.checkpointId,
     supplier: (id: ID) => { const s = S.get(id); return s ? `${s.code} ${s.city}` : id; },
     checkpoint: (id?: ID) => (id ? C.get(id)?.name ?? id : ''), checkpointKind: (id: ID) => C.get(id)?.kind,
     provider: (id?: ID | null) => (id ? Pv.get(id)?.name ?? id : 'Unknown provider'), driver: (id: ID) => D.get(id)?.name ?? '',
@@ -468,11 +469,11 @@ function alerts(c: Ctx): DashAlert[] {
       if (lost <= 0) continue;
       const share = exp ? lost / exp : 0; const sh = c.src.shipments.find((s) => s.id === a.shipmentId);
       const reasons = [...new Set(a.lines.filter((l) => l.reason).map((l) => l.reason))].join(', ');
-      out.push({ id: `loss-${a.id}`, kind: 'Shortage / damage', severity: share >= 0.02 || lost >= 50 ? 'high' : 'medium', impact: lost >= 50 ? 'High' : 'Medium', title: `${lost} cases short or damaged — ${sh?.ref ?? a.shipmentId}`, detail: `${n.warehouse(a.warehouseId)}${reasons ? ` · ${reasons}` : ' · no reason given'}`, owner: receiverOf(c, a.warehouseId) ?? a.receiverName, due: iso(t(a.at) + 2 * DAY), status: 'Awaiting review', href: `#/shipments/${a.shipmentId}`, at: a.at });
+      out.push({ id: `loss-${a.id}`, kind: 'Shortage / damage', severity: share >= 0.02 || lost >= 50 ? 'high' : 'medium', impact: lost >= 50 ? 'High' : 'Medium', title: `${lost} cases short or damaged · ${sh?.ref ?? a.shipmentId}`, detail: `${n.warehouse(a.warehouseId)}${reasons ? ` · ${reasons}` : ' · no reason given'}`, owner: receiverOf(c, a.warehouseId) ?? a.receiverName, due: iso(t(a.at) + 2 * DAY), status: 'Awaiting review', href: `#/shipments/${a.shipmentId}`, at: a.at });
     }
     for (const x of c.src.fees ?? []) {
-      if (x.flag === 'red' || x.flag === 'amber') out.push({ id: `fee-${x.shipmentId}`, kind: 'Unpaid fee', severity: x.flag === 'red' ? 'high' : 'medium', impact: 'Medium', title: `Transport fee ${x.status.toLowerCase()} for ${x.ageDays} days — ${x.ref}`, detail: `${n.provider(x.providerId)} · balance USD ${Math.round(x.balanceUsd ?? 0).toLocaleString('en-US')}`, owner: 'Directors', due: x.loadedAt ? iso(t(x.loadedAt) + (c.raw.config?.fees?.redDays ?? 30) * DAY) : null, status: x.status, href: `#/transport-costs?q=${encodeURIComponent(x.ref)}`, at: x.loadedAt });
-      else if (x.status === 'Not recorded' && x.ageDays >= 2 && !x.reexport) out.push({ id: `agreed-${x.shipmentId}`, kind: 'Agreed price missing', severity: 'low', impact: 'Medium', title: `Agreed transport price not recorded — ${x.ref}`, detail: `${n.truck(x.truckId)} · loaded ${x.ageDays} d ago`, owner: tf, due: x.loadedAt ? iso(t(x.loadedAt) + DAY) : null, status: 'Not recorded', href: '#/trucks', at: x.loadedAt });
+      if (x.flag === 'red' || x.flag === 'amber') out.push({ id: `fee-${x.shipmentId}`, kind: 'Unpaid fee', severity: x.flag === 'red' ? 'high' : 'medium', impact: 'Medium', title: `Transport fee ${x.status.toLowerCase()} for ${x.ageDays} days · ${x.ref}`, detail: `${n.provider(x.providerId)} · balance USD ${Math.round(x.balanceUsd ?? 0).toLocaleString('en-US')}`, owner: 'Directors', due: x.loadedAt ? iso(t(x.loadedAt) + (c.raw.config?.fees?.redDays ?? 30) * DAY) : null, status: x.status, href: `#/transport-costs?q=${encodeURIComponent(x.ref)}`, at: x.loadedAt });
+      else if (x.status === 'Not recorded' && x.ageDays >= 2 && !x.reexport) out.push({ id: `agreed-${x.shipmentId}`, kind: 'Agreed price missing', severity: 'low', impact: 'Medium', title: `Agreed transport price not recorded · ${x.ref}`, detail: `${n.truck(x.truckId)} · loaded ${x.ageDays} d ago`, owner: tf, due: x.loadedAt ? iso(t(x.loadedAt) + DAY) : null, status: 'Not recorded', href: '#/trucks', at: x.loadedAt });
     }
     for (const p of poFacts(c)) {
       if (p.stage === 'Delivered' || p.daysWaiting === null || p.daysWaiting < 3) continue;
@@ -1130,7 +1131,7 @@ function warehouseToday(c: Ctx): Out {
     reexports,
   };
   return out(data, {
-    definition: `Arrived trucks waiting for your signature, trucks expected in the next 7 days, products at or below ${COVER.min} days of cover (at risk ≤ 7 days), and cases damaged or short on acknowledgements of the last 30 days. Quantities only. Re-exports = open Rwanda → Juba orders (Asie).`,
+    definition: `Arrived trucks waiting for your signature, trucks expected in the next 7 days, products at or below ${COVER.min} days of cover (at risk ≤ 7 days), and cases damaged or short on acknowledgements of the last 30 days. Quantities only. Goods transfers = open Rwanda → Juba orders (Asie).`,
     unit: 'cases · trucks', period: { from: iso(c.now), to: iso(weekEnd), label: 'Today · arrivals this week' },
     freshness: newest(c.src.shipments.flatMap((s) => s.legs.map(lastUpdate)), c.src.acks.map((a) => a.at), (c.src.reexports ?? []).map((o) => o.createdAt)),
     empty: !signRows.length && !arrivingRows.length && !items.length && !acks.length && !(reexports?.open),
@@ -1599,7 +1600,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
   'stock-on-hand': (c) => {
     const items = stockItems(c);
     return out({ items: items.map((x) => ({ ...x, min: COVER.min, max: COVER.max })), totalHeld: sum(items, (x) => Math.max(0, x.held)), noSales: items.filter((x) => x.cover === null).length }, {
-      definition: `Cases held now per product (all your warehouses unless filtered): received + transfers in − damaged − sent on / re-exported − sold − moved out ± counts. Days of cover = held ÷ average daily sales of the last 30 days; minimum ${COVER.min} days, slow above ${COVER.max} days (to confirm per category). No sales = no cover figure.`,
+      definition: `Cases held now per product (all your warehouses unless filtered): received + transfers in − damaged − sent on / transferred − sold − moved out ± counts. Days of cover = held ÷ average daily sales of the last 30 days; minimum ${COVER.min} days, slow above ${COVER.max} days (to confirm per category). No sales = no cover figure.`,
       unit: 'cases · days', period: { from: iso(c.now - 30 * DAY), to: iso(c.now), label: 'Now · sales speed over 30 days' }, freshness: newest(c.src.moves.map((m) => m.at)), empty: !items.length,
     });
   },
@@ -1627,7 +1628,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
       id: o.id, ref: o.ref, status: o.status, from: n.warehouse(o.fromWarehouseId), to: n.warehouse(o.toWarehouseId), cases: sum(o.lines, (l) => l.loadedQty ?? l.qty), truck: o.truckId ? n.truck(o.truckId) : null,
       createdAt: o.createdAt, loadedAt: o.loadedAt ?? null, deliveredAt: o.deliveredAt ?? null, owner: o.followUpById ? people.get(o.followUpById) ?? null : null, shipmentId: o.shipmentId ?? null,
     }));
-    return out({ rows }, { definition: 'Re-export orders Rwanda → Juba raised from Asie\'s stock and acknowledged by Yonas. Follow-up owner to confirm (Q3).', unit: 'cases', period: null, freshness: newest((c.src.reexports ?? []).flatMap((o) => [o.createdAt, o.loadedAt, o.deliveredAt])), empty: !rows.length });
+    return out({ rows }, { definition: 'Goods transfers Rwanda → Juba raised from Asie\'s stock and acknowledged by Yonas. Follow-up owner to confirm (Q3).', unit: 'cases', period: null, freshness: newest((c.src.reexports ?? []).flatMap((o) => [o.createdAt, o.loadedAt, o.deliveredAt])), empty: !rows.length });
   },
   // C-P1-24 ----------------------------------------------------------------------------------------------------
   'sales-summary': (c) => {

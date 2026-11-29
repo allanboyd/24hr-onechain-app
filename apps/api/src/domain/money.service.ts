@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
 import * as M from '@btw/api/money';
+import { warehouseName } from '@btw/api/names';
 import { performanceReport, type PerfFilter } from '@btw/api/performance';
 import { hasFeature, normReg, TRUCK_CASES, type StockMove } from '@btw/api/rules';
 import { orderAccess, seesPrices, seesShipment } from '@btw/api/access';
@@ -25,6 +26,7 @@ import { loadShipments, map, publicShipment, saveShipment, type ShipmentRow } fr
 
 type Q = typeof db | Tx;
 const H = 36e5;
+const whName = (w?: Parameters<typeof warehouseName>[0]) => (w ? warehouseName(w) : 'the warehouse');
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isoDay = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : undefined);
 
@@ -157,7 +159,7 @@ export class MoneyService {
     return { ...o, status: M.reexportStatus(o, sh) };
   }
   async listReexports(p: Principal) {
-    this.feat(p, 're-export', 'Re-export orders are for Asie, Yonas, the truck follow-up officer and the directors');
+    this.feat(p, 're-export', 'Goods transfers are for Asie, Yonas, the truck follow-up officer and the directors');
     const rows = (await db.select().from(t.reexportOrders).orderBy(desc(t.reexportOrders.createdAt))).map(toOrder).filter((o) => canSeeEntity(p, o.entityId) && M.seesReexport(p, o));
     const ships = new Map((await loadShipments(db, rows.map((o) => o.shipmentId).filter((x): x is string => !!x))).map((s) => [s.id, s]));
     const out = [];
@@ -167,7 +169,7 @@ export class MoneyService {
   private async order(p: Principal, id: string, q: Q = db) {
     const [r] = await q.select().from(t.reexportOrders).where(eq(t.reexportOrders.id, id));
     const o = r ? toOrder(r) : null;
-    if (!o || !canSeeEntity(p, o.entityId) || !M.seesReexport(p, o)) return notFound('Re-export order');
+    if (!o || !canSeeEntity(p, o.entityId) || !M.seesReexport(p, o)) return notFound('Goods transfer');
     return o;
   }
   async getReexport(p: Principal, id: string) { this.feat(p, 're-export'); return this.orderOut(await this.order(p, id)); }
@@ -180,19 +182,19 @@ export class MoneyService {
       if (seen.has(l.productId)) fail('Each product once per order'); seen.add(l.productId);
       if (!(Number.isInteger(l.qty) && l.qty > 0)) fail('Each line needs a whole number of cases above zero');
       const held = await this.held(q, entityId, fromWh, l.productId);
-      if (l.qty > held) fail(`Only ${held} cases of ${bundle.products.find((x) => x.id === l.productId)?.brand} in stock at ${bundle.warehouses.find((w) => w.id === fromWh)?.name}`);
+      if (l.qty > held) fail(`Only ${held} cases of ${bundle.products.find((x) => x.id === l.productId)?.brand} in stock at ${whName(bundle.warehouses.find((w) => w.id === fromWh))}`);
     }
   }
   async createReexport(p: Principal, input: ReexportInput) {
     this.feat(p, 're-export');
     const { bundle } = await this.ref.get();
     const from = bundle.warehouses.find((w) => w.id === input?.fromWarehouseId); if (!from) fail('Pick the warehouse the goods leave from');
-    if (!M.canRaiseReexport(p, from!.id)) forbidden('Re-export orders are raised by the re-export planner of that warehouse');
+    if (!M.canRaiseReexport(p, from!.id)) forbidden('Goods transfers are raised by the goods transfer planner of that warehouse');
     const routeId = typeof input.routeId === 'string' ? input.routeId : M.REEXPORT_ROUTE;
     const route = bundle.routes.find((r) => r.id === routeId); if (!route) fail('Route not found');
     const to = bundle.warehouses.find((w) => (input.toWarehouseId ? w.id === input.toWarehouseId : w.checkpointId === route!.stops.at(-1)!.checkpointId));
     if (!to || to.id === from!.id) fail('Pick the warehouse the goods go to');
-    if (route!.stops[0].checkpointId !== from!.checkpointId || route!.stops.at(-1)!.checkpointId !== to!.checkpointId) fail(`The route must run from ${from!.name} to ${to!.name}`);
+    if (route!.stops[0].checkpointId !== from!.checkpointId || route!.stops.at(-1)!.checkpointId !== to!.checkpointId) fail(`The route must run from ${warehouseName(from!)} to ${warehouseName(to!)}`);
     if (input.note !== undefined && input.note !== null && (typeof input.note !== 'string' || input.note.length > 500)) fail('Note must be text (500 characters at most)');
     const entityId = writeEntity(p, typeof input.entityId === 'string' ? input.entityId : null);
     const rc = bundle.receivingCompanies.find((x) => x.id === from!.receivingCompanyId)?.name ?? 'RX';
@@ -205,7 +207,7 @@ export class MoneyService {
         lines: input.lines.map((l) => ({ productId: l.productId, qty: l.qty })), status: 'Open', note: input.note?.trim() || null, createdById: p.id, createdAt: iso(), followUpById: testfie,
         truckId: typeof input.truckId === 'string' ? input.truckId : null, driverId: typeof input.driverId === 'string' ? input.driverId : null };
       await tx.insert(t.reexportOrders).values(row);
-      await this.notify.notify(tx, 'Re-export raised', `${row.ref}: ${row.lines.reduce((a, l) => a + l.qty, 0).toLocaleString('en-US')} cases ${from!.name} → ${to!.name}`, '#/re-exports', ['truck_planner', 'director'], { entityId });
+      await this.notify.notify(tx, 'Goods transfer raised', `${row.ref}: ${row.lines.reduce((a, l) => a + l.qty, 0).toLocaleString('en-US')} cases ${warehouseName(from!)} → ${warehouseName(to!)}`, '#/re-exports', ['truck_planner', 'director'], { entityId });
       return row;
     });
     auditNote({ recordType: 'reexport', recordId: o.id, entityId, summary: `${o.ref} raised`, after: { lines: o.lines } });
@@ -218,8 +220,8 @@ export class MoneyService {
     const result = await db.transaction(async (tx) => {
       const [r] = await tx.select().from(t.reexportOrders).where(eq(t.reexportOrders.id, id)).for('update');
       const o = r ? toOrder(r) : null;
-      if (!o || !canSeeEntity(p, o.entityId) || !M.seesReexport(p, o)) return notFound('Re-export order');
-      if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The re-export planner of that warehouse loads it');
+      if (!o || !canSeeEntity(p, o.entityId) || !M.seesReexport(p, o)) return notFound('Goods transfer');
+      if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The goods transfer planner of that warehouse loads it');
       if (o.status !== 'Open') fail('This order is already loaded', 409, 'state');
       if (input?.market) {
         const reg = normReg(input.market.reg);
@@ -256,18 +258,18 @@ export class MoneyService {
       const next = { status: 'Loaded', shipmentId: sh.id, truckId, driverId, loadedById: p.id, loadedAt: iso(at), lines: o.lines.map((l) => ({ ...l, loadedQty: lines.find((x) => x.productId === l.productId)!.qty })) };
       await tx.update(t.reexportOrders).set(next).where(eq(t.reexportOrders.id, id));
       const reg = input?.market ? normReg(input.market.reg) : bundle.trucks.find((x) => x.id === truckId)?.reg ?? '';
-      await this.notify.notify(tx, 'Re-export loaded', `${o.ref}: ${reg} loaded at ${bundle.warehouses.find((w) => w.id === o.fromWarehouseId)?.name} for ${to.name}`, `#/shipments/${sh.id}`, ['receiver', 'truck_planner', 'director'], { entityId: o.entityId });
+      await this.notify.notify(tx, 'Goods transfer loaded', `${o.ref}: ${reg} loaded at ${whName(bundle.warehouses.find((w) => w.id === o.fromWarehouseId))} for ${warehouseName(to)}`, `#/shipments/${sh.id}`, ['receiver', 'truck_planner', 'director'], { entityId: o.entityId });
       auditNote({ recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} loaded on ${reg}` });
       return { ...o, ...next, status: 'Loaded' as const };
     });
     if (input?.market) this.ref.invalidate();
-    void this.notify.pushToDriver(driverId!, 'Trip assigned', `${result.ref}: re-export to ${bundle.warehouses.find((w) => w.id === result.toWarehouseId)?.name}. Slide “I’m leaving” when you depart.`, `#/trip/${result.shipmentId}`);
+    void this.notify.pushToDriver(driverId!, 'Trip assigned', `${result.ref}: goods transfer to ${whName(bundle.warehouses.find((w) => w.id === result.toWarehouseId))}. Slide “I’m leaving” when you depart.`, `#/trip/${result.shipmentId}`);
     return result as ReexportOrder;
   }
   async cancelReexport(p: Principal, id: string, reason?: string) {
     this.feat(p, 're-export');
     const o = await this.order(p, id);
-    if (!(M.canRaiseReexport(p, o.fromWarehouseId) || isGlobal(p))) forbidden('Only the re-export planner or a director cancels it');
+    if (!(M.canRaiseReexport(p, o.fromWarehouseId) || isGlobal(p))) forbidden('Only the goods transfer planner or a director cancels it');
     if (o.status !== 'Open') fail('Only an order not loaded yet can be cancelled', 409, 'state');
     const note = [o.note, typeof reason === 'string' && reason.trim() ? `Cancelled: ${reason.trim().slice(0, 200)}` : 'Cancelled'].filter(Boolean).join(' · ');
     await db.update(t.reexportOrders).set({ status: 'Cancelled', note }).where(eq(t.reexportOrders.id, id));
@@ -453,7 +455,7 @@ export class MoneyService {
       if (cur) await tx.update(t.cashEntries).set(row).where(eq(t.cashEntries.id, cur.id)); else await tx.insert(t.cashEntries).values(row);
       // a company's new date and currency carry to its warehouse parts
       if (!input.warehouseId) for (const e of es.filter((x) => x.warehouseId)) await tx.update(t.cashEntries).set({ date, currency, fxRate: rate, amountUsd: Math.round((e.amount / rate) * 100) / 100 }).where(eq(t.cashEntries.id, e.id));
-      const where = input.warehouseId ? bundle.warehouses.find((w) => w.id === input.warehouseId)?.name : bundle.receivingCompanies.find((x) => x.id === input.receivingCompanyId)?.name;
+      const where = input.warehouseId ? whName(bundle.warehouses.find((w) => w.id === input.warehouseId)) : bundle.receivingCompanies.find((x) => x.id === input.receivingCompanyId)?.name;
       auditNote({ recordType: 'cash', recordId: row.id, summary: `Cash at start ${where}: ${currency} ${amount} on ${date}`, before: cur ?? null, after: row });
       return this.cashOut(row as typeof t.cashEntries.$inferSelect);
     });

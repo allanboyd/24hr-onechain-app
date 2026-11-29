@@ -1,5 +1,6 @@
 // In-browser mock backend. Mirrors the business rules the real server must enforce (§12: rules run on the server),
 // so screens built against it behave the same when switched to HTTP. State persists in localStorage.
+import { warehouseName } from '../names';
 import * as seed from './seed';
 import { buildHistory } from './history';
 import { buildPeriodPlans } from './period';
@@ -398,7 +399,7 @@ export function sendOn(fromShipmentId: ID, input: { routeId: ID; truckId: ID; dr
   for (const l of lines) db.stockMoves.push({ entityId: sh.entityId, warehouseId: fromWh.id, productId: l.productId, kind: 'transferOut', qty: l.loadedQty, at: iso(at), ref: sh.ref });
   const leg = addLeg(sh.id, input.routeId, input.truckId, input.driverId, at, lines);
   leg.status = 'Loaded'; sh.status = deriveShipmentStatus(sh);
-  notify('Goods sent on', `${sh.ref}: ${truckReg(input.truckId)} from ${fromWh.name} to ${toWh.name} (after ${from.ref})`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'receiver'], sh.entityId);
+  notify('Goods sent on', `${sh.ref}: ${truckReg(input.truckId)} from ${warehouseName(fromWh)} to ${warehouseName(toWh)} (after ${from.ref})`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'receiver'], sh.entityId);
   return sh;
 }
 

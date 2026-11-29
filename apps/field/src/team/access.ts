@@ -102,6 +102,6 @@ export function menuFor(u: User | null, pendingApprovals: number): Section[] {
 
 export const ROLE_NAME: Record<Role, string> = {
   director: 'Director', planner: 'Purchase planner · static data', fleet: 'Fleet follow-up', truck_planner: 'Truck follow-up', operations: 'Operations', accounts: 'Accounts', sales: 'Sales',
-  admin: 'Administrator', loader: 'Loader', receiver: 'Receiver', reexport: 'Re-export planner', driver: 'Driver',
+  admin: 'Administrator', loader: 'Loader', receiver: 'Receiver', reexport: 'Goods transfer planner', driver: 'Driver',
 };
 export const roleLabel = (u: User) => u.roles.map((r) => ROLE_NAME[r]).join(' · ');

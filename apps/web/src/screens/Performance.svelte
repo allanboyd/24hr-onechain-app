@@ -73,7 +73,7 @@
 <div class="filters">
   <label class="field"><span>Period</span><select class="select" bind:value={period}>{#each PERIODS as [k, l]}<option value={k}>{l}</option>{/each}</select></label>
   <label class="field"><span>Level</span><select class="select" bind:value={level}>{#each LEVELS as [k, l]}<option value={k}>{l}</option>{/each}</select></label>
-  <label class="field"><span>Warehouse</span><select class="select" bind:value={warehouseId}><option value="">All warehouses</option>{#each whs as x (x.id)}<option value={x.id}>{x.name}</option>{/each}</select></label>
+  <label class="field"><span>Warehouse</span><select class="select" bind:value={warehouseId}><option value="">All warehouses</option>{#each whs as x (x.id)}<option value={x.id}>{lookup.warehouse(x.id)?.name}</option>{/each}</select></label>
   <label class="field" style="min-width:120px"><span>Target margin %</span><input class="input num" type="number" min="0" max="90" step="1" bind:value={target} /></label>
 </div>
 
@@ -128,7 +128,7 @@
         {/if}
       </table>
     </div>
-    <p class="caption">Goods moved between our own warehouses (Gisenyi → Goma, re-exports to Juba) count once in company and business totals; their extra truck and warehouse costs stay. Click a row to open it in the pricing helper.</p>
+    <p class="caption">Goods moved between our own warehouses (Gisenyi → Goma, goods transfers to Juba) count once in company and business totals; their extra truck and warehouse costs stay. Click a row to open it in the pricing helper.</p>
   </DashboardPanel>
   {/if}
 
@@ -168,7 +168,7 @@
     <div class="table-wrap" style="max-height:420px">
       <table class="table">
         <thead><tr><th>Shipment</th><th>Truck</th><th>Warehouse</th><th>Company</th><th>Received</th><th class="num">Good cases</th><th class="num">Goods</th><th class="num">Truck</th><th class="num">Warehouse</th><th class="num">Total</th><th class="num">Per case</th></tr></thead>
-        <tbody>{#each trucks.slice(0, 150) as t (t.shipmentId)}<tr><td><a href="#/shipments/{t.shipmentId}">{t.ref}</a>{#if t.reexport}<div class="caption">re-export</div>{:else if t.transfer}<div class="caption">transfer</div>{/if}</td><td>{lookup.truck(t.truckId)?.reg ?? '—'}</td><td>{lookup.warehouse(t.warehouseId)?.name}</td><td>{companyLabel(t.entityId)}</td><td class="small">{t.at.slice(0, 10)}</td><td class="num">{fmtNum(t.good)}</td><td class="num">{fmtNum(t.goods)}</td><td class="num">{fmtNum(t.truck)}</td><td class="num">{fmtNum(t.warehouse)}</td><td class="num">{fmtNum(t.total)}</td><td class="num">{t.perUnit === null ? '—' : fmtNum(t.perUnit, 2)}</td></tr>{/each}</tbody>
+        <tbody>{#each trucks.slice(0, 150) as t (t.shipmentId)}<tr><td><a href="#/shipments/{t.shipmentId}">{t.ref}</a>{#if t.reexport}<div class="caption">goods transfer</div>{:else if t.transfer}<div class="caption">transfer</div>{/if}</td><td>{lookup.truck(t.truckId)?.reg ?? '—'}</td><td>{lookup.warehouse(t.warehouseId)?.name}</td><td>{companyLabel(t.entityId)}</td><td class="small">{t.at.slice(0, 10)}</td><td class="num">{fmtNum(t.good)}</td><td class="num">{fmtNum(t.goods)}</td><td class="num">{fmtNum(t.truck)}</td><td class="num">{fmtNum(t.warehouse)}</td><td class="num">{fmtNum(t.total)}</td><td class="num">{t.perUnit === null ? '—' : fmtNum(t.perUnit, 2)}</td></tr>{/each}</tbody>
       </table>
     </div>
   </DashboardPanel>

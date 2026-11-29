@@ -1,5 +1,6 @@
 // In-browser mock implementation of the client API (VITE_API=mock, the default).
 // http.ts implements the same exports against the real API; index.ts picks one. Screens import only '@btw/api'.
+import { placedWarehouse } from './names';
 import * as m from './mock/db';
 import * as seed from './mock/seed';
 import * as R from './rules';
@@ -94,7 +95,7 @@ export const lookup = {
   poRef: (poId: ID) => { ensure(); return m.db.pos.find((p) => p.id === poId)?.ref ?? '—'; },
   checkpoint: (id: ID) => seed.checkpoints.find((p) => p.id === id),
   route: (id: ID) => { ensure(); return m.db.routes.find((p) => p.id === id); },
-  warehouse: (id: ID) => seed.warehouses.find((p) => p.id === id),
+  warehouse: (id: ID) => placedWarehouse(seed.warehouses.find((p) => p.id === id)),
   company: (id: ID) => seed.receivingCompanies.find((p) => p.id === id),
   user: (id: ID) => allUsers().find((p) => p.id === id),
   price: (productId: ID) => seed.priceList.find((p) => p.productId === productId)?.price ?? 0,
@@ -394,7 +395,7 @@ const shipments0 = {
     ensure(); const from = m.db.shipments.find((s) => s.id === fromShipmentId && seesSh(s));
     if (!from) throw new Error('Shipment not found');
     const fromWh = seed.warehouses.find((w) => w.checkpointId === from.legs.at(-1)?.toId);
-    if (!A.canSendOn(me(), fromWh?.id ?? '')) throw forbid('Only the truck follow-up officer (or the re-export planner of that warehouse) sends goods on');
+    if (!A.canSendOn(me(), fromWh?.id ?? '')) throw forbid('Only the truck follow-up officer (or the goods transfer planner of that warehouse) sends goods on');
     const out = m.sendOn(from.id, input, Date.now() + 2 * 36e5);
     log('POST', `/shipments/${fromShipmentId}/send-on`, { recordType: 'shipment', recordId: out.id, entityId: out.entityId, summary: `${out.ref} from ${fromWh?.name ?? ''}` });
     return commit(out);

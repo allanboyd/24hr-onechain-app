@@ -23,7 +23,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="more" {onclick}>
     <a class="me" href="#/system/profile"><span class="av" aria-hidden="true">{initials}</span><span class="who"><strong>{user.name}</strong><span class="caption">{roleText(user.roles)} · My profile</span></span><ChevronRight size={18} aria-hidden="true" /></a>
-    <div class="co"><CompanySwitcher {user} /></div>
+    <div class="co"><CompanySwitcher {user} onlight /></div>
     <div class="tiles">
       {#each items as it, i (it.href + i)}{@const I = it.icon}
         <a href={it.href}><span class="ti"><I size={20} aria-hidden="true" /></span><span>{it.label}</span></a>

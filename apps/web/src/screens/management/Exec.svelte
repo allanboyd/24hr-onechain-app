@@ -11,7 +11,7 @@
 
   const f = reportFilters();
   let res = $state<DashResult | null>(null);
-  const w = watch(async () => { res = (await dashboards.get(['mgmt-exec'], apiFilter(f))).results['mgmt-exec'] ?? null; }, () => [f.values.wh, f.values.p]);
+  const w = watch(async () => { res = (await dashboards.get(['mgmt-exec'], apiFilter(f))).results['mgmt-exec'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtExec | undefined);
   const usd = (n: number | null | undefined, dp = 0) => (n == null ? '-' : `$${n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
   const pct = (n: number | null | undefined) => (n == null ? '-' : `${(n * 100).toFixed(1)}%`);

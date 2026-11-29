@@ -175,7 +175,7 @@ export function buildMoneyHistory(d: MoneyTarget, now = Date.now()) {
     if (state !== 'open') ship(o, t + DAY + 3 * H, truck[0], truck[1], state);
   };
   plan(today - 62 * DAY + 9 * H, 'e-btw', [['p-a300', 600], ['p-b500', 300]], 'Juba short of Tusker cans — top-up from Gisenyi', RX_TRUCK, 'delivered');
-  plan(today - 27 * DAY + 9 * H, 'e-btw', [['p-a300', 800]], 'Re-export before the Juba price change', RX_TRUCK, 'delivered');
+  plan(today - 27 * DAY + 9 * H, 'e-btw', [['p-a300', 800]], 'Goods transfer before the Juba price change', RX_TRUCK, 'delivered');
   plan(today - 3 * DAY + 8 * H, 'e-nud', [['p-c200', 400]], 'Juba trial order — Nihna Brand C (Konyo Konyo Traders)', RX_TRUCK, 'transit');
   plan(today - 0.3 * DAY, 'e-kivu', [['p-e330', 350]], 'Juba trial order — Kivu lager; load when a truck is free', ['', ''], 'open');
   d.reexports = orders;

@@ -5,6 +5,7 @@ import * as m from './db';
 import * as seed from './seed';
 import * as R from '../rules';
 import * as M from '../money';
+import { placedWarehouse, warehouseName } from '../names';
 import { performanceReport, type PerfFilter } from '../performance';
 import { buildMoneyHistory } from './money-history';
 import { mockSane } from './sanity';
@@ -27,7 +28,7 @@ export function fill() { if (!m.db.reexports) { buildMoneyHistory(m.db, m.db.bui
 const start = (c: Ctx) => { c.ensure(); fill(); };
 const feat = (c: Ctx, f: Parameters<typeof R.hasFeature>[1], msg = 'Not available for your role') => { if (!c.current || !R.hasFeature(c.current.roles, f)) throw c.httpErr(msg, 403); };
 const u = (c: Ctx) => ({ ...c.me(), id: c.current?.id });
-const wh = (id: ID) => seed.warehouses.find((w) => w.id === id);
+const wh = (id: ID) => placedWarehouse(seed.warehouses.find((w) => w.id === id));
 const day = () => new Date().toISOString().slice(0, 10);
 
 // ---- B-08 acknowledgement reasons -----------------------------------------------------------------------------------
@@ -126,7 +127,7 @@ export async function adjustments(c: Ctx, f: { warehouseId?: ID } = {}): Promise
 const orderOut = (o: ReexportOrder): ReexportOrder => ({ ...o, status: M.reexportStatus(o, o.shipmentId ? m.db.shipments.find((s) => s.id === o.shipmentId) : null) });
 const seesOrder = (c: Ctx, o: ReexportOrder) => c.inScope(o.entityId) && M.seesReexport(u(c), o);
 export async function listReexports(c: Ctx): Promise<ReexportOrder[]> {
-  start(c); feat(c, 're-export', 'Re-export orders are for Asie, Yonas, the truck follow-up officer and the directors');
+  start(c); feat(c, 're-export', 'Goods transfers are for Asie, Yonas, the truck follow-up officer and the directors');
   m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
   return c.wait((m.db.reexports ?? []).filter((o) => seesOrder(c, o)).map(orderOut).reverse());
 }
@@ -149,12 +150,12 @@ function checkLines(c: Ctx, entityId: ID, from: ID, lines: { productId: ID; qty:
 export async function createReexport(c: Ctx, input: ReexportInput): Promise<ReexportOrder> {
   start(c); feat(c, 're-export');
   const from = wh(input?.fromWarehouseId); if (!from) throw c.httpErr('Pick the warehouse the goods leave from', 422);
-  if (!M.canRaiseReexport(u(c), from.id)) throw c.httpErr('Re-export orders are raised by the re-export planner of that warehouse', 403);
+  if (!M.canRaiseReexport(u(c), from.id)) throw c.httpErr('Goods transfers are raised by the goods transfer planner of that warehouse', 403);
   const routeId = input.routeId ?? M.REEXPORT_ROUTE;
   const route = m.db.routes.find((r) => r.id === routeId); if (!route) throw c.httpErr('Route not found', 422);
   const to = seed.warehouses.find((w) => w.id === (input.toWarehouseId ?? '') || (!input.toWarehouseId && w.checkpointId === route.stops.at(-1)!.checkpointId));
   if (!to || to.id === from.id) throw c.httpErr('Pick the warehouse the goods go to', 422);
-  if (route.stops[0].checkpointId !== from.checkpointId || route.stops.at(-1)!.checkpointId !== to.checkpointId) throw c.httpErr(`The route must run from ${from.name} to ${to.name}`, 422);
+  if (route.stops[0].checkpointId !== from.checkpointId || route.stops.at(-1)!.checkpointId !== to.checkpointId) throw c.httpErr(`The route must run from ${warehouseName(from)} to ${warehouseName(to)}`, 422);
   const entityId = c.writeEntity(input.entityId ?? null);
   checkLines(c, entityId, from.id, input.lines);
   if (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 500)) throw c.httpErr('Note must be text (500 characters at most)', 422);
@@ -164,15 +165,15 @@ export async function createReexport(c: Ctx, input: ReexportInput): Promise<Reex
     lines: input.lines.map((l) => ({ productId: l.productId, qty: l.qty })), status: 'Open', note: input.note?.trim() || null, createdById: c.current!.id, createdAt: at,
     followUpById: seed.users.find((x) => x.roles.includes('truck_planner'))?.id ?? null, truckId: input.truckId ?? null, driverId: input.driverId ?? null };
   (m.db.reexports ??= []).push(o);
-  m.notify('Re-export raised', `${o.ref}: ${o.lines.reduce((a, l) => a + l.qty, 0).toLocaleString('en-US')} cases ${from.name} → ${to.name}`, `#/re-exports`, ['truck_planner', 'director'], entityId);
+  m.notify('Goods transfer raised', `${o.ref}: ${o.lines.reduce((a, l) => a + l.qty, 0).toLocaleString('en-US')} cases ${warehouseName(from)} → ${warehouseName(to)}`, `#/re-exports`, ['truck_planner', 'director'], entityId);
   c.log('POST', '/reexports', { recordType: 'reexport', recordId: o.id, entityId, summary: `${o.ref} raised`, after: { lines: o.lines } });
   return c.commit(o);
 }
 export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Promise<ReexportOrder> {
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
-  if (!o || !seesOrder(c, o)) throw c.httpErr('Re-export order not found', 404);
-  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The re-export planner of that warehouse loads it', 403);
+  if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
+  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The goods transfer planner of that warehouse loads it', 403);
   if (o.status !== 'Open') throw c.httpErr('This order is already loaded', 409);
   let truckId = input?.truckId, driverId = input?.driverId;
   if (input?.market) {
@@ -200,15 +201,15 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   const leg = m.addLeg(sh.id, o.routeId, truckId!, driverId!, at + 2 * 36e5, loaded.map((l) => ({ productId: l.productId, loadedQty: l.qty })));
   leg.status = 'Loaded'; sh.status = m.deriveShipmentStatus(sh);
   Object.assign(o, { status: 'Loaded', shipmentId: sh.id, truckId, driverId, loadedById: c.current!.id, loadedAt: new Date(at).toISOString(), lines: o.lines.map((l) => ({ ...l, loadedQty: lines.find((x) => x.productId === l.productId)!.qty })) });
-  m.notify('Re-export loaded', `${o.ref}: ${m.truckReg(truckId!)} loaded at ${from.name} for ${to.name}`, `#/shipments/${sh.id}`, ['receiver', 'truck_planner', 'director'], o.entityId);
+  m.notify('Goods transfer loaded', `${o.ref}: ${m.truckReg(truckId!)} loaded at ${warehouseName(from)} for ${warehouseName(to)}`, `#/shipments/${sh.id}`, ['receiver', 'truck_planner', 'director'], o.entityId);
   c.log('POST', `/reexports/${id}/load`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} loaded on ${m.truckReg(truckId!)}` });
   return c.commit(orderOut(o));
 }
 export async function cancelReexport(c: Ctx, id: ID, reason?: string): Promise<ReexportOrder> {
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
-  if (!o || !seesOrder(c, o)) throw c.httpErr('Re-export order not found', 404);
-  if (!(M.canRaiseReexport(u(c), o.fromWarehouseId) || A_isDirector(c))) throw c.httpErr('Only the re-export planner or a director cancels it', 403);
+  if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
+  if (!(M.canRaiseReexport(u(c), o.fromWarehouseId) || A_isDirector(c))) throw c.httpErr('Only the goods transfer planner or a director cancels it', 403);
   if (o.status !== 'Open') throw c.httpErr('Only an order not loaded yet can be cancelled', 409);
   o.status = 'Cancelled'; o.note = [o.note, reason ? `Cancelled: ${reason}` : 'Cancelled'].filter(Boolean).join(' · ');
   c.log('POST', `/reexports/${id}/cancel`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} cancelled` });
