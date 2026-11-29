@@ -48,6 +48,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-23 | PO steps with supplier confirmation, expected days (WA-31, WA-32) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-23` | V3-18 | set in the plan | |
 | V3-24 | Access: sales for warehouse managers, driver papers, roles (WA-33 to WA-35) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-24` | V3-18 | set in the plan | |
 | V3-25 | Compare the client's data workbook with master data (WA-36) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-25` | none | set in the plan | |
+| V3-26 | `pnpm live`: one command line tool to update the live server (set up, check, back up, update, roll back), human asked directly 29 Nov ([plan](plans/V3-26.md)) | 🔄 in progress | claude (release agent) | `v3/V3-26-live-cli` | none | `tools/live/**`, `docs/25-live-updates.md`, one script line in `package.json` | - |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -194,3 +195,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 26 Nov 2026 | claude | V3-16: new sign-in page and light by default; login.mjs checks the panel and light on a dark-mode device. |
 | 29 Nov 2026 | claude | Your note → V3-17 planned: one sidebar, Home is the Overview, Reports & analytics. Waiting for approval. |
 | 29 Nov 2026 | claude | V3-17 approved by the human in chat (tabs on one page) and started. Client feedback of 27 to 29 Nov listed in doc 24; rows V3-18 to V3-25 opened. |
+| 29 Nov 2026 | claude | V3-26 (`pnpm live`, updates the live server from a `live` copy of design-v3) asked directly by the human, built by a separate agent in its own worktree. |
