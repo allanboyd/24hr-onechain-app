@@ -1,13 +1,19 @@
 <script lang="ts">
   // V3-29: the sign-in page's scene: one truck, its side open so the goods show, driving an export route: loading point,
-  // border, warehouse. The scenery moves, the truck stays; the truck card's progress line (Login.svelte) runs on the same
+  // border, warehouse. V3-32: it stops and works: cases go on at the loading point, the barrier lifts at the border, cases
+  // come off at the warehouse. The scenery moves, the truck stays; the truck card's progress line (Login.svelte) runs on the same
   // clock (--trip). Drawn here, no image to load. Still when the device asks for less motion.
   let { logo = null }: { logo?: string | null } = $props();
   // pallets of cases seen through the open side: rows from the floor up, a little uneven, as a real load is
   const PALLETS = [4, 4, 3, 4].map((rows, i) => ({ x: 222 + i * 43, rows, tone: ['a', 'b', 'c', 'a'][i] }));
   const ROW = 19, COL = 13;
+  // cases waiting on the dock, and the same cases stacked at the warehouse: 4 wide, 3 high
+  const DOCK = Array.from({ length: 12 }, (_, i) => ({ x: (i % 4) * COL, y: -ROW * Math.floor(i / 4), tone: ['a', 'b', 'c', 'a'][i % 4], i }));
+  const before = PALLETS.map((_, i) => PALLETS.slice(0, i).reduce((a, p) => a + p.rows * 3, 0));
 </script>
 
+{#snippet box(tone: string)}<rect class="box" width="12" height="18" rx="1.5" /><rect class="cap" x="2" y="2.5" width="2" height="4" /><rect class="cap" x="5" y="2.5" width="2" height="4" /><rect class="cap" x="8" y="2.5" width="2" height="4" /><rect class="band" y="10" width="12" height="3" />{/snippet}
+{#snippet stack(x: number, kind: 'wait' | 'done')}<g transform="translate({x} 226)" class="st-{kind}"><rect class="pallet" x="-2" y="19" width="56" height="5" />{#each DOCK as d (d.i)}<g transform="translate({d.x} {d.y})"><g class="dock {kind} case {d.tone}" style="--i:{kind === 'wait' ? 11 - d.i : d.i}">{@render box(d.tone)}</g></g>{/each}</g>{/snippet}
 {#snippet sign(x: number, y: number, text: string, w: number)}<g transform="translate({x} {y})"><rect class="sign" x={-w / 2} y="-15" width={w} height="24" rx="6" /><text class="st" y="2">{text}</text></g>{/snippet}
 <svg class="scene" viewBox="0 0 640 310" preserveAspectRatio="xMidYMax slice" role="img" aria-label="A truck carrying cases of goods from the loading point, across the border, to the warehouse">
   <defs>
@@ -25,7 +31,6 @@
       <rect class="post" x="-74" y="58" width="8" height="194" /><rect class="post" x="66" y="58" width="8" height="194" />
       <rect class="gantry" x="-92" y="50" width="184" height="15" rx="4" />
       <rect class="bld2" x="246" y="176" width="38" height="76" rx="3" /><rect class="glass" x="252" y="186" width="26" height="22" rx="2" />
-      <g transform="translate(242 222) rotate(-78)"><rect class="arm" x="0" y="-4" width="126" height="8" rx="4" /><g class="stripe"><rect x="18" y="-4" width="16" height="8" /><rect x="52" y="-4" width="16" height="8" /><rect x="86" y="-4" width="16" height="8" /></g></g>
     </g>
     <!-- warehouse: wide shed with dock doors -->
     <g id="lt-ware">
@@ -39,11 +44,13 @@
 
   <g class="pass">
     <use href="#lt-load" x="290" /><use href="#lt-border" x="770" /><use href="#lt-ware" x="1250" /><use href="#lt-load" x="1690" />
+    <g transform="translate(1012 222)"><g class="barrier"><rect class="arm" x="0" y="-4" width="104" height="8" rx="4" /><g class="stripe"><rect x="18" y="-4" width="16" height="8" /><rect x="46" y="-4" width="16" height="8" /><rect x="74" y="-4" width="16" height="8" /></g></g></g>
+    {@render stack(548, 'wait')}{@render stack(1948, 'wait')}{@render stack(1508, 'done')}
     {@render sign(262, 72, 'Loading point', 118)}{@render sign(770, 36, 'Border', 68)}{@render sign(1250, 56, 'Warehouse', 92)}{@render sign(1662, 72, 'Loading point', 118)}
   </g>
 
   <rect class="road" x="0" y="250" width="640" height="60" /><rect class="kerb" x="0" y="250" width="640" height="3" />
-  <g class="dashes">{#each Array(13) as _, i}<rect x={i * 64} y="281" width="34" height="4" rx="2" />{/each}</g>
+  <g class="dashes">{#each Array(38) as _, i}<rect x={i * 56} y="281" width="34" height="4" rx="2" />{/each}</g>
 
   <g class="truck">
     <ellipse class="shade" cx="290" cy="254" rx="236" ry="7" />
@@ -55,7 +62,7 @@
       {#each PALLETS as p, i (i)}
         <rect class="pallet" x={p.x} y="209" width="40" height="5" />
         {#each Array(p.rows) as _, r}{#each Array(3) as _, c}
-          <g class="case {p.tone}" transform="translate({p.x + c * COL + .5} {190 - r * ROW})"><rect class="box" width="12" height="18" rx="1.5" /><rect class="cap" x="2" y="2.5" width="2" height="4" /><rect class="cap" x="5" y="2.5" width="2" height="4" /><rect class="cap" x="8" y="2.5" width="2" height="4" /><rect class="band" y="10" width="12" height="3" /></g>
+          <g class="case load {p.tone}" style="--i:{before[i] + r * 3 + c}" transform="translate({p.x + c * COL + .5} {190 - r * ROW})">{@render box(p.tone)}</g>
         {/each}{/each}
       {/each}
     </g>
@@ -103,14 +110,29 @@
   /* one clock for the whole trip; without motion the truck stands at the border */
   .pass { transform: translateX(-480px); }
   .rim { transform-box: fill-box; transform-origin: center; }
+  .st-wait, .st-done { opacity: 0; }
+  .barrier { transform: rotate(-78deg); }
   @media (prefers-reduced-motion: no-preference) {
-    .pass { animation: pass var(--trip, 28s) linear infinite; }
-    .dashes { animation: dash .64s linear infinite; }
-    .rim { animation: roll .95s linear infinite; }
+    .pass, .dashes { animation: pass var(--trip, 28s) infinite backwards; }
+    .rim { animation: roll var(--trip, 28s) infinite; }
+    .barrier { animation: lift var(--trip, 28s) infinite; }
     .truck { animation: ride 1.3s ease-in-out infinite; }
+    /* one case after the other: each starts a little later than the one before */
+    .load { animation: load var(--trip, 28s) linear infinite backwards; animation-delay: calc(var(--i) * .07s); }
+    .dock.wait { animation: wait var(--trip, 28s) linear infinite backwards; animation-delay: calc(var(--i) * .27s); }
+    .st-done { opacity: 1; }
+    .st-wait { animation: leave var(--trip, 28s) linear infinite; }
+    .st-done { animation: gone var(--trip, 28s) linear infinite; }
+    .dock.done { animation: done var(--trip, 28s) linear infinite backwards; animation-delay: calc(var(--i) * .27s); }
   }
-  @keyframes pass { from { transform: translateX(0); } to { transform: translateX(-1400px); } }
-  @keyframes dash { to { transform: translateX(-64px); } }
-  @keyframes roll { to { transform: rotate(360deg); } }
+  /* 0-16% loading, 16-40% on the road, 40-50% border, 50-74% on the road, 74-92% unloading, then back for the next load */
+  @keyframes pass { 0%, 16% { transform: translateX(0); animation-timing-function: ease-in-out; } 40%, 50% { transform: translateX(-480px); animation-timing-function: ease-in-out; } 74%, 92% { transform: translateX(-960px); animation-timing-function: ease-in-out; } 100% { transform: translateX(-1400px); } }
+  @keyframes roll { 0%, 16% { transform: rotate(0); animation-timing-function: ease-in-out; } 40%, 50% { transform: rotate(1481deg); animation-timing-function: ease-in-out; } 74%, 92% { transform: rotate(2962deg); animation-timing-function: ease-in-out; } 100% { transform: rotate(4320deg); } }
+  @keyframes lift { 0%, 44% { transform: rotate(0); } 48%, 70% { transform: rotate(-78deg); } 78%, 100% { transform: rotate(0); } }
+  @keyframes load { 0%, 1.5% { opacity: 0; } 2.2%, 76% { opacity: 1; } 76.7%, 100% { opacity: 0; } }
+  @keyframes wait { 0%, 1.5% { opacity: 1; } 2.2%, 60% { opacity: 0; } 61%, 100% { opacity: 1; } }
+  @keyframes done { 0%, 76% { opacity: 0; } 76.7%, 97% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes leave { 0%, 18% { opacity: 1; } 26%, 60% { opacity: 0; } 62%, 100% { opacity: 1; } }
+  @keyframes gone { 0%, 94% { opacity: 1; } 97%, 100% { opacity: 0; } }
   @keyframes ride { 50% { transform: translateY(-1.2px); } }
 </style>
