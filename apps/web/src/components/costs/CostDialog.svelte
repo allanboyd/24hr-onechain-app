@@ -4,8 +4,8 @@
   // Opened on a trip (row / drawer) or from the header action, where the trip is picked first. Every save goes through
   // withUnusualConfirm (amount sanity check) and the currency is always shown and chosen explicitly.
   import { withUnusualConfirm } from '@btw/api/amounts';
-  import { CURRENCIES } from '@btw/api/money';
-  import { finance, type CostKind, type Currency } from '@btw/api';
+  import { CURRENCIES, PAY_KINDS, PAY_METHODS } from '@btw/api/money';
+  import { finance, type CostKind, type Currency, type TripPayKind, type TripPayMethod } from '@btw/api';
   import { fmtNum, say } from '@btw/ui';
   import { attempt } from '../../lib/load.svelte';
   import { companyLabel } from '../../lib/companies';
@@ -30,6 +30,9 @@
 
   const trip = $derived(trips.find((t) => t.shipmentId === pick) ?? null);
   const payCost = $derived(trip?.costs.find((c) => c.id === costId) ?? null);
+  // V3-22: how it was paid
+  const today = new Date().toISOString().slice(0, 10);
+  let payKind = $state<TripPayKind>('Payment'), method = $state<TripPayMethod>('Bank transfer'), paidOn = $state(today), clearedOn = $state('');
   const TITLE: Record<CostAct, string> = { price: 'Record agreed price', expense: 'Trip expense', pay: 'Record payment' };
   const SAVED: Record<CostAct, string> = { price: 'Agreed price recorded', expense: 'Truck expense added', pay: 'Payment recorded' };
 
@@ -37,6 +40,7 @@
     const t = trip; err = '';
     amount = kind === 'pay' ? (t?.balanceUsd ?? null) : kind === 'price' ? (t?.agreed?.amount ?? null) : null;
     currency = (kind === 'price' && t?.agreed?.currency) || 'USD';
+    payKind = t?.paidAny ? 'Payment' : 'Deposit'; method = 'Bank transfer'; paidOn = today; clearedOn = '';
     docRef = ''; cost = 'Taxes & duties'; legId = t?.legs[0]?.id ?? '';
     costId = t?.costs.find((c) => c.kind === 'Transport')?.id ?? t?.costs[0]?.id ?? '';
     if (kind === 'pay' && t) { const c = t.costs.find((x) => x.id === costId); if (c && c.currency !== 'USD' && t.balanceUsd !== null) amount = Math.round(t.balanceUsd * (c.fxRate ?? 1) * 100) / 100; }
@@ -63,7 +67,7 @@
       const r = await withUnusualConfirm(async (confirmUnusual) => {
         if (kind === 'price') return finance.setAgreedPrice(t.shipmentId, { amount: amt, currency, docRef: docRef.trim() || undefined, confirmUnusual });
         if (kind === 'expense') return finance.addCost({ shipmentId: t.shipmentId, legId: legId || undefined, kind: cost, amount: amt, currency, docRef: docRef.trim() || undefined, entityId: t.entityId, confirmUnusual });
-        return finance.pay(t.shipmentId, payCost!.id, amt, docRef.trim(), PAY_THRESHOLD, { confirmUnusual });
+        return finance.pay(t.shipmentId, payCost!.id, amt, docRef.trim(), PAY_THRESHOLD, { confirmUnusual, kind: payKind, method, paidOn, clearedOn: clearedOn || undefined });
       });
       saved = !!r;
       pending = !!r && (r as { status?: string }).status === 'Pending approval';
@@ -99,6 +103,12 @@
         <label class="field"><span>Amount ({kind === 'pay' ? payCost?.currency ?? 'USD' : currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={amount} aria-label={kind === 'price' ? 'Agreed price' : 'Amount'} /></label>
         {#if kind !== 'pay'}<label class="field"><span>Currency</span><select class="select" bind:value={currency}>{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select></label>{/if}
         <label class="field"><span>{kind === 'pay' ? 'Payment reference (M-Pesa, bank TT…)' : 'Document reference'}</span><input class="input" bind:value={docRef} maxlength="120" placeholder={kind === 'pay' ? 'M-Pesa / bank ref' : ''} /></label>
+        {#if kind === 'pay'}
+          <label class="field"><span>Deposit or payment</span><select class="select" bind:value={payKind}>{#each PAY_KINDS as x}<option>{x}</option>{/each}</select></label>
+          <label class="field"><span>Paid by</span><select class="select" bind:value={method}>{#each PAY_METHODS as x}<option>{x}</option>{/each}</select></label>
+          <label class="field"><span>Date paid</span><input class="input" type="date" bind:value={paidOn} max={today} required /></label>
+          <label class="field"><span>Cleared on (if it has)</span><input class="input" type="date" bind:value={clearedOn} min={paidOn} max={today} /></label>
+        {/if}
       </div>
       {#if kind === 'pay' && payUsd > PAY_THRESHOLD}<div class="note warn small">Above USD {PAY_THRESHOLD}: this payment will wait for director approval before it counts as paid.</div>{/if}
     {/if}

@@ -141,6 +141,13 @@
       "when": 1795974015658,
       "tag": "0019_driver_papers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795975913977,
+      "tag": "0020_money_details",
+      "breakpoints": true
     }
   ]
 }

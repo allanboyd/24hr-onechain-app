@@ -10,7 +10,7 @@ import * as RP from './reports';
 import * as PO from './mock/po';
 import type {
   AckLine, AppConfig, AuditFilter, AuditPage, Checkpoint, EntityInput, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
-  DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
+  BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
 
@@ -427,6 +427,22 @@ export const inventory = {
   async stock() { ensure(); return wait(m.stock().filter((r) => inScope(r.entityId) && seesWh(r.warehouseId)).map(stockOut)); },
   async ledger(warehouseId: ID, productId: ID) { ensure(); if (!seesWh(warehouseId)) throw httpErr('Not available for your role', 403); return wait(m.db.stockMoves.filter((x) => inScope(x.entityId) && x.warehouseId === warehouseId && x.productId === productId).slice(-50).reverse()); },
 };
+/** V3-22: bank accounts (directors, administrator). */
+export const bankAccounts = {
+  async list(): Promise<BankAccount[]> { ensure(); if (!fullAccess(current?.roles ?? [])) throw forbid('Bank accounts are kept by the directors and the administrator'); return wait([...(m.db.bankAccounts ?? [])]); },
+  async save(id: ID | null, input: Partial<BankAccountInput>): Promise<BankAccount> {
+    ensure(); if (!fullAccess(current?.roles ?? [])) throw forbid('Bank accounts are kept by the directors and the administrator');
+    const M = await import('./money'); const all = (m.db.bankAccounts ??= []); const cur = all.find((x) => x.id === id);
+    const v = { active: true, ...cur, ...input } as BankAccountInput;
+    const err = M.bankAccountError(v, [...ref().entities, ...ref().receivingCompanies].map((x) => x.id)); if (err) throw httpErr(err, 422);
+    const key = (n: string) => n.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+    if (all.some((x) => x.id !== id && x.bank.toLowerCase() === v.bank.trim().toLowerCase() && key(x.number!) === key(v.number))) throw httpErr('That account is already listed', 409);
+    const row: BankAccount = { id: cur?.id ?? m.uid('ba'), companyId: v.companyId, bank: v.bank.trim(), branch: v.branch?.trim() || undefined, accountName: v.accountName.trim(), number: v.number.trim(), last4: M.last4(v.number), currency: v.currency, active: v.active !== false };
+    if (cur) Object.assign(cur, row); else all.push(row);
+    log('POST', '/warehouse/bank-accounts', { recordType: 'bank-account', recordId: row.id, summary: M.bankLabel(row) });
+    return commit(row);
+  },
+};
 // ---- Warehouse cash (V3-12 step 4) ---------------------------------------------------------------------------------
 const today10 = () => new Date().toISOString().slice(0, 10);
 export const cash = {
@@ -437,7 +453,7 @@ export const cash = {
     const whs = r.warehouses.filter((w) => M.seesWarehouse(me(), w.id));
     const es = m.db.cashEntries ?? [];
     return wait({ companies: M.cashCompanies(es, whs, r.receivingCompanies), transfers: es.filter((e) => e.kind === 'transfer' && !!e.warehouseId && whs.some((w) => w.id === e.warehouseId)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.at < b.at ? 1 : -1)),
-      canSetOpening: M.canSetOpening(current), canSend: whs.filter((w) => M.canSendCash(me(), w.id)).map((w) => w.id) });
+      canSetOpening: M.canSetOpening(current), canSend: whs.filter((w) => M.canSendCash(me(), w.id)).map((w) => w.id), accounts: (m.db.bankAccounts ?? []).filter((a) => a.active).map(M.maskBank) });
   },
   async setOpening(input: CashOpeningInput): Promise<CashEntry> {
     ensure();
@@ -473,10 +489,13 @@ export const cash = {
     if (!current || !M.canSendCash(me(), w.id)) throw forbid('Cash is sent by the warehouse\'s receiver or a director');
     const err = M.transferError(input, today10());
     if (err) throw Object.assign(new Error(err), { status: 422 });
+    const open = (m.db.bankAccounts ?? []).filter((a) => a.active), account = open.find((a) => a.id === input.bankAccountId);
+    if (input.bankAccountId ? !account : open.length > 0) throw Object.assign(new Error('Pick the bank account'), { status: 422 });
     const date = input.date ?? today10();
     const rate = input.currency === 'USD' ? 1 : R.fxFor(m.db.fxRates ?? seed.seedFxRates(), input.currency, `${date}T12:00:00Z`);
     const amount = Math.round(Number(input.amount) * 100) / 100;
     const e: CashEntry = { id: m.uid('ce'), kind: 'transfer', receivingCompanyId: w.receivingCompanyId, warehouseId: w.id, amount, currency: input.currency, fxRate: rate, amountUsd: Math.round((amount / rate) * 100) / 100,
+      bankAccountId: account?.id ?? null, bankAccount: account ? M.bankLabel(account) : undefined,
       date, reference: input.reference?.trim() || undefined, note: input.note?.trim() || undefined, slip: input.slipFileId ? { id: input.slipFileId, kind: 'receipt', name: input.slipName ?? 'Bank slip', url: input.slipUrl ?? undefined } : null, byUserId: current.id, at: new Date().toISOString() };
     (m.db.cashEntries ??= []).push(e);
     log('POST', '/warehouse/cash/transfers', { recordType: 'cash', recordId: e.id, summary: `${w.name}: sent ${e.currency} ${amount} to the company account${e.reference ? ` · ${e.reference}` : ''}`, after: e });
@@ -716,21 +735,30 @@ export const finance = {
     const x: TripCost = { ...c, currency, entityId: sh!.entityId, id: m.uid('cost'), fxRate: rate, amountUsd: Math.round((c.amount / rate) * 100) / 100 };
     m.db.costs.push(x); log('POST', '/finance/costs', { recordType: 'cost', recordId: x.id, entityId: x.entityId, summary: `${x.kind} ${x.currency} ${x.amount}${note}`, after: { kind: x.kind, amount: x.amount, currency: x.currency } }); return commit(x);
   },
-  async pay(shipmentId: ID, costId: ID, amount: number, reference: string, threshold = 500, opts: { confirmUnusual?: boolean } = {}) {
+  async pay(shipmentId: ID, costId: ID, amount: number, reference: string, threshold = 500, opts: { confirmUnusual?: boolean } & TripPayInfo = {}) {
     ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only the directors record payments', 403);
+    const info = { kind: opts.kind, method: opts.method, paidOn: opts.paidOn || undefined, clearedOn: opts.clearedOn || undefined };
+    const bad = (await import('./money')).payInfoError(info, new Date().toISOString().slice(0, 10)); if (bad) throw httpErr(bad, 422);
     const sh = m.db.shipments.find((x) => x.id === shipmentId); assertScope(sh?.entityId);
     const cost = m.db.costs.find((c) => c.id === costId);
     if (!cost || cost.shipmentId !== shipmentId || cost.entityId !== sh!.entityId) throw new Error('Pick a cost line of this trip');
     const { note } = (await import('./mock/sanity')).mockSane('payment', amount, cost.currency, Date.now(), opts.confirmUnusual);
     const rate = cost.fxRate ?? 1; const amountUsd = Math.round((amount / rate) * 100) / 100;
     const status = amountUsd > threshold ? 'Pending approval' as const : 'Paid' as const;
-    const p = { id: m.uid('pay'), entityId: sh!.entityId, shipmentId, costId, amount, at: new Date().toISOString(), reference, status, fxRate: rate, amountUsd };
+    const p = { id: m.uid('pay'), entityId: sh!.entityId, shipmentId, costId, amount, at: new Date().toISOString(), reference, status, fxRate: rate, amountUsd, ...info };
     m.db.payments.push(p); log('POST', '/finance/payments', { recordType: 'payment', recordId: p.id, entityId: p.entityId, summary: `${reference} · ${cost.currency} ${amount}${note}` });
     if (status === 'Pending approval') m.notify('Payment needs approval', `USD ${amountUsd} · ${reference}`, '#/transport-costs?tab=trips', ['director'], sh!.entityId);
     return commit(p);
   },
   /** docs/14 B-04: each trip's transport fee — paid / part paid / unpaid against references, with its age (Testfie, directors). */
   fees: mo('fees'),
+  async clear(paymentId: ID, clearedOn: string | null) {
+    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only the directors record payments', 403);
+    const p = m.db.payments.find((x) => x.id === paymentId); if (!p) throw httpErr('Payment not found', 404); assertScope(p.entityId);
+    const M = await import('./money'); const bad = clearedOn ? M.payInfoError({ paidOn: M.paidDay(p), clearedOn }, new Date().toISOString().slice(0, 10)) : null; if (bad) throw httpErr(bad, 422);
+    p.clearedOn = clearedOn ?? undefined; log('POST', `/finance/payments/${p.id}/cleared`, { recordType: 'payment', recordId: p.id, entityId: p.entityId, summary: `${p.reference}: ${clearedOn ? `cleared ${clearedOn}` : 'clearing date removed'}` });
+    return commit(p);
+  },
   async approve(paymentId: ID) { ensure(); if (!fullAccess(current?.roles ?? [])) throw httpErr('Only directors approve payments above the threshold', 403); const p = m.db.payments.find((x) => x.id === paymentId)!; assertScope(p?.entityId); p.status = 'Paid'; p.approvedById = current?.id; log('POST', `/finance/payments/${paymentId}/approve`, { recordType: 'payment', recordId: paymentId, entityId: p.entityId }); return commit(p); },
 };
 

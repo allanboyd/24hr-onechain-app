@@ -299,6 +299,7 @@ export class FinanceController {
   @Get('trips') trips(@Me() p: Principal) { return this.finance.trips(p); }
   @Post('costs') cost(@Me() p: Principal, @Body() b: Omit<TripCost, 'id'>) { return this.finance.addCost(p, b); }
   @Post('payments') pay(@Me() p: Principal, @Body() b: Parameters<FinanceService['pay']>[1]) { return this.finance.pay(p, b); }
+  @Post('payments/:id/cleared') @HttpCode(200) cleared(@Me() p: Principal, @Param('id') id: string, @Body() b: { clearedOn?: string | null }) { return this.finance.clear(p, id, b?.clearedOn ?? null); }
   @Post('payments/:id/approve') @HttpCode(200) approve(@Me() p: Principal, @Param('id') id: string) { return this.finance.approve(p, id); }
 }
 

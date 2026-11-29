@@ -385,14 +385,19 @@ export interface CashEntry {
   id: ID; kind: 'opening' | 'transfer'; receivingCompanyId: ID; warehouseId: ID | null;
   amount: number; currency: Currency; fxRate: number; amountUsd: number; date: string;
   reference?: string; note?: string; slip?: DocumentRef | null; byUserId: ID; at: ISODate;
+  /** V3-22: the account the cash went to, and its name at that time (bank, account name, last four digits) */ bankAccountId?: ID | null; bankAccount?: string;
 }
+/** V3-22: a bank account of one of the companies. `number` only reaches the people who manage accounts; everyone else gets `last4`. */
+export interface BankAccount { id: ID; /** an entity or a receiving company */ companyId: ID; bank: string; branch?: string; accountName: string; number?: string; last4: string; currency: Currency; active: boolean }
+export interface BankAccountInput { companyId: ID; bank: string; branch?: string; accountName: string; number: string; currency: Currency; active?: boolean }
 export interface CashOpeningInput { receivingCompanyId: ID; warehouseId?: ID | null; amount: number; currency?: Currency; date?: string; note?: string }
-export interface CashTransferInput { warehouseId: ID; amount: number; currency: Currency; date?: string; reference?: string; note?: string; slipFileId?: ID | null; slipName?: string | null; slipUrl?: string | null }
+export interface CashTransferInput { warehouseId: ID; bankAccountId?: ID | null; amount: number; currency: Currency; date?: string; reference?: string; note?: string; slipFileId?: ID | null; slipName?: string | null; slipUrl?: string | null }
 export interface CashOverview {
   companies: { receivingCompanyId: ID; name: string; opening: CashEntry | null; warehouses: { warehouseId: ID; name: string; opening: CashEntry | null }[]; notSplit: number | null }[];
   transfers: CashEntry[];
   /** set or change cash at start: directors, accounts, the system administrator */ canSetOpening: boolean;
   /** warehouses this person sends cash from */ canSend: ID[];
+  /** accounts cash can be sent to (active ones; the number is not included) */ accounts: BankAccount[];
 }
 /** V3-12 step 3: supplier money, recorded on the purchase order. A pro-forma is the supplier's bill for the PO; an advance is
  *  paid against it (part of it may come from money the supplier already holds: a `use`); a credit note (promotion) adds to
@@ -435,7 +440,11 @@ export type ClientInput = { entityId?: ID; name: string; phone?: string; warehou
 // ---- Trip financials & landing cost (FN-*, §17.6) -------------------------
 export type CostKind = 'Transport' | 'Taxes & duties' | 'Clearing & forwarding' | 'Loading & offloading' | 'Storage' | 'Other';
 export interface TripCost { id: ID; entityId: ID; shipmentId: ID; legId?: ID; kind: CostKind; amount: number; currency: Currency; docRef?: string; /** units of `currency` per 1 USD (approved month average); amountUsd = amount ÷ fxRate */ fxRate?: number; amountUsd?: number }
-export interface TripPayment { id: ID; entityId: ID; shipmentId: ID; costId: ID; amount: number; at: ISODate; reference: string; approvedById?: ID; status: 'Pending approval' | 'Approved' | 'Paid'; fxRate?: number; amountUsd?: number }
+/** V3-22: how a trip payment was made. Older payments have none of it. */
+export type TripPayKind = 'Deposit' | 'Payment';
+export type TripPayMethod = 'Cheque' | 'Bank transfer' | 'Cash' | 'Mobile money';
+export interface TripPayInfo { kind?: TripPayKind; method?: TripPayMethod; /** day it was paid, YYYY-MM-DD */ paidOn?: string; /** day the bank cleared it */ clearedOn?: string }
+export interface TripPayment extends TripPayInfo { id: ID; entityId: ID; shipmentId: ID; costId: ID; amount: number; at: ISODate; reference: string; approvedById?: ID; status: 'Pending approval' | 'Approved' | 'Paid'; fxRate?: number; amountUsd?: number }
 
 // ---- Warehouse money and data (docs/14, workstream B) ------------------------------------------------------
 export type WarehouseExpenseCategory = 'Offloading' | 'Storage' | 'Salary' | 'Rent' | 'Utilities' | 'Damaged goods' | 'Other';
@@ -444,11 +453,11 @@ export type WarehouseExpenseCategory = 'Offloading' | 'Storage' | 'Salary' | 'Re
 export interface WarehouseExpense {
   id: ID; warehouseId: ID; receivingCompanyId: ID; /** YYYY-MM-DD */ date: string; category: WarehouseExpenseCategory;
   amount: number; currency: Currency; /** units of currency per USD (approved month average) */ fxRate: number; amountUsd: number;
-  reference?: string | null; note?: string | null; receipt?: DocumentRef | null; byUserId: ID; at: ISODate;
+  reference?: string | null; note?: string | null; /** what it was, when the category is Other */ detail?: string | null; receipt?: DocumentRef | null; byUserId: ID; at: ISODate;
 }
 export interface WarehouseExpenseInput {
   warehouseId: ID; date: string; category: WarehouseExpenseCategory; amount: number; currency?: Currency;
-  reference?: string | null; note?: string | null; /** uploaded file id (files.upload) or a name */ receiptFileId?: string | null; receiptName?: string | null; /** the link files.upload returned */ receiptUrl?: string | null;
+  reference?: string | null; note?: string | null; /** uploaded file id (files.upload) or a name */ receiptFileId?: string | null; receiptName?: string | null; /** what it was, when the category is Other (V3-22) */ detail?: string | null; /** the link files.upload returned */ receiptUrl?: string | null;
   /** docs/17 F4: the person confirmed an amount outside the usual range */ confirmUnusual?: boolean;
 }
 export interface ExpenseFilter { warehouseId?: ID; from?: string; to?: string; category?: string }

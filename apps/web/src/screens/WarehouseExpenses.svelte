@@ -59,7 +59,7 @@
   const columns: Column<WarehouseExpense>[] = [
     { key: 'date', label: 'Date', sortValue: (x) => ts(x.date), csv: (x) => x.date, cell: dateCell, class: 'nowrap small' },
     { key: 'wh', label: 'Warehouse', value: (x) => whName(x.warehouseId), filter: 'select', filterValue: (x) => x.warehouseId, filterLabel: whName },
-    { key: 'cat', label: 'Category', value: (x) => x.category, filter: 'select' },
+    { key: 'cat', label: 'Category', value: (x) => x.category, cell: catCell, csv: (x) => (x.detail ? `${x.category}: ${x.detail}` : x.category), filter: 'select' },
     { key: 'amount', label: 'Amount', align: 'right', sortValue: (x) => x.amount, value: (x) => `${x.currency} ${fmtNum(x.amount, x.currency === 'USD' ? 2 : 0)}`, class: 'nowrap' },
     { key: 'usd', label: 'USD', align: 'right', filter: 'range', sortValue: (x) => x.amountUsd, value: (x) => fmtNum(x.amountUsd, 2), total: (l) => fmtNum(l.reduce((a, x) => a + x.amountUsd, 0), 2) },
     { key: 'ref', label: 'Reference · note', value: (x) => [x.reference, x.note].filter(Boolean).join(' · ') || null, cell: refCell, class: 'small', hideBelow: 900 },
@@ -71,12 +71,12 @@
   const tableRows = $derived(processRows({ rows: shown, columns, rowKey: (x) => x.id, sort: null, search: f.values.q, filters: tq.filters.get() }).rows);
 
   // form (add / edit)
-  type Form = { id?: string; warehouseId: string; date: string; category: WarehouseExpenseCategory; amount: number | null; currency: Currency; reference: string; note: string; receipt?: { id: string; url: string; name: string } | null };
-  const blank = (): Form => ({ warehouseId: mine[0]?.id ?? '', date: today, category: 'Offloading', amount: null, currency: 'USD', reference: '', note: '', receipt: null });
+  type Form = { id?: string; warehouseId: string; date: string; category: WarehouseExpenseCategory; amount: number | null; currency: Currency; reference: string; note: string; detail: string; receipt?: { id: string; url: string; name: string } | null };
+  const blank = (): Form => ({ warehouseId: mine[0]?.id ?? '', date: today, category: 'Offloading', amount: null, currency: 'USD', reference: '', note: '', detail: '', receipt: null });
   let form = $state<Form | null>(null);
   let err = $state(''); let busy = $state(false);
   const problems = $derived(form ? validateExpense({ ...form, amount: form.amount ?? undefined }, { warehouseIds: mine.map((x) => x.id) }) : []);
-  function edit(x: WarehouseExpense) { form = { id: x.id, warehouseId: x.warehouseId, date: x.date, category: x.category, amount: x.amount, currency: x.currency, reference: x.reference ?? '', note: x.note ?? '', receipt: x.receipt ? { id: x.receipt.id, url: x.receipt.url ?? '', name: x.receipt.name } : null }; err = ''; }
+  function edit(x: WarehouseExpense) { form = { id: x.id, warehouseId: x.warehouseId, date: x.date, category: x.category, amount: x.amount, currency: x.currency, reference: x.reference ?? '', note: x.note ?? '', detail: x.detail ?? '', receipt: x.receipt ? { id: x.receipt.id, url: x.receipt.url ?? '', name: x.receipt.name } : null }; err = ''; }
   async function photo(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0]; if (!f || !form) return;
     busy = true; err = await attempt(async () => { form!.receipt = await uploadPhoto(f); }); busy = false;
@@ -84,7 +84,7 @@
   async function save() {
     if (!form || problems.length) { err = problems.join(' · '); return; }
     busy = true;
-    const input = { warehouseId: form.warehouseId, date: form.date, category: form.category, amount: Number(form.amount), currency: form.currency, reference: form.reference || null, note: form.note || null,
+    const input = { warehouseId: form.warehouseId, date: form.date, category: form.category, amount: Number(form.amount), currency: form.currency, reference: form.reference || null, note: form.note || null, detail: form.category === 'Other' ? form.detail.trim() : null,
       receiptFileId: form.receipt?.id ?? null, receiptName: form.receipt?.name ?? null, receiptUrl: form.receipt?.url || null };
     let saved = true;
     err = await attempt(async () => { saved = !!(await withUnusualConfirm((confirmUnusual) => (form!.id ? warehouse.updateExpense(form!.id, { ...input, confirmUnusual }) : warehouse.addExpense({ ...input, confirmUnusual })))); });
@@ -96,7 +96,7 @@
     const e = await attempt(() => warehouse.deleteExpense(x.id)); if (e) say(e); else say('Expense removed');
   }
   const me = $derived({ ...user, id: auth.me()?.id ?? user.id });
-  const listRows = () => [['Date', 'Warehouse', 'Category', 'Amount', 'Currency', 'USD', 'Reference', 'Note', 'Receipt', 'Recorded by'], ...tableRows.map((x) => [x.date, lookup.warehouse(x.warehouseId)?.name ?? '', x.category, x.amount, x.currency, x.amountUsd, x.reference ?? '', x.note ?? '', x.receipt?.name ?? '', lookup.user(x.byUserId)?.name ?? x.byUserId])];
+  const listRows = () => [['Date', 'Warehouse', 'Category', 'What it was', 'Amount', 'Currency', 'USD', 'Reference', 'Note', 'Receipt', 'Recorded by'], ...tableRows.map((x) => [x.date, lookup.warehouse(x.warehouseId)?.name ?? '', x.category, x.detail ?? '', x.amount, x.currency, x.amountUsd, x.reference ?? '', x.note ?? '', x.receipt?.name ?? '', lookup.user(x.byUserId)?.name ?? x.byUserId])];
 </script>
 
 <PageHeader overline="Stock & sales" title="Warehouse expenses" description="Offloading, storage, salaries, rent, utilities and damaged goods of {mine.length === 1 ? lookup.warehouse(mine[0].id)?.name : 'our warehouses'}." analysis="warehouse"
@@ -116,6 +116,7 @@
       <label class="field"><span>Warehouse</span><select class="select" bind:value={form.warehouseId}>{#each mine as x (x.id)}<option value={x.id}>{lookup.warehouse(x.id)?.name}</option>{/each}</select></label>
       <label class="field"><span>Date</span><input class="input" type="date" max={today} bind:value={form.date} /></label>
       <label class="field"><span>Category</span><select class="select" bind:value={form.category}>{#each catList as c}<option value={c}>{c}</option>{/each}</select></label>
+      {#if form.category === 'Other'}<label class="field"><span>What was it?</span><input class="input" bind:value={form.detail} maxlength="80" placeholder="For example generator fuel" autocomplete="off" /></label>{/if}
       <label class="field"><span>Amount</span><input class="input num" type="number" min="0" step="0.01" inputmode="decimal" bind:value={form.amount} /></label>
       <label class="field"><span>Currency</span><select class="select" bind:value={form.currency}>{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select></label>
       <label class="field"><span>Reference (invoice, receipt no.)</span><input class="input" bind:value={form.reference} maxlength="200" /></label>
@@ -142,6 +143,7 @@
 
 {/if}
 
+{#snippet catCell(x: WarehouseExpense)}{x.category}{#if x.detail}<div class="caption">{x.detail}</div>{/if}{/snippet}
 {#snippet dateCell(x: WarehouseExpense)}{fmtDate(x.date)}{/snippet}
 {#snippet refCell(x: WarehouseExpense)}{x.reference ?? ''}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
 {#snippet receiptCell(x: WarehouseExpense)}{#if x.receipt}{#if x.receipt.url}<a href={x.receipt.url} target="_blank" rel="noopener">{x.receipt.name}</a>{:else}{x.receipt.name}{/if}{:else}<span class="caption">-</span>{/if}{/snippet}

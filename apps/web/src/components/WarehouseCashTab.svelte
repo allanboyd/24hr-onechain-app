@@ -3,7 +3,7 @@
   // warehouses), each warehouse's part of it, and cash sent to the company account with the bank slip. Management →
   // Cash and closing reads these: cash in hand = cash at start + received − bills − cash sent.
   import { cash, lookup, onChange, type CashEntry, type CashOverview, type Currency } from '@btw/api';
-  import { CURRENCIES } from '@btw/api/money';
+  import { CURRENCIES, bankLabel } from '@btw/api/money';
   import { fmtDate, fmtNum, say } from '@btw/ui';
   import { DataTable, type Column } from './page';
   import ErrorState from './ErrorState.svelte';
@@ -40,15 +40,15 @@
 
   // send to the company account
   let sDialog = $state<HTMLDialogElement>();
-  let sf = $state({ warehouseId: '', amount: 0, currency: 'USD' as Currency, date: '', reference: '', note: '' });
+  let sf = $state({ warehouseId: '', bankAccountId: '', amount: 0, currency: 'USD' as Currency, date: '', reference: '', note: '' });
   let slip = $state<{ id: string; name: string; url: string } | null>(null);
   let sErr = $state('');
-  function openSend() { sf = { warehouseId: o?.canSend[0] ?? '', amount: 0, currency: 'USD', date: today(), reference: '', note: '' }; slip = null; sErr = ''; sDialog?.showModal(); }
+  function openSend() { sf = { warehouseId: o?.canSend[0] ?? '', bankAccountId: o?.accounts.length === 1 ? o.accounts[0].id : '', amount: 0, currency: 'USD', date: today(), reference: '', note: '' }; slip = null; sErr = ''; sDialog?.showModal(); }
   async function pick(e: Event) { const f = (e.currentTarget as HTMLInputElement).files?.[0]; if (!f) return; busy = true; try { slip = await uploadPhoto(f); } catch (err) { sErr = (err as Error).message; } busy = false; }
   async function send(e: Event) {
     e.preventDefault(); sErr = ''; busy = true;
     try {
-      await cash.send({ warehouseId: sf.warehouseId, amount: Number(sf.amount), currency: sf.currency, date: sf.date, reference: sf.reference, note: sf.note, slipFileId: slip?.id ?? null, slipName: slip?.name ?? null, slipUrl: slip?.url ?? null });
+      await cash.send({ warehouseId: sf.warehouseId, bankAccountId: sf.bankAccountId || null, amount: Number(sf.amount), currency: sf.currency, date: sf.date, reference: sf.reference, note: sf.note, slipFileId: slip?.id ?? null, slipName: slip?.name ?? null, slipUrl: slip?.url ?? null });
       sDialog?.close(); say('Cash sent to the company account · the directors are told'); w.retry();
     } catch (err) { sErr = (err as Error).message; }
     busy = false;
@@ -59,6 +59,7 @@
     { key: 'wh', label: 'Warehouse', value: (x) => (x.warehouseId ? lookup.warehouse(x.warehouseId)?.name ?? x.warehouseId : '-'), filter: 'select' },
     { key: 'amount', label: 'Amount', align: 'right', sortValue: (x) => x.amountUsd, value: (x) => money(x), csv: (x) => x.amount },
     { key: 'usd', label: 'USD', align: 'right', sortValue: (x) => x.amountUsd, value: (x) => fmtNum(x.amountUsd, 2), csv: (x) => x.amountUsd, total: (l) => fmtNum(l.reduce((a, x) => a + x.amountUsd, 0), 2) },
+    { key: 'acc', label: 'Sent to', value: (x) => x.bankAccount ?? '-', class: 'small', filter: 'select' },
     { key: 'ref', label: 'Bank slip', value: (x) => x.reference ?? '-', cell: slipCell },
     { key: 'by', label: 'Recorded by', value: (x) => lookup.user(x.byUserId)?.name ?? '-', class: 'small', hideBelow: 900 },
   ];
@@ -118,6 +119,7 @@
     <h3 id="sc-h">Send to the company account</h3>
     <div class="form-grid">
       <label class="field"><span>Warehouse</span><select class="select" bind:value={sf.warehouseId}>{#each o.canSend as id (id)}<option value={id}>{lookup.warehouse(id)?.name}</option>{/each}</select></label>
+      {#if o.accounts.length}<label class="field" style="grid-column:1/-1"><span>Bank account</span><select class="select" bind:value={sf.bankAccountId} required><option value="" disabled>Choose the account</option>{#each o.accounts as a (a.id)}<option value={a.id}>{bankLabel(a)} ({a.currency})</option>{/each}</select></label>{:else}<p class="caption">No bank account is set up yet. A director adds them in Settings & alerts, Bank accounts.</p>{/if}
       <label class="field"><span>Date</span><input class="input" type="date" bind:value={sf.date} max={today()} /></label>
       <label class="field"><span>Amount</span><input class="input num" type="number" min="0.01" step="0.01" bind:value={sf.amount} required /></label>
       <label class="field"><span>Currency</span><select class="select" bind:value={sf.currency}>{#each CURRENCIES as c}<option>{c}</option>{/each}</select></label>

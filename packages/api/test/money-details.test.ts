@@ -1,0 +1,26 @@
+// V3-22: typed Other expense, bank accounts, the trip statement.
+import { bankAccountError, bankLabel, expenseSummary, feeRows, last4, maskBank, payInfoError, tripStatement, validateExpense } from '../src/money';
+let failed = 0; const ok = (c: unknown, m: string) => { if (!c) { failed++; console.log('FAIL', m); } else console.log('ok  ', m); };
+const today = new Date().toISOString().slice(0, 10);
+const ex = (o: object) => validateExpense({ warehouseId: 'w', date: today, category: 'Other', amount: 5, currency: 'USD', ...o } as never, { warehouseIds: ['w'] });
+ok(ex({}).some((x) => /what the expense was/.test(x)) && ex({ detail: '  ' }).length && !ex({ detail: 'Fuel' }).length && !ex({ category: 'Rent' }).length, 'Other asks what it was, the rest do not');
+const sum = expenseSummary([{ date: today, category: 'Other', amountUsd: 5, warehouseId: 'w', detail: 'Fuel' }, { date: today, category: 'Other', amountUsd: 3, warehouseId: 'w', detail: 'fuel' }, { date: today, category: 'Other', amountUsd: 2, warehouseId: 'w', detail: null }]);
+ok(sum.byCategory.length === 1 && sum.byCategory[0].total === 10 && sum.other.length === 2 && sum.other[0].total === 8 && sum.other[1].detail === 'Not described', 'still counted as Other, with what is inside');
+const acc = { companyId: 'c', bank: 'KCB', accountName: 'BTW Main', number: '12-34 5678', currency: 'USD' as const };
+ok(bankAccountError(acc, ['c']) === null && bankAccountError(acc, ['x']) && bankAccountError({ ...acc, number: '1-2' }, ['c']) && bankAccountError({ ...acc, bank: ' ' }, ['c']), 'bank account fields are checked');
+const full = { id: 'a', ...acc, last4: last4(acc.number), active: true };
+ok(full.last4 === '5678' && !('number' in maskBank(full)) && !bankLabel(full).includes('1234') && bankLabel(full).endsWith('5678'), 'only the last four digits for others');
+ok(payInfoError({}, '2026-11-29') === null && payInfoError({ paidOn: '2026-11-30' }, '2026-11-29') && payInfoError({ paidOn: '2026-11-20', clearedOn: '2026-11-19' }, '2026-11-29') && payInfoError({ paidOn: '2026-11-20', clearedOn: '2026-11-20' }, '2026-11-29') === null && payInfoError({ method: 'Gold' as never }, '2026-11-29'), 'cleared before it was paid is refused');
+const costs = [{ id: 'c1', entityId: 'e', shipmentId: 's', kind: 'Transport', amount: 1000, currency: 'USD', amountUsd: 1000 }, { id: 'c2', entityId: 'e', shipmentId: 's', kind: 'Storage', amount: 50, currency: 'USD', amountUsd: 50 }, { id: 'c3', entityId: 'e', shipmentId: 's', kind: 'Storage', amount: 20, currency: 'USD', amountUsd: 20 }] as never[];
+const pay = (id: string, amount: number, at: string, o: object = {}) => ({ id, entityId: 'e', shipmentId: 's', costId: 'c1', amount, at, reference: id, status: 'Paid', amountUsd: amount, ...o });
+const pays = [pay('b', 300, '2026-11-12T08:00:00Z', { method: 'Cheque' }), pay('a', 200, '2026-11-20T08:00:00Z', { kind: 'Deposit', paidOn: '2026-11-01', method: 'Bank transfer', clearedOn: '2026-11-03' }), pay('w', 400, '2026-11-25T08:00:00Z', { status: 'Pending approval' }), pay('o', 30, '2026-11-13T08:00:00Z', { costId: 'c2' })] as never[];
+const st = tripStatement(costs, pays);
+ok(st.lines.map((l) => l.payment.id).join() === 'a,b,w' && st.lines.map((l) => l.balance).join() === '800,500,500', 'in the order paid, with the balance after each');
+ok(st.deposit === 200 && st.notCleared === 300 && st.lines[2].waiting, 'deposit, not cleared, waiting for approval');
+ok(st.other.length === 1 && st.other[0].amountUsd === 70 && st.other[0].paidUsd === 30 && st.totalUsd === 1070, 'other costs by type and one total');
+const fee = feeRows({ shipments: [{ id: 's', ref: 'S', entityId: 'e', legs: [], warehouseId: 'w', status: 'In transit' }] as never, costs, payments: pays, loadedAt: () => null, providerOf: () => null, now: Date.now() })[0];
+ok(fee.balanceUsd === st.balanceUsd && fee.agreedUsd === st.agreedUsd, 'the last balance equals the fee report');
+const kes = tripStatement([{ id: 'c1', entityId: 'e', shipmentId: 's', kind: 'Transport', amount: 130000, currency: 'KES', fxRate: 130, amountUsd: 1000 }] as never, [pay('a', 13000, '2026-11-12T08:00:00Z', { amountUsd: 100, fxRate: 130 })] as never);
+ok(kes.currency === 'KES' && kes.balance === 117000 && kes.balanceUsd === 900, 'in the currency it was agreed in');
+ok(!tripStatement([], []).recorded, 'no price yet');
+console.log(failed ? `${failed} failed` : 'money details ok'); process.exit(failed ? 1 : 0);
