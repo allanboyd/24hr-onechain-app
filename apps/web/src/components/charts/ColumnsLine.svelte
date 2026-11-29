@@ -21,8 +21,11 @@
     lay.xaxis = { ...lay.xaxis, type: 'category', fixedrange: true };
     lay.yaxis = { ...lay.yaxis, showgrid: true, fixedrange: true, tickformat: '~s' };
     const lv = (line?.values ?? []).filter((v): v is number => v != null);
-    if (line) lay.yaxis2 = { overlaying: 'y', side: 'right', showgrid: false, zeroline: false, fixedrange: true, tickformat: '.0%', tickfont: { color: t.muted, size: 11 }, automargin: true,
-      range: [Math.min(0, ...lv) * 1.2, Math.max(0.05, ...lv) * 1.3] };
+    // the right axis reads like the line itself (money, %, days): the ticks use formatLine
+    const lo2 = Math.min(0, ...lv) * 1.2, hi2 = Math.max(lv.some((v) => v > 1) ? 1 : 0.05, ...lv) * 1.3;
+    const ticks2 = Array.from({ length: 5 }, (_, i) => lo2 + ((hi2 - lo2) * i) / 4);
+    if (line) lay.yaxis2 = { overlaying: 'y', side: 'right', showgrid: false, zeroline: false, fixedrange: true, tickmode: 'array', tickvals: ticks2, ticktext: ticks2.map((v) => formatLine(v)), tickfont: { color: t.muted, size: 11 }, automargin: true,
+      range: [lo2, hi2] };
     return { data, layout: lay };
   }
 </script>

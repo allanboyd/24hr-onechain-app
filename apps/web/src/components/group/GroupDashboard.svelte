@@ -67,12 +67,12 @@
   <div class="tiles">{#each Array(4) as _}<div class="card"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="height:32px;margin-top:12px"></div></div>{/each}</div>
 {:else}
   {@const T = g.total}
-  {@const split = (f: (k: Kpis) => number | null, fmt: (v: number) => string) => league.map((c) => `${companyLabel(c.entityId)} ${f(c) == null ? '—' : fmt(f(c)!)}`).join(' · ')}
+  {@const split = (f: (k: Kpis) => number | null, fmt: (v: number) => string) => league.map((c) => `${companyLabel(c.entityId)} ${f(c) == null ? '-' : fmt(f(c)!)}`).join(' · ')}
   <div class="tiles">
     <StatTile label="Group sales · {periodShort.toLowerCase()}" value={usd(T.revenue)} hint={league.map((c) => `${companyLabel(c.entityId)} ${pct(c.share)}`).join(' · ')} />
     <StatTile label="Cases sold" value={compact(T.cases)} hint={split((k) => k.cases, compact)} />
     <StatTile label="Gross margin" value={pct(T.marginPct, 1)} hint={split((k) => k.marginPct, (v) => pct(v, 1))} />
-    <StatTile label="On-time deliveries" value={T.onTimePct == null ? '—' : pct(T.onTimePct)} hint="{T.deliveries} deliveries · all lanes" />
+    <StatTile label="On-time deliveries" value={T.onTimePct == null ? '-' : pct(T.onTimePct)} hint="{T.deliveries} deliveries · all lanes" />
     <StatTile label="Group stock value" value={usd(T.stockValue)} hint={split((k) => k.stockValue, usd)} />
     <StatTile label="Owed by customers" value={usd(T.receivables)} upIsGood={false} hint={split((k) => k.receivables, usd)} />
   </div>
@@ -88,14 +88,14 @@
           <tr class="clickable" onclick={() => go(c.entityId)}>
             <td class="num">{i + 1}</td>
             <td><span class="co"><CompanyMark entityId={c.entityId} size={22} /><strong>{c.shortName}</strong></span></td>
-            {#each cols as col}{@const v = col.get(c)}<td class="num" class:best={best(col, v)}>{v == null ? '—' : col.fmt(v)}</td>{/each}
+            {#each cols as col}{@const v = col.get(c)}<td class="num" class:best={best(col, v)}>{v == null ? '-' : col.fmt(v)}</td>{/each}
             <td class="num">{pct(c.share)}</td>
-            <td class="num">{c.revenueChange == null ? '—' : `${c.revenueChange >= 0 ? '+' : '−'}${Math.abs(Math.round(c.revenueChange * 100))}%`}</td>
+            <td class="num">{c.revenueChange == null ? '-' : `${c.revenueChange >= 0 ? '+' : '−'}${Math.abs(Math.round(c.revenueChange * 100))}%`}</td>
           </tr>
         {/each}
         <tr class="subtotal"><td></td><td>Sum of companies</td><td class="num">{usd(sumRev)}</td><td colspan={cols.length + 1}></td></tr>
         <tr class="subtotal"><td></td><td>Less intercompany</td><td class="num">− {usd(g.lessIntercompany.revenue)}</td><td colspan={cols.length + 1} class="caption">{g.lessIntercompany.sales ? `${g.lessIntercompany.sales} sales between the sibling companies (${compact(g.lessIntercompany.cases)} cases)` : 'no sales between the sibling companies in this period'}</td></tr>
-        <tr class="grand"><td></td><td><strong>Group (consolidated)</strong></td>{#each cols as col}{@const v = col.get(T)}<td class="num">{v == null ? '—' : col.fmt(v)}</td>{/each}<td class="num">100%</td><td></td></tr>
+        <tr class="grand"><td></td><td><strong>Group (consolidated)</strong></td>{#each cols as col}{@const v = col.get(T)}<td class="num">{v == null ? '-' : col.fmt(v)}</td>{/each}<td class="num">100%</td><td></td></tr>
       </tbody>
     </table></div>
   </section>
@@ -120,7 +120,7 @@
   </div>
 
   <section class="card flush" style="margin-top:var(--space-4)">
-    <header class="pad"><h3>Order before you run out — by company</h3><p class="caption">overdue and this week · each company orders on its own letterhead</p></header>
+    <header class="pad"><h3>Order before you run out, by company</h3><p class="caption">overdue and this week · each company orders on its own letterhead</p></header>
     <ul class="att">
       {#each sugg as s}
         <li><CompanyMark entityId={s.entityId} size={22} /><span class="grow small"><strong>{companyBrand(s.entityId).shortName}</strong> · {s.text}</span>

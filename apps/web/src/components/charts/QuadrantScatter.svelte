@@ -20,11 +20,13 @@
 
   function spec(t: any, ctx: { narrow: boolean }) {
     const maxSize = Math.max(1, ...points.map((p) => p.size ?? 0));
+    // name the few largest points, so the chart reads without hovering (the rest name themselves on hover)
+    const named = new Set(ctx.narrow ? [] : [...points].sort((a, b) => (b.size ?? b.x) - (a.size ?? a.x)).slice(0, 4));
     const data = order.map((g, gi) => {
       const ps = points.filter((p) => (p.group ?? '') === g);
       const c = colorOf(t, gi);
       return {
-        type: 'scatter', mode: 'markers', name: g || 'Items', x: ps.map((p) => p.x), y: ps.map((p) => p.y),
+        type: 'scatter', mode: named.size ? 'markers+text' : 'markers', name: g || 'Items', text: ps.map((p) => (named.has(p) ? p.label : '')), textposition: 'top center', textfont: { size: 11, color: t.text }, cliponaxis: false, x: ps.map((p) => p.x), y: ps.map((p) => p.y),
         marker: { color: c, opacity: 0.85, size: ps.map((p) => (p.size != null ? 9 + 23 * Math.sqrt(p.size / maxSize) : 11)), line: { color: t.surface, width: 2 } },
         customdata: ps.map((p) => [p.label, formatX(p.x), formatY(p.y), p.size != null ? `${sizeLabel} ${compact(p.size)}` : '', points.indexOf(p)]),
         hovertemplate: `<b>%{customdata[0]}</b><br>${xLabel}: %{customdata[1]}<br>${yLabel}: %{customdata[2]}<br>%{customdata[3]}<extra>${g}</extra>`,

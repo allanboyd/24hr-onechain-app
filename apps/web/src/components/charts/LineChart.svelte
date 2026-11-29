@@ -19,7 +19,7 @@
         type: 'scatter', mode: labels.length > 60 ? 'lines' : 'lines+markers', name: s.name, x: labels, y: s.values,
         line: { color: c, width: 2, dash: s.dashed ? 'dash' : 'solid', shape: 'linear' }, marker: { size: 7, color: c, line: { color: t.surface, width: 2 } },
         fill: s.area ? 'tozeroy' : 'none', fillcolor: alpha(c, 0.1), connectgaps: false,
-        text: s.values.map((v) => (v == null ? '—' : format(v))), hovertemplate: `<b>%{text}</b>  ${s.name}<extra></extra>`,
+        text: s.values.map((v) => (v == null ? '-' : format(v))), hovertemplate: `<b>%{text}</b>  ${s.name}<extra></extra>`,
       };
     });
     const lay = baseLayout(t, { legend: series.length > 1, height });

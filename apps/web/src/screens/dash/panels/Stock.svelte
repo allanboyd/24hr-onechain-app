@@ -133,7 +133,9 @@
       <div><span class="caption">Out</span><b class:hot={d.out > d.in}>{n0(d.out)}</b><span class="caption">sold · damaged · sent on</span></div>
       <div><span class="caption">Closing</span><b>{n0(d.closing)}</b><span class="caption">cases</span></div>
     </div>
-    <BarChart label="Cases in and out by day" categories={(d.days ?? []).map((x: any) => day(x.day))} series={[{ name: 'In', values: (d.days ?? []).map((x: any) => x.in), slot: 0 }, { name: 'Out', values: (d.days ?? []).map((x: any) => x.out), slot: 1 }]} format={(n) => n0(n)} height={240} />
+    {#if (d.days ?? []).some((x: any) => x.in || x.out)}
+      <BarChart label="Cases in and out by day" categories={(d.days ?? []).map((x: any) => day(x.day))} series={[{ name: 'In', values: (d.days ?? []).map((x: any) => x.in), slot: 0 }, { name: 'Out', values: (d.days ?? []).map((x: any) => x.out), slot: 1 }]} format={(n) => n0(n)} height={240} />
+    {:else}<p class="caption">No stock moved in these days.</p>{/if}
   </DashboardPanel>
 {:else if key === 'reexports'}
   <DashboardPanel span={span ?? 1} subtitle="Rwanda → Juba" decision="Assign an owner and load every Open order." {...fr} title={r.title} rows={() => [['Order', 'Status', 'From', 'To', 'Cases', 'Truck', 'Loaded', 'Delivered', 'Follow-up'], ...(d.rows ?? []).map((x: any) => [x.ref, x.status, x.from, x.to, x.cases, x.truck ?? '', x.loadedAt ?? '', x.deliveredAt ?? '', x.owner ?? 'Owner not assigned'])]} filename="re-exports" {drill}>

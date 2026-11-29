@@ -21,7 +21,7 @@
       {@const st = worst(i)}
       <tr>
         <td>{#if onselect}<button class="linkish" onclick={() => onselect(c)}>{c}</button>{:else}{c}{/if}</td>
-        {#each series as s}<td class="num">{s.values[i] == null ? '—' : format(s.values[i]!)}</td>{/each}
+        {#each series as s}<td class="num">{s.values[i] == null ? '-' : format(s.values[i]!)}</td>{/each}
         {#each steps as stp}{@const g = gapOf(stp.from.values[i], stp.to.values[i], tolerance)}<td class="num g-{g.status}">{gapText(g, format)}</td>{/each}
         <td><StatusBadge status={st} label={word[st]} /></td>
       </tr>

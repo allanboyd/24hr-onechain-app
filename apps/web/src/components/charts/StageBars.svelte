@@ -19,7 +19,7 @@
       type: 'bar', x, y: stages.map((s) => s.count), marker: { color: t.series[0] },
       text: stages.map((s) => `<b>${s.count}</b>${s.value != null ? `<br>${formatValue(s.value)}` : ''}`), texttemplate: '%{text}', textposition: 'outside', cliponaxis: false,
       textfont: { color: t.text, size: ctx.narrow ? 10 : 12 },
-      customdata: stages.map((s, i) => [s.value != null ? formatValue(s.value) : '—', drop(i) == null ? '' : `${Math.round(drop(i)! * 100)}% fewer than ${stages[i - 1].label.toLowerCase()}`]),
+      customdata: stages.map((s, i) => [s.value != null ? formatValue(s.value) : '-', drop(i) == null ? '' : `${Math.round(drop(i)! * 100)}% fewer than ${stages[i - 1].label.toLowerCase()}`]),
       hovertemplate: `<b>%{y} ${countLabel}</b>  %{x}<br>Value %{customdata[0]}<br>%{customdata[1]}<extra></extra>`, showlegend: false,
     }];
     const lay = baseLayout(t, { height });

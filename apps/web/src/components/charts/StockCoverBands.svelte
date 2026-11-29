@@ -45,8 +45,8 @@
     {/each}
   </tbody>
   <tfoot>
-    <tr class="subtotal"><td>Total</td><td class="num">{c.total}</td><td class="num">{c.total ? '100.0%' : '—'}</td><td></td></tr>
-    {#if c.missing}<tr><td colspan="4" class="caption">{c.missing} {itemLabel.toLowerCase()} have no sales history yet — not counted (no data, not zero).</td></tr>{/if}
+    <tr class="subtotal"><td>Total</td><td class="num">{c.total}</td><td class="num">{c.total ? '100.0%' : '-'}</td><td></td></tr>
+    {#if c.missing}<tr><td colspan="4" class="caption">{c.missing} {itemLabel.toLowerCase()} have no sales history yet, not counted (no data, not zero).</td></tr>{/if}
   </tfoot>
 </table></div>
 <style>
