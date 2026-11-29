@@ -8,7 +8,7 @@
   import CompanyMark from './CompanyMark.svelte';
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import Check from '@lucide/svelte/icons/check';
-  let { user, compact = false }: { user: User; compact?: boolean } = $props();
+  let { user, compact = false, onlight = false }: { user: User; compact?: boolean; /** on a light sheet (phone More), not the dark sidebar */ onlight?: boolean } = $props();
 
   const ids = $derived(allowedIds(user));
   const companies = $derived(allCompanies().filter((c) => ids.includes(c.id)));
@@ -85,7 +85,7 @@
     {/if}
   </div>
 {:else if current}
-  <div class="cs fixed" class:compact><CompanyMark entityId={current.id} size={26} />{#if !compact}<strong>{current.shortName}</strong>{/if}</div>
+  <div class="cs fixed" class:compact class:onlight><CompanyMark entityId={current.id} size={26} />{#if !compact}<span class="txt"><strong>{current.name}</strong>{#if onlight}<span class="cap">Your company</span>{/if}</span>{/if}</div>
 {/if}
 
 <style>
@@ -106,5 +106,7 @@
   .compact .face { width: auto; padding: 6px; border-radius: 10px; }
   .compact .pop { left: calc(100% + 10px); right: auto; top: 0; width: 260px; transform-origin: left top; }
   .fixed { display: flex; align-items: center; gap: var(--space-2); color: var(--nav-strong); padding: 7px 10px; }
+  .fixed.onlight { margin: 0; border: 1px solid var(--border); border-radius: 12px; color: var(--text); }
+  .fixed.onlight .cap { color: var(--text-muted); }
   @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
 </style>

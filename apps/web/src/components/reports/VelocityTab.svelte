@@ -79,7 +79,7 @@
 
 <div class="layout">
   <div class="stack">
-    <ChartCard title="Velocity heatmap" subtitle="brand × warehouse · click a cell to drill into the brand" rows={() => [['Brand · Package', ...whs.map((w) => w.name)], ...prods.map((p) => [label(p), ...whs.map((w) => { const c = cell(p, w.id); return c ? `${c.cls} ${c.index}%` : ''; })])]}>
+    <ChartCard title="Velocity heatmap" subtitle="brand × warehouse · click a cell to drill into the brand" rows={() => [['Brand · Package', ...whs.map((w) => lookup.warehouse(w.id)?.name ?? w.id)], ...prods.map((p) => [label(p), ...whs.map((w) => { const c = cell(p, w.id); return c ? `${c.cls} ${c.index}%` : ''; })])]}>
       {#if rows}
         <Heatmap label="Sales velocity heatmap by brand and warehouse" rows={prods.map(label)} cols={whs.map((w) => destinationLabel(w.id))}
           classes={[{ label: 'Fast', tone: 'success' }, { label: 'Normal', tone: 'info' }, { label: 'Slow', tone: 'warning' }, { label: 'Stagnant', tone: 'danger' }]}

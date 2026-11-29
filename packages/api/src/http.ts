@@ -3,6 +3,7 @@
 // ready() / sign-in fill from GET /ref, so screens work unchanged. Writes throw Error(problem.title).
 import * as R from './rules';
 import * as RP from './reports';
+import { placedWarehouse } from './names';
 import type {
   AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
   MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
@@ -167,7 +168,7 @@ export const lookup = {
   poRef: (poId: ID) => poRefs.get(poId) ?? '—',
   checkpoint: (id: ID) => ref().checkpoints.find((p) => p.id === id),
   route: (id: ID) => ref().routes.find((p) => p.id === id),
-  warehouse: (id: ID) => ref().warehouses.find((p) => p.id === id),
+  warehouse: (id: ID) => placedWarehouse(ref().warehouses.find((p) => p.id === id)),
   company: (id: ID) => ref().receivingCompanies.find((p) => p.id === id),
   user: (id: ID) => ref().users.find((p) => p.id === id),
   price: (productId: ID) => ref().priceList.find((p) => p.productId === productId)?.price ?? 0,

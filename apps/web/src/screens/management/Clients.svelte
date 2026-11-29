@@ -15,7 +15,7 @@
 
   const f = reportFilters();
   let res = $state<DashResult | null>(null);
-  const w = watch(async () => { res = (await dashboards.get(['mgmt-clients'], apiFilter(f))).results['mgmt-clients'] ?? null; }, () => [f.values.wh, f.values.p]);
+  const w = watch(async () => { res = (await dashboards.get(['mgmt-clients'], apiFilter(f))).results['mgmt-clients'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtClients | undefined);
   const usd = (n: number | null | undefined) => (n == null ? '-' : `$${Math.round(n).toLocaleString('en-US')}`);
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));

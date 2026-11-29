@@ -21,7 +21,7 @@
   const w = watch(async () => {
     const r = await dashboards.get(['mgmt-overview'], apiFilter(f));
     res = r.results['mgmt-overview'] ?? null;
-  }, () => [f.values.wh, f.values.p]);
+  }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtOverview | undefined);
   const usd = (n: number | null | undefined) => (n == null ? '-' : `$${Math.round(n).toLocaleString('en-US')}`);
   const pct = (n: number | null | undefined, dp = 1) => (n == null ? '-' : `${(n * 100).toFixed(dp)}%`);

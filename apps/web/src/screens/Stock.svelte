@@ -117,10 +117,14 @@
   });
   // group by warehouse (default) or by product (one product's warehouses side by side)
   let byProduct = $state(readQuery('by') === 'product');
-  function setBy(v: '' | 'product') { byProduct = v === 'product'; writeQuery({ by: v || null }); }
+  // WA-17: By product lets you pick the product, and shows it in every warehouse
+  let product = $state(readQuery('product') ?? '');
+  function setProduct(id: string) { product = id; writeQuery({ product: id || null }); }
+  function setBy(v: '' | 'product') { byProduct = v === 'product'; writeQuery({ by: v || null }); if (byProduct) f.set('wh', ''); else setProduct(''); }
+  const productChoices = $derived([...new Set((lines ?? []).map((x) => x.productId))].map((id) => ({ id, label: `${lookup.product(id)?.brand ?? id} · ${lookup.product(id)?.pack ?? ''}` })).sort((a, b) => a.label.localeCompare(b.label)));
 
   // Lines in the chosen warehouse / company: the strip counts these (with no filter: the same rows as Home).
-  const base = $derived((lines ?? []).filter((x) => (!f.values.wh || x.warehouseId === f.values.wh) && (!f.values.company || x.entityId === f.values.company)));
+  const base = $derived((lines ?? []).filter((x) => (!byProduct || !product || x.productId === product) && (!f.values.wh || x.warehouseId === f.values.wh) && (!f.values.company || x.entityId === f.values.company)));
   const fig = $derived(inventoryTiles(base, vel, money));
   const attention = $derived(new Set(MX.needsAttentionBy(base, pace).map((x) => keyOf(x))));
   const SHOW: Record<string, (x: Line) => boolean> = {
@@ -253,6 +257,9 @@
       {#if group && companies.length > 1}
         <select class="select" aria-label="Company" value={f.values.company} onchange={(e) => f.set('company', e.currentTarget.value)}><option value="">All companies</option>{#each companies as id (id)}<option value={id}>{companyLabel(id)}</option>{/each}</select>
       {/if}
+      {#if byProduct}
+        <select class="select" aria-label="Product" value={product} onchange={(e) => setProduct(e.currentTarget.value)}><option value="">All products</option>{#each productChoices as c (c.id)}<option value={c.id}>{c.label}</option>{/each}</select>
+      {/if}
       <div class="by" role="group" aria-label="Group by"><button class:on={!byProduct} onclick={() => setBy('')}>By warehouse</button><button class:on={byProduct} onclick={() => setBy('product')}>By product</button></div>
     {/snippet}
   </DataTable>
@@ -267,7 +274,7 @@
           <dt>Received</dt><dd>{fmtNum(sel.received)}{#if sel.transfersIn} <span class="caption">+ {fmtNum(sel.transfersIn)} transfers in</span>{/if}</dd>
           <dt>Damaged</dt><dd>{fmtNum(sel.damaged)}</dd>
           {#if sel.w}<dt>Short on delivery</dt><dd>{fmtNum(sel.w.short)}</dd><dt>Moved out</dt><dd>{fmtNum(sel.w.movedOut)}</dd>{/if}
-          <dt>Sent on / re-exported</dt><dd>{fmtNum(sel.transfersOut)}</dd>
+          <dt>Sent on / transferred</dt><dd>{fmtNum(sel.transfersOut)}</dd>
           <dt>Sold</dt><dd>{fmtNum(sel.sold)}</dd>
           <dt>Count differences</dt><dd>{signed(sel.w ? sel.w.adjusted : sel.adjustments)}</dd>
           <dt>On hand</dt><dd><strong>{fmtNum(sel.closing)}</strong> cases</dd>

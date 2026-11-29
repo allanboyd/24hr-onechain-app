@@ -98,7 +98,7 @@
   <nav class="tools" aria-label="Warehouse">
     {#if can('warehouse-expenses')}<button onclick={() => (tool = 'expense')}><Receipt size={20} />Expense</button>{/if}
     {#if can('warehouse-stock')}<button onclick={() => (tool = 'stock')}><ClipboardCheck size={20} />Stock count</button>{/if}
-    {#if user.roles.includes('reexport')}<button onclick={() => (tool = 'reexport')}><ArrowRightLeft size={20} />Re-export</button>{/if}
+    {#if user.roles.includes('reexport')}<button onclick={() => (tool = 'reexport')}><ArrowRightLeft size={20} />Goods transfer</button>{/if}
   </nav>
   {#if incomingAll && !shell}
     {#await glance then m}<m.default {user} {incoming} rev={toolRev} onreceive={(v: Item) => (receiving = v)} ontool={(t: keyof typeof TOOLS) => (tool = t)} />{/await}

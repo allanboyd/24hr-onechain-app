@@ -1,6 +1,7 @@
 // Warehouse and money data (docs/14-warehouse-money.md, workstream B): constants, validators, access rules and pure
 // calculations shared by the NestJS server, the in-browser mock (lazy chunk mock/money.ts) and the screens.
 // Kept out of rules.ts / access.ts so the apps' entry chunks don't grow: only the screens and the mock's lazy module import it.
+import { warehouseName } from './names';
 import type {
   AckLine, Acknowledgement, AppConfig, Currency, FeeFlag, FeeStatus, ID, ReexportOrder, Role, SellingPrice, Shipment, StockAdjustKind,
   StockAdjustment, TransportFeeRow, TripCost, TripPayment, WarehouseExpense, WarehouseExpenseCategory, WarehouseExpenseInput, WarehouseStockRow,
@@ -24,8 +25,8 @@ export type AckReason = typeof ACK_REASONS[number];
 export const ADJUST_KINDS: { kind: StockAdjustKind; label: string; reason: string; sign: 1 | -1 | 0 }[] = [
   { kind: 'count', label: 'Stock count', reason: 'Count difference', sign: 0 },
   { kind: 'damaged', label: 'Damaged write-off', reason: 'Damaged write-off', sign: -1 },
-  { kind: 'moved-out', label: 'Moved out (not a sale or re-export)', reason: 'Moved out', sign: -1 },
-  { kind: 'found', label: 'Found stock', reason: 'Found', sign: 1 },
+  { kind: 'moved-out', label: 'Moved out (not a sale or goods transfer)', reason: 'Moved out', sign: -1 },
+  { kind: 'found', label: 'Extra stock found', reason: 'Found', sign: 1 },
 ];
 export const CURRENCIES: Currency[] = ['USD', 'KES', 'UGX', 'TZS', 'RWF'];
 /** Re-export lane: Asie's Gisenyi warehouse → Yonas Juba (route "Rwanda → Juba"). */
@@ -351,7 +352,7 @@ export function cashCompanies(entries: CashEntry[], warehouses: { id: ID; name: 
   const open = entries.filter((e) => e.kind === 'opening');
   return companies.map((rc) => {
     const company = open.find((e) => e.receivingCompanyId === rc.id && !e.warehouseId) ?? null;
-    const whs = warehouses.filter((w) => w.receivingCompanyId === rc.id).map((w) => ({ warehouseId: w.id, name: w.name, opening: open.find((e) => e.warehouseId === w.id) ?? null }));
+    const whs = warehouses.filter((w) => w.receivingCompanyId === rc.id).map((w) => ({ warehouseId: w.id, name: warehouseName(w), opening: open.find((e) => e.warehouseId === w.id) ?? null }));
     const split = whs.reduce((a, w) => a + (w.opening?.amount ?? 0), 0);
     return { receivingCompanyId: rc.id, name: rc.name, opening: company, warehouses: whs, notSplit: company ? r2(company.amount - split) : null };
   }).filter((c) => c.warehouses.length);

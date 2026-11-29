@@ -12,7 +12,7 @@
   const f = reportFilters();
   if (!readQuery('p')) f.set('p', 'ytd'); // plans run over months: open on the year to date unless a period is chosen
   let res = $state<DashResult | null>(null);
-  const w = watch(async () => { res = (await dashboards.get(['mgmt-plans'], apiFilter(f))).results['mgmt-plans'] ?? null; }, () => [f.values.wh, f.values.p]);
+  const w = watch(async () => { res = (await dashboards.get(['mgmt-plans'], apiFilter(f))).results['mgmt-plans'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtPlans | undefined);
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   type B = MgmtPlans['byBrand'][number];

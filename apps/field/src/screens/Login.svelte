@@ -51,7 +51,7 @@
         {#each field as u (u.id)}
           {@const r = fieldRole(u)!}
           <div class="demo-row">
-            <button type="button" class="who" onclick={() => pick(u)}><span class="grow"><strong>{u.name}</strong><br /><span class="caption">{u.roles.includes('reexport') && r === 'receiver' ? 'Warehouse manager · re-export' : r === 'receiver' ? 'Warehouse' : ROLE_LABEL[r]}{r === 'loader' && u.loadingPointIds[0] ? ` · ${u.loadingPointIds[0].replace('s-', '').toUpperCase()}` : ''}<br /><span class="mono">{u.phone}</span></span></span></button>
+            <button type="button" class="who" onclick={() => pick(u)}><span class="grow"><strong>{u.name}</strong><br /><span class="caption">{u.roles.includes('reexport') && r === 'receiver' ? 'Warehouse manager · goods transfer' : r === 'receiver' ? 'Warehouse' : ROLE_LABEL[r]}{r === 'loader' && u.loadingPointIds[0] ? ` · ${u.loadingPointIds[0].replace('s-', '').toUpperCase()}` : ''}<br /><span class="mono">{u.phone}</span></span></span></button>
             <span class="acts"><button type="button" class="btn btn-primary btn-sm" onclick={() => pick(u)}>App</button><a class="btn btn-secondary btn-sm" href={webHref(u.phone)}>Web</a></span>
           </div>
         {/each}

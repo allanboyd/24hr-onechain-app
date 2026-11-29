@@ -81,7 +81,7 @@
 </DataTable>
 
 {#snippet emptyTable()}{@render empty(true)}{/snippet}
-{#snippet refCell(r: TransportFeeRow)}<button type="button" class="linkbtn mono nowrap" onclick={(e) => { e.stopPropagation(); onopen(r.shipmentId); }}>{r.ref}</button><div class="caption">{companyLabel(r.entityId)}{r.reexport ? ' · re-export' : ''}</div>{/snippet}
+{#snippet refCell(r: TransportFeeRow)}<button type="button" class="linkbtn mono nowrap" onclick={(e) => { e.stopPropagation(); onopen(r.shipmentId); }}>{r.ref}</button><div class="caption">{companyLabel(r.entityId)}{r.reexport ? ' · goods transfer' : ''}</div>{/snippet}
 {#snippet truckCell(r: TransportFeeRow)}{truckReg(r.truckId)}<div class="caption">{providerName(r.providerId)}</div>{/snippet}
 {#snippet ageCell(r: TransportFeeRow)}<StatusBadge status={flagLabel(r.flag).s} label={`${r.ageDays} d`} size={12} />{/snippet}
 {#snippet agreedCell(r: TransportFeeRow)}<span class:nr={!r.agreed}>{agreedText(r)}</span>{#if r.agreed && r.agreed.currency !== 'USD'}<div class="caption">USD {fmtNum(r.agreedUsd ?? 0)}</div>{/if}{/snippet}

@@ -76,7 +76,7 @@
       await import('leaflet/dist/leaflet.css');
       if (dead) return;
       L = (mod as { default?: typeof import('leaflet') }).default ?? mod;
-      map = L.map(node, { zoomControl: true, attributionControl: false }).setView([-0.8, 32.5], 6);
+      map = L.map(node, { zoomControl: true, attributionControl: false, zoomAnimation: false }).setView([-0.8, 32.5], 6);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(map);
       if (node.clientWidth > 40) { seenW = node.clientWidth; seenH = node.clientHeight; map.invalidateSize(); draw(); }
     })();
@@ -97,7 +97,8 @@
     return () => { dead = true; watchSize.disconnect(); };
   });
   $effect(() => { items; if (map) draw(); });
-  onDestroy(() => map?.remove());
+  // stop a running zoom first: removing the map in the middle of one throws
+  onDestroy(() => { if (!map) return; map.stop(); map.off(); map.remove(); map = null; });
 </script>
 
 <div class="wrap">

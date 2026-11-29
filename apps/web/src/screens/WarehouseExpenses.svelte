@@ -99,7 +99,7 @@
   const listRows = () => [['Date', 'Warehouse', 'Category', 'Amount', 'Currency', 'USD', 'Reference', 'Note', 'Receipt', 'Recorded by'], ...tableRows.map((x) => [x.date, lookup.warehouse(x.warehouseId)?.name ?? '', x.category, x.amount, x.currency, x.amountUsd, x.reference ?? '', x.note ?? '', x.receipt?.name ?? '', lookup.user(x.byUserId)?.name ?? x.byUserId])];
 </script>
 
-<PageHeader overline="Stock & sales" title="Warehouse expenses" description="Offloading, storage, salaries, rent, utilities and damaged goods of {mine.length === 1 ? mine[0].name : 'our warehouses'}." analysis="warehouse"
+<PageHeader overline="Stock & sales" title="Warehouse expenses" description="Offloading, storage, salaries, rent, utilities and damaged goods of {mine.length === 1 ? lookup.warehouse(mine[0].id)?.name : 'our warehouses'}." analysis="warehouse"
   info="Amounts in local currency are converted to USD at the approved rate of the month. Each month's expenses are spread over the goods received that month in the landed cost.">
   {#snippet secondary()}{#if view.values.view !== 'cash'}<ExportMenu name="warehouse-expenses" rows={listRows} />{/if}{/snippet}
   {#snippet primary()}{#if mine.length && view.values.view !== 'cash'}<button class="btn btn-primary" onclick={() => { form = blank(); err = ''; }}><Plus size={16} aria-hidden="true" />Record an expense</button>{/if}{/snippet}
@@ -113,7 +113,7 @@
   <section class="card form-card" aria-label={form.id ? 'Edit expense' : 'New expense'}>
     <h2 class="h4">{form.id ? 'Edit expense' : 'New expense'}</h2>
     <div class="form-grid">
-      <label class="field"><span>Warehouse</span><select class="select" bind:value={form.warehouseId}>{#each mine as x (x.id)}<option value={x.id}>{x.name}</option>{/each}</select></label>
+      <label class="field"><span>Warehouse</span><select class="select" bind:value={form.warehouseId}>{#each mine as x (x.id)}<option value={x.id}>{lookup.warehouse(x.id)?.name}</option>{/each}</select></label>
       <label class="field"><span>Date</span><input class="input" type="date" max={today} bind:value={form.date} /></label>
       <label class="field"><span>Category</span><select class="select" bind:value={form.category}>{#each catList as c}<option value={c}>{c}</option>{/each}</select></label>
       <label class="field"><span>Amount</span><input class="input num" type="number" min="0" step="0.01" inputmode="decimal" bind:value={form.amount} /></label>

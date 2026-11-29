@@ -169,7 +169,7 @@
             <span class="ic {n.area.toLowerCase()}"><I size={17} aria-hidden="true" /></span>
             <div class="body">
               <div class="t">{#if !n.read}<span class="dot on" aria-label="Unread"></span>{/if}<strong>{n.title}</strong></div>
-              <p>{n.body}</p>
+              <ul class="parts">{#each n.body.split(' · ') as part, i (i)}<li>{part}</li>{/each}</ul>
               <div class="meta"><span>{n.area}</span><span>· {ago(n.at)}</span></div>
             </div>
             <div class="acts">
@@ -220,6 +220,8 @@
   .ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--surface-sunken); color: var(--text-muted); }
   .ic.fleet, .ic.deliveries { color: var(--primary); } .ic.fees, .ic.money { color: var(--success); } .ic.warehouse, .ic.loading { color: var(--accent); } .ic.purchasing { color: var(--info, var(--primary)); }
   .body { flex: 1; min-width: 0; } .body p { margin: 2px 0 0; font-size: 13.5px; color: var(--text-muted); }
+  .parts { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13.5px; color: var(--text-muted); } .feed .parts li { display: block; padding: 1px 0; border: 0; overflow-wrap: anywhere; }
+  @media (max-width: 600px) { .feed > li { flex-wrap: wrap; } .feed > li > .acts { width: 100%; padding-left: 46px; } }
   .t { display: flex; align-items: center; gap: 6px; }
   .meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: 12px; color: var(--text-subtle); }
   .tag { padding: 1px 7px; border-radius: 99px; background: var(--surface-sunken); color: var(--text-muted); }

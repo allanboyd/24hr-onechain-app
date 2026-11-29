@@ -15,7 +15,7 @@
     const pieX = snug ? 0.46 : 1;
     lay.legend = { ...lay.legend, orientation: 'v', x: snug ? 0.5 : 1, xanchor: 'left', y: 0.5, yanchor: 'middle' };
     lay.margin = { l: 4, r: 4, t: 4, b: 4 };
-    lay.annotations = center ? [{ text: `<b>${center}</b>`, showarrow: false, font: { size: 16, color: t.text, family: t.font }, x: snug ? pieX / 2 : 0.5, y: 0.5, xref: 'paper', yref: 'paper' }] : [];
+    lay.annotations = center ? [{ text: `<b>${center}</b>`, showarrow: false, font: { size: 16, color: t.text, family: t.font }, x: snug ? pieX / 2 : 0.5, y: 0.5, xanchor: 'center', yanchor: 'middle', xref: 'paper', yref: 'paper' }] : [];
     return {
       data: [{
         type: 'pie', hole: snug ? 0.58 : 0.62, sort: false, direction: 'clockwise',

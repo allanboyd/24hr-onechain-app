@@ -41,7 +41,7 @@
     { id: 'e2', severity: 'high', title: 'Shortage of 48 cases on PO-2026-0412', detail: 'Tusker Lager 24×330 ml · received at Goma', owner: 'Asie', due: NOW + 5 * 3.6e6, status: 'Awaiting review', onclick: () => drill('PO-2026-0412') },
     { id: 'e3', severity: 'high', title: 'Clearing fee USD 1,250 unpaid for over a month', detail: 'ETS Sabrina · ref CF-0931 · Katuna', owner: 'Daniel', due: NOW - 2 * 86_400_000, status: 'Unpaid', onclick: () => drill('fee CF-0931') },
     { id: 'e4', severity: 'medium', title: 'No update from KDA 220M for 9 h', detail: 'Kampala → Kigali · Joly · last at Katuna', owner: 'Testfie', due: NOW + 3 * 3.6e6, status: 'Open', onclick: () => drill('truck KDA 220M') },
-    { id: 'e5', severity: 'medium', title: 'Re-export truck Kigali → Juba has no follow-up owner', detail: 'RAD 914C · Nimule border', owner: null, due: NOW + 26 * 3.6e6, status: 'Open' },
+    { id: 'e5', severity: 'medium', title: 'Goods transfer truck Kigali → Juba has no follow-up owner', detail: 'RAD 914C · Nimule border', owner: null, due: NOW + 26 * 3.6e6, status: 'Open' },
     { id: 'e6', severity: 'low', title: 'Juba warehouse: no expense entries this month', owner: 'Yonas', due: NOW + 6 * 86_400_000, status: 'Reminder sent' },
   ];
   const kpiRows = () => [['Measure', 'Value', 'Change', 'Change basis', 'Note'], ...kpis.map((k) => [k.label, k.value == null ? 'No data yet' : (k.format ?? String)(k.value), k.change?.value ?? '', k.change?.label ?? '', k.note ?? ''])];
@@ -158,12 +158,12 @@
     { id: 't1', column: 'loaded', group: 'Nairobi → Goma', title: 'KDC 118K', subtitle: 'Peter Otieno · ETS Sabrina', meta: 'ETA 31 Oct', status: 'none', statusLabel: 'Not started' },
     { id: 't2', column: 'transit', group: 'Nairobi → Goma', title: 'KCY 902A', subtitle: 'John Mwangi · ETS Sabrina', meta: 'ETA 28 Oct · update 40 min ago', status: 'good', statusLabel: 'On time' },
     { id: 't3', column: 'transit', group: 'Kampala → Goma', title: 'UBF 331Q', subtitle: 'Moses K. · Joly', meta: 'ETA 27 Oct · update 2 h ago', status: 'good', statusLabel: 'On time' },
-    { id: 't4', column: 'transit', group: 'Kigali → Juba', title: 'RAD 914C', subtitle: 'Re-export · owner not assigned', meta: 'ETA 30 Oct · update 11 h ago', status: 'warn', statusLabel: 'At risk', stale: true },
+    { id: 't4', column: 'transit', group: 'Kigali → Juba', title: 'RAD 914C', subtitle: 'Goods transfer · owner not assigned', meta: 'ETA 30 Oct · update 11 h ago', status: 'warn', statusLabel: 'At risk', stale: true },
     { id: 't5', column: 'border', group: 'Nairobi → Goma', title: 'KDA 220M', subtitle: 'Samuel N. · Joly', meta: 'Katuna · 14 h waiting', status: 'warn', statusLabel: 'At risk' },
     { id: 't6', column: 'border', group: 'Mombasa → Kigali', title: 'KBZ 077T', subtitle: 'Ali H. · ETS Sabrina', meta: 'Rusumo · 6 h waiting', status: 'good', statusLabel: 'On time' },
     { id: 't7', column: 'stopped', group: 'Nairobi → Goma', title: 'KCX 412B', subtitle: 'David K. · ETS Sabrina', meta: 'Malaba · 31 h · breakdown', status: 'bad', statusLabel: 'Delayed' },
     { id: 't8', column: 'arrived', group: 'Nairobi → Goma', title: 'KCW 550D', subtitle: 'Paul M. · ETS Sabrina', meta: 'Goma · waiting acknowledgement', status: 'good', statusLabel: 'Arrived' },
-    { id: 't9', column: 'arrived', group: 'Kigali → Juba', title: 'RAC 210B', subtitle: 'Re-export · Yonas', meta: 'Juba · acknowledged', status: 'good', statusLabel: 'Arrived' },
+    { id: 't9', column: 'arrived', group: 'Kigali → Juba', title: 'RAC 210B', subtitle: 'Goods transfer · Yonas', meta: 'Juba · acknowledged', status: 'good', statusLabel: 'Arrived' },
   ];
   const boardRows = () => [['Truck', 'Status', 'Route', 'Driver / provider', 'Detail', 'State'], ...cards.map((c) => [c.title, cols.find((x) => x.key === c.column)!.label, c.group ?? '', c.subtitle ?? '', c.meta ?? '', c.statusLabel ?? ''])];
 

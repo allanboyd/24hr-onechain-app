@@ -52,10 +52,10 @@
   }
 </script>
 
-<Sheet modal title={mode === 'new' ? 'New re-export' : mode === 'load' ? `Load ${order?.ref}` : 'Re-exports to Juba'} onclose={mode === 'list' ? onclose : () => (mode = 'list')}>
+<Sheet modal title={mode === 'new' ? 'New goods transfer' : mode === 'load' ? `Load ${order?.ref}` : 'Goods transfers to Juba'} onclose={mode === 'list' ? onclose : () => (mode = 'list')}>
   {#if mode === 'list'}
-    <p class="subline">From {from?.name ?? 'your warehouse'} to Yonas in Juba. No prices — Testfie records the transport price.</p>
-    <button class="btn btn-accent btn-lg btn-block" onclick={() => { mode = 'new'; pick = stock[0] ?? null; qty = 0; note = ''; error = ''; }} disabled={!stock.length}>New re-export order</button>
+    <p class="subline">From {from ? lookup.warehouse(from.id)?.name : 'your warehouse'} to South Sudan – Juba. No prices — Testfie records the transport price.</p>
+    <button class="btn btn-accent btn-lg btn-block" onclick={() => { mode = 'new'; pick = stock[0] ?? null; qty = 0; note = ''; error = ''; }} disabled={!stock.length}>New goods transfer</button>
     {#if !orders}<div class="skeleton" style="height:100px"></div>{/if}
     <ul class="list">
       {#each orders ?? [] as o (o.id)}
@@ -72,7 +72,7 @@
       <select class="input" value={pick ? `${pick.entityId}|${pick.productId}` : ''} onchange={(e) => (pick = stock.find((r) => `${r.entityId}|${r.productId}` === e.currentTarget.value) ?? null)}>
         {#each stock as r (`${r.entityId}|${r.productId}`)}<option value="{r.entityId}|{r.productId}">{pname(r.productId)} · {lookup.entity(r.entityId)?.shortName} — {r.held} held</option>{/each}
       </select></label>
-    <label class="field"><span>Cases to re-export</span><Stepper bind:value={qty} min={0} max={pick?.held ?? 0} step={10} label="cases" /></label>
+    <label class="field"><span>Cases to transfer</span><Stepper bind:value={qty} min={0} max={pick?.held ?? 0} step={10} label="cases" /></label>
     <label class="field"><span>Note</span><input class="input" bind:value={note} placeholder="e.g. Juba order for Konyo Konyo" /></label>
     {#if error}<p class="error-box" role="alert">{error}</p>{/if}
     <button class="btn btn-accent btn-lg btn-block" disabled={busy || !qty} onclick={raise}>{busy ? 'Saving…' : `Raise order · ${qty} cases`}</button>

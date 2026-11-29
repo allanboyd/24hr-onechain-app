@@ -62,7 +62,7 @@ export const routes: WebRoute[] = [
   { path: '/system/:section', load: () => import('./screens/system/Workspace.svelte'), title: 'Settings & alerts' },
   // docs/14 (workstream B): warehouse money and data
   { path: '/warehouse-expenses', load: mo('WarehouseExpenses'), title: 'Warehouse expenses' },
-  { path: '/re-exports', load: mo('Reexports'), title: 'Re-export orders' },
+  { path: '/re-exports', load: mo('Reexports'), title: 'Goods transfers' },
   { path: '/selling-prices', load: mo('SellingPrices'), title: 'Selling prices' },
   { path: '/performance', load: mo('Performance'), title: 'Performance' },
   // Management pages (docs/23 §3), now tabs of Reports & analytics; the address still needs `reports` (HIDDEN)

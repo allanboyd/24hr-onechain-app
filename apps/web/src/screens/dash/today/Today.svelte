@@ -142,6 +142,8 @@
   const shipPie = $derived(shipStatus.map((s) => ({ label: s.label, value: s.count, ink: SHIP_INK[s.label] ?? 'teal' })));
   const shipTotal = $derived(shipStatus.reduce((a, s) => a + s.count, 0));
   const shipRows = () => [['State', 'Shipments'], ...shipStatus.map((s) => [s.label, s.count])];
+  // three amounts share a narrow card: whole numbers while they fit, then 1.88M (the full amount on hover and in the table)
+  const figure = (n: number) => (Math.abs(n) >= 1e6 ? compact(n) : Math.round(n).toLocaleString('en-US'));
   const buyers = $derived((extra['mgmt-clients']?.data as { kpis?: { clients?: number } } | undefined)?.kpis);
 </script>
 
@@ -209,9 +211,9 @@
       <TodayCard title="Expenses, sales and profit" caption="{currency.code} · expenses {compact(mix.expenses)}, sales {compact(mix.sales)}, profit {compact(mix.profit)}" updatedAt={res?.freshness ?? null} rows={chartRows} filename="expenses-sales-profit" empty={mix.sales <= 0.5 && mix.profit <= 0.5} viewToggle>
         <BarChart label="Expenses, sales and profit" categories={['Expenses', 'Sales', 'Profit']} series={[{ name: 'Expenses', values: [mix.expenses, 0, 0], ink: 'cost' }, { name: 'Sales', values: [0, mix.sales, 0], ink: 'navy' }, { name: 'Profit', values: [0, 0, mix.profit], ink: 'good' }]} stacked format={(n) => `${currency.code} ${axisFmt(n)}`} height={220} />
         <div class="figs">
-          <b><span>{currency.code}</span>{money(mix.expenses)}</b>
-          <b><span>{currency.code}</span>{money(mix.sales)}</b>
-          <b><span>{currency.code}</span>{money(mix.profit)}</b>
+          <b title={money(mix.expenses)}><span>{currency.code}</span>{figure(mix.expenses)}</b>
+          <b title={money(mix.sales)}><span>{currency.code}</span>{figure(mix.sales)}</b>
+          <b title={money(mix.profit)}><span>{currency.code}</span>{figure(mix.profit)}</b>
         </div>
       </TodayCard>
     </div>
@@ -328,6 +330,7 @@
   .st { justify-self: end; padding: 0; border-radius: 0; font-size: 12px; font-weight: 700; background: transparent; }
   .ct b { font-size: 16px; font-variant-numeric: tabular-nums; }
 
+  @media (max-width: 600px) { .facts.trio { grid-template-columns: 1fr 1fr; } .facts.trio > :global(:last-child) { grid-column: 1 / -1; } }
   @media (max-width: 1280px) {
     .band { grid-template-columns: 1fr; }
   }

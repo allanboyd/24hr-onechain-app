@@ -8,6 +8,7 @@
 //   landing cost per case = (goods value + every trip cost) ÷ cases loaded, averaged over delivered trucks
 //   (landed cost v2 — goods + truck + warehouse-expense share ÷ good cases received — and the combined performance
 //   report, docs/14 B-06/B-07, live in ./performance.ts and use the same scoping via scopeReportData)
+import { warehouseName } from './names';
 import { DAY, H, ORDER_COUNTS, TRUCK_CASES, coveringPlans, defaultPvThresholds, etaOf, fxFor, monthsIn, overdue, type StockMove } from './rules';
 import type {
   Acknowledgement, Checkpoint, Driver, Entity, FxRate, ID, Plan, PriceListItem, Product, Provider, PurchaseOrder, Route, Sale, Shipment,
@@ -256,7 +257,7 @@ export function salesReport(dt: ReportData, f: ReportFilter & { groupBy?: GroupB
   const bb = group(cur, (_, l) => l.productId), bbp = group(prev, (_, l) => l.productId);
   const byBrand = [...bb].map(([productId, v]) => { const p = dt.products.find((x) => x.id === productId); return { productId, brand: p?.brand ?? productId, pack: p?.pack ?? '', revenue: r2(v.revenue), cases: v.cases, share: T.revenue ? v.revenue / T.revenue : 0, change: pctChange(v.revenue, bbp.get(productId)?.revenue ?? 0) }; }).sort((a, b) => b.revenue - a.revenue);
   const bw = group(cur, (s) => s.warehouseId), bwp = group(prev, (s) => s.warehouseId);
-  const byWarehouse = [...bw].map(([warehouseId, v]) => ({ warehouseId, name: dt.warehouses.find((w) => w.id === warehouseId)?.name ?? warehouseId, revenue: r2(v.revenue), cases: v.cases, share: T.revenue ? v.revenue / T.revenue : 0, change: pctChange(v.revenue, bwp.get(warehouseId)?.revenue ?? 0) })).sort((a, b) => b.revenue - a.revenue);
+  const byWarehouse = [...bw].map(([warehouseId, v]) => ({ warehouseId, name: ((w) => (w ? warehouseName(w) : undefined))(dt.warehouses.find((w) => w.id === warehouseId)) ?? warehouseId, revenue: r2(v.revenue), cases: v.cases, share: T.revenue ? v.revenue / T.revenue : 0, change: pctChange(v.revenue, bwp.get(warehouseId)?.revenue ?? 0) })).sort((a, b) => b.revenue - a.revenue);
   const kinds = new Map<Sale['kind'], { revenue: number; orders: number }>();
   for (const s of cur) { const k = kinds.get(s.kind) ?? { revenue: 0, orders: 0 }; k.revenue += saleTotal(s); k.orders++; kinds.set(s.kind, k); }
   const custs = new Map<string, { revenue: number; cases: number; outstanding: number; orders: number }>();
@@ -356,7 +357,7 @@ export function quarterlyReport(dt: ReportData, quarter?: string, f: ReportFilte
   const warehouses = dt.warehouses.filter((w) => !f.warehouseId || w.id === f.warehouseId).map((w) => {
     const ff = { ...f, warehouseId: w.id };
     const c = periodMetrics(dt, from, Math.min(to, dt.now), ff, landed), p = periodMetrics(dt, cut(pq).from, cut(pq).to, ff, landed);
-    return { warehouseId: w.id, name: w.name, revenue: c.revenue, change: pctChange(c.revenue, p.revenue), marginPct: c.marginPct, onTimePct: c.onTime, deliveries: c.deliveries };
+    return { warehouseId: w.id, name: warehouseName(w), revenue: c.revenue, change: pctChange(c.revenue, p.revenue), marginPct: c.marginPct, onTimePct: c.onTime, deliveries: c.deliveries };
   }).sort((a, b) => b.revenue - a.revenue);
   // narrative
   const pc = (x: number | null) => (x === null ? 'n/a' : `${x >= 0 ? '+' : '−'}${Math.abs(Math.round(x * 100))}%`);
@@ -494,7 +495,7 @@ export function inventoryReport(dt: ReportData, f: ReportFilter = {}): Inventory
   for (const r of rows) riskCounts[r.risk]++;
   const byWarehouse = dt.warehouses.filter((w) => !f.warehouseId || w.id === f.warehouseId).map((w) => {
     const xs = rows.filter((r) => r.warehouseId === w.id); const perDay = sum(xs, (r) => r.perDay); const cases = sum(xs, (r) => Math.max(0, r.closing));
-    return { warehouseId: w.id, name: w.name, cases, value: r2(sum(xs, (r) => r.value)), coverDays: perDay ? Math.round(cases / perDay) : null, risks: xs.filter((r) => r.risk !== 'ok').length };
+    return { warehouseId: w.id, name: warehouseName(w), cases, value: r2(sum(xs, (r) => r.value)), coverDays: perDay ? Math.round(cases / perDay) : null, risks: xs.filter((r) => r.risk !== 'ok').length };
   });
   ageing.forEach((a) => (a.value = r2(a.value)));
   return {
@@ -601,7 +602,7 @@ export function planningReport(dt: ReportData, f: ReportFilter & { horizonDays?:
     const sup = dt.suppliers.find((s) => s.id === lane.supplierId); const wh = dt.warehouses.find((w) => w.id === r.warehouseId);
     const ob = Math.max(orderBy, today);
     suggestions.push({
-      warehouseId: r.warehouseId, warehouse: wh?.name ?? r.warehouseId, productId: r.productId, brand: row.brand, pack: row.pack, supplierId: lane.supplierId, supplier: sup?.code ?? lane.supplierId,
+      warehouseId: r.warehouseId, warehouse: wh ? warehouseName(wh) : r.warehouseId, productId: r.productId, brand: row.brand, pack: row.pack, supplierId: lane.supplierId, supplier: sup?.code ?? lane.supplierId,
       lane: lane.name, routeIds: lane.routeIds, trucks, cases: trucks * lane.capacity, orderBy: new Date(ob).toISOString(), arriveBy: new Date(ob + lane.leadDays * DAY).toISOString(),
       stockOutDate: new Date(out).toISOString(), leadTimeDays: lane.leadDays, urgency, estValue: r2(trucks * lane.capacity * price(r.productId)),
       text: `Order ${trucks} truck${trucks > 1 ? 's' : ''} of ${row.brand} ${row.pack} from ${sup?.code ?? ''} by ${fmt(ob)} to avoid a stock-out in ${wh?.name ?? ''} on ${fmt(out)}.`,
@@ -743,7 +744,7 @@ export function periodPlan(dt: ReportData, f: ReportFilter = {}): PeriodForecast
     const sup = dt.suppliers.find((s) => s.id === lane?.supplierId);
     const cases = gapTrucks * cap;
     rows.push({
-      warehouseId: r.warehouseId, warehouse: wh?.name ?? r.warehouseId, productId: r.productId, brand: dt.products.find((p) => p.id === r.productId)?.brand ?? r.productId, pack: dt.products.find((p) => p.id === r.productId)?.pack ?? '',
+      warehouseId: r.warehouseId, warehouse: wh ? warehouseName(wh) : r.warehouseId, productId: r.productId, brand: dt.products.find((p) => p.id === r.productId)?.brand ?? r.productId, pack: dt.products.find((p) => p.id === r.productId)?.pack ?? '',
       supplierId: lane?.supplierId ?? null, supplier: sup?.code ?? '—', lane: lane?.name ?? 'No lane on record', routeIds: lane?.routeIds ?? [],
       demand: Math.round(demand), startStock: Math.round(startStock), arriving, alreadyPlanned, projectedClosing: Math.round(stock + alreadyPlanned),
       stockOutDate: out === null ? null : new Date(out).toISOString(), requiredCases, gapCases, gapTrucks, orderBy: orderBy === null ? null : new Date(orderBy).toISOString(), leadTimeDays: lane?.leadDays ?? null, capacity: cap,
