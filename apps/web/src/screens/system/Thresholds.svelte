@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // V3-13 Settings & alerts → Thresholds: when the system flags a plan behind or over, and how stock is classed.
   // Directors change them (Save / Cancel / Reset to defaults); planners see them.
   import { analytics, settings, type PvThresholds, type User } from '@btw/api';
@@ -7,7 +8,7 @@
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
   let { user }: { user: User; params?: unknown; section?: boolean } = $props();
-  const canEdit = $derived(user.roles.includes('director'));
+  const canEdit = $derived(fullAccess(user.roles));
 
   let pv = $state<PvThresholds | null>(null), st = $state<Thresholds | null>(null);
   // the forms hold percentages / days as people read them

@@ -12,7 +12,7 @@
   let mine = $state<NotifyPrefs | null>(null);
   let busy = $state('');
   const w = watch(async () => { mine = await settings.myNotify(); });
-  const isDirector = $derived(user.roles.includes('director'));
+  const isDirector = $derived(user.roles.includes('director')); // who may be emailed or texted about money: directors only
   async function setChannel(k: keyof NotifyPrefs, on: boolean) {
     busy = k;
     try { mine = await settings.setMyNotify({ [k]: on }); say(`${k === 'email' ? 'Email' : 'SMS'} turned ${on ? 'on' : 'off'}`); }

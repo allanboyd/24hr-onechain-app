@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   import { DataTable, type Column } from '../components/page';
   // Users & devices: the people on the field app (giver / driver / receiver) and office staff; scopes (UA-02, §17.7);
   // PIN reset and remote sign-out of lost phones (MA-08).
@@ -142,7 +143,7 @@
     <div class="scopes two">
       <fieldset><legend class="label">Buyer–supplier pairs <span class="caption">· none ticked = no pair limit</span></legend>
         <table class="pairs"><thead><tr><th></th>{#each r.suppliers as s}<th class="caption">{s.code}</th>{/each}</tr></thead>
-          <tbody>{#each r.entities.filter((e) => form.entityIds.includes(e.id) || form.roles.includes('director')) as e}<tr><th class="caption">{e.shortName || e.code}</th>{#each r.suppliers as s}<td><input type="checkbox" aria-label="{e.shortName || e.code}–{s.code}" checked={hasPair(e.id, s.id)} onchange={() => togglePair(e.id, s.id)} /></td>{/each}</tr>{:else}<tr><td class="caption" colspan={r.suppliers.length + 1}>Tick a company first.</td></tr>{/each}</tbody>
+          <tbody>{#each r.entities.filter((e) => form.entityIds.includes(e.id) || fullAccess(form.roles)) as e}<tr><th class="caption">{e.shortName || e.code}</th>{#each r.suppliers as s}<td><input type="checkbox" aria-label="{e.shortName || e.code}–{s.code}" checked={hasPair(e.id, s.id)} onchange={() => togglePair(e.id, s.id)} /></td>{/each}</tr>{:else}<tr><td class="caption" colspan={r.suppliers.length + 1}>Tick a company first.</td></tr>{/each}</tbody>
         </table>
         {#if form.pairs.length}<span class="help">Plans, POs, loadings and shipments limited to {form.pairs.map((p) => `${code(p.entityId)}–${code(p.supplierId)}`).join(', ')}.</span>{/if}
       </fieldset>

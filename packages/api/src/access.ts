@@ -117,4 +117,4 @@ export const seesWarehouseStock = (u: Subject, wh: ID) => isDirector(u) || has(u
 /** Record a sale: directors (sales, selling prices and trip financials are directors-only, §7); the unassigned sales/accounts roles. */
 export const canSell = (u: Subject, wh: ID) => isDirector(u) || has(u, 'accounts') || (has(u, 'sales') && (!u.warehouseIds.length || u.warehouseIds.includes(wh)));
 /** Record / approve payments of trip costs: directors (the unassigned accounts role records). */
-export const canRecordPayment = (u: Subject) => has(u, 'director', 'accounts');
+export const canRecordPayment = (u: Subject) => has(u, 'director', 'admin', 'accounts');

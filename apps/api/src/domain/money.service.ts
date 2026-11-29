@@ -1,6 +1,7 @@
 // docs/14 (workstream B) — warehouse expenses, warehouse inventory recording, re-export orders, selling prices, transport
 // fees and the combined performance report. The rules and the math are the shared ones (@btw/api/money, /performance),
 // so the server and the in-browser mock give the same answers.
+import { fullAccess } from '@btw/api/rules';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
@@ -363,7 +364,7 @@ export class MoneyService {
     const shorts = M.shortLoadRows({ loadings: loadings.map(map.loading).filter((l) => poList.some((x) => x.id === l.poId)), pos: poList, plans, fxRates: rates });
     return { po, money: { entityId: po.entityId, supplierId: po.supplierId, currency: po.currency, po: M.poMoney(entries, po.id), held: M.supplierHeld(shorts, entries, po.entityId, po.supplierId),
       entries: entries.filter((e) => e.poId === po.id || e.kind === 'credit-note' || e.kind === 'use').sort((a, b) => (a.at < b.at ? 1 : -1)),
-      canRecord: M.canRecordSupplierMoney(p, po.entityId, po.supplierId), canDecide: p.roles.includes('director'), approvalOn: st.advanceApproval } };
+      canRecord: M.canRecordSupplierMoney(p, po.entityId, po.supplierId), canDecide: fullAccess(p.roles), approvalOn: st.advanceApproval } };
   }
   async supplierMoney(p: Principal, poId: string) { return (await this.supplierMoneyOf(p, poId)).money; }
   /** Pro-forma, advance (with any part from money the supplier holds) or credit note, on the PO. Advances wait for a director
@@ -403,7 +404,7 @@ export class MoneyService {
   }
   /** A director approves or rejects a waiting advance (and the held money it uses). */
   async decideSupplierEntry(p: Principal, id: string, approve: boolean) {
-    if (!p.roles.includes('director')) forbidden('A director approves advance payments');
+    if (!fullAccess(p.roles)) forbidden('A director approves advance payments');
     return db.transaction(async (tx) => {
       const [e] = await tx.select().from(t.supplierEntries).where(eq(t.supplierEntries.id, id));
       if (!e || !canSeeEntity(p, e.entityId)) notFound('Advance');
@@ -482,7 +483,7 @@ export class MoneyService {
     return this.cashOut(row as typeof t.cashEntries.$inferSelect);
   }
   async cashEntries(p: Principal) {
-    if (!hasFeature(p.roles, 'warehouse-expenses') && !p.roles.includes('director')) return [];
+    if (!hasFeature(p.roles, 'warehouse-expenses') && !fullAccess(p.roles)) return [];
     return (await db.select().from(t.cashEntries)).map((r) => this.cashOut(r));
   }
 

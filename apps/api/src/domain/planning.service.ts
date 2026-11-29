@@ -96,7 +96,7 @@ export class PlanningService implements OnModuleInit {
     if (input!.length > 200) fail('At most 200 lines', 400, 'bad-request');
     const { bundle } = await this.ref.get();
     const priceOf = await this.ref.priceOf();
-    const director = has(p, 'director');
+    const director = has(p, 'director', 'admin');
     const out: PlanLine[] = [];
     for (const l of input!) {
       if (!l || typeof l !== 'object') fail('Each line must be an object', 400, 'bad-request');
@@ -181,7 +181,7 @@ export class PlanningService implements OnModuleInit {
 
   /** Approve (signature required) or reject (comment required → soft-deleted) a PO awaiting approval. Approvals on only. */
   async decidePo(p: Principal, id: string, action: 'approved' | 'rejected', comment?: string, signature?: string) {
-    if (!has(p, 'director')) forbidden('Only directors approve purchase orders');
+    if (!has(p, 'director', 'admin')) forbidden('Only directors and the administrator approve purchase orders');
     if (!appConfig.approvals.purchaseOrders) fail('Director approval of purchase orders is switched off (config.toml) — POs are approved automatically on create', 409, 'approvals-off');
     if (action !== 'approved' && action !== 'rejected') fail('action must be approved or rejected', 400, 'bad-request');
     const { po } = await this.chain(p, id, 'edit');
@@ -379,7 +379,7 @@ export class PlanningService implements OnModuleInit {
     const trucks = Math.max(new Set(c.plan.lines.map((l) => l.truckNo)).size, lds.length);
     const delBlock = poDeleteBlock(c.effective, lds, shs);
     const updBlock = c.effective.status === 'Deleted' ? 'A deleted purchase order cannot be updated' : trucks > 0 && loadedTrucks.length >= trucks ? 'Every truck of this purchase order is loaded — it can no longer be updated' : null;
-    const actions: PoActions = { update: editor && !updBlock, delete: editor && !delBlock, approve: has(p, 'director') && appConfig.approvals.purchaseOrders && c.effective.status === 'Awaiting approval',
+    const actions: PoActions = { update: editor && !updBlock, delete: editor && !delBlock, approve: has(p, 'director', 'admin') && appConfig.approvals.purchaseOrders && c.effective.status === 'Awaiting approval',
       ...(delBlock ? { deleteBlocked: delBlock } : {}), ...(updBlock ? { updateBlocked: updBlock } : {}) };
     const strip = (x: PurchaseOrder): PurchaseOrder => (money ? x : (({ signature: _s, ...rest }) => ({ ...rest, pricesHidden: true }))(x));
     return {
@@ -427,7 +427,7 @@ export class PlanningService implements OnModuleInit {
       addressedTo: { section: 'The Export Section', name: s.code, city: s.city, country: s.country }, instruction: po.instruction, currency: po.currency,
       lines: [...plan.lines].sort((a, b) => a.truckNo - b.truckNo).map((l) => ({ truckNo: l.truckNo, brand: product(l.productId)?.brand ?? '', pack: product(l.productId)?.pack ?? '', qty: l.qty, price: l.price })),
       preparedBy: { name: preparer?.name ?? '', title: 'Operations officer' },
-      ...(awaiting ? {} : { approvedBy: { name: po.approval === 'revision' ? `${who || 'Loader'} (at loading)` : who, title: po.approval === 'director' || !po.approval ? 'Director' : po.approval === 'revision' ? 'System revision' : undefined, at: po.approvedAt, signature: po.signature && (po.signature.startsWith('data:') || /^[a-f0-9]{40}\./.test(po.signature)) ? po.signature : undefined } }),
+      ...(awaiting ? {} : { approvedBy: { name: po.approval === 'revision' ? `${who || 'Loader'} (at loading)` : who, title: po.approval === 'director' || !po.approval ? (approver && !approver.roles.includes('director') && approver.roles.includes('admin') ? 'System administrator' : 'Director') : po.approval === 'revision' ? 'System revision' : undefined, at: po.approvedAt, signature: po.signature && (po.signature.startsWith('data:') || /^[a-f0-9]{40}\./.test(po.signature)) ? po.signature : undefined } }),
     };
   }
   async poPdf(p: Principal, id: string) { return this.pdf.render('po-letter', await this.poLetterData(p, id)); }

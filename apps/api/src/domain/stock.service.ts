@@ -171,7 +171,7 @@ export class StockService {
     if (!Array.isArray(input.lines) || !input.lines.length || input.lines.some((l) => !Number.isInteger(l?.qty) || l.qty <= 0)) fail('Each line needs a whole number of cases above zero');
     if (input.lines.some((l) => !(Number(l.price) >= 0))) fail('Price must be a number ≥ 0');
     if (input.paid !== undefined && !(Number(input.paid) >= 0)) fail('Paid amount must be ≥ 0');
-    if (override && !has(p, 'director') && !isGlobal(p)) forbidden('Only a director can sell above stock');
+    if (override && !has(p, 'director', 'admin') && !isGlobal(p)) forbidden('Only a director can sell above stock');
     const entityId = writeEntity(p, typeof input.entityId === 'string' ? input.entityId : undefined);
     const cp = input.counterpartyEntityId;
     { const { bundle } = await this.ref.get();
@@ -224,7 +224,7 @@ export class StockService {
   }
   async flags(p: Principal | null) { return flagsFrom(await this.velocity(p)); }
   async setThresholds(p: Principal, th: Partial<Thresholds>) {
-    if (!has(p, 'director')) forbidden('Only directors change thresholds');
+    if (!has(p, 'director', 'admin')) forbidden('Only directors change thresholds');
     const cur = (await this.ref.get()).bundle.settings.thresholds;
     const next = { ...cur, ...Object.fromEntries(Object.entries(th).filter(([, v]) => Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)])) } as Thresholds;
     if (!(next.fast > next.normal && next.normal > next.slow)) fail('Thresholds must be fast > normal > slow');

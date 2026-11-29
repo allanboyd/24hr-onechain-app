@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // V3-13 Settings & alerts → Exchange rates: the monthly rates directors approve (units of a currency per 1 USD).
   // The average rate turns sales, costs and expenses of that month into USD; the closing rate values stock and balances.
   import { settings, type FxRate, type User } from '@btw/api';
@@ -9,7 +10,7 @@
   import { watch } from '../../lib/load.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   let { user }: { user: User; params?: unknown; section?: boolean } = $props();
-  const canApprove = $derived(user.roles.includes('director'));
+  const canApprove = $derived(fullAccess(user.roles));
   let rates = $state<FxRate[] | null>(null);
   const w = watch(async () => { rates = await settings.fx(); });
   const thisMonth = () => new Date().toISOString().slice(0, 7);

@@ -21,13 +21,13 @@ export function paymentLimit(): number {
   return r.settings?.paymentApprovalThreshold ?? 500;
 }
 /** Planners and directors raise purchase orders, download the letter and email it to the supplier. */
-export const canIssuePO = (u: User | null) => hasRole(u, 'planner', 'director');
+export const canIssuePO = (u: User | null) => hasRole(u, 'planner', 'director', 'admin');
 /** The truck follow-up officer records loadings at the points on her profile (Testfie: GBI Mombasa, docs/12). */
 export const loadsHere = (u: User | null) => !!u && u.roles.includes('truck_planner') && u.loadingPointIds.length > 0;
 /** Truck expenses + agreed transport price (Testfie, directors). */
 export const mayRecordTruckMoney = (u: User | null) => can(u, 'truck-expenses');
 /** Payments are recorded by the directors (sales, selling prices and trip financials are directors-only, §7). */
-export const mayRecordPayments = (u: User | null) => hasRole(u, 'director', 'accounts');
+export const mayRecordPayments = (u: User | null) => hasRole(u, 'director', 'admin', 'accounts');
 /** Who reorders loading queues and onboards transport (same rules as the API). */
 export const canQueue = (u: User | null) => !!u && u.roles.some((r) => QUEUE_EDITORS.includes(r));
 export const canTransport = (u: User | null) => can(u, 'master-data.transport');

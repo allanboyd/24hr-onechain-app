@@ -1,5 +1,6 @@
 // V3-13: the Settings & alerts workspace. One list of sections: the left menu, the address (#/system/<key>), who may
 // open each one, and the older addresses that now land here. Only sections that work today (no placeholders).
+import { fullAccess } from '@btw/api/rules';
 import type { User } from '@btw/api';
 import { canAny, type Feature } from '../../lib/features';
 import Bell from '@lucide/svelte/icons/bell';
@@ -25,8 +26,8 @@ export const SECTIONS: Section[] = [
   { key: 'alerts', label: 'Alerts', group: 'Alerts', icon: Bell, load: () => import('./Alerts.svelte') },
   { key: 'notifications', label: 'My notifications', group: 'My account', icon: BellRing, load: () => import('./MyNotifications.svelte') },
   { key: 'approvals', label: 'Approvals', group: 'Rules', icon: ShieldCheck, allow: dirOrAdmin, load: () => import('./Approvals.svelte') },
-  { key: 'rates', label: 'Exchange rates', group: 'Rules', icon: Coins, allow: (u) => u.roles.includes('director'), load: () => import('./Rates.svelte') },
-  { key: 'thresholds', label: 'Thresholds', group: 'Rules', icon: Gauge, allow: (u) => u.roles.includes('director') || u.roles.includes('planner'), load: () => import('./Thresholds.svelte') },
+  { key: 'rates', label: 'Exchange rates', group: 'Rules', icon: Coins, allow: (u) => fullAccess(u.roles), load: () => import('./Rates.svelte') },
+  { key: 'thresholds', label: 'Thresholds', group: 'Rules', icon: Gauge, allow: (u) => fullAccess(u.roles) || u.roles.includes('planner'), load: () => import('./Thresholds.svelte') },
   { key: 'users', label: 'Users & access', group: 'People & system', icon: UsersIcon, feature: 'users', load: () => import('../Users.svelte') },
   { key: 'audit', label: 'Audit log', group: 'People & system', icon: ScrollText, feature: 'audit', load: () => import('../Audit.svelte') },
   { key: 'integrations', label: 'Integrations', group: 'People & system', icon: PlugZap, feature: 'integrations', load: () => import('../Integrations.svelte') },

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // Planned vs actual (§8.14 PV-01..PV-07, §10.1): measures, flags, monthly running totals with a "today" marker,
   // plan used per brand, and a line table drilling down to the purchase orders.
   import { lookup, ref, type User } from '@btw/api';
@@ -42,7 +43,7 @@
   const toneOf = (f: PvFlag) => (f === 'On track' ? 'success' : f === 'Behind plan' ? 'warning' : f === 'Over plan' ? 'danger' : 'accent') as 'success' | 'warning' | 'danger' | 'accent';
   const key = (l: { lineId: string | null; entityId: string; supplierId: string; productId: string }) => l.lineId ?? `u-${l.entityId}-${l.supplierId}-${l.productId}`;
   const entities = $derived(Object.entries(data?.byEntity ?? {}));
-  const canEditTh = $derived(user.roles.includes('director')); // directors change them in one place: Settings & alerts → Thresholds
+  const canEditTh = $derived(fullAccess(user.roles)); // directors change them in one place: Settings & alerts → Thresholds
 
   // Running totals by month (single axis: cases), "today" as a vertical marker.
   function runningSpec(t: Theme) {

@@ -17,7 +17,7 @@ ok(['logistics', 'loading', 'fleet', 'trucks', 'truck-expenses', 'purchase-order
 ok(!['purchase-orders.approve', 'finance', 'finance.approve', 'sales', 'master-data.transport', 'master-data.static', 'users', 'period-plans', 'inventory', 'dashboard', 'reports', 'audit'].some((f) => tp.includes(f as never)), 'truck follow-up: no trip financials, sales, static-data edits, users, plans, stock or reports');
 const fleet = featuresFor(['fleet']);
 ok(['logistics', 'finance', 'trucks', 'master-data.transport'].every((f) => fleet.includes(f as never)), 'fleet (unassigned) keeps its features');
-ok(!hasFeature(['truck_planner'], 'finance.approve') && FEATURES['finance.approve'].length === 1, 'only directors approve payments');
+ok(!hasFeature(['truck_planner'], 'finance.approve') && FEATURES['finance.approve'].join() === 'director,admin', 'only directors and the administrator approve payments');
 ok(seesLoadingPoint({ roles: ['truck_planner'], loadingPointIds: ['s-gbi'] }, 's-kbl') && seesLoadingPoint({ roles: ['loader'], loadingPointIds: ['s-kbl'] }, 's-kbl') && !seesLoadingPoint({ roles: ['loader'], loadingPointIds: ['s-kbl'] }, 's-ubl'), 'truck follow-up sees every queue; loaders only their own point');
 ok(canRecordLoading({ roles: ['truck_planner'], loadingPointIds: ['s-gbi'] }, 's-gbi') && !canRecordLoading({ roles: ['truck_planner'], loadingPointIds: ['s-gbi'] }, 's-kbl') && !canRecordLoading({ roles: ['director'], loadingPointIds: [] }, 's-kbl'), 'loading recorded only at the points on the profile (Testfie: GBI); directors view');
 

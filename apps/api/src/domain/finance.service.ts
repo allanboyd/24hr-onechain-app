@@ -117,7 +117,7 @@ export class FinanceService {
     return map.payment(row as typeof t.tripPayments.$inferSelect);
   }
   async approve(p: Principal, paymentId: string) {
-    if (!has(p, 'director')) forbidden('Only directors approve payments above the threshold');
+    if (!has(p, 'director', 'admin')) forbidden('Only directors and the administrator approve payments above the threshold');
     const [x] = await db.select().from(t.tripPayments).where(eq(t.tripPayments.id, paymentId));
     if (!x) return notFound('Payment');
     assertEntity(p, x.entityId);

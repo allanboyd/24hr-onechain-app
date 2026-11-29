@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fullAccess } from '@btw/api/rules';
   // Stock (docs/17 §4): one work page for Inventory + Warehouse stock. Opens on the stock list per company × warehouse ×
   // product (movements over the last 30 days, cases on hand now).
   //  · Receivers (Asie, Yonas): quantities for their own warehouses — received, damaged, short, moved out, sold, count
@@ -32,7 +33,7 @@
   const money = $derived(seesPrices(user)); // receivers: quantities only (no landed cost, no value)
   const hasInv = $derived(can(user, 'inventory'));
   const hasWh = $derived(can(user, 'warehouse-stock'));
-  const scoped = $derived(user.roles.includes('director') || !user.warehouseIds.length ? null : user.warehouseIds);
+  const scoped = $derived(fullAccess(user.roles) || !user.warehouseIds.length ? null : user.warehouseIds);
   const r = ref();
   const warehouses = $derived(r.warehouses.filter((w) => !scoped || scoped.includes(w.id)));
   const group = $derived(company.active === GROUP);

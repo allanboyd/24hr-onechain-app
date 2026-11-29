@@ -1,5 +1,6 @@
 // Purchase orders in the in-browser mock (docs/09 §4) — same rules as apps/api planning.service: a PO is created, updated
 // (= the next revision, never an overwrite) or soft-deleted; never drafted. Used by mock-client and by the demo seed.
+import { fullAccess } from '../rules';
 import * as R from '../rules';
 import * as seed from './seed';
 import type { AppConfig, ID, Loading, LoadingAlternative, Plan, PlanLine, PoInput, PoUpdateInput, PoVersion, PurchaseOrder, Role } from '../types';
@@ -34,7 +35,7 @@ export function loadedOf(lds: Loading[]) {
 /** Validate and normalise lines (same messages as the API). Existing ids are kept; an unchanged product keeps its PO price. */
 export function cleanLines(ctx: PoCtx, supplierId: ID, input: PoInput['lines'] | undefined, prev: PlanLine[] = []): PlanLine[] {
   if (!Array.isArray(input)) throw err('lines must be a list', 400);
-  const director = ctx.by.roles.includes('director');
+  const director = fullAccess(ctx.by.roles);
   const out: PlanLine[] = [];
   for (const l of input) {
     if (!(Number(l.qty) > 0)) throw err('Every line needs a quantity above zero');

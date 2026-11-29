@@ -1,3 +1,4 @@
+import { fullAccess } from '@btw/api/rules';
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Inject } from '@nestjs/common';
@@ -95,7 +96,7 @@ export class CompaniesController {
   /** PV-05: planned-vs-actual flag thresholds (behind = share of expected-to-date, over = share of plan). */
   @Get('settings/pv-thresholds') async pv() { const [r] = await db.select().from(schema.settings).where(eq(schema.settings.key, 'pvThresholds')); return (r?.value as typeof defaultPvThresholds) ?? defaultPvThresholds; }
   @Put('settings/pv-thresholds') async setPv(@Me() p: Principal, @Body() b: { behind?: number; over?: number }) {
-    if (!p.roles.includes('director')) forbidden('Only directors change the planned-vs-actual thresholds');
+    if (!fullAccess(p.roles)) forbidden('Only directors and the administrator change the planned-vs-actual thresholds');
     const behind = Number(b?.behind), over = Number(b?.over);
     if (!(behind > 0 && behind <= 1) || !(over >= 1 && over <= 2)) fail('Behind must be above 0 and at most 1; over between 1 and 2', 400, 'bad-request');
     const value = { behind, over };
@@ -118,7 +119,7 @@ export class CompaniesController {
   }
   /** Directors approve a month's rate: units of currency per 1 USD (avg → P&L, closing → stock/balances). */
   @Put('settings/fx') async setFx(@Me() p: Principal, @Body() b: { currency?: string; month?: string; avg?: number; closing?: number }) {
-    if (!p.roles.includes('director')) forbidden('Only directors approve exchange rates');
+    if (!fullAccess(p.roles)) forbidden('Only directors and the administrator approve exchange rates');
     const currency = typeof b?.currency === 'string' ? b.currency.toUpperCase() : '';
     if (!/^[A-Z]{3}$/.test(currency) || currency === 'USD' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(b?.month)) || !(Number(b?.avg) > 0) || !(Number(b?.closing) > 0)) fail('Give a month (YYYY-MM), a currency other than USD and rates above zero', 400, 'bad-request');
     const row = { currency, month: String(b.month), avg: Number(b.avg), closing: Number(b.closing), byUserId: p.id, at: new Date().toISOString() };

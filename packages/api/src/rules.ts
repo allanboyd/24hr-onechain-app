@@ -302,7 +302,7 @@ export const FEATURES: Record<FeatureKey, Role[]> = {
   'dashboard': ['director', 'admin', 'fleet', 'operations', 'accounts', 'sales'],
   'period-plans': ['director', 'admin', 'planner', 'fleet', 'operations', 'accounts'],
   'purchase-orders': ['director', 'admin', 'planner', 'truck_planner', 'loader', 'receiver', 'fleet', 'operations', 'accounts'],
-  'purchase-orders.approve': ['director'],
+  'purchase-orders.approve': ['director', 'admin'],
   'planned-vs-actual': ['director', 'admin', 'planner', 'accounts'],
   // shipments & legs (Dispatch and multi-leg shipments): everyone but drivers, each within their scope
   'logistics': ['director', 'admin', 'planner', 'truck_planner', 'loader', 'receiver', 'reexport', 'fleet', 'operations', 'accounts'],
@@ -312,7 +312,7 @@ export const FEATURES: Record<FeatureKey, Role[]> = {
   // sales, selling prices and trip financials: directors only until someone else is named (§7)
   'sales': ['director', 'admin', 'accounts', 'sales'],
   'finance': ['director', 'admin', 'fleet', 'operations', 'accounts'],
-  'finance.approve': ['director'],
+  'finance.approve': ['director', 'admin'],
   'reports': ['director', 'admin', 'fleet', 'operations', 'accounts'],
   // the Master data screen (read); edits need .static or .transport
   'master-data': ['director', 'admin', 'planner', 'truck_planner', 'loader', 'reexport', 'fleet'],
@@ -688,11 +688,13 @@ export const canSetCreditDays = (roles: Role[]) => roles.includes('director') ||
 export const defaultMoneySettings: MoneySettings = { advanceApproval: false };
 export const defaultNotifyPrefs: NotifyPrefs = { email: false, sms: false };
 /** Directors and the system administrator change the Management settings. */
+/** Everything, every company: directors and the system administrator (V3-31). Ask this, never one of the two roles alone. */
+export const fullAccess = (roles: readonly Role[]) => roles.includes('director') || roles.includes('admin');
 export const canChangeSettings = (roles: Role[]) => roles.includes('director') || roles.includes('admin');
 /** Who hears about a money record (an advance, a credit note, cash sent to the company): every active director of the
  *  company in-app; by email / SMS only the directors who turned that on and have an address / phone. */
 export function moneyRecipients<U extends { id: string; roles: Role[]; active?: boolean; email?: string | null; phone?: string | null; notifyEmail?: boolean; notifySms?: boolean }>(users: U[]) {
-  const dirs = users.filter((u) => u.roles.includes('director') && u.active !== false);
+  const dirs = users.filter((u) => u.roles.includes('director') && u.active !== false); // who may be emailed or texted about money: directors only
   return {
     inApp: dirs.map((u) => u.id),
     email: dirs.filter((u) => u.notifyEmail && u.email).map((u) => u.email!),
