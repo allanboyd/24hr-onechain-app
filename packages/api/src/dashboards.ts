@@ -143,10 +143,11 @@ export const dashboardsFor = (u: { roles: Role[] }) => DASHBOARDS.filter((x) => 
 export const HOME: Record<Who, DashKey[]> = {
   // Directors' home = one curated daily view (26 Oct 2026); every other dashboard stays on its feature-group tab.
   dir: ['director-today'],
-  kab: ['order-this-week', 'po-pipeline', 'open-orders', 'plan-vs-actual', 'alerts'],
-  tf: ['fleet-board', 'delayed-trucks', 'truck-issues', 'driver-updates', 'agreed-vs-actual', 'fee-payments', 'truck-expenses', 'loading-list'],
+  // V3-19 (client, 28 Nov): Home is what the person acts on; the rest is on Reports & analytics, never in both places.
+  kab: ['order-this-week', 'po-pipeline'],
+  tf: ['fleet-board', 'fee-payments'],
   ld: ['loading-list', 'dispatched-today'],
-  rcv: ['warehouse-today', 'incoming', 'received-damaged-short', 'stock-on-hand', 'stock-movements', 'warehouse-expenses'],
+  rcv: ['warehouse-today', 'incoming'],
   rx: ['reexports'],
 };
 export function homeFor(u: { roles: Role[] }): DashKey[] {

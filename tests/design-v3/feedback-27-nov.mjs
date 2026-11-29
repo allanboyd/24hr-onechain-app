@@ -39,7 +39,7 @@ await p.locator('.ctl').getByRole('button', { name: 'Custom' }).click(); await p
 ok(/1 Oct 2026 – 15 Oct 2026/.test(await p.locator('.hd').innerText()), `WA-7: custom dates reach the report (${(await p.locator('.hd p').innerText())})`);
 // WA-5: the ring total is in the middle of the ring
 await go(p, '/dashboards/warehouse', 3500);
-for (const [r, scr] of [['/dashboards/warehouse', 1440], ['/dashboards/business', 390]]) {
+for (const [r, scr] of [['/dashboards/warehouse', 1440], ['/management/overview', 390]]) {
   await p.setViewportSize({ width: scr, height: 900 }); await go(p, r, 3500);
   await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 150)); } });
   const off = await p.evaluate(() => [...document.querySelectorAll('.js-plotly-plot')].filter((g) => g.querySelector('.pielayer .slice') && g.querySelector('.annotation-text')).map((g) => { const a = g.querySelector('.pielayer .trace').getBoundingClientRect(), t = g.querySelector('.annotation-text').getBoundingClientRect(); return Math.round(Math.abs(a.left + a.width / 2 - t.left - t.width / 2)); }));

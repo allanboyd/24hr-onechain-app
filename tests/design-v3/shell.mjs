@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 const [base, out = '.'] = process.argv.slice(2);
 let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
 const OPS = ['Home', 'Period plans', 'Purchase orders', 'Truck desk', 'Shipments', 'Goods transfers', 'Stock', 'Warehouse expenses', 'Sales', 'Reports & analytics', 'Master data', 'Settings & alerts'];
-const TOPICS = ['Business', 'Plans and orders', 'Trucks', 'Warehouses', 'Sales', 'Money', 'Alerts'];
+const TOPICS = ['Business', 'Plans and orders', 'Trucks', 'Warehouses', 'Sales', 'Money', 'Records'];
 const b = await chromium.launch();
 async function signIn(name, width = 1440) {
   const p = await b.newPage({ viewport: { width, height: 900 } });
@@ -32,7 +32,7 @@ await p.screenshot({ path: `${out}/shell-ops.png` });
 // OS-3: Reports & analytics: topic tabs, chips inside a topic, every report one or two clicks away
 await p.locator('aside nav a', { hasText: 'Reports & analytics' }).click(); await p.waitForTimeout(2500);
 ok(JSON.stringify(await topics(p)) === JSON.stringify(TOPICS), `director: topic tabs (${(await topics(p)).join(', ')})`);
-ok(JSON.stringify(await chips(p)) === JSON.stringify(['Business overview', 'Executive report', 'Business', 'Companies']), `director, Group view: Business reports (${(await chips(p)).join(', ')})`);
+ok(JSON.stringify(await chips(p)) === JSON.stringify(['Business overview', 'Executive report', 'Prices and landed cost', 'Companies']), `director, Group view: Business reports (${(await chips(p)).join(', ')})`);
 ok((await p.locator('main h1').first().textContent())?.trim() === 'Business overview', 'it opens on the first report');
 await p.evaluate(() => { document.querySelector('main .tabs').dataset.kept = 'y'; });
 await p.getByRole('navigation', { name: 'Reports & analytics', exact: true }).getByRole('link', { name: 'Money' }).click(); await p.waitForTimeout(2500);
@@ -41,7 +41,7 @@ await p.locator('nav.subs a', { hasText: 'Cash and closing' }).click(); await p.
 ok((await p.locator('main h1').first().textContent())?.trim() === 'Cash and closing' && await p.locator('main .tabs[data-kept=y]').count() === 1, 'a report changes without reloading the tabs');
 await p.screenshot({ path: `${out}/shell-reports.png` });
 // OS-4: every old address selects Reports & analytics and the right report
-for (const [a, tab, h1] of [['/dashboards', 'Business', 'Business overview'], ['/dashboards/sales', 'Sales', 'Sales'], ['/dashboards/fleet', 'Trucks', 'Shipments'], ['/dashboards/admin', 'Alerts', 'Alerts & admin'], ['/management/plans', 'Plans and orders', 'Plans and orders'], ['/management/perf', 'Warehouses', 'Warehouse performance'], ['/overview', 'Business', null]]) {
+for (const [a, tab, h1] of [['/dashboards', 'Business', 'Business overview'], ['/dashboards/sales', 'Sales', 'Sales and clients'], ['/dashboards/fleet', 'Trucks', 'Shipments'], ['/dashboards/admin', 'Records', 'Missing records'], ['/management/plans', 'Plans and orders', 'Plans and orders'], ['/management/perf', 'Warehouses', 'Warehouse performance'], ['/overview', 'Business', null]]) {
   await p.goto(`${base}#${a}`); await p.waitForTimeout(2200);
   const cur = (await p.locator('main .tabs a[aria-current=page]').textContent())?.trim(), act = (await p.locator('aside nav a.active .lbl').allTextContents()).join();
   ok(cur === tab && act === 'Reports & analytics' && (!h1 || (await p.locator('main h1').first().textContent())?.trim() === h1), `${a} → ${tab}${h1 ? ` · ${h1}` : ''} (${cur}, ${act})`);

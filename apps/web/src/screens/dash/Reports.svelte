@@ -6,7 +6,7 @@
   import { router } from '@btw/ui';
   import Tabs from '../../components/page/Tabs.svelte';
   import { company, GROUP } from '../../lib/company.svelte';
-  import { topicsFor } from './reports';
+  import { REPLACED, topicsFor } from './reports';
   import Report from './Report.svelte';
   let { user }: { user: User } = $props();
   const groupView = company.active === GROUP; // the shell remounts screens on a company switch
@@ -16,7 +16,9 @@
   // Management pages kept off the list (the report's sample pages, the old settings link) still open, with no chip selected
   const HIDDEN = ['fleet', 'stock', 'expenses', 'settings'];
   const hiddenPage = $derived(path.startsWith('/management/') && HIDDEN.includes(path.split('/')[2]) ? path.split('/')[2] : null);
-  const report = $derived(hiddenPage ? null : mine.find((r) => r.href === `#${path}`) ?? mine[0] ?? null);
+  const report = $derived(hiddenPage ? null : mine.find((r) => r.href === `#${path}`) ?? mine.find((r) => r.href === REPLACED[path]) ?? mine[0] ?? null);
+  // an old address whose page is outside the reports (alerts) goes there
+  $effect(() => { const to = REPLACED[path]; if (to && !to.startsWith('#/management') && !mine.some((r) => r.href === `#${path}`)) location.replace(to); });
   const topic = $derived(report ? topics.find((t) => t.key === report.topic) : undefined);
   const page = $derived(hiddenPage ?? report?.page);
   const first = (k: string) => topics.find((t) => t.key === k)!.reports[0].href;

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { redirectOf } from '../../../apps/web/src/lib/redirects';
 import { parse } from '../../../apps/field/src/team/routes';
-import { DASHBOARDS, DASH_GROUPS, canSeeDash, dashboardsFor } from '../src/dashboards';
+import { DASHBOARDS, canSeeDash, dashboardsFor, homeFor } from '../src/dashboards';
 import { HOME_TAB, reportKeys } from '../../../apps/web/src/screens/dash/room';
 import { REPORTS, reportsFor, topicsFor } from '../../../apps/web/src/screens/dash/reports';
 import { featuresFor } from '../src/rules';
@@ -78,11 +78,15 @@ ok(!/managementNav|sideOf/.test(nav), 'the switch is gone');
 for (const role of ['director', 'admin', 'planner', 'truck_planner', 'loader', 'receiver', 'reexport', 'accounts', 'operations', 'fleet'] as Role[]) {
   const me = { roles: [role] } as User;
   const got = reportsFor(me, false).map((r) => r.href).sort();
-  const old = [
-    ...new Set(dashboardsFor(me).map((d) => HOME_TAB[d.key] ?? d.group).filter((g) => DASH_GROUPS.some((x) => x.key === g))),
-  ].filter((g) => reportKeys(g, dashboardsFor(me).filter((d) => (HOME_TAB[d.key] ?? d.group) === g).map((d) => d.key), me.roles).length)
-    .map((g) => `#/dashboards/${g}`).concat(featuresFor([role]).includes('reports') ? mgmt.map((h) => `#${h}`) : []).sort();
-  ok(JSON.stringify(got) === JSON.stringify(old), `${role}: the same reports as before (${got.length})`, { got, old });
+  // what a person may open before anything is hidden: no one gains a report; what is hidden has a page that shows it (V3-19)
+  const may = new Set(dashboardsFor(me).map((d) => HOME_TAB[d.key] ?? d.group).map((g) => `#/dashboards/${g}`).concat(featuresFor([role]).includes('reports') ? mgmt.map((h) => `#${h}`) : []));
+  ok(got.every((h) => may.has(h)), `${role}: no report they could not open before (${got.length})`, got);
+  if (featuresFor([role]).includes('reports')) ok(mgmt.every((h) => got.includes(`#${h}`)), `${role}: every Management page`);
+  for (const r of reportsFor(me, false).filter((x) => x.group)) {
+    const keys = reportKeys(r.group!, dashboardsFor(me).filter((d) => (HOME_TAB[d.key] ?? d.group) === r.group).map((d) => d.key), me.roles);
+    ok(keys.length > 0 && !keys.some((k) => homeFor(me).includes(k)), `${role} · ${r.label}: no card of their Home is repeated`, keys);
+    ok(!keys.includes('alerts'), `${role} · ${r.label}: alerts live in Settings & alerts`);
+  }
   ok(topicsFor(me, false).every((t) => t.reports.length > 0), `${role}: no empty topic tab`);
 }
 ok(reportsFor({ roles: ['director'] } as User, true).some((r) => r.key === 'companies') && !reportsFor({ roles: ['planner'] } as User, true).some((r) => r.key === 'companies'), 'Companies: directors, Group view only');

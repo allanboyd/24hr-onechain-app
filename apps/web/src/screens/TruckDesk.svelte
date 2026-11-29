@@ -26,7 +26,7 @@
   import MoneyDialogs, { type Trip } from '../components/trucks/MoneyDialogs.svelte';
   import { company, GROUP } from '../lib/company.svelte';
   import { watch } from '../lib/load.svelte';
-  import { can } from '../lib/features';
+  import { can, canAny } from '../lib/features';
   let { user }: { params?: any; user: User } = $props();
 
   // ---- tabs ----
@@ -35,15 +35,18 @@
   // docs/12: truck expenses and the agreed transport price — Testfie and the directors record; accounts read (finance)
   const canMoney = $derived(can(user, 'truck-expenses'));
   const seesMoney = $derived(canMoney || can(user, 'finance'));
+  const seesMaster = $derived(canAny(user, ['master-data', 'master-data.static', 'master-data.transport']));
   const TABS = $derived(([
     { key: 'board', label: 'Board', on: seesTrucks },
     { key: 'queues', label: 'Queues', on: can(user, 'loading') },
-    { key: 'providers', label: 'Providers & trucks', on: seesTrucks },
+    // WA-23: kept in one place, Master data; here only for someone who cannot open it
+    { key: 'providers', label: 'Providers & trucks', on: seesTrucks && !seesMaster },
     { key: 'costs', label: 'Costs', on: seesMoney },
   ] as const).filter((t) => t.on));
   const pick = (k: string): Tab => (TABS.find((t) => t.key === k)?.key ?? TABS[0]?.key ?? 'board') as Tab;
   let tab = $state<Tab>('board');
   tab = pick(readQuery('tab'));
+  $effect(() => { if (readQuery('tab') === 'providers' && seesTrucks && seesMaster) location.replace('#/master?tab=providers'); });
   function setTab(t: Tab, keep: Record<string, string> = {}) {
     if (t === tab && !Object.keys(keep).length) return;
     tab = t;
