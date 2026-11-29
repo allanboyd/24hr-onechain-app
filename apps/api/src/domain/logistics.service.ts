@@ -197,7 +197,7 @@ export class LogisticsService implements InboundHandler {
 
   /** LD-01..04 + §17.5: record the loading → shipment with its first leg, agreed transport cost, queue entry closed. */
   async confirmLoading(p: Principal, id: string, input: ConfirmLoadingInput) {
-    if (!has(p, 'loader', 'truck_planner')) forbidden('Only the loaders of a loading point record its loadings (directors and planners view them)');
+    if (!has(p, 'loader', 'truck_planner', 'admin')) forbidden('Only the loaders of a loading point record its loadings (directors and planners view them)');
     { // scope before anything else (no truck / driver oracle for someone else's loading point)
       const [x] = await db.select({ lp: t.loadings.loadingPointId, entityId: t.loadings.entityId }).from(t.loadings).where(eq(t.loadings.id, id));
       if (!x) return notFound('Loading');
@@ -364,7 +364,7 @@ export class LogisticsService implements InboundHandler {
   async undoPass(p: Principal, legId: string, checkpointId: string, kind: 'arrived' | 'departed') {
     return db.transaction(async (tx) => {
       const { sh, leg } = await this.shipmentForLeg(tx, p, legId);
-      const office = has(p, ...TRIP_ROLES);
+      const office = has(p, 'admin', ...TRIP_ROLES);
       if (!office && !(has(p, 'driver') && leg.driverId === p.driverId)) forbidden(has(p, 'driver') ? 'Not your trip' : 'Your role can view trips but not change them');
       const { bundle } = await this.ref.get();
       const before = leg.passes.find((x) => x.checkpointId === checkpointId);
@@ -579,7 +579,7 @@ export class LogisticsService implements InboundHandler {
   // ---- Positions → geofence (TR-01, TR-05, TR-06) -----------------------------------
   async positions(p: Principal, items: { legId?: string; truckId?: string; lat: number; lng: number; at?: string; accuracyM?: number; speedKmh?: number; source?: string }[]) {
     if (!Array.isArray(items)) fail('Send a list of positions', 400, 'bad-request');
-    if (!has(p, ...TRIP_ROLES, 'driver')) forbidden('Your role can view trips but not change them');
+    if (!has(p, 'admin', ...TRIP_ROLES, 'driver')) forbidden('Your role can view trips but not change them');
     if (items.length > 500) fail('At most 500 positions per request', 400, 'bad-request');
     for (const it of items) if (!it || !Number.isFinite(it.lat) || !Number.isFinite(it.lng) || Math.abs(it.lat) > 90 || Math.abs(it.lng) > 180) fail('Each position needs a valid lat (−90…90) and lng (−180…180)', 400, 'bad-request');
     const events: { legId: string; checkpointId: string; kind: 'arrived' | 'departed' }[] = [];
