@@ -44,9 +44,9 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-19 | Client feedback: no repeated analysis, one map, role overviews (WA-19 to WA-23) ([plan](plans/V3-19.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-19` | V3-17 | set in the plan | |
 | V3-20 | Client feedback: Plan vs actual, Create PO form, Sales by day (WA-24 to WA-26) ([plan](plans/V3-20.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-20` | V3-17 | set in the plan | |
 | V3-21 | Goods transfer: choose where the goods go (WA-27) ([plan](plans/V3-21.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-21` | V3-18 | set in the plan | |
-| V3-22 | Money: typed expense, cash and bank details, transport statement (WA-28 to WA-30) ([plan](plans/V3-22.md)) | 📝 planned | claude | `v3/V3-22` | V3-18 | set in the plan | |
+| V3-22 | Money: typed expense, cash and bank details, transport statement (WA-28 to WA-30) ([plan](plans/V3-22.md)) | 🔄 in progress | claude | `v3/V3-22` | V3-18 | set in the plan | |
 | V3-23 | PO steps with supplier confirmation, expected days (WA-31, WA-32) ([plan](plans/V3-23.md)) | 📝 planned | claude | `v3/V3-23` | V3-18 | set in the plan | |
-| V3-24 | Access: sales for warehouse managers, driver papers, roles (WA-33 to WA-35) ([plan](plans/V3-24.md)) | 🔄 in progress | claude | `v3/V3-24` | V3-18 | set in the plan | |
+| V3-24 | Access: sales for warehouse managers, driver papers, roles (WA-33 to WA-35) ([plan](plans/V3-24.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-24` | V3-18 | set in the plan | |
 | V3-25 | Compare the client's data workbook with master data (WA-36) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-25` | none | set in the plan | |
 | V3-26 | `pnpm live`: one command line tool to update the live server (set up, check, back up, update, roll back), human asked directly 29 Nov ([plan](plans/V3-26.md)) | 👀 review (merged into design-v3; first live update run 29 Nov: 2eb5210, 6 s offline) | claude (release agent) | `v3/V3-26-live-cli` | none | `tools/live/**`, `docs/25-live-updates.md`, one script line in `package.json` | - |
 | V3-27 | Test mode: one-tap accounts instead of the sign-in form, switched on by the server's `.env`, off by default (asked directly 29 Nov) ([plan](plans/V3-27.md)) | 👀 review (merged into design-v3; off on live) | claude | `v3/V3-27-test-mode` | V3-18 | see the plan | 5250 |
@@ -223,3 +223,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | V3-21 to V3-24 planned from the human's answers, waiting for approval. Live: test mode on until 00:18 (30 Nov), Gabriel and Medhanie added with tagged fake numbers. |
 | 29 Nov 2026 | claude | V3-21 to V3-24 approved by the human ("approved all four"). V3-21 started. |
 | 29 Nov 2026 | claude | V3-21 merged: goods transfer between any two warehouses. V3-24 started. |
+| 29 Nov 2026 | claude | V3-24 merged: warehouse managers sell from their own warehouses, driver papers (migration 0019). V3-22 started. |
