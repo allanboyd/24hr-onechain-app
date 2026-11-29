@@ -9,10 +9,10 @@ async function signIn(name) { const p = await b.newPage({ viewport: { width: 144
 const go = async (p, r, ms = 2200) => { await p.goto(`${base}#${r}`); await p.waitForTimeout(ms); };
 const num = (s) => Number((s ?? '').replace(/[^\d.]/g, ''));
 // WA-24
-const k = await signIn('Kabonge'); await go(k, '/period-plans'); await k.getByRole('button', { name: 'Plan vs actual' }).click(); await k.waitForTimeout(2500);
-const w = await k.locator('aside[aria-label="Plan detail"]').evaluate((e) => [Math.round(e.getBoundingClientRect().width), e.scrollWidth - e.clientWidth]);
+const k = await signIn('Kabonge'); await go(k, '/period-plans'); await k.getByRole('tab', { name: 'Plan vs actual' }).click(); await k.waitForTimeout(2500);
+const w = await k.locator('.card[aria-label="Plan vs actual"]').evaluate((e) => [Math.round(e.getBoundingClientRect().width), e.scrollWidth - e.clientWidth]);
 ok(w[0] > 1000 && w[1] <= 0, `WA-24: Plan vs actual uses the page (${w[0]} px, nothing cut)`); await k.screenshot({ path: `${out}/plan-actual.png`, fullPage: true });
-await k.getByRole('button', { name: 'Back to the year' }).click().catch(() => {}); ok(await k.getByRole('list', { name: /Months in/ }).count() === 1, 'WA-24: back to the year');
+await k.getByRole('tab', { name: 'The year' }).click(); ok(await k.getByRole('group', { name: /Plans in/ }).count() === 1, 'WA-24: back to the year');
 // WA-25
 await go(k, '/pos/new', 3000);
 const steps = (await k.locator('.step h3').allTextContents()).map((x) => x.trim());

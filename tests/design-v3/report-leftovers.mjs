@@ -30,7 +30,7 @@ const neg = (await p.locator('main').innerText()).match(/[-−]\d[\d,]* (cases|d
 ok(!neg, `warehouse: no negative cases or cover${neg ? ` (${neg.slice(0, 3).join(', ')})` : ''}`);
 // one place for thresholds
 await p.goto(`${base}#/period-plans`); await p.waitForTimeout(2000);
-await p.getByRole('button', { name: 'Plan vs actual' }).click(); await p.waitForTimeout(2000);
+await p.getByRole('tab', { name: 'Plan vs actual' }).click(); await p.waitForTimeout(2000);
 ok(await p.locator('.flags').getByRole('button', { name: 'Change', exact: true }).count() === 0, 'Plan vs actual: no second thresholds form');
 ok(await p.locator('a[href="#/system/thresholds"]').count() === 1, 'Plan vs actual links to Settings & alerts → Thresholds');
 // phone: filters behind one button

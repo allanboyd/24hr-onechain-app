@@ -1,203 +1,125 @@
 <script lang="ts">
-  // Period plans as a year of months. Each company keeps its own plan. The year is on the left.
-  // A month, the year check, or plan vs actual opens in the panel on the right.
+  // Period plans (V3-34): the year, one line per company. A plan is a suggestion for a stretch of months (docs 09 §1);
+  // press it for planned, ordered, expected and left; press "+" in a month that has no plan yet. Plan vs actual is a tab.
   import { type User } from '@btw/api';
+  import { listWords, monthWords, openGroups, planYear } from '@btw/api/plan-year';
   import { Badge, fmtNum, router } from '@btw/ui';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ErrorState from '../components/ErrorState.svelte';
   import PlanCreateDialog from '../components/PlanCreateDialog.svelte';
+  import PlanYear from '../components/PlanYear.svelte';
   import { watch } from '../lib/load.svelte';
-  import { PageHeader } from '../components/page';
+  import { PageHeader, Tabs, readQuery, writeQuery } from '../components/page';
   import { allCompanies, companyBrand, companyLabel } from '../lib/companies';
   import { GROUP, allowedIds, company } from '../lib/company.svelte';
-  import { canEditPeriodPlans, monthsOf, onPlanningChange, periodLabel, periodPlans, planTotals, type PeriodPlan } from '../lib/planning';
+  import { can } from '../lib/features';
+  import { canEditPeriodPlans, flagTone, onPlanningChange, periodLabel, periodPlans, plannedVsActual, planTotals, type PeriodPlan, type PlannedVsActual, type PvFlag } from '../lib/planning';
   let { user }: { user: User } = $props();
+  const today = new Date().toISOString().slice(0, 10);
+  const thisYear = +today.slice(0, 4);
+  let year = $state(thisYear);
   let list = $state<PeriodPlan[] | null>(null);
-  const w = watch(async () => { list = await periodPlans.list(); });
+  let pv = $state<PlannedVsActual | null>(null);
+  const seesActual = $derived(can(user, 'planned-vs-actual'));
+  const w = watch(async () => {
+    const ps = await periodPlans.list();
+    const inYear = ps.filter((p) => p.status === 'Active' && p.from <= `${year}-12-31` && p.to >= `${year}-01-01`);
+    // the whole of every plan shown, so the figures are the plan's, not the year's part of it
+    pv = seesActual && inYear.length ? await plannedVsActual({ from: inYear.map((p) => p.from).sort()[0], to: inYear.map((p) => p.to).sort().at(-1)! }).catch(() => null) : null;
+    list = ps;
+  }, () => [year]);
   $effect(() => onPlanningChange(() => w.retry()));
 
-  const now = new Date();
-  const thisYear = now.getUTCFullYear();
-  const YEARS = [thisYear - 1, thisYear, thisYear + 1, thisYear + 2];
-  const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  let year = $state(String(thisYear));
-  let month = $state<string | null>(null);
-  let panel = $state<'month' | 'check' | 'actual'>('check');
-  let creating = $state(false);
-  let start = $state<{ ym: string; entityId?: string } | null>(null);
-  let choice = $state<string | null>(null);
-  let choiceDlg = $state<HTMLDialogElement>();
+  let tab = $state<'year' | 'actual'>(readQuery('tab') === 'actual' ? 'actual' : 'year');
+  function setTab(k: 'year' | 'actual') { tab = k; writeQuery({ tab: k === 'actual' ? k : null }); }
+  const tabs = $derived([{ key: 'year' as const, label: 'The year' }, ...(seesActual ? [{ key: 'actual' as const, label: 'Plan vs actual' }] : [])]);
+  let creating = $state(false), start = $state<{ ym: string; entityId?: string } | null>(null);
   const canCreate = $derived(canEditPeriodPlans(user));
-  const companies = $derived(allCompanies().filter((c) => allowedIds(user).includes(c.id) && (company.active === GROUP || c.id === company.active)));
-  const ink = (id: string) => companyBrand(id).colors.accent;
+  const ids = $derived(allCompanies().filter((c) => allowedIds(user).includes(c.id) && (company.active === GROUP || c.id === company.active)).map((c) => c.id));
+  const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const rows = $derived(planYear(list ?? [], ids, year, today));
+  const next = $derived(openGroups(rows));
+  const anyPlan = $derived(rows.some((r) => r.bars.length));
 
-  const active = $derived((list ?? []).filter((p) => p.status === 'Active'));
-  const covers = (p: PeriodPlan, ym: string) => p.from.slice(0, 7) <= ym && p.to.slice(0, 7) >= ym;
-  const months = $derived(NAMES.map((name, i) => {
-    const key = `${year}-${String(i + 1).padStart(2, '0')}`;
-    return { key, name, plans: active.filter((p) => covers(p, key)) };
-  }));
-  const gaps = $derived(companies.flatMap((c) => months.filter((m) => !m.plans.some((p) => p.entityId === c.id)).map((m) => ({ company: c, month: m.name }))));
-  const covered = $derived(list != null && gaps.length === 0);
-  const picked = $derived(months.find((m) => m.key === month) ?? null);
-
-  function openMonth(key: string) { month = key; panel = 'month'; }
-  const choiceMonth = $derived(months.find((m) => m.key === choice) ?? null);
-  const missing = $derived(choiceMonth ? companies.filter((c) => !choiceMonth.plans.some((p) => p.entityId === c.id)) : []);
-  $effect(() => {
-    if (!choiceDlg) return;
-    if (choice && !choiceDlg.open) choiceDlg.showModal();
-    else if (!choice && choiceDlg.open) choiceDlg.close();
+  type Fig = { planned: number; ordered: number; expected: number };
+  const figures = $derived.by(() => {
+    const m = new Map<string, Fig>();
+    for (const l of pv?.lines ?? []) { if (!l.planId) continue; const f = m.get(l.planId) ?? { planned: 0, ordered: 0, expected: 0 }; f.planned += l.planned; f.ordered += l.ordered; f.expected += l.expectedToDate; m.set(l.planId, f); }
+    return m;
   });
-
-  function addAt(ym: string, entityId?: string) {
-    choice = null;
-    start = { ym, entityId };
-    creating = true;
-  }
-  function onDouble(m: { key: string; plans: PeriodPlan[] }) {
-    openMonth(m.key);
-    const miss = companies.filter((c) => !m.plans.some((p) => p.entityId === c.id));
-    if (!canCreate) {
-      if (m.plans.length === 1) router.go(`/period-plans/${m.plans[0].id}`);
-      else if (m.plans.length > 1) choice = m.key;
-      return;
-    }
-    if (!m.plans.length) { addAt(m.key, miss.length === 1 ? miss[0].id : undefined); return; }
-    if (m.plans.length === 1 && !miss.length) { router.go(`/period-plans/${m.plans[0].id}`); return; }
-    choice = m.key;
-  }
+  // the chosen plan; first the one running now
+  let picked = $state<string | null>(null);
+  const bars = $derived(rows.flatMap((r) => r.bars));
+  const sel = $derived(bars.find((b) => b.plan.id === picked) ?? bars.find((b) => b.state === 'now') ?? bars.find((b) => b.state === 'next') ?? bars.at(-1) ?? null);
+  const fig = $derived(sel ? figures.get(sel.plan.id) ?? null : null);
+  const flag = $derived<PvFlag | null>(!fig || !pv ? null : fig.ordered > fig.planned * pv.thresholds.over ? 'Over plan' : fig.ordered < fig.expected * pv.thresholds.behind ? 'Behind plan' : 'On track');
+  function add(ym: string, entityId: string) { start = { ym, entityId }; creating = true; }
 </script>
 
-<PageHeader overline="Procurement" title="Period plans" description="What each company plans to buy, month by month.">
+<PageHeader overline="Procurement" title="Period plans" description="What each company plans to buy, and how far the orders are."
+  info="A plan is a suggestion: orders can always be made. Each company has one plan at a time. Ordered counts the orders linked to the plan's products.">
   {#snippet primary()}{#if canCreate}<button class="btn btn-primary" type="button" onclick={() => { start = null; creating = true; }}>New period plan</button>{/if}{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
+{#if tabs.length > 1}<Tabs label="Period plans" {tabs} value={tab} onselect={setTab} />{/if}
 
-<div class="toolbar">
-  <label class="year"><span>Year</span>
-    <select class="select" aria-label="Year" bind:value={year}>{#each YEARS as y}<option value={String(y)}>{y}</option>{/each}</select>
-  </label>
-  <ul class="legend" aria-label="Companies">
-    {#each companies as c}<li><span class="swatch" style:background={c.colors.accent}></span>{companyLabel(c.id)}</li>{/each}
-  </ul>
-  <div class="tools">
-    <Badge tone={list == null ? 'neutral' : covered ? 'success' : 'warning'}>{list == null ? 'Loading' : covered ? 'Year is covered' : `${gaps.length} gaps`}</Badge>
-    <button type="button" class="btn btn-secondary btn-sm" aria-pressed={panel === 'check'} onclick={() => (panel = 'check')}>Check the year</button>
-    <button type="button" class="btn btn-secondary btn-sm" aria-pressed={panel === 'actual'} onclick={() => (panel = 'actual')}>Plan vs actual</button>
+{#if tab === 'actual' && seesActual}
+  <div class="card actual" aria-label="Plan vs actual">
+    {#await import('../components/reports/PlannedVsActualTab.svelte') then M}<M.default {user} />{/await}
   </div>
-</div>
+{:else}
+  <div class="bar">
+    <div class="yr" role="group" aria-label="Year">
+      <button type="button" class="btn btn-ghost btn-sm" aria-label="Year before" disabled={year <= thisYear - 2} onclick={() => (year -= 1)}><ChevronLeft size={18} /></button>
+      <strong aria-live="polite">{year}</strong>
+      <button type="button" class="btn btn-ghost btn-sm" aria-label="Year after" disabled={year >= thisYear + 2} onclick={() => (year += 1)}><ChevronRight size={18} /></button>
+    </div>
+    <p class="next" role="status">
+      {#if list === null}Loading the plans.
+      {:else if year < thisYear}{anyPlan ? `Plans of ${year}.` : `No plans in ${year}.`}
+      {:else if !anyPlan}Nothing is planned in {year} yet.
+      {:else if !next.length}Every company has a plan for the rest of {year}.
+      {:else}<strong>To plan next:</strong> {next.map((g) => `${listWords(g.entityIds.map((e) => companyLabel(e)))} ${g.entityIds.length > 1 ? 'have' : 'has'} no plan for ${monthWords(g.months, NAMES)}`).join('; ')}.{/if}
+    </p>
+  </div>
+  {#if list === null}<div class="card"><div class="skeleton" style="height:220px"></div></div>
+  {:else}<PlanYear plans={list} entityIds={ids} {year} {today} {figures} selected={sel?.plan.id ?? null} canAdd={canCreate} onpick={(p) => (picked = p.id)} onadd={add} />{/if}
 
-<div class="split" class:wide={panel === 'actual'}>
-  {#if panel !== 'actual'}<div class="year-grid" role="list" aria-label={`Months in ${year}`}>
-    {#each months as m (m.key)}
-      <button type="button" class="mo" class:on={panel === 'month' && month === m.key} title={canCreate ? 'Double-click to add or update a plan' : 'Double-click to open a plan'} onclick={() => openMonth(m.key)} ondblclick={() => onDouble(m)}>
-        <span class="name">{m.name}</span>
-        {#if m.plans.length}
-          <span class="marks">{#each m.plans as p (p.id)}<span class="mark" style:--co={ink(p.entityId)}>{companyLabel(p.entityId)}</span>{/each}</span>
-        {:else}<span class="empty">No plan</span>{/if}
-      </button>
-    {/each}
-  </div>{/if}
-
-  <aside class="side card" aria-label="Plan detail">
-    {#if panel === 'actual'}
-      <div class="ah"><h2>Plan vs actual</h2><button type="button" class="btn btn-secondary btn-sm" onclick={() => (panel = 'check')}>Back to the year</button></div>
-      <p class="caption">{year}. Orders against the plans that cover this year.</p>
-      {#await import('../components/reports/PlannedVsActualTab.svelte') then M}
-        <M.default {user} />
-      {/await}
-    {:else if panel === 'month' && picked}
-      <h2>{picked.name} {year}</h2>
-      {#if picked.plans.length}
-        <ul class="plans">
-          {#each picked.plans as p (p.id)}
-            <li title="Double-click to update this plan" ondblclick={() => router.go(`/period-plans/${p.id}`)}>
-              <span class="swatch" style:background={ink(p.entityId)}></span>
-              <div>
-                <b>{companyLabel(p.entityId)}</b>
-                <span class="caption">{p.ref}{p.title ? ` · ${p.title}` : ''}</span>
-                <span class="caption">{fmtNum(planTotals(p).cases)} cases · {monthsOf(p.from, p.to).length} {monthsOf(p.from, p.to).length === 1 ? 'month' : 'months'}</span>
-              </div>
-              <button type="button" class="btn btn-secondary btn-sm" aria-label={`Open the ${companyLabel(p.entityId)} plan`} onclick={() => router.go(`/period-plans/${p.id}`)}>Open</button>
-            </li>
-          {/each}
-        </ul>
-      {:else}<p class="caption">No company has a plan in {picked.name}.{#if canCreate} Double-click the month to add one.{/if}</p>{/if}
-    {:else}
-      <h2>Check the year</h2>
-      {#if list == null}<p class="caption">Loading the plans.</p>
-      {:else if covered}<p>Every company has a plan in each month of {year}.</p>
-      {:else}
-        <p class="caption">A month is open when that company has no active plan covering it.</p>
-        <ul class="gaps">
-          {#each companies as c (c.id)}
-            {@const miss = gaps.filter((g) => g.company.id === c.id)}
-            {#if miss.length}<li><span class="swatch" style:background={c.colors.accent}></span><span><b>{companyLabel(c.id)}</b> <span class="caption">{miss.map((g) => g.month).join(', ')}</span></span></li>{/if}
-          {/each}
-        </ul>
-      {/if}
-    {/if}
-  </aside>
-</div>
+  {#if sel}
+    <section class="card one" aria-label="Chosen plan">
+      <header>
+        <div><h2><span class="dot" style:background={companyBrand(sel.plan.entityId).colors.accent}></span>{companyLabel(sel.plan.entityId)} · {periodLabel(sel.plan)}</h2><span class="caption">{sel.plan.ref}{sel.plan.title ? ` · ${sel.plan.title}` : ''}</span></div>
+        <div class="acts">{#if flag && sel.state !== 'next'}<Badge tone={flagTone(flag)}>{flag}</Badge>{:else if sel.state === 'next'}<Badge tone="neutral">Coming</Badge>{/if}
+          <button type="button" class="btn btn-secondary btn-sm" onclick={() => router.go(`/period-plans/${sel!.plan.id}`)}>Open plan</button></div>
+      </header>
+      <dl>
+        <div><dt>Planned</dt><dd>{fmtNum(fig?.planned ?? planTotals(sel.plan).cases)}</dd></div>
+        {#if fig}
+          <div><dt>Ordered</dt><dd>{fmtNum(fig.ordered)} <span class="caption">{fig.planned ? `${Math.round((fig.ordered / fig.planned) * 100)}%` : '-'}</span></dd></div>
+          <div><dt>Expected by today</dt><dd>{fmtNum(fig.expected)}</dd></div>
+          <div><dt>{fig.ordered > fig.planned ? 'Over the plan' : 'Left to order'}</dt><dd>{fmtNum(Math.abs(fig.planned - fig.ordered))}</dd></div>
+        {/if}
+      </dl>
+      <p class="caption">Cases.</p>
+    </section>
+  {/if}
+{/if}
 
 <PlanCreateDialog {user} {start} bind:open={creating} />
 
-<dialog class="sheet choose" bind:this={choiceDlg} onclose={() => (choice = null)} aria-labelledby="plan-choice-title">
-  {#if choiceMonth}
-    <header class="top">
-      <h2 id="plan-choice-title">{choiceMonth.name} {year}</h2>
-      <button type="button" class="btn btn-ghost btn-sm" onclick={() => (choice = null)}>Close</button>
-    </header>
-    <p class="caption">Update a plan that already covers this month, or add one for a company that does not.</p>
-    <ul class="picks">
-      {#each choiceMonth.plans as p (p.id)}
-        <li>
-          <button type="button" class="pick" onclick={() => { choice = null; router.go(`/period-plans/${p.id}`); }}>
-            <span class="swatch" style:background={ink(p.entityId)}></span>
-            <span class="txt"><b>{canCreate ? 'Update' : 'Open'} {companyLabel(p.entityId)}</b><span class="caption">{p.ref} · {periodLabel(p)}</span></span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-    {#if canCreate && missing.length}
-      <button type="button" class="btn btn-primary" onclick={() => addAt(choiceMonth.key, missing.length === 1 ? missing[0].id : undefined)}>Add a plan for {missing.map((c) => companyLabel(c.id)).join(', ')}</button>
-    {/if}
-  {/if}
-</dialog>
-
 <style>
-  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); margin-bottom: var(--space-4); }
-  .year { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
-  .year .select { height: 36px; min-width: 96px; }
-  .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; font-size: 13px; }
-  .legend li, .gaps li { display: inline-flex; align-items: center; gap: 6px; }
-  .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
-  .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: var(--space-4); align-items: start; }
-  /* WA-24: the report needs the page, not a side panel */
-  .split.wide { grid-template-columns: minmax(0, 1fr); }
-  .split.wide .side { max-height: none; }
-  .ah { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-  .year-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .mo { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 92px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
-  .mo:hover { border-color: var(--border-strong); }
-  .mo.on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
-  .name { font: 600 14px/1.2 var(--ff-display); }
-  .marks { display: flex; flex-wrap: wrap; gap: 4px; }
-  .mark { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-size: 12px; font-weight: 650; line-height: 1; }
-  .mark::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--co); flex: none; }
-  .empty { font-size: 12px; color: var(--text-muted); }
-  .side { padding: var(--space-4) var(--space-5); max-height: calc(100vh - 140px); overflow: auto; }
-  .side h2 { margin: 0 0 8px; font-size: var(--fs-h3); }
-  .plans, .gaps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-  .plans li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
-  .plans li > div { display: flex; flex-direction: column; min-width: 0; }
-  dialog.choose { width: min(440px, calc(100vw - 32px)); }
-  dialog.choose .top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-  dialog.choose h2 { margin: 0 0 8px; font-size: 20px; }
-  .picks { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
-  .pick:hover { border-color: var(--border-strong); }
-  .pick .txt { display: flex; flex-direction: column; min-width: 0; }
-  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } .side { max-height: none; } .tools { margin-left: 0; } }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
+  .yr { display: flex; align-items: center; gap: 4px; } .yr strong { font: 700 17px/1 var(--ff-display); min-width: 52px; text-align: center; }
+  .next { margin: 0; font-size: 14px; }
+  .one { margin-top: var(--space-4); padding: var(--space-4) var(--space-5); }
+  .one header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+  .one h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .acts { display: flex; align-items: center; gap: var(--space-3); }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-4) 0 var(--space-2); }
+  dl > div { background: var(--surface-sunken); border-radius: var(--radius-md); padding: 12px 14px; }
+  dt { font-size: 12px; color: var(--text-muted); } dd { margin: 2px 0 0; font: 700 18px/1.3 var(--ff-display); }
+  .one p { margin: 0; }
+  .actual { padding: var(--space-4) var(--space-5); margin-top: var(--space-3); }
 </style>
