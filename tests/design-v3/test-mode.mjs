@@ -1,0 +1,36 @@
+// V3-27 test mode in a browser on a real API with TEST_LOGIN on and a key.
+// Run: node tests/design-v3/test-mode.mjs <base> <outDir> <key>
+import { chromium } from 'playwright';
+const [base, out, key] = process.argv.slice(2);
+let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage();
+p.on('pageerror', (e) => ok(false, `page error ${e.message}`));
+await p.goto(base); await p.getByText('Test mode').first().waitFor({ timeout: 20_000 });
+ok(await p.locator('#login-user').count() === 0 && await p.getByText('demo1234').count() === 0, 'TM-2: the test panel replaces the form and the demo list');
+await p.getByLabel('Test key').fill('wrong-key-wrong-key'); await p.getByRole('button', { name: 'Show the accounts' }).click();
+await p.getByRole('alert').waitFor(); ok(/not the test key/.test(await p.getByRole('alert').innerText()), 'TM-2: a wrong key is refused in words');
+await p.getByLabel('Test key').fill(key); await p.getByRole('button', { name: 'Show the accounts' }).click();
+await p.locator('.one').first().waitFor();
+const names = await p.locator('.one strong').allTextContents(); ok(names.length > 5 && names.includes('Daniel') && names.includes('Asie'), `TM-2: ${names.length} accounts (${names.join(', ')})`);
+await p.screenshot({ path: `${out}/login.png` });
+await p.getByRole('button', { name: /Sign in as Asie/ }).click(); await p.locator('aside nav a').first().waitFor({ timeout: 20_000 });
+ok(/Good \w+, Asie/.test(await p.locator('main h1').first().innerText()), 'TM-2: one tap signs in');
+ok(/Test mode: you are Asie/.test(await p.locator('.teststrip').innerText()), 'TM-4: the strip says who');
+await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/strip.png` });
+await p.reload(); await p.locator('.teststrip').waitFor({ timeout: 20_000 }); ok(true, 'TM-4: the strip stays after a reload');
+await p.getByRole('button', { name: 'Switch account' }).click(); await p.locator('.one').first().waitFor({ timeout: 20_000 });
+ok(await p.getByLabel('Test key').count() === 0, 'TM-4: Switch account goes back to the accounts, the key is remembered');
+await p.getByRole('button', { name: 'Use a password instead' }).click(); ok(await p.locator('#login-user').count() === 1, 'TM-2: the password form is one tap away');
+await p.locator('#login-user').fill('daniel'); await p.locator('#login-pass').fill('demo1234'); await p.getByRole('button', { name: 'Sign in', exact: true }).click();
+await p.locator('aside nav a').first().waitFor({ timeout: 20_000 }); ok(await p.locator('.teststrip').count() === 0, 'TM-4: a password sign-in shows no strip');
+await p.getByRole('button', { name: 'Sign out' }).click(); await p.locator('.one, #login-user').first().waitFor();
+await p.goto(`${base}?as=kabonge`); await p.locator('aside nav a').first().waitFor({ timeout: 20_000 });
+ok(/Kabonge/.test(await p.locator('main h1').first().innerText()) && !/as=/.test(p.url()), 'TM-3: ?as=kabonge signs in by itself, once');
+await p.getByRole('button', { name: 'Switch account' }).click(); await p.locator('.one').first().waitFor(); await p.waitForTimeout(800);
+ok(await p.locator('aside nav a').count() === 0, 'TM-3: after Switch account it does not sign in again by itself');
+await p.goto(`${base}?as=nobody`); await p.getByRole('alert').waitFor(); ok(/no account called nobody/.test(await p.getByRole('alert').innerText()), 'TM-3: an unknown name is said in words');
+await p.setViewportSize({ width: 390, height: 844 }); await p.goto(base); await p.locator('.one').first().waitFor();
+ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'phone: nothing sideways'); await p.screenshot({ path: `${out}/login-phone.png` });
+await p.getByRole('button', { name: /Sign in as Daniel/ }).click(); await p.locator('.teststrip').waitFor(); await p.waitForTimeout(2000); await p.screenshot({ path: `${out}/strip-phone.png` });
+await p.evaluate(() => document.documentElement.dataset.theme = 'dark'); await p.getByRole('button', { name: 'Switch account' }).click(); await p.locator('.one').first().waitFor(); await p.screenshot({ path: `${out}/login-phone-dark.png` });
+await b.close(); console.log(fails ? `${fails} check(s) failed` : 'all test mode checks passed'); process.exit(fails ? 1 : 0);

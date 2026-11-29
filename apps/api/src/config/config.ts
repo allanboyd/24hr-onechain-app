@@ -34,6 +34,9 @@ const Env = z.object({
   S3_BUCKET: z.string().default(''),
   S3_ACCESS_KEY: z.string().default(''),
   S3_SECRET_KEY: z.string().default(''),
+  TEST_LOGIN: z.string().default(''),                           // V3-27 test mode (auth/test-login.ts); empty = off
+  TEST_LOGIN_KEY: z.string().default(''),
+  TEST_LOGIN_UNTIL: z.string().default(''),
   TRUCK_TIME_FACTOR: z.coerce.number().default(1.4),            // OSRM car duration × factor ≈ loaded truck
   PDF_FONT_DIRS: z.string().default('/usr/share/fonts/truetype'),
 });

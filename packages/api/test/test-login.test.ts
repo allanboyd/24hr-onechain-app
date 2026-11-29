@@ -1,0 +1,20 @@
+// V3-27: when test mode is on, and when it must stay off. Run: npx tsx packages/api/test/test-login.test.ts
+import { testKeyOk, testLoginState as st } from '../../../apps/api/src/auth/test-login';
+let fails = 0, n = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
+const now = Date.parse('2026-11-29T15:00:00Z'), key = 'abcdefgh12345678', P = 'production', later = '2026-11-29T22:00+03:00';
+ok(!st({}, now).on && !st({ TEST_LOGIN: '', NODE_ENV: 'development' }, now).on && !st({ TEST_LOGIN: '0', NODE_ENV: 'development' }, now).on, 'off by default');
+for (const v of ['1', 'true', 'on', ' 1 ']) ok(st({ TEST_LOGIN: v, NODE_ENV: 'development' }, now).on, `"${v}" turns it on locally`);
+ok(!st({ TEST_LOGIN: 'yes please', NODE_ENV: 'development' }, now).on, 'anything else does not');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: P }, now).on, 'production: TEST_LOGIN alone stays off');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: P, TEST_LOGIN_KEY: key }, now).on, 'production: no end, off');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: P, TEST_LOGIN_UNTIL: later }, now).on, 'production: no key, off');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: P, TEST_LOGIN_KEY: 'short', TEST_LOGIN_UNTIL: later }, now).on, 'production: short key, off');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: P, TEST_LOGIN_KEY: key, TEST_LOGIN_UNTIL: '2026-11-29T22:00' }, now).on, 'production: end without a time zone, off');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: P, TEST_LOGIN_KEY: key, TEST_LOGIN_UNTIL: '2026-12-20T22:00Z' }, now).on, 'production: more than 7 days, off');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: P, TEST_LOGIN_KEY: key, TEST_LOGIN_UNTIL: '2026-11-29T14:00Z' }, now).on, 'production: past, off');
+const on = st({ TEST_LOGIN: '1', NODE_ENV: P, TEST_LOGIN_KEY: key, TEST_LOGIN_UNTIL: later }, now);
+ok(on.on && on.needsKey && on.until === '2026-11-29T19:00:00.000Z', 'production: all three, on, with the key and the end');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: P, TEST_LOGIN_KEY: key, TEST_LOGIN_UNTIL: later }, Date.parse('2026-11-29T19:00:01Z')).on, 'it ends by itself');
+ok(!st({ TEST_LOGIN: '1', NODE_ENV: 'staging', TEST_LOGIN_KEY: '' }, now).on && !st({ TEST_LOGIN: '1' }, now).on, 'an unknown or missing environment counts as production');
+ok(testKeyOk({ TEST_LOGIN_KEY: key }, key) && !testKeyOk({ TEST_LOGIN_KEY: key }, key + 'x') && !testKeyOk({ TEST_LOGIN_KEY: key }, undefined) && !testKeyOk({ TEST_LOGIN_KEY: key }, { a: 1 }), 'the key must match');
+console.log(`${n - fails} / ${n}`); if (fails) process.exit(1);

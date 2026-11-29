@@ -514,3 +514,7 @@ export interface UserAdmin extends User { username: string; email?: string | nul
 export interface Device { id: string; userId: ID; platform: string; appVersion?: string | null; lastSeenAt: ISODate; revokedAt?: ISODate | null; hasPush: boolean }
 export interface StoredFile { id: string; url: string; size: number }
 export interface SyncResult { idempotencyKey: string; status: 'applied' | 'duplicate' | 'rejected'; result?: unknown; error?: { title: string; status: number } }
+
+/** V3-27 test mode: the server's answer, and the accounts it lets a tester pick (no phones, no secrets). */
+export interface TestLoginStatus { on: boolean; needsKey: boolean; until: string | null }
+export interface TestAccount { id: ID; name: string; username: string | null; roles: Role[]; entityIds: ID[] }

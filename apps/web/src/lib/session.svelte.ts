@@ -26,6 +26,14 @@ export async function signIn(username: string, password: string) {
   return u;
 }
 
+/** V3-27 test mode: sign in as this account (the server checks that test mode is on, and its key). */
+export async function testSignIn(user: string, key?: string) {
+  const u = await auth.testLogin.signIn(user, key);
+  session.notice = '';
+  session.user = u;
+  return u;
+}
+
 export async function signOut(notice = '') {
   // Unmount the screens first (tick) so nothing refetches while the token is being revoked.
   session.user = null;

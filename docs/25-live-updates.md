@@ -64,3 +64,21 @@ Not covered yet: backups are on the same server as the database, and uploaded ph
 
 ## Tests
 `node --test tools/live/test/*.test.mjs` runs the tool against a fake server in a temporary folder (real git and bash; fake ssh, docker and curl).
+
+## Test mode (one-tap accounts instead of the sign-in form)
+Off unless the server's `.env` says otherwise. No rebuild. Whoever has the key can act as anyone, directors included, on real data, so keep it short and share the key only with testers.
+
+On for 4 hours (run in your own terminal):
+```
+ssh btwGlobal 'cd /opt/btw && sed -i "/^TEST_LOGIN/d" .env && printf "\nTEST_LOGIN=1\nTEST_LOGIN_KEY=%s\nTEST_LOGIN_UNTIL=%s\n" "$(openssl rand -hex 12)" "$(date -u -d "+4 hours" +%FT%TZ)" >> .env && sg docker -c "docker compose up -d --no-build --no-deps app"'
+ssh btwGlobal 'grep TEST_LOGIN_KEY /opt/btw/.env'
+```
+Off now (it also ends by itself):
+```
+ssh btwGlobal 'cd /opt/btw && sed -i "/^TEST_LOGIN/d" .env && sg docker -c "docker compose up -d --no-build --no-deps app"'
+```
+- Each change restarts the app: a few seconds without service.
+- A link that signs in by itself: `https://app.btwglobal.org/?as=asie` (the key is asked once per device).
+- When it ends, test sessions end too (15 minutes at most). Changes made while testing stay.
+- Locally: `TEST_LOGIN=1` in `apps/api/.env`, no key needed.
+- The server log says when it is on, or why it stays off: `pnpm live logs`.

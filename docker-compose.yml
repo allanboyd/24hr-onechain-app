@@ -36,6 +36,9 @@ services:
       AT_SHORTCODE: ${AT_SHORTCODE:-}
       FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      TEST_LOGIN: ${TEST_LOGIN:-}          # test mode, see apps/api/.env.example; empty = off
+      TEST_LOGIN_KEY: ${TEST_LOGIN_KEY:-}
+      TEST_LOGIN_UNTIL: ${TEST_LOGIN_UNTIL:-}
     volumes:
       - files:/app/apps/api/var                          # photos, signatures, PDFs
       - ./apps/api/config.toml:/app/config/config.toml:ro  # business switches; restart `app` after editing
