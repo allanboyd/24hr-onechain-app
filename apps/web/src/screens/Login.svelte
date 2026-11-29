@@ -67,10 +67,13 @@
   async function copy() {
     try { await navigator.clipboard.writeText(fieldUrl); copied = true; setTimeout(() => (copied = false), 1800); } catch { /* select fallback below */ }
   }
+  // V3-32: what the truck in the scene is doing, in words, on the same clock
+  const STEPS = [['Loading at the supplier', 'Cases are counted onto the truck against the order.'], ['On the road', 'Check-ins at every stop, and how late or early it is.'], ['At the border', 'Papers are checked, then the truck goes through.'], ['On the road', 'The warehouse sees when it arrives.'], ['Unloading at the warehouse', 'Goods are counted and go into stock.']];
 </script>
 
 <div class="wrap">
   <main class="col">
+   <div class="panel">
     <div class="logos" aria-label="Group companies">
       {#each companies as c (c.id)}{#if c.logo}<img src={c.logo} alt={c.name} />{:else}<strong>{c.name}</strong>{/if}{/each}
     </div>
@@ -95,6 +98,7 @@
     {#if test}<button type="button" class="btn btn-ghost btn-block" onclick={() => (usePassword = false)}>Back to the test accounts</button>{/if}
     {/if}
 
+   </div>
     {#if office.length && !test}
       <section aria-labelledby="demo-h">
         <div class="row between head"><span id="demo-h" class="overline">Or try a demo account</span><span class="caption">web {DEMO_PASSWORD} · app PIN 1234</span></div>
@@ -151,8 +155,10 @@
     <div class="trk">
       <span class="tic"><Truck size={22} aria-hidden="true" /></span>
       <div class="tx">
-        <strong>Follow every truck on the road</strong>
-        <span class="caption">Check-ins, border crossings, delays and arrivals in one place.</span>
+        <span class="sr-only">Follow every truck on the road: loading, check-ins, border crossings, delays and arrivals in one place.</span>
+        <div class="now" aria-hidden="true">
+          {#each STEPS as s, i (i)}<div class="say s{i}"><strong>{s[0]}</strong><span class="caption">{s[1]}</span></div>{/each}
+        </div>
         <div class="lane" aria-hidden="true"><span class="fill"></span><i class="d d1"></i><i class="d d2"></i><i class="d d3"></i><span class="go"><Truck size={16} /></span></div>
         <div class="lbls" aria-hidden="true"><span>Loading point</span><span>Border</span><span>Warehouse</span></div>
       </div>
@@ -162,7 +168,17 @@
 
 <style>
   /* V3-16: white page; form on the left, the brand panel (deep blue, notched) on the right, orange only on the truck card */
-  .wrap { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: var(--space-6); padding: var(--space-6) var(--space-4) var(--space-8); background: var(--surface); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .now { display: grid; } .say { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 3px; opacity: 0; } .say.s2 { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) { .say.s2 { opacity: 0; } .say { animation: say0 var(--trip) infinite; } .s1 { animation-name: say1; } .say.s2 { animation-name: say2; } .s3 { animation-name: say3; } .s4 { animation-name: say4; } }
+  @keyframes say0 { 0%, 15% { opacity: 1; } 16.5%, 98% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes say1 { 0%, 16% { opacity: 0; } 17.5%, 38.5% { opacity: 1; } 40%, 100% { opacity: 0; } }
+  @keyframes say2 { 0%, 39.5% { opacity: 0; } 41%, 49% { opacity: 1; } 50.5%, 100% { opacity: 0; } }
+  @keyframes say3 { 0%, 50% { opacity: 0; } 51.5%, 72.5% { opacity: 1; } 74%, 100% { opacity: 0; } }
+  @keyframes say4 { 0%, 73.5% { opacity: 0; } 75%, 96% { opacity: 1; } 98%, 100% { opacity: 0; } }
+  /* V3-32: the page grey around a white card */
+  .panel { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-6) var(--space-5); border-radius: 28px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 18px 40px -24px rgb(6 41 83 / .25); }
+  .wrap { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: var(--space-6); padding: var(--space-6) var(--space-4) var(--space-8); background: var(--page); --page: color-mix(in srgb, var(--surface-sunken) 78%, var(--bg)); }
   .col { width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--space-5); }
   .hello h1 { font: 800 34px/1.15 var(--ff-display); margin: 0 0 6px; letter-spacing: -.01em; }
   .hello p { margin: 0; }
@@ -172,10 +188,11 @@
   .side { width: min(440px, 100%); display: flex; flex-direction: column; }
   .hero { position: relative; overflow: hidden; border-radius: 28px; padding: 28px 24px 284px; color: #fff;
     background: radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--panel) 55%, #2f6fd6) 0%, transparent 55%), linear-gradient(155deg, color-mix(in srgb, var(--panel) 82%, #000) 0%, var(--panel) 55%, color-mix(in srgb, var(--panel) 70%, #1d4f9a) 100%); }
-  .notch { position: absolute; top: 0; right: 0; z-index: 2; display: grid; place-items: center; width: 150px; height: 52px; background: var(--surface); border-bottom-left-radius: 22px; }
-  .notch::before, .notch::after { content: ''; position: absolute; width: 22px; height: 22px; background: radial-gradient(circle at 0 100%, transparent 21.5px, var(--surface) 22px); }
+  .hero { border-top-right-radius: 0 !important; } /* the notch is the corner */
+  .notch { position: absolute; top: 0; right: 0; z-index: 2; display: grid; place-items: center; width: 150px; height: 52px; background: var(--page); border-bottom-left-radius: 22px; }
+  .notch::before, .notch::after { content: ''; position: absolute; width: 22px; height: 22px; background: radial-gradient(circle at 0 100%, transparent 21.5px, var(--page) 22px); }
   .notch::before { top: 0; left: -22px; } .notch::after { bottom: -22px; right: 0; }
-  .live { display: inline-flex; align-items: center; gap: 7px; font: 700 12.5px/1 var(--ff-body); color: var(--text); padding: 8px 12px; border-radius: 99px; background: var(--surface-sunken); }
+  .live { display: inline-flex; align-items: center; gap: 7px; font: 700 12.5px/1 var(--ff-body); color: var(--text); padding: 8px 12px; border-radius: 99px; background: var(--surface); }
   .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); animation: pulse 2s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 6%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
@@ -200,16 +217,17 @@
   .lane { position: relative; height: 6px; margin: 14px 4px 6px; border-radius: 99px; background: var(--surface-sunken); }
   .lane .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 99px; background: var(--accent); transform-origin: left; transform: scaleX(.5); }
   .lane .go { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: var(--accent); color: var(--panel); box-shadow: 0 2px 6px rgb(0 0 0 / .22); }
-  @media (prefers-reduced-motion: no-preference) { .lane .fill { animation: fill var(--trip) linear infinite; } .lane .go { animation: go var(--trip) linear infinite; } }
-  @keyframes fill { from { transform: scaleX(0); } 68.6%, 88% { transform: scaleX(1); opacity: 1; } 92% { transform: scaleX(1); opacity: 0; } 100% { transform: scaleX(0); opacity: 0; } }
-  @keyframes go { from { left: 0; } 68.6%, 88% { left: 100%; opacity: 1; } 92% { left: 100%; opacity: 0; } 93% { left: 0; opacity: 0; } 100% { left: 0; opacity: 1; } }
+  @media (prefers-reduced-motion: no-preference) { .lane .fill { animation: fill var(--trip) infinite; } .lane .go { animation: go var(--trip) infinite; } }
+  @keyframes fill { 0%, 16% { transform: scaleX(0); opacity: 1; animation-timing-function: ease-in-out; } 40%, 50% { transform: scaleX(.5); animation-timing-function: ease-in-out; } 74%, 94% { transform: scaleX(1); opacity: 1; } 97% { transform: scaleX(1); opacity: 0; } 98%, 100% { transform: scaleX(0); opacity: 0; } }
+  @keyframes go { 0%, 16% { left: 0; opacity: 1; animation-timing-function: ease-in-out; } 40%, 50% { left: 50%; animation-timing-function: ease-in-out; } 74%, 94% { left: 100%; opacity: 1; } 97% { left: 100%; opacity: 0; } 98% { left: 0; opacity: 0; } 100% { left: 0; opacity: 1; } }
   .lane .d { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border-strong, var(--border)); }
   .lane .d1 { left: 0; border-color: var(--accent); background: var(--accent); } .lane .d2 { left: 50%; border-color: var(--accent); } .lane .d3 { left: 100%; }
   .lbls { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); }
   @media (min-width: 1000px) and (max-height: 820px) { .bl { display: none; } }
   @media (min-width: 1000px) {
     .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: stretch; align-content: stretch; gap: 0; padding: 20px; }
-    .col { align-self: center; padding: 48px 32px; }
+    .col { align-self: center; width: min(520px, 100%); padding: 32px; }
+    .panel { padding: 40px; }
     .logos { width: 300px; }
     .side { width: auto; position: sticky; top: 20px; height: calc(100vh - 40px); }
     .stage { bottom: 92px; height: min(300px, 38vh); } .stage::after { height: 92px; }
