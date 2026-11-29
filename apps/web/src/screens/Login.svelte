@@ -144,12 +144,7 @@
   <aside class="side" aria-label="About BTW">
     <div class="hero">
       <span class="notch" aria-hidden="true"><span class="live"><i></i>Live tracking</span></span>
-      <svg class="routes" viewBox="0 0 600 520" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M-20 430 C 120 380, 170 250, 300 260 S 470 150, 640 90" />
-        <path d="M-20 500 C 160 470, 260 360, 380 380 S 540 300, 640 260" />
-        <path class="on" d="M-20 430 C 120 380, 170 250, 300 260" />
-        <circle class="stop" cx="300" cy="260" r="7" /><circle class="stop" cx="470" cy="180" r="5" /><circle class="stop dim" cx="380" cy="380" r="5" />
-      </svg>
+      <div class="stage">{#await import('./LoginTruck.svelte') then T}<T.default logo={companies[0]?.logo ?? null} />{/await}</div>
       <h2 class="bh">Every truck, order and case, from the supplier to the sale.</h2>
       <ul class="bl"><li>Plans and purchase orders</li><li>Trucks and shipments, live</li><li>Stock, sales and money, by warehouse</li></ul>
     </div>
@@ -158,7 +153,7 @@
       <div class="tx">
         <strong>Follow every truck on the road</strong>
         <span class="caption">Check-ins, border crossings, delays and arrivals in one place.</span>
-        <div class="lane" aria-hidden="true"><span class="fill"></span><i class="d d1"></i><i class="d d2"></i><i class="d d3"></i></div>
+        <div class="lane" aria-hidden="true"><span class="fill"></span><i class="d d1"></i><i class="d d2"></i><i class="d d3"></i><span class="go"><Truck size={16} /></span></div>
         <div class="lbls" aria-hidden="true"><span>Loading point</span><span>Border</span><span>Warehouse</span></div>
       </div>
     </div>
@@ -175,8 +170,8 @@
   .form .input.big:focus { background: var(--surface); border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
   .form .btn { border-radius: 14px; height: 52px; font-size: 16px; }
   .side { width: min(440px, 100%); display: flex; flex-direction: column; }
-  .hero { position: relative; overflow: hidden; border-radius: 28px; padding: 28px 24px 96px; color: #fff;
-    background: radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--primary) 55%, #2f6fd6) 0%, transparent 55%), linear-gradient(155deg, color-mix(in srgb, var(--primary) 82%, #000) 0%, var(--primary) 55%, color-mix(in srgb, var(--primary) 70%, #1d4f9a) 100%); }
+  .hero { position: relative; overflow: hidden; border-radius: 28px; padding: 28px 24px 284px; color: #fff;
+    background: radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--panel) 55%, #2f6fd6) 0%, transparent 55%), linear-gradient(155deg, color-mix(in srgb, var(--panel) 82%, #000) 0%, var(--panel) 55%, color-mix(in srgb, var(--panel) 70%, #1d4f9a) 100%); }
   .notch { position: absolute; top: 0; right: 0; z-index: 2; display: grid; place-items: center; width: 150px; height: 52px; background: var(--surface); border-bottom-left-radius: 22px; }
   .notch::before, .notch::after { content: ''; position: absolute; width: 22px; height: 22px; background: radial-gradient(circle at 0 100%, transparent 21.5px, var(--surface) 22px); }
   .notch::before { top: 0; left: -22px; } .notch::after { bottom: -22px; right: 0; }
@@ -184,10 +179,13 @@
   .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); animation: pulse 2s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 6%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .live i { animation: none; } }
-  .routes { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 52%; z-index: 0; }
-  .routes path { fill: none; stroke: rgb(255 255 255 / .16); stroke-width: 2; stroke-dasharray: 2 9; stroke-linecap: round; }
-  .routes path.on { stroke: rgb(255 255 255 / .55); stroke-dasharray: none; stroke-width: 2.5; }
-  .routes .stop { fill: var(--accent); stroke: rgb(255 255 255 / .9); stroke-width: 2; } .routes .stop.dim { fill: rgb(255 255 255 / .5); }
+  /* V3-29: the truck scene fills the lower part of the panel; it and the card's line share one clock */
+  .side { --trip: 28s; --panel: var(--primary); }
+  /* the brand panel is deep blue in both themes (in dark, --primary is the orange) */
+  :global(:root[data-theme='dark']) .side { --panel: color-mix(in srgb, var(--nav) 72%, var(--info)); }
+  @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .side { --panel: color-mix(in srgb, var(--nav) 72%, var(--info)); } }
+  .stage { position: absolute; left: 0; right: 0; bottom: 44px; height: 210px; z-index: 0; }
+  .stage::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 44px; background: color-mix(in srgb, var(--panel) 70%, black); }
   .bh, .bl { position: relative; z-index: 1; }
   .bh { margin-top: 44px !important; }
   .pw { position: relative; display: block; } .pw .input { padding-right: 48px; }
@@ -200,15 +198,21 @@
   .trk .tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
   .trk strong { font: 700 15.5px/1.3 var(--ff-display); }
   .lane { position: relative; height: 6px; margin: 14px 4px 6px; border-radius: 99px; background: var(--surface-sunken); }
-  .lane .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 56%; border-radius: 99px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, var(--surface)), var(--accent)); }
+  .lane .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 99px; background: var(--accent); transform-origin: left; transform: scaleX(.5); }
+  .lane .go { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: var(--accent); color: var(--panel); box-shadow: 0 2px 6px rgb(0 0 0 / .22); }
+  @media (prefers-reduced-motion: no-preference) { .lane .fill { animation: fill var(--trip) linear infinite; } .lane .go { animation: go var(--trip) linear infinite; } }
+  @keyframes fill { from { transform: scaleX(0); } 68.6%, 88% { transform: scaleX(1); opacity: 1; } 92% { transform: scaleX(1); opacity: 0; } 100% { transform: scaleX(0); opacity: 0; } }
+  @keyframes go { from { left: 0; } 68.6%, 88% { left: 100%; opacity: 1; } 92% { left: 100%; opacity: 0; } 93% { left: 0; opacity: 0; } 100% { left: 0; opacity: 1; } }
   .lane .d { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border-strong, var(--border)); }
   .lane .d1 { left: 0; border-color: var(--accent); background: var(--accent); } .lane .d2 { left: 50%; border-color: var(--accent); } .lane .d3 { left: 100%; }
   .lbls { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); }
+  @media (min-width: 1000px) and (max-height: 820px) { .bl { display: none; } }
   @media (min-width: 1000px) {
     .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: stretch; align-content: stretch; gap: 0; padding: 20px; }
     .col { align-self: center; padding: 48px 32px; }
     .logos { width: 300px; }
     .side { width: auto; position: sticky; top: 20px; height: calc(100vh - 40px); }
+    .stage { bottom: 92px; height: min(300px, 38vh); } .stage::after { height: 92px; }
     .hero { flex: 1; padding: 44px 44px 150px; border-radius: 32px; }
     .bh { font-size: 38px; margin-bottom: 26px; }
     .bh { margin-top: 96px !important; }
