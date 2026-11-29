@@ -723,7 +723,7 @@ export const finance = {
 
 // ---- Analytics & notifications --------------------------------------------
 const analytics0 = {
-  async velocity() { ensure(); return wait(m.velocity().filter((r) => inScope(r.entityId))); },
+  async velocity() { ensure(); return wait(m.velocity(scopeIds()).filter((r) => inScope(r.entityId))); },
   async flags() { ensure(); return wait(m.flags().filter((r) => inScope(r.entityId))); },
   thresholds: m.thresholds,
   async summary() {

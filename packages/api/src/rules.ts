@@ -212,6 +212,9 @@ export function computeStock(moves: StockMove[], shipments: (Shipment & { entity
 export interface Thresholds { fast: number; normal: number; slow: number; overstockDays: number; stockOutDays: number; deadDays: number }
 export const defaultThresholds: Thresholds = { fast: 120, normal: 80, slow: 40, overstockDays: 60, stockOutDays: 7, deadDays: 30 };
 
+/** A sale from one company in view to another one in view: the goods stay ours, so it is not customer demand (BUG-2). */
+export const betweenCompanies = (s: { entityId?: ID | null; counterpartyEntityId?: ID | null }, scope: ID[]) =>
+  scope.length > 1 && !!s.counterpartyEntityId && !!s.entityId && scope.includes(s.entityId) && scope.includes(s.counterpartyEntityId);
 export function computeVelocity(stockRows: StockRow[], sales: Pick<Sale, 'entityId' | 'warehouseId' | 'at' | 'lines'>[], t: Thresholds, now = Date.now()): VelocityRow[] {
   const since = now - 30 * DAY;
   const sold = new Map<string, { q: number; last: number }>();
