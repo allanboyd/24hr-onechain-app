@@ -15,10 +15,10 @@ ok(['C-X-01', 'C-X-02', 'C-X-03'].every((id) => DASHBOARDS.some((d) => d.id === 
 ok(JSON.stringify(homeFor(R('director'))) === '["director-today"]', "directors: one curated home (Today); the other dashboards stay on their feature tabs", homeFor(R('director')));
 ok(canSeeDash(R('director'), 'director-today') && canSeeDash(R('admin'), 'director-today') && ['planner', 'truck_planner', 'loader', 'receiver', 'reexport', 'driver'].every((r) => !canSeeDash(R(r as Role), 'director-today')), 'Today: directors (and admins) only');
 ok(['exec-overview', 'profit-margin', 'stock-on-hand', 'sales-summary', 'alerts'].every((k) => canSeeDash(R('director'), k)), 'directors keep every feature dashboard (tabs)');
-ok(JSON.stringify(homeFor(R('planner'))) === JSON.stringify(HOME.kab), 'Kabonge: order this week, PO pipeline, open orders, plan vs actual, alerts', homeFor(R('planner')));
-ok(JSON.stringify(homeFor(R('truck_planner'))) === JSON.stringify(HOME.tf), 'Testfie: fleet board, delayed, issues, driver updates, agreed prices, fees, expenses per truck, Mombasa loading list');
+ok(JSON.stringify(homeFor(R('planner'))) === JSON.stringify(HOME.kab), 'Kabonge: order this week, PO pipeline (V3-19)', homeFor(R('planner')));
+ok(JSON.stringify(homeFor(R('truck_planner'))) === JSON.stringify(HOME.tf), 'Testfie: live fleet board, fee payments (V3-19)');
 ok(JSON.stringify(homeFor(R('loader'))) === JSON.stringify(['loading-list', 'dispatched-today']), "loaders: today's loading list and dispatched today");
-ok(JSON.stringify(homeFor(R('receiver'))) === JSON.stringify(HOME.rcv) && HOME.rcv[0] === 'warehouse-today' && HOME.rcv.includes('stock-movements') && homeFor(R('receiver', 'reexport')).at(-1) === 'reexports', 'Asie / Yonas: warehouse today, incoming, received / damaged / short, stock on hand, stock movements, warehouse expenses (+ re-exports for Asie)');
+ok(JSON.stringify(homeFor(R('receiver'))) === JSON.stringify(HOME.rcv) && HOME.rcv[0] === 'warehouse-today' && HOME.rcv.join() === 'warehouse-today,incoming' && HOME.kab.join() === 'order-this-week,po-pipeline' && HOME.tf.join() === 'fleet-board,fee-payments' && homeFor(R('receiver', 'reexport')).at(-1) === 'reexports', 'Asie / Yonas: warehouse today, incoming, received / damaged / short, stock on hand, stock movements, warehouse expenses (+ re-exports for Asie)');
 ok(!canSeeDash(R('loader'), 'fleet-board') && !canSeeDash(R('receiver'), 'sales-summary') && !canSeeDash(R('planner'), 'fee-payments') && !canSeeDash(R('truck_planner'), 'profit-margin') && !canSeeDash(R('driver'), 'incoming'), 'nobody opens a dashboard outside their audience');
 ok(dashboardsFor(R('driver')).length === 0 && dashboardsFor(R('director')).length === DASHBOARDS.length, 'drivers none (phone only); directors every dashboard');
 ok(invalidKeys(R('planner'), ['po-pipeline', 'sales-summary', 'audit-log']).join() === 'sales-summary,audit-log', 'invalid keys: outside the audience, or computed in the browser');
@@ -253,7 +253,7 @@ ok(yX.byWarehouse.every((w) => w.warehouseId === 'w-juba'), 'Yonas: Juba expense
 const noMoney = { ...yo.results }; delete noMoney['warehouse-expenses']; delete noMoney['delivery-losses']; // Pareto 'value' = cases
 ok(!money.test(JSON.stringify(noMoney)) && yo.results['incoming']!.pricesHidden, 'Yonas: no purchase prices or values (his own expenses only)');
 const ywt = yo.results['warehouse-today']!.data as import('../src/dashboards').WarehouseToday;
-ok(yo.home[0] === 'warehouse-today' && yo.home.includes('stock-movements') && ywt.reexports === null && ywt.arriving.rows.every((r) => /Juba/.test(r.warehouse)) && ywt.sign.rows.every((r) => /Juba/.test(r.warehouse)), 'Yonas: warehouse today is home, Juba only, no re-exports');
+ok(yo.home[0] === 'warehouse-today' && yo.home.includes('incoming') && ywt.reexports === null && ywt.arriving.rows.every((r) => /Juba/.test(r.warehouse)) && ywt.sign.rows.every((r) => /Juba/.test(r.warehouse)), 'Yonas: warehouse today is home, Juba only, no re-exports');
 ok((yo.results['stock-movements']!.data as { log: { warehouse: string }[] }).log.every((r) => /Juba/.test(r.warehouse)), 'Yonas: stock movements are Juba only');
 await as('u-asie');
 const as1 = await api.dashboards.get(['warehouse-today', 'incoming', 'stock-on-hand', 'reexports']);

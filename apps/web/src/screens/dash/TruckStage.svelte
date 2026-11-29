@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Map plus a truck for each trip, so Loading and Shipments open on where the trucks are.
+  // Shipments: the map of the trucks (mode 'map'). Loading: a truck for each trip, no second map (V3-19, WA-20).
   import { lookup, shipments, type Shipment } from '@btw/api';
   import Truck from '@lucide/svelte/icons/truck';
   import TruckMap, { truckStanding } from './today/TruckMap.svelte';
@@ -25,15 +25,16 @@
   const note = $derived(mode === 'loading' && trips && !loadingOnly.length ? 'No truck is at a loading point. These are on the road.' : '');
 </script>
 
-<div class="stage" class:solo={mode === 'map'}>
-  <section class="card map-card">
+<div class="stage" class:solo={mode !== 'shipments'}>
+  {#if mode !== 'loading'}<section class="card map-card">
     <h3>Locations</h3>
     {#if note}<p class="caption">{note}</p>{/if}
     {#if trips && !shown.length}<p class="caption">No trucks on the road.</p>{:else}<TruckMap items={shown} />{/if}
-  </section>
+  </section>{/if}
   {#if mode !== 'map'}
   <section class="card trucks" aria-label="Trucks and their standing">
     <h3>Trucks</h3>
+    {#if mode === 'loading' && note}<p class="caption">{note}</p>{/if}
     <ul>
       {#each shown as sh (sh.id)}
         {@const standing = truckStanding(sh)}
