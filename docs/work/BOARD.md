@@ -49,6 +49,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-24 | Access: sales for warehouse managers, driver papers, roles (WA-33 to WA-35) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-24` | V3-18 | set in the plan | |
 | V3-25 | Compare the client's data workbook with master data (WA-36) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-25` | none | set in the plan | |
 | V3-26 | `pnpm live`: one command line tool to update the live server (set up, check, back up, update, roll back), human asked directly 29 Nov ([plan](plans/V3-26.md)) | 👀 review (merged into design-v3; first live update run 29 Nov: 2eb5210, 6 s offline) | claude (release agent) | `v3/V3-26-live-cli` | none | `tools/live/**`, `docs/25-live-updates.md`, one script line in `package.json` | - |
+| V3-27 | Test mode: one-tap accounts instead of the sign-in form, switched on by the server's `.env`, off by default (asked directly 29 Nov) ([plan](plans/V3-27.md)) | 🔄 in progress | claude | `v3/V3-27-test-mode` | V3-18 | see the plan | 5250 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -80,6 +81,7 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 - **BUG-4** · ✅ fixed in V3-11: Group view → Sales → New sale → pick BTW now opens the form. The screen that was leaving reloaded on the company switch and consumed `do=` before the new screen could read it. Found by claude.
 - **BUG-2** · `packages/api/test/metrics.test.ts`: "Group (Daniel) · needs attention: Inventory page 8 = stock report 9" fails on unchanged `design-v3`. The two pages count stock needing attention differently (probably also date-driven). Found by claude (V3-0).
 - **BUG-5** · `tests/design-v3/shell-polish.mjs:65` (waits for "Open the menu") and `live-dashboards.mjs:9` (waits for `.fit .cell`) time out on unchanged `design-v3`: the pages moved on, the checks did not. Found by claude (V3-17). 29 Nov: `live-dashboards.mjs` tests the LD-1 five-section layout, replaced later by map + board.
+- **BUG-6** · `apps/field/src/screens/Login.svelte` (`key`, `.slice(0, 4)`): the phone app's PIN pad takes 4 digits, but the live accounts have 6-digit PINs (`gen-accounts.cjs`), so nobody could sign in to the phone app on live with their PIN. Found by claude (V3-27).
 
 ## Requests
 <!-- "<from> → <owner>: what you need" ; the owner answers on the same line -->
@@ -202,3 +204,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | V3-11: the open requests to cursor merged. V3-26 merged: `pnpm live` (34 tests, rehearsed on a local copy). No update of the live server has been run. |
 | 29 Nov 2026 | claude | First live update with `pnpm live`: 2eb5210 (V3-17, V3-11 requests), BUG-1 and BUG-2 allowed by the human, 6.0 s offline. All 14 live accounts got new passwords and PINs. V3-18 approved and started. |
 | 29 Nov 2026 | claude | V3-18 merged: the client's labels and fixes (WA-2 to WA-18; WA-11 and WA-16 are for the human). |
+| 29 Nov 2026 | claude | V3-27 (test mode sign-in) asked directly by the human and started. |
