@@ -9,7 +9,7 @@ import * as RP from './reports';
 import * as PO from './mock/po';
 import type {
   AckLine, AppConfig, AuditFilter, AuditPage, Checkpoint, EntityInput, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
-  MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
+  TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
 
@@ -54,6 +54,13 @@ function writeEntity(explicit?: ID | null): ID {
 const assertScope = (e: ID | undefined) => { if (!inScope(e)) throw notAllowed(); };
 
 const auth0 = {
+  /** V3-27 test mode: is it on, who can be picked, sign in as one of them (the server decides). */
+  testLogin: {
+    status: () => Promise.resolve<TestLoginStatus>({ on: false, needsKey: false, until: null }),
+    accounts: (key?: string) => Promise.resolve<TestAccount[]>(key ? [] : []),
+    signIn: async (user: string, key?: string): Promise<User> => { throw new Error(`Test mode needs the API (${user}${key ? '' : ''})`); },
+    active: () => false,
+  },
   demoUsers: () => allUsers().filter((u) => mockUsers.find((x) => x.id === u.id)?.active !== false),
   me: () => current,
   async login(userId: ID, _pin: string) {

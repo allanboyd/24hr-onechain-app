@@ -41,6 +41,10 @@ export class AuthController {
     if (process.env.NODE_ENV === 'production') fail('Not available', 404, 'not-found');
     return this.platform.demoUsers();
   }
+  /** V3-27 test mode: says only whether it is on; the account list and the sign-in are 404 while it is off. */
+  @Public() @Get('test-login') testStatus() { return this.auth.testStatus(); }
+  @Public() @Post('test-login/accounts') @HttpCode(200) testAccounts(@Body() b: { key?: string }) { return this.auth.testAccounts(b?.key); }
+  @Public() @Post('test-login') @HttpCode(200) testLogin(@Body() b: { key?: string; user?: string }) { return this.auth.testLogin(b ?? {}); }
   @Public() @Post('refresh') @HttpCode(200) refresh(@Body() b: { refreshToken: string }) { return this.auth.refresh(b?.refreshToken); }
   @Post('logout') @HttpCode(204) async logout(@Me() p: Principal) { await this.auth.logout(p); }
   /** MA-08: remote sign-out of a lost device (admin/director, or the user's own device). */

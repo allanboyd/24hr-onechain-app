@@ -6,7 +6,7 @@ import * as RP from './reports';
 import { placedWarehouse } from './names';
 import type {
   AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
-  MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
+  TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
   PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
   DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
@@ -18,7 +18,7 @@ import type { PerfFilter, PerformanceReport } from './performance';
 import type * as Mock from './mock-client';
 
 type RefBundle = ReturnType<typeof Mock.ref> & { settings?: { thresholds: R.Thresholds; paymentApprovalThreshold: number; minAppVersion: string; noCheckinGraceHours: number } };
-type Session = { accessToken: string; refreshToken: string; deviceId: string; user: User };
+type Session = { accessToken: string; refreshToken: string; deviceId: string; user: User; /** V3-27: made by test mode */ test?: boolean };
 
 const env: Record<string, string | undefined> = ((import.meta as unknown as { env?: Record<string, string> }).env) ?? {};
 let BASE = env.VITE_API_URL ?? 'http://localhost:3101/v1';
@@ -132,12 +132,23 @@ async function signIn(input: { username?: string; password?: string; phone?: str
   // so a slow logout from an earlier browser session can never end the new one.
   const deviceId = CHANNEL === 'app' ? session?.deviceId ?? read<Session>('btw-last-device')?.deviceId : undefined;
   const s = await call<Session>('POST', '/auth/login', { ...input, deviceId, platform: CHANNEL, appVersion: APP_VERSION || undefined });
-  session = s; write('btw-session', s); write('btw-last-device', { deviceId: s.deviceId });
+  return open(s);
+}
+async function open(s: Session) {
+  session = s; write('btw-session', s); if (!s.test) write('btw-last-device', { deviceId: s.deviceId });
   restoreEntity(); await loadRef(); emit();
   return s.user;
 }
 export const auth = {
   demoUsers: () => demoList,
+  /** V3-27 test mode: is it on, who can be picked, sign in as one of them (the server decides). */
+  testLogin: {
+    status: () => get<TestLoginStatus>('/auth/test-login'),
+    accounts: (key?: string) => post<TestAccount[]>('/auth/test-login/accounts', { key }),
+    signIn: async (user: string, key?: string): Promise<User> => { const s = await post<Session>('/auth/test-login', { user, key }); return open(s); },
+    active: () => !!session?.test,
+  },
+
   me: () => session?.user ?? null,
   /** Demo pickers pass a user id + PIN (4–6 digits) or password. */
   async login(userId: ID, secret: string) { return signIn(/^\d{4,6}$/.test(secret) ? { username: userId, pin: secret } : { username: userId, password: secret }); },

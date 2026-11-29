@@ -39,6 +39,10 @@
     return `${base}?phone=${encodeURIComponent(phone)}`;
   };
   const uname = (u: User) => u.id.replace(/^u-/, '');
+  // V3-27: the server says whether test mode is on; then the accounts replace the form (its own chunk)
+  let test = $state<{ on: boolean; needsKey: boolean; until: string | null } | null>(null);
+  let usePassword = $state(false);
+  auth.testLogin.status().then((s) => { if (s.on) test = s; }, () => { /* API down or older: the form */ });
   const prefill = typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('phone') || new URLSearchParams(location.search).get('user') || '') : '';
 
   let username = $state(prefill);
@@ -76,6 +80,9 @@
     </div>
     {#if session.notice}<p class="notice small" role="status">{session.notice}</p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if test && !usePassword}
+      {#await import('./TestLogin.svelte') then T}<T.default status={test} onpassword={() => (usePassword = true)} />{/await}
+    {:else}
     <form class="stack form" onsubmit={submit} novalidate>
       <label class="field"><span>Username or phone</span>
         <input class="input big" id="login-user" autocomplete="username" bind:value={username} placeholder="+254 7xx xxx xxx" aria-invalid={!!error} /></label>
@@ -85,7 +92,10 @@
       <button class="btn btn-primary btn-lg btn-block" disabled={!!busy}><LogIn size={18} />{busy === 'form' ? 'Signing in…' : 'Sign in'}</button>
     </form>
 
-    {#if office.length}
+    {#if test}<button type="button" class="btn btn-ghost btn-block" onclick={() => (usePassword = false)}>Back to the test accounts</button>{/if}
+    {/if}
+
+    {#if office.length && !test}
       <section aria-labelledby="demo-h">
         <div class="row between head"><span id="demo-h" class="overline">Or try a demo account</span><span class="caption">web {DEMO_PASSWORD} · app PIN 1234</span></div>
         {#each groups as g (g.title)}
@@ -107,7 +117,7 @@
     {/if}
 
 
-    {#if field.length}
+    {#if field.length && !test}
       <section class="fieldapp" aria-labelledby="field-h">
         <div class="row"><Smartphone size={22} /><h2 id="field-h">Field · drivers, loaders &amp; receivers</h2></div>
         <p class="small muted">Phone app PIN 1234 · web password {DEMO_PASSWORD}. App opens with that phone ready; Web signs in here (drivers are sent to the phone app).</p>

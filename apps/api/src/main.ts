@@ -1,3 +1,4 @@
+import { testLoginState } from './auth/test-login';
 import 'reflect-metadata';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -38,6 +39,9 @@ async function bootstrap() {
     }
   }
   await app.listen(config.PORT, '0.0.0.0');
+  const tm = testLoginState(config);
+  if (tm.on) console.warn(`TEST MODE IS ON${tm.until ? ` until ${tm.until}` : ''}: the sign-in page lists the accounts${tm.needsKey ? ', with the test key' : ''}.`);
+  else if (tm.reason) console.warn(`Test mode stays off: ${tm.reason}.`);
   console.log(`BTW API on http://localhost:${config.PORT}${served.length ? `\n  serving ${served.join(', ')}` : ''}`);
 }
 bootstrap();

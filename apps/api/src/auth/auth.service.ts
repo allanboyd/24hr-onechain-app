@@ -11,6 +11,8 @@ import { fail } from '../common/errors';
 import { iso, uid } from '../common/ids';
 import type { Principal } from './principal';
 import { accessOf } from './entity-scope';
+import { config } from '../config/config';
+import { isTestDevice, TEST_DEVICE, testKeyOk, testLoginState } from './test-login';
 
 const ACCESS_TTL_S = 15 * 60;
 const REFRESH_TTL_MS = 30 * 864e5;
@@ -72,6 +74,30 @@ export class AuthService {
     return this.issue(u!, deviceId);
   }
 
+  // ---- V3-27 test mode (test-login.ts): off unless the server's environment says otherwise --------------------------
+  testStatus() { const { on, needsKey, until } = testLoginState(config); return { on, needsKey, until }; }
+  private assertTest(key: unknown) {
+    if (!testLoginState(config).on) fail('Not available', 404, 'not-found');
+    if (!testKeyOk(config, key)) fail('Wrong test key', 403, 'test-key');
+  }
+  async testAccounts(key: unknown) {
+    this.assertTest(key);
+    const rows = await db.select().from(t.users).where(eq(t.users.active, true));
+    return rows.map((u) => ({ id: u.id, name: u.name, username: u.username, roles: u.roles, entityIds: u.entityIds })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  /** Signs in as this account without its password. The session is marked by its device id and ends with test mode. */
+  async testLogin(input: { key?: unknown; user?: unknown }) {
+    this.assertTest(input?.key);
+    const who = typeof input?.user === 'string' ? input.user.trim().toLowerCase() : '';
+    const [u] = who ? await db.select().from(t.users).where(or(eq(t.users.id, who), eq(t.users.username, who))) : [];
+    if (!u) fail('No such account', 404, 'not-found');
+    if (!u!.active) fail('This account is disabled', 403, 'forbidden');
+    const deviceId = `${TEST_DEVICE}${uid('dev')}`;
+    await db.insert(t.devices).values({ id: deviceId, userId: u!.id, platform: 'test' });
+    await db.insert(t.auditLog).values({ userId: u!.id, channel: 'web', method: 'POST', path: '/v1/auth/test-login', status: 200, feature: 'auth', recordType: 'user', recordId: u!.id, summary: `Test mode: signed in as ${u!.name} without a password` });
+    return this.issue(u!, deviceId);
+  }
+
   private async issue(u: typeof t.users.$inferSelect, deviceId: string) {
     // `sid` ties the access token to its refresh token, so logout ends exactly this session (and older ones on
     // the device) — never a newer sign-in on the same device id that raced ahead of a slow logout request.
@@ -79,7 +105,7 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync({ sub: u.id, tv: u.tokenVersion, dev: deviceId, sid }, { expiresIn: ACCESS_TTL_S });
     const refreshToken = randomBytes(32).toString('base64url');
     await db.insert(t.refreshTokens).values({ id: sid, userId: u.id, deviceId, tokenHash: hash(refreshToken), expiresAt: iso(Date.now() + REFRESH_TTL_MS) });
-    return { accessToken, refreshToken, expiresIn: ACCESS_TTL_S, deviceId, user: await this.toUser(u) };
+    return { accessToken, refreshToken, expiresIn: ACCESS_TTL_S, deviceId, user: await this.toUser(u), ...(isTestDevice(deviceId) ? { test: true } : {}) };
   }
 
   /** Rotating refresh: the old token is revoked; reuse of a revoked token revokes the whole device session. */
@@ -93,6 +119,10 @@ export class AuthService {
     if (Date.parse(rt!.expiresAt) < Date.now()) fail('Session expired, sign in again', 401, 'unauthorized');
     const [dev] = rt!.deviceId ? await db.select().from(t.devices).where(eq(t.devices.id, rt!.deviceId)) : [];
     if (dev?.revokedAt) fail('This device was signed out remotely', 401, 'device-revoked');
+    if (isTestDevice(rt!.deviceId) && !testLoginState(config).on) {
+      await db.update(t.refreshTokens).set({ revokedAt: iso() }).where(and(eq(t.refreshTokens.deviceId, rt!.deviceId!), isNull(t.refreshTokens.revokedAt)));
+      fail('Test mode has ended. Sign in with your password.', 401, 'unauthorized');
+    }
     const [u] = await db.select().from(t.users).where(eq(t.users.id, rt!.userId));
     if (!u?.active) fail('This account is disabled', 403, 'forbidden');
     await db.update(t.refreshTokens).set({ revokedAt: iso() }).where(eq(t.refreshTokens.id, rt!.id));

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { lookup, notifications, onChange } from '@btw/api';
+  import { auth, notifications, onChange } from '@btw/api';
   import { router, Toast, say } from '@btw/ui';
   import { session, restore, signOut, expire } from './lib/session.svelte';
   import { describe } from './lib/errors';
@@ -134,6 +134,9 @@
     </div>
   </div>
 {:else}
+  {#if auth.testLogin.active()}
+    <div class="teststrip" role="status"><span><strong>Test mode:</strong> you are {user.name}</span><button type="button" onclick={() => signOut()}>Switch account</button></div>
+  {/if}
   <div class="shell" class:nav-open={navOpen} class:rail>
     <div class="side-col"><aside class="side" id="side">
       <!-- SB-1: the company logo at the top; Group = the three marks -->
@@ -228,6 +231,8 @@
 <Toast />
 
 <style>
+  .teststrip { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px var(--space-3); padding: 4px var(--space-3); background: var(--warning-subtle); color: var(--text); font-size: 13px; }
+  .teststrip button { border: 0; background: none; padding: 4px 6px; font: inherit; font-weight: 700; color: var(--link); text-decoration: underline; cursor: pointer; }
   .fieldonly { min-height: 100vh; display: grid; place-items: center; padding: var(--space-4); background: var(--bg); }
   .fieldonly .card { max-width: 440px; }
   .shell { --side-w: 248px; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns var(--motion-base) var(--motion-easing); }
