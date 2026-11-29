@@ -92,7 +92,7 @@
         {#if d.pendingAdvances.length}
           <ul class="pending">{#each d.pendingAdvances as x (x.id)}<li><span>{x.supplier} · <span class="mono">{x.poRef}</span> · {fmtDate(x.date)} · by {x.by}</span><strong>{usd(x.amountUsd)}</strong></li>{/each}</ul>
           <p class="small muted">A director approves or rejects them on the purchase order.</p>
-        {:else}<p class="small muted">Advances are recorded on the purchase order, against the supplier's pro-forma. Approval is set in Management → Settings.</p>{/if}
+        {:else}<p class="small muted">Advances are recorded on the purchase order, against the supplier's pro-forma. Approval is set in Settings & alerts → Approvals.</p>{/if}
       </div>
     </div>
 

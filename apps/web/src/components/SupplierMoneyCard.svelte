@@ -94,7 +94,7 @@
         </tbody>
       </table></div>
     {:else}
-      <p class="caption">Nothing recorded yet. Add the supplier's pro-forma when it arrives; advances are paid against it.{m.approvalOn ? ' Advances wait for a director (Management → Settings).' : ''}</p>
+      <p class="caption">Nothing recorded yet. Add the supplier's pro-forma when it arrives; advances are paid against it.{m.approvalOn ? ' Advances wait for a director (Settings & alerts → Approvals).' : ''}</p>
     {/if}
   {/if}
 </section>

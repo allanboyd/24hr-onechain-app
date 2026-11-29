@@ -40,13 +40,8 @@ for (const word of ['BTW', 'Nihna', 'Kivu']) {
 ok(Math.max(...heights) - Math.min(...heights) <= 2, `logos the same height (${heights.join(', ')})`);
 await face.click(); await p.getByRole('option', { name: /^Group/ }).click(); await p.waitForTimeout(1200);
 
-// SB-4: the switch thumb slides
-const thumbX = () => p.locator('.seg .thumb').evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m41);
-const x0 = await thumbX();
-ok(await p.locator('.seg .thumb').evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration) > 0), 'switch thumb has a transition');
-await p.getByRole('group', { name: 'Operations or management' }).getByRole('link', { name: 'Management' }).click(); await p.waitForTimeout(800);
-const x1 = await thumbX();
-ok(x1 > x0 + 50, `switch thumb slid to Management (${Math.round(x0)} → ${Math.round(x1)} px)`);
+// V3-17: the Operations | Management switch (SB-4) is gone
+ok(await p.locator('aside .seg').count() === 0, 'no switch in the sidebar');
 await p.screenshot({ path: `${out}/polish-mgmt.png` });
 
 // SB-6: sidebar open / close

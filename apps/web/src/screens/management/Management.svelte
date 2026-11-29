@@ -78,8 +78,8 @@
 <div class="mgmt">
   <div class="note" role="note">
     <Info size={16} aria-hidden="true" />
-    <span><b>Sample data.</b> This report shows the sample figures built into the directors' report. Live numbers are on Live dashboards.</span>
-    <a class="go" href="#/">Live dashboards<ArrowRight size={14} aria-hidden="true" /></a>
+    <span><b>Sample data.</b> This report shows the sample figures built into the directors' report. Live numbers are on the other reports.</span>
+    <a class="go" href="#/dashboards">Reports & analytics<ArrowRight size={14} aria-hidden="true" /></a>
   </div>
   {#if failed}
     <div class="card empty" role="alert"><h2>The report didn't open</h2><p class="small">Reload the page. If it keeps failing, open <a href={src} target="_blank" rel="noopener">the report on its own</a>.</p></div>

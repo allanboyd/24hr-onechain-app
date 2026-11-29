@@ -14,8 +14,8 @@ async function signIn(name) {
   return p;
 }
 const p = await signIn('Daniel');
-// since V3-1 the Management menu sits behind the Operations | Management switch
-ok(await p.getByRole('group', { name: 'Operations or management' }).getByRole('link', { name: 'Management' }).count() === 1, 'director sees the Management switch');
+// since V3-17 the Management pages are tabs of Reports & analytics
+ok(await p.locator('aside nav a', { hasText: 'Reports & analytics' }).count() === 1, 'director sees Reports & analytics');
 // V3-10: Overview is our own page on live data (no frame, no sample banner); the warehouse chips change the figures
 await p.goto(`${base}#/management/overview`); await p.locator('.ov .kpi .val').first().waitFor({ timeout: 20_000 }); await p.waitForTimeout(800);
 ok(await p.locator('iframe[title^="Management report"]').count() === 0 && await p.getByText('Sample data.').count() === 0, 'Overview: our page, no report frame, no sample-data banner');
@@ -102,13 +102,13 @@ for (const [k, title] of Object.entries(PAGES)) {
 // default page + bad key falls back to overview (whitelist)
 await p.goto(`${base}#/management/evil');alert(1);('`); await p.waitForTimeout(2200);
 const h = (await p.frameLocator('iframe[title^="Management report"]').locator('main h1').first().textContent().catch(() => ''))?.trim();
-ok(h === 'Overview' || await p.locator('.ov h1', { hasText: 'Overview' }).count() === 1, `unknown key falls back to Overview (got "${h || 'our Overview page'}")`);
+ok(h === 'Overview' || await p.locator('.ov h1', { hasText: 'Business overview' }).count() === 1, `unknown key falls back to Overview (got "${h || 'our Overview page'}")`);
 // Live dashboards still opens for the director
 await p.goto(`${base}#/dashboards`); await p.waitForTimeout(2000);
 ok(!(await p.getByText('Not available for your role').count()), 'director: #/dashboards still opens');
 // gating: a loader has no `reports`
 const q = await signIn('Yonas');
-ok(await q.getByRole('group', { name: 'Operations or management' }).count() === 0, 'warehouse user does not see the Management switch');
+ok(await q.locator('nav.subs a', { hasText: 'Executive report' }).count() === 0, 'warehouse user does not see the Management reports');
 await q.goto(`${base}#/management/exec`); await q.waitForTimeout(1500);
 ok(await q.getByText('Not available for your role').count() > 0, 'warehouse user gets "Not available" at #/management/exec');
 // V3-12 step 0 / V3-13: settings moved from Management to Settings & alerts (Approvals, My notifications)

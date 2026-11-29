@@ -5,9 +5,11 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { redirectOf } from '../../../apps/web/src/lib/redirects';
 import { parse } from '../../../apps/field/src/team/routes';
-import { DASHBOARDS, canSeeDash, dashboardsFor } from '../src/dashboards';
+import { DASHBOARDS, DASH_GROUPS, canSeeDash, dashboardsFor } from '../src/dashboards';
+import { HOME_TAB } from '../../../apps/web/src/screens/dash/room';
+import { REPORTS, reportsFor, topicsFor } from '../../../apps/web/src/screens/dash/reports';
 import { featuresFor } from '../src/rules';
-import type { Role } from '../src/types';
+import type { Role, User } from '../src/types';
 
 let fails = 0, checks = 0;
 const ok = (c: unknown, m: string, detail?: unknown) => { checks++; if (!c) { fails++; console.log('FAIL', m, detail === undefined ? '' : JSON.stringify(detail)); } else console.log('ok  ', m); };
@@ -63,14 +65,27 @@ const hrefsIn = (from: string, to: string) => {
   const block = nav.slice(nav.indexOf(from), nav.indexOf(to)).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
   return [...block.matchAll(/href: '#([^']*)'/g)].map((m) => m[1]);
 };
-// docs/23 (design v3): Operations in process order, one Home entry, Settings & alerts last (V3-13); Management = 7 report pages
-const ops = hrefsIn('export const nav', 'export const managementNav');
-const mgmt = hrefsIn('export const managementNav', 'const HIDDEN');
-const OPS = ['/', '/period-plans', '/pos', '/trucks', '/shipments', '/re-exports', '/stock', '/warehouse-expenses', '/sales', '/master', '/system/alerts'];
-ok(JSON.stringify(ops) === JSON.stringify(OPS), `operations sidebar = docs/23 §2 list in process order (${ops.length})`, ops);
-ok(mgmt.length === 7 && mgmt.every((h) => h.startsWith('/management/')) && mgmt.every((h) => isRoute(h)), `management: the 7 report pages, all routes (settings live in Settings & alerts) (${mgmt.length})`, mgmt);
+// V3-17: one sidebar in process order (no Operations / Management switch); every report is on Reports & analytics
+const ops = hrefsIn('export const nav', 'const HIDDEN');
+const mgmt = REPORTS.filter((r) => r.href.startsWith('#/management/')).map((r) => r.href.slice(1));
+const OPS = ['/', '/period-plans', '/pos', '/trucks', '/shipments', '/re-exports', '/stock', '/warehouse-expenses', '/sales', '/dashboards', '/master', '/system/alerts'];
+ok(JSON.stringify(ops) === JSON.stringify(OPS), `one sidebar in process order (${ops.length})`, ops);
+ok(mgmt.length === 7 && mgmt.every((h) => isRoute(h)), `reports: the 7 Management pages, all routes (${mgmt.length})`, mgmt);
+ok(REPORTS.every((r) => isRoute(r.href)), 'every report is a route');
+ok(!/managementNav|sideOf/.test(nav), 'the switch is gone');
+// nobody gains or loses a report: the same rule as the old Home tabs and the old Management menu, role by role
+for (const role of ['director', 'admin', 'planner', 'truck_planner', 'loader', 'receiver', 'reexport', 'accounts', 'operations', 'fleet'] as Role[]) {
+  const me = { roles: [role] } as User;
+  const got = reportsFor(me, false).map((r) => r.href).sort();
+  const old = [
+    ...new Set(dashboardsFor(me).map((d) => HOME_TAB[d.key] ?? d.group).filter((g) => DASH_GROUPS.some((x) => x.key === g))),
+  ].map((g) => `#/dashboards/${g}`).concat(featuresFor([role]).includes('reports') ? mgmt.map((h) => `#${h}`) : []).sort();
+  ok(JSON.stringify(got) === JSON.stringify(old), `${role}: the same reports as before (${got.length})`, { got, old });
+  ok(topicsFor(me, false).every((t) => t.reports.length > 0), `${role}: no empty topic tab`);
+}
+ok(reportsFor({ roles: ['director'] } as User, true).some((r) => r.key === 'companies') && !reportsFor({ roles: ['planner'] } as User, true).some((r) => r.key === 'companies'), 'Companies: directors, Group view only');
 // pages taken out of the menu keep their access rule (HIDDEN), or anyone could open them by address
-const hidden = nav.slice(nav.indexOf('const HIDDEN'), nav.indexOf('export type Side'));
+const hidden = nav.slice(nav.indexOf('const HIDDEN'), nav.indexOf('const visible'));
 for (const [seg, rule] of [['performance', "'performance'"], ['selling-prices', "'selling-prices'"], ['transport-costs', "['finance', 'transport-fees']"]])
   ok(hidden.includes(`${seg.includes('-') ? `'${seg}'` : seg}: ${rule}`) && !ops.includes(`/${seg}`) && isRoute(`/${seg}`), `${seg}: off the menu, still a route, access rule kept`);
 for (const r of RETIRED.concat(['/integrations'])) ok(![...ops, ...mgmt].includes(r), `sidebar has no ${r}`);

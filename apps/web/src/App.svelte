@@ -7,7 +7,7 @@
   import { brand } from './lib/brand';
   import { API_MODE } from './lib/mode';
   import { roleText } from './lib/roles';
-  import { routes, navFor, canOpen, isFieldOnly, homeOf, sideOf, canSeeManagement, type WebRoute } from './routes';
+  import { routes, navFor, canOpen, isFieldOnly, homeOf, REPORT_PATH, type WebRoute } from './routes';
   import { redirectOf } from './lib/redirects';
   import Login from './screens/Login.svelte';
   import CompanySwitcher from './components/CompanySwitcher.svelte';
@@ -25,8 +25,6 @@
   import LogOut from '@lucide/svelte/icons/log-out';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
-  import Workflow from '@lucide/svelte/icons/workflow';
-  import ChartPie from '@lucide/svelte/icons/chart-pie';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import { sidebar, toggleSidebar } from './lib/sidebar.svelte';
@@ -80,10 +78,7 @@
     ].filter(Boolean);
     return parts.join(' · ');
   });
-  // Operations | Management switch (docs/23 §2): the side follows the address; the switch shows only with report access
-  const side = $derived(sideOf(router.path));
-  const showSwitch = $derived(canSeeManagement(user));
-  const visibleNav = $derived(navFor(user, side));
+  const visibleNav = $derived(navFor(user));
   const bellCount = $derived(unread > 99 ? '99+' : String(unread));
   const crumbs = $derived.by(() => {
     const path = router.path.split('?')[0];
@@ -92,8 +87,7 @@
     const here = '#' + path;
     const list: { href: string; label: string; icon: typeof LayoutDashboard }[] = [];
     list.push({ href: home.href, label: home.label, icon: home.icon });
-    if (side === 'management') list.push({ href: '#/management/overview', label: 'Management', icon: ChartPie });
-    const hit = items.filter((i) => i.href !== '#/' && (here === i.href || here.startsWith(i.href + '/'))).sort((a, b) => b.href.length - a.href.length)[0];
+    const hit = items.filter((i) => i.href !== '#/' && (i.match ? i.match(path) : here === i.href || here.startsWith(i.href + '/'))).sort((a, b) => b.href.length - a.href.length)[0];
     if (hit) list.push({ href: hit.href, label: hit.label, icon: hit.icon });
     if (hit && here !== hit.href && matched?.route.title && matched.route.title !== hit.label) list.push({ href: here, label: matched.route.title, icon: hit.icon });
     else if (!hit && path !== '/' && matched?.route.title) list.push({ href: here, label: matched.route.title, icon: home.icon });
@@ -113,13 +107,11 @@
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   });
   const rail = $derived(sidebar.collapsed && !isPhone);
-  // Home is also every dashboard tab (#/dashboards/..., #/overview): one menu entry for the dashboards page
-  const active = (href: string) => (href === '#/' ? /^\/(dashboards(\/|$)|overview$|$)/.test(router.path) : ('#' + router.path).startsWith(href));
+  const active = (href: string) => (href === '#/' ? /^\/(\?|$)/.test(router.path) : ('#' + router.path).startsWith(href));
   $effect(() => { document.title = `${matched?.route.title ?? 'BTW'} · ${co ? co.shortName : user ? 'Group' : 'BTW'} · Supply Chain`; navOpen = false; moreOpen = false; router.path; });
   // Remount the screen when the company or the route changes, so its data reloads for the new scope.
-  // All Management pages are one screen: it switches report pages itself and keeps its report frame loaded.
-  // one screen per area: the Management pages and the Settings & alerts sections switch inside it (no remount)
-  const screenKey = $derived(`${company.active}|${router.path.startsWith('/management') ? '/management' : router.path.startsWith('/system') ? '/system' : router.path}`);
+  // One screen per area: the reports and the Settings & alerts sections switch inside it (no remount).
+  const screenKey = $derived(`${company.active}|${REPORT_PATH.test(router.path) ? '/reports' : router.path.startsWith('/system') ? '/system' : router.path}`);
   // One import per screen module: the same promise for the same load function, so a kept screen is not re-created.
   const loads = new Map<() => Promise<{ default: any }>, Promise<{ default: any }>>();
   const loadOf = (r: WebRoute) => { if (!loads.has(r.load!)) loads.set(r.load!, r.load!()); return loads.get(r.load!)!; };
@@ -162,16 +154,8 @@
       </div>{:else}<div class="rail-top"></div>{/if}
       <!-- SB-3: the company select under the logo -->
       <CompanySwitcher {user} compact={rail} />
-      {#if showSwitch}
-        <!-- SB-4: the thumb slides between the two sides -->
-        <div class="seg" class:mgmt={side === 'management'} role="group" aria-label="Operations or management">
-          <span class="thumb" aria-hidden="true"></span>
-          <a href="#{homeOf(user)}" class:on={side === 'operations'} aria-current={side === 'operations' ? 'true' : undefined} title={rail ? 'Operations' : undefined}>{#if rail}<Workflow size={16} aria-hidden="true" />{/if}<span class="lbl">Operations</span></a>
-          <a href="#/management/overview" class:on={side === 'management'} aria-current={side === 'management' ? 'true' : undefined} title={rail ? 'Management' : undefined}>{#if rail}<ChartPie size={16} aria-hidden="true" />{/if}<span class="lbl">Management</span></a>
-        </div>
-      {/if}
       <!-- SB-2: no group titles; the groups keep their order and stay named for screen readers -->
-      <nav aria-label={side === 'management' ? 'Management' : 'Operations'}>
+      <nav aria-label="Main menu">
         {#each visibleNav as g}
           <div class="grp" role="group" aria-label={g.label}>
             {#each g.items as it}
@@ -265,17 +249,6 @@
   .groupmark { display: flex; align-items: center; gap: var(--space-2); }
   .groupmark .marks { display: flex; gap: 4px; }
   .rail-top { height: var(--space-4); flex: none; }
-  /* SB-4 switch: a thumb slides under the labels */
-  .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 var(--space-3) var(--space-3); padding: 4px; border: 1px solid var(--nav-line); border-radius: 14px; background: var(--nav-raised); }
-  .seg .thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px); border-radius: 11px; background: var(--nav-strong); box-shadow: var(--elevation-2); transition: transform 220ms cubic-bezier(.2, .8, .2, 1); }
-  .seg.mgmt .thumb { transform: translateX(calc(100% + 4px)); }
-  .seg a { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 6px; border-radius: 11px; color: var(--nav-text); font-weight: 600; font-size: 13px; text-decoration: none; transition: color 220ms ease; }
-  .seg a:hover { color: var(--nav-strong); }
-  .seg a.on, .seg a.on:hover { color: var(--nav); }
-  .rail .seg { grid-template-columns: 1fr; margin-inline: auto; width: 48px; }
-  .rail .seg .thumb { width: auto; right: 4px; height: calc(50% - 6px); bottom: auto; }
-  .rail .seg.mgmt .thumb { transform: translateY(calc(100% + 4px)); }
-  .rail .seg a { padding: 9px 0; }
   /* SB-2 nav: no titles; groups keep their order (no extra gap, V3-1d) */
   nav { display: flex; flex-direction: column; gap: 2px; padding: var(--space-1) var(--space-2) var(--space-4); } /* V3-1d: same spacing between every item, groups included (your 26 Nov note) */
   .grp { display: flex; flex-direction: column; gap: 2px; }

@@ -3,7 +3,9 @@
   // shipment or a client. Shipments and clients load the first time the sheet opens; pages and trucks are already here.
   import { clients, lookup, ref, shipments, type ClientRow, type Shipment, type User } from '@btw/api';
   import Sheet from './Sheet.svelte';
-  import { navFor, canSeeManagement } from '../../routes';
+  import { navFor } from '../../routes';
+  import { company, GROUP } from '../../lib/company.svelte';
+  import ChartPie from '@lucide/svelte/icons/chart-pie';
   import Search from '@lucide/svelte/icons/search';
   import Truck from '@lucide/svelte/icons/truck';
   import Package from '@lucide/svelte/icons/package';
@@ -13,14 +15,17 @@
   let ships = $state<Shipment[] | null>(null), cls = $state<ClientRow[] | null>(null);
   $effect(() => { if (open && ships === null) { shipments.list().then((x) => (ships = x)).catch(() => (ships = [])); clients.list().then((x) => (cls = x)).catch(() => (cls = [])); } });
   $effect(() => { if (!open) q = ''; });
-  const pages = $derived([...navFor(user, 'operations'), ...(canSeeManagement(user) ? navFor(user, 'management') : [])].flatMap((g) => g.items));
+  // V3-17: reports are found by name too (their list loads with the sheet, not with the shell)
+  let reports = $state<{ href: string; label: string; icon: typeof Search }[]>([]);
+  $effect(() => { if (open) import('../../screens/dash/reports').then((m) => (reports = m.reportsFor(user, company.active === GROUP).map((r) => ({ href: r.href, label: r.label, icon: ChartPie })))).catch(() => {}); });
+  const pages = $derived([...navFor(user).flatMap((g) => g.items).map((i) => ({ ...i, sub: 'Page' })), ...reports.map((r) => ({ ...r, sub: 'Report' }))]);
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const has = (s: string | undefined) => !!s && norm(s).includes(norm(q));
   type Hit = { href: string; label: string; sub: string; icon: any };
   const hits = $derived.by<{ group: string; items: Hit[] }[]>(() => {
     if (q.trim().length < 2) return [];
     const out: { group: string; items: Hit[] }[] = [];
-    const pg = pages.filter((p) => has(p.label)).slice(0, 5).map((p) => ({ href: p.href, label: p.label, sub: 'Page', icon: p.icon }));
+    const pg = pages.filter((p) => has(p.label)).slice(0, 5).map((p) => ({ href: p.href, label: p.label, sub: p.sub, icon: p.icon }));
     const tr = ref().trucks.filter((t) => has(t.reg) || has(t.trailer)).slice(0, 5).map((t) => ({ href: `#/shipments?view=list&show=all&q=${encodeURIComponent(t.reg)}`, label: t.reg, sub: lookup.provider(t.providerId)?.name ?? 'Truck', icon: Truck }));
     const sh = (ships ?? []).filter((s) => has(s.ref) || has(lookup.poRef(s.poId))).slice(0, 5).map((s) => ({ href: `#/shipments/${s.id}`, label: s.ref, sub: `${s.status} · PO ${lookup.poRef(s.poId)}`, icon: Package }));
     const cl = (cls ?? []).filter((c) => has(c.name) || has(c.phone)).slice(0, 5).map((c) => ({ href: '#/sales?view=clients', label: c.name, sub: c.owed ? `Client · owes USD ${Math.round(c.owed).toLocaleString('en-US')}` : 'Client', icon: UserRound }));

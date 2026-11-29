@@ -18,6 +18,7 @@
 7. **PWA:** the office web app can be installed too; the phone app gets an install page and shows "a new version is ready", and gets the new look.
 
 ## 2. Sidebar
+> 29 Nov 2026 (V3-17): the Operations | Management switch is replaced by one sidebar. Home is the overview; the Home tabs and the Management pages are on Reports & analytics. The tables below are the 26 Nov design.
 
 ### Operations (ordered by the process)
 | Group | Item | Today | Change |

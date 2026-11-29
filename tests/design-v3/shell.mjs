@@ -1,11 +1,11 @@
-// V3-1 checks: Operations | Management switch, process-ordered menus, removed pages keep access, kept report frame, brand.
+// V3-1 and V3-17 checks: one sidebar (no switch), Home without tabs, Reports & analytics tabs, removed pages keep access, brand.
 // Run: node tests/design-v3/shell.mjs http://localhost:5173/ <outDir>   (shared stack up, demo build)
 import { chromium } from 'playwright';
 
 const [base, out = '.'] = process.argv.slice(2);
 let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
-const OPS = ['Home', 'Period plans', 'Purchase orders', 'Truck desk', 'Shipments', 'Goods transfers', 'Stock', 'Warehouse expenses', 'Sales', 'Master data', 'Settings & alerts'];
-const MGMT = ['Overview', 'Executive report', 'Plans and orders', 'Sales and clients', 'Supplier balances', 'Cash and closing', 'Warehouse performance'];
+const OPS = ['Home', 'Period plans', 'Purchase orders', 'Truck desk', 'Shipments', 'Goods transfers', 'Stock', 'Warehouse expenses', 'Sales', 'Reports & analytics', 'Master data', 'Settings & alerts'];
+const TOPICS = ['Business', 'Plans and orders', 'Trucks', 'Warehouses', 'Sales', 'Money', 'Alerts'];
 const b = await chromium.launch();
 async function signIn(name, width = 1440) {
   const p = await b.newPage({ viewport: { width, height: 900 } });
@@ -16,28 +16,38 @@ async function signIn(name, width = 1440) {
   return p;
 }
 const items = (p) => p.locator('aside nav a .lbl').allTextContents().then((xs) => xs.map((x) => x.trim()));
+const topics = (p) => p.getByRole('navigation', { name: 'Reports & analytics', exact: true }).locator('a').allTextContents().then((xs) => xs.map((x) => x.trim()));
+const chips = (p) => p.locator('nav.subs a').allTextContents().then((xs) => xs.map((x) => x.trim()));
 const seg = (p) => p.getByRole('group', { name: 'Operations or management' });
 
 // ---- director
 const p = await signIn('Daniel');
-ok(await seg(p).count() === 1, 'director: switch shows');
-ok(JSON.stringify(await items(p)) === JSON.stringify(OPS), `director: Operations menu in process order (${(await items(p)).join(', ')})`);
+ok(await seg(p).count() === 0, 'OS-1 director: no Operations | Management switch');
+ok(await p.locator('main .tabs').count() === 0 && /^Good /.test((await p.locator('main h1').first().textContent()) ?? ''), 'OS-2 Home: the welcome, no tabs');
+await p.getByText('Decisions', { exact: true }).first().waitFor({ timeout: 20_000 }).catch(() => {});
+ok(await p.getByText('Decisions', { exact: true }).count() > 0, 'OS-2 Home: the overview shows');
+ok(JSON.stringify(await items(p)) === JSON.stringify(OPS), `director: one menu in process order (${(await items(p)).join(', ')})`);
 ok(!(await items(p)).some((x) => ['Performance', 'Selling prices', 'Transport costs'].includes(x)), 'Performance, Selling prices, Transport costs are off the menu');
 await p.screenshot({ path: `${out}/shell-ops.png` });
-await seg(p).getByRole('link', { name: 'Management' }).click(); await p.waitForTimeout(2500);
-ok(p.url().endsWith('#/management/overview'), `switch → Management opens the report overview (${p.url().split('#')[1]})`);
-ok(JSON.stringify(await items(p)) === JSON.stringify(MGMT), `Management menu (${(await items(p)).join(', ')})`);
-ok(await seg(p).getByRole('link', { name: 'Management' }).getAttribute('aria-current') === 'true', 'switch marks Management as current');
-// Management pages are our own pages now (V3-10); the report frame only backs its hidden pages (checked in management.mjs)
-await p.locator('aside nav a', { hasText: 'Supplier balances' }).click(); await p.waitForTimeout(2500);
-ok((await p.locator('main h1').first().textContent())?.trim() === 'Supplier balances', 'changing Management page shows the new page');
-await p.screenshot({ path: `${out}/shell-mgmt.png` });
-await seg(p).getByRole('link', { name: 'Operations' }).click(); await p.waitForTimeout(2000);
-ok(p.url().endsWith('#/') && JSON.stringify(await items(p)) === JSON.stringify(OPS), 'switch → Operations goes home with the Operations menu');
-// One entry for the dashboards (26 Nov): a dashboard tab keeps Home selected in the Operations menu
-await p.goto(`${base}#/dashboards/sales`); await p.waitForTimeout(2500);
-ok(await seg(p).getByRole('link', { name: 'Operations' }).getAttribute('aria-current') === 'true' && await p.locator('aside nav a.active', { hasText: 'Home' }).count() === 1, 'a dashboard tab is on the Operations side with Home marked current');
-ok(await p.locator('[role=tablist] [aria-selected=true], .tabs a[aria-current]').first().textContent().then((t) => t?.trim() !== 'Overview').catch(() => false), 'and it shows that dashboard tab');
+// OS-3: Reports & analytics: topic tabs, chips inside a topic, every report one or two clicks away
+await p.locator('aside nav a', { hasText: 'Reports & analytics' }).click(); await p.waitForTimeout(2500);
+ok(JSON.stringify(await topics(p)) === JSON.stringify(TOPICS), `director: topic tabs (${(await topics(p)).join(', ')})`);
+ok(JSON.stringify(await chips(p)) === JSON.stringify(['Business overview', 'Executive report', 'Business', 'Companies']), `director, Group view: Business reports (${(await chips(p)).join(', ')})`);
+ok((await p.locator('main h1').first().textContent())?.trim() === 'Business overview', 'it opens on the first report');
+await p.evaluate(() => { document.querySelector('main .tabs').dataset.kept = 'y'; });
+await p.getByRole('navigation', { name: 'Reports & analytics', exact: true }).getByRole('link', { name: 'Money' }).click(); await p.waitForTimeout(2500);
+ok(p.url().endsWith('#/management/suppliers') && (await p.locator('main h1').first().textContent())?.trim() === 'Supplier balances', 'Money opens Supplier balances');
+await p.locator('nav.subs a', { hasText: 'Cash and closing' }).click(); await p.waitForTimeout(2500);
+ok((await p.locator('main h1').first().textContent())?.trim() === 'Cash and closing' && await p.locator('main .tabs[data-kept=y]').count() === 1, 'a report changes without reloading the tabs');
+await p.screenshot({ path: `${out}/shell-reports.png` });
+// OS-4: every old address selects Reports & analytics and the right report
+for (const [a, tab, h1] of [['/dashboards', 'Business', 'Business overview'], ['/dashboards/sales', 'Sales', 'Sales'], ['/dashboards/fleet', 'Trucks', 'Shipments'], ['/dashboards/admin', 'Alerts', 'Alerts & admin'], ['/management/plans', 'Plans and orders', 'Plans and orders'], ['/management/perf', 'Warehouses', 'Warehouse performance'], ['/overview', 'Business', null]]) {
+  await p.goto(`${base}#${a}`); await p.waitForTimeout(2200);
+  const cur = (await p.locator('main .tabs a[aria-current=page]').textContent())?.trim(), act = (await p.locator('aside nav a.active .lbl').allTextContents()).join();
+  ok(cur === tab && act === 'Reports & analytics' && (!h1 || (await p.locator('main h1').first().textContent())?.trim() === h1), `${a} → ${tab}${h1 ? ` · ${h1}` : ''} (${cur}, ${act})`);
+}
+const trail = (await p.locator('nav.trail li').allTextContents()).map((x) => x.trim());
+ok(JSON.stringify(trail) === JSON.stringify(['Home', 'Reports & analytics']), `breadcrumb (${trail.join(' > ')})`);
 for (const r of ['/performance', '/selling-prices', '/transport-costs']) {
   await p.goto(`${base}#${r}`); await p.waitForTimeout(1500);
   ok(await p.getByText('Not available for your role').count() === 0, `director still opens ${r} by link`);
@@ -67,9 +77,9 @@ ok(!/BTW · NUD · Kivu/.test(brand), 'brand: no subtitle line');
 const markH = await p.locator('aside .brand .marks > *').first().evaluate((e) => e.getBoundingClientRect().height).catch(() => 0);
 ok(markH > 0 && markH <= 24, `brand: company marks 24 px (${markH})`);
 await p.setViewportSize({ width: 390, height: 844 }); await p.goto(`${base}#/`); await p.waitForTimeout(1500);
-// V3-6: on a phone the menu (and the Operations | Management switch) is in More, opened from the bottom bar
+// V3-6: on a phone the menu is in More, opened from the bottom bar
 await p.getByRole('button', { name: 'More', exact: true }).click(); await p.waitForTimeout(500);
-ok(await p.getByRole('dialog', { name: 'More' }).getByRole('group', { name: 'Operations or management' }).isVisible(), 'phone width: the switch is inside More');
+ok(await p.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Reports & analytics' }).isVisible() && await seg(p).count() === 0, 'phone width: Reports & analytics is inside More, no switch');
 await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 await p.screenshot({ path: `${out}/shell-phone.png` });
 
