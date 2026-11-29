@@ -45,7 +45,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-20 | Client feedback: Plan vs actual, Create PO form, Sales by day (WA-24 to WA-26) ([plan](plans/V3-20.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-20` | V3-17 | set in the plan | |
 | V3-21 | Goods transfer: choose where the goods go (WA-27) ([plan](plans/V3-21.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-21` | V3-18 | set in the plan | |
 | V3-22 | Money: typed expense, cash and bank details, transport statement (WA-28 to WA-30) ([plan](plans/V3-22.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-22` | V3-18 | set in the plan | |
-| V3-23 | PO steps with supplier confirmation, expected days (WA-31, WA-32) ([plan](plans/V3-23.md)) | 👀 review (merged into design-v3, not deployed) | claude | `v3/V3-23` | V3-18 | set in the plan | |
+| V3-23 | PO steps with supplier confirmation, expected days (WA-31, WA-32) ([plan](plans/V3-23.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-23` | V3-18 | set in the plan | |
 | V3-24 | Access: sales for warehouse managers, driver papers, roles (WA-33 to WA-35) ([plan](plans/V3-24.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-24` | V3-18 | set in the plan | |
 | V3-25 | Compare the client's data workbook with master data (WA-36) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-25` | none | set in the plan | |
 | V3-26 | `pnpm live`: one command line tool to update the live server (set up, check, back up, update, roll back), human asked directly 29 Nov ([plan](plans/V3-26.md)) | 👀 review (merged into design-v3; first live update run 29 Nov: 2eb5210, 6 s offline) | claude (release agent) | `v3/V3-26-live-cli` | none | `tools/live/**`, `docs/25-live-updates.md`, one script line in `package.json` | - |
@@ -54,7 +54,8 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-29 | Sign-in page: a real truck scene that shows the goods and the export route (human asked directly 29 Nov) ([plan](plans/V3-29.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-29-login-truck` | V3-27 | `apps/web/src/screens/Login.svelte` (brand panel), new `screens/LoginTruck.svelte`, `tests/design-v3/login.mjs` | 5255 |
 | V3-30 | BUG-1 and BUG-2: plan tests that moved with the date, and Group view stock counted two ways (human's yes, 29 Nov) ([plan](plans/V3-30.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-30-bugs` | V3-29 | `packages/api/test/plans.test.ts`, `metrics.test.ts`, `packages/api/src/reports.ts`, `rules.ts`, `mock-client.ts`, `apps/api` velocity service | - |
 | V3-31 | The system administrator can do everything a director can (human asked 29 Nov) ([plan](plans/V3-31.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-31-admin` | V3-30 | see the plan | 5256 |
-| V3-32 | Sign-in: the truck shows what is happening, grey page (human asked directly 29 Nov) ([plan](plans/V3-32.md)) | 👀 review (merged into design-v3, not deployed) | claude | `v3/V3-32` | none | `Login.svelte`, `LoginTruck.svelte` | |
+| V3-32 | Sign-in: the truck shows what is happening, grey page (human asked directly 29 Nov) ([plan](plans/V3-32.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-32` | none | `Login.svelte`, `LoginTruck.svelte` | |
+| V3-33 | The administrator records loadings and check-ins (human asked directly 29 Nov) ([plan](plans/V3-33.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-33` | V3-31 | `access.ts`, `logistics.service.ts` | |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -230,3 +231,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | V3-24 merged: warehouse managers sell from their own warehouses, driver papers (migration 0019). V3-22 started. |
 | 29 Nov 2026 | claude | V3-21 and V3-24 live (c42220c). V3-22 merged: typed expense, bank accounts, trip statement (migration 0020). V3-23 started. |
 | 29 Nov 2026 | claude | V3-22 live (5449202). V3-23 and V3-32 merged, not deployed: the human says when. |
+| 29 Nov 2026 | claude | V3-33 merged (administrator records loadings and check-ins). Human said go: V3-23, V3-32 and V3-33 to live. |
