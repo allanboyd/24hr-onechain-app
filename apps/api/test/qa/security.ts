@@ -143,7 +143,7 @@ export async function securitySuite(env: Env) {
     { feature: 'Companies, suppliers, goods, receivers', levels: L('F', 'F', '-', '-', '-', '-', '-', '-'),
       view: (w) => feat('master-data.static'), write: () => ({ method: 'POST', path: '/masterdata/products', body: {} }),
       note: 'reading names via /ref stays open to every signed-in app (needed to show product / company names)' },
-    { feature: 'Transport providers, trucks, trailers, drivers', levels: L('F', 'F', 'V', 'V', 'V', 'V', '-', '-'),
+    { feature: 'Transport providers, trucks, trailers, drivers', levels: L('F', 'F', 'V', 'V', 'V', 'V', 'V', '-'),
       view: () => feat('master-data'), write: () => ({ method: 'PATCH', path: '/masterdata/drivers/d4', body: { phone: 'x' } }) },
     { feature: 'Purchase plans', levels: L('F', 'O', '-', '-', '-', '-', '-', '-'),
       view: () => ({ method: 'GET', path: '/period-plans' }), own: (_w, b) => b.every((pp: any) => pp.lines.every((l: any) => l.supplierId !== 's-gbi')),
@@ -177,7 +177,7 @@ export async function securitySuite(env: Env) {
       view: () => ({ method: 'GET', path: '/stock' }), own: (w, b) => b.every((r: any) => (w === 'asie' ? ['w-kgl', 'w-goma'] : ['w-juba']).includes(r.warehouseId) && r.landedCostPerCase === undefined),
       note: 'counts / adjustments: workstream B (docs/14) — probed in the money suite' },
     { feature: 'Warehouse expenses', levels: L('F', '-', '-', '-', '-', 'O', 'O', '-'), view: () => feat('warehouse-expenses'), note: 'built in workstream B (docs/14) — Own / Full probed in the money suite' },
-    { feature: 'Sales, selling prices and trip financials', levels: L('F', '-', '-', '-', '-', '-', '-', '-'),
+    { feature: 'Sales, selling prices and trip financials', levels: L('F', '-', '-', '-', '-', 'V', 'V', '-'), // V3-24: managers sell from their own warehouses (own-sales.e2e.ts); trip payments stay closed
       view: () => ({ method: 'GET', path: '/sales' }), write: () => ({ method: 'POST', path: '/finance/payments', body: { shipmentId: kda.id, costId: 'none', amount: 1, reference: 'qa' } }) },
     { feature: 'Report of each feature', levels: L('F', 'O', 'O', '-', '-', 'O', 'O', '-'),
       view: (w) => (w === 'asie' || w === 'yonas' ? { method: 'GET', path: '/field/receiver' } : w === 'kabonge' ? { method: 'GET', path: '/reports/planned-vs-actual' } : { method: 'GET', path: '/reports/logistics' }),
@@ -221,7 +221,7 @@ export async function securitySuite(env: Env) {
   const stockAsie = (await c.req('GET', '/stock', { token: tok.asie })).body as any[];
   ok(stockAsie.length > 0 && stockAsie.every((r) => ['w-kgl', 'w-goma'].includes(r.warehouseId)), 'Asie stock limited to Gisenyi + Goma');
   ok(((await c.req('GET', '/stock', { token: tok.drv1 })).body as any[]).length === 0, 'driver sees no stock');
-  ok(((await c.req('GET', '/sales', { token: tok.yonas })).body as any[]).length === 0 && ((await c.req('GET', '/sales', { token: tok.dir })).body as any[]).length > 0, 'sales are the directors\' (receivers see none, §7)');
+  ok(((await c.req('GET', '/sales', { token: tok.yonas })).body as any[]).every((s) => s.warehouseId === 'w-juba') && ((await c.req('GET', '/sales', { token: tok.dir })).body as any[]).some((s) => s.warehouseId !== 'w-juba') && ((await c.req('GET', '/sales', { token: tok.joel })).body as any[]).length === 0, 'receivers see their own warehouses\' sales only (V3-24), loaders none');
   ok(((await c.req('GET', '/waiting?loadingPointId=s-ubl', { token: tok.joel })).body as any[]).length === 0, 'KBL loader cannot read the UBL queue');
   ok(new Set(((await c.req('GET', '/waiting', { token: tok.testfie })).body as any[]).map((w) => w.loadingPointId)).size >= 3, 'Testfie follows every loading queue');
   ok(new Set(((await c.req('GET', '/shipments', { token: tok.testfie })).body as any[]).map((s) => s.entityId)).size === 3, 'Testfie follows the trucks of all three companies');

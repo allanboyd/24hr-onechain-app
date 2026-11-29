@@ -88,6 +88,9 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 - **BUG-6** · `apps/field/src/screens/Login.svelte` (`key`, `.slice(0, 4)`): the phone app's PIN pad takes 4 digits, but the live accounts have 6-digit PINs (`gen-accounts.cjs`), so nobody could sign in to the phone app on live with their PIN. Found by claude (V3-27). ✅ fixed in V3-28 (check: tests/design-v3/phone-pin.mjs, failed before, passes after).
 - **BUG-7** · sign-in page in dark theme: the navy parts of the company logos cannot be seen on the dark page (`Login.svelte` `.logos`). Found by claude (V3-29).
 - **BUG-8** · `apps/api/test/api.e2e.ts` (not part of `pnpm test`): 4 failures on unchanged `design-v3` (driver working set with an overdue check-in, undo of a synced check-in and its audit, plan context of the pending NUD order). Probably date-driven like BUG-1. Found by claude (V3-31).
+- **BUG-9** · `pnpm --filter @btw/server test:qa`: `POST /pos/:id/send` answers 500 on junk input (fuzz suite). The PO code is unchanged since live 40d5f73. This machine has no `typst` on the path, so the PDF step may be the cause (not confirmed). Found by claude (V3-24).
+- **BUG-10** · QA integrations suite stops at `qa/integrations.ts:15`: the demo driver's trip has no next checkpoint (cause not confirmed, maybe date-driven like BUG-1), so the suites after it do not run. Unchanged code. Found by claude (V3-24).
+- **BUG-11** · QA dashboards suite: 2 stale checks (the dashboard lists of Kabonge and Testfie changed, probably when repeats were removed in WA-19 to WA-23). Found by claude (V3-24).
 
 ## Requests
 <!-- "<from> → <owner>: what you need" ; the owner answers on the same line -->

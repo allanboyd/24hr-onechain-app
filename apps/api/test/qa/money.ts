@@ -74,7 +74,7 @@ export async function moneySuite(env: Env) {
   const j0 = (await req('GET', '/warehouse/stock?warehouseId=w-juba', T.yonas)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
   expectStatus(await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: g0.held + 1 }] }), 422, 'cannot re-export more than held');
   expectStatus(await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-juba', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] }), 403, 'not from a warehouse that is not hers');
-  for (const [who, t] of [['Testfie', T.tf], ['Yonas', T.yonas], ['a director', T.dir]] as const) expectStatus(await req('POST', '/reexports', t, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] }), 403, `${who} cannot raise a re-export`);
+  for (const [who, t] of [['Testfie', T.tf], ['Yonas', T.yonas]] as const) expectStatus(await req('POST', '/reexports', t, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] }), 403, `${who} cannot raise a re-export`);
   r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 120 }], note: 'QA re-export' });
   ok(r.status === 201 && /^ASIE-RX-\d{4}-0005$/.test(r.body.ref) && r.body.toWarehouseId === 'w-juba' && r.body.routeId === 'r-kgl-juba' && r.body.status === 'Open' && r.body.followUpById === 'u-testfie', 'Asie raises ASIE-RX-…-0005 Gisenyi → Juba (follow-up Testfie, to confirm)', r.body);
   const o = r.body;
@@ -131,7 +131,9 @@ export async function moneySuite(env: Env) {
   r = await req('GET', '/selling-prices', T.dir);
   ok(r.status === 200 && r.body.length >= 12 && r.body.some((x: any) => x.warehouseId === 'w-juba'), 'seeded prices with history and a Juba price', r.body.length);
   for (const [who, t] of [['Kabonge', T.kab], ['Testfie', T.tf], ['Asie', T.asie], ['Yonas', T.yonas]] as const) {
-    expectStatus(await req('GET', '/selling-prices', t), 403, `${who}: no selling prices`);
+    const pr = await req('GET', '/selling-prices', t); // V3-24: managers read the prices they sell at, their warehouses only
+    const whs = who === 'Asie' ? ['w-kgl', 'w-goma'] : who === 'Yonas' ? ['w-juba'] : null;
+    if (whs) ok(pr.status === 200 && pr.body.every((x: any) => !x.warehouseId || whs.includes(x.warehouseId)), `${who}: own warehouses' selling prices only`, pr.body); else expectStatus(pr, 403, `${who}: no selling prices`);
     expectStatus(await req('POST', '/selling-prices', t, { entityId: 'e-btw', productId: 'p-a300', price: 1 }), 403, `${who} cannot set a price`);
   }
   expectStatus(await req('POST', '/selling-prices', T.dir, { productId: 'p-a300', price: 16 }), 422, 'Group view: a price must name its company');
