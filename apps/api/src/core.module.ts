@@ -12,6 +12,7 @@ import { LogisticsService } from './domain/logistics.service';
 import { NotifyService } from './domain/notify.service';
 import { PeriodPlansService } from './domain/period-plans.service';
 import { PlanningService } from './domain/planning.service';
+import { DriverPapersService } from './domain/driver-papers.service';
 import { PlatformService } from './domain/platform.service';
 import { RefService } from './domain/ref.service';
 import { StockService } from './domain/stock.service';
@@ -33,7 +34,7 @@ import {
   imports: [JwtModule.register({ secret: config.JWT_SECRET, global: true })],
   controllers: [AuthController, MeController, RefController, UsersController, PlanningController, PeriodPlansController, LoadingController, ShipmentsController, StockController, FinanceController, SyncController, DevResetController, ReportsController, CompaniesController, WarehouseController, ReexportsController, MoneyController, DashboardsController],
   providers: [
-    RefService, NotifyService, AuthService, PlanningService, PeriodPlansService, LogisticsService, StockService, FinanceService, PlatformService, SyncService, ReportsService, MoneyService, DashboardsService,
+    RefService, NotifyService, AuthService, PlanningService, PeriodPlansService, LogisticsService, StockService, FinanceService, PlatformService, DriverPapersService, SyncService, ReportsService, MoneyService, DashboardsService,
     { provide: INBOUND_HANDLER, useExisting: LogisticsService },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: BodyShapeInterceptor },

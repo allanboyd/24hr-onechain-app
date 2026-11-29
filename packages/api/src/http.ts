@@ -6,7 +6,7 @@ import * as RP from './reports';
 import { placedWarehouse } from './names';
 import type {
   AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
-  TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
+  DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
   PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
   DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
@@ -340,6 +340,13 @@ export const masterdata = {
   /** Transport onboarding (docs/10): add (id null) or edit; `active: false` deactivates (kept for history). */
   saveProvider: (id: ID | null, input: Partial<ProviderInput>) => withRef(id ? call<Provider>('PATCH', `/masterdata/providers/${id}`, input) : post<Provider>('/masterdata/providers', input)),
   saveTruck: (id: ID | null, input: Partial<TruckInput>) => withRef(id ? call<Truck>('PATCH', `/masterdata/trucks/${id}`, input) : post<Truck>('/masterdata/trucks', input)),
+  /** V3-24 driver papers */
+  driverPapers: {
+    list: () => get<DriverPaper[]>('/masterdata/driver-papers'),
+    add: (driverId: ID, input: DriverPaperInput) => mutate(post<DriverPaper>(`/masterdata/drivers/${driverId}/papers`, input)),
+    remove: (id: ID) => mutate(call<{ ok: boolean }>('DELETE', `/masterdata/driver-papers/${id}`)),
+    link: (id: ID) => get<{ url: string; name: string }>(`/masterdata/driver-papers/${id}/link`),
+  },
   /** `appLogin: true` with `hasApp` gives a new driver a field-app login; the PIN comes back once in `login.pin`. */
   saveDriver: (id: ID | null, input: Partial<DriverInput> & { appLogin?: boolean }) => withRef(id ? call<SavedDriver>('PATCH', `/masterdata/drivers/${id}`, input) : post<SavedDriver>('/masterdata/drivers', input)),
   // docs/12 A-05: static data — companies, suppliers, goods, receiving companies (Kabonge, directors)

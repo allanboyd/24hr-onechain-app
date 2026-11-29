@@ -1,7 +1,7 @@
 // docs/14 (workstream B) — warehouse expenses, warehouse inventory recording, re-export orders, selling prices, transport
 // fees and the combined performance report. The rules and the math are the shared ones (@btw/api/money, /performance),
 // so the server and the in-browser mock give the same answers.
-import { fullAccess } from '@btw/api/rules';
+import { fullAccess, sellsOwnOnly } from '@btw/api/rules';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
@@ -283,8 +283,10 @@ export class MoneyService {
 
   // ---- B-05 selling prices ------------------------------------------------------------------------------------------------------------
   async prices(p: Principal) {
-    this.feat(p, 'selling-prices', 'Selling prices are set by the directors');
-    return (await db.select().from(t.sellingPrices).where(inArray(t.sellingPrices.entityId, p.scope)).orderBy(desc(t.sellingPrices.from), desc(t.sellingPrices.at))).map(toPrice);
+    // own-warehouse sellers read the prices they sell at: company-wide ones and their warehouses', never other warehouses'
+    const own = !hasFeature(p.roles, 'selling-prices') && sellsOwnOnly(p.roles);
+    if (!own) this.feat(p, 'selling-prices', 'Selling prices are set by the directors');
+    return (await db.select().from(t.sellingPrices).where(inArray(t.sellingPrices.entityId, p.scope)).orderBy(desc(t.sellingPrices.from), desc(t.sellingPrices.at))).map(toPrice).filter((x) => !own || !x.warehouseId || p.warehouseIds.includes(x.warehouseId));
   }
   async setPrice(p: Principal, input: SellingPriceInput) {
     this.feat(p, 'selling-prices', 'Selling prices are set by the directors');

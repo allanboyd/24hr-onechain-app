@@ -11,19 +11,25 @@
   import { num, usdFull } from '../fmt';
   import { warehouseLabel } from '../../lib';
   import { haptic } from '../../native';
-  let { user, onclose, ondone }: { user: User; onclose: () => void; ondone: () => void } = $props();
+  // own (V3-24): a warehouse manager: their warehouses, the directors' price (not editable), the company picked here
+  let { user, onclose, ondone, own = false }: { user: User; onclose: () => void; ondone: () => void; own?: boolean } = $props();
+  let ent = $state(co.active ?? '');
 
-  let stock = $state<StockRow[]>([]);
   // docs/14 B-05: lines start from the directors' selling price (warehouse price, else company price; else the list price)
   let prices = $state<SellingPrice[]>([]);
   pricing.list().then((p) => (prices = p)).catch(() => {});
-  const priceOf = (pid: string) => sellingPriceFor(prices, co.active ?? '', wh, pid) ?? lookup.price(pid);
-  inventory.stock().then((s) => { stock = s.filter((x) => x.entityId === co.active && x.closing > 0); if (!wh) wh = whs[0] ?? ''; }).catch(() => {});
+  const priceOf = (pid: string) => sellingPriceFor(prices, ent, wh, pid) ?? (own ? 0 : lookup.price(pid));
+  let all = $state<StockRow[]>([]);
+  inventory.stock().then((s) => { all = s.filter((x) => x.closing > 0 && (co.active === null || x.entityId === co.active)); if (!ent) ent = all[0]?.entityId ?? ''; loaded = true; if (!wh) wh = whs[0] ?? ''; }).catch(() => { loaded = true; });
+  let loaded = $state(false);
+  const stock = $derived(all.filter((x) => x.entityId === ent));
+  const ents = $derived([...new Set(all.map((x) => x.entityId))]);
   const whs = $derived([...new Set(stock.map((x) => x.warehouseId))].filter((w) => !user.warehouseIds.length || user.warehouseIds.includes(w)));
   let wh = $state('');
   let customer = $state('');
-  let clientList = $state<Client[]>([]);
-  clients.list().then((c) => (clientList = c.filter((x) => x.active && x.entityId === co.active))).catch(() => {});
+  let clientAll = $state<Client[]>([]);
+  clients.list().then((c) => (clientAll = c.filter((x) => x.active))).catch(() => {});
+  const clientList = $derived(clientAll.filter((x) => x.entityId === ent));
   const key = (n: string) => n.trim().replace(/\s+/g, ' ').toLowerCase();
   const picked = $derived(clientList.find((c) => key(c.name) === key(customer)) ?? null);
   let kind = $state<'Cash' | 'Credit'>('Cash');
@@ -42,20 +48,23 @@
     error = '';
     if (customer.trim().length < 1) { error = 'Enter the client'; return; }
     if (!lines.length || lines.some((l) => !(l.qty > 0))) { error = 'Every line needs a quantity'; return; }
+    if (own && lines.some((l) => !(l.price > 0))) { error = 'A product here has no selling price yet. Ask a director to set it.'; return; }
     const over = lines.find((l) => l.qty > avail(l.productId));
     if (over) { error = `Only ${avail(over.productId)} cases of ${lookup.product(over.productId)?.brand} in stock`; return; }
     busy = true;
     try {
-      const s = await sales.create({ at: new Date().toISOString(), warehouseId: wh, customer: picked?.name ?? customer.trim(), clientId: picked?.id, salespersonId: user.id, kind, lines: $state.snapshot(lines), currency: 'USD', paid: paidNow, payMethod });
+      const s = await sales.create({ entityId: ent, at: new Date().toISOString(), warehouseId: wh, customer: picked?.name ?? customer.trim(), clientId: picked?.id, salespersonId: user.id, kind, lines: $state.snapshot(lines), currency: 'USD', paid: paidNow, payMethod });
       haptic('success'); say(`Sale ${s.ref} saved`); ondone();
     } catch (e) { error = (e as Error).message; haptic('warning'); } finally { busy = false; }
   }
 </script>
 
 <Sheet modal title="New sale" {onclose}>
-  {#if !stock.length}
-    <p class="t-meta">Loading stock…</p>
+  {#if !all.length}
+    <p class="t-meta">{loaded ? 'Nothing in stock to sell.' : 'Loading stock…'}</p>
   {:else}
+    {#if co.active === null && ents.length > 1}<label class="field"><span>Whose stock</span>
+      <select class="select" bind:value={ent} onchange={() => { lines = []; if (!whs.includes(wh)) wh = whs[0] ?? ''; }}>{#each ents as e}<option value={e}>{lookup.entity(e)?.shortName}</option>{/each}</select></label>{/if}
     <label class="field"><span>Warehouse</span>
       <select class="select" bind:value={wh} onchange={() => (lines = [])}>{#each whs as w}<option value={w}>{warehouseLabel(w)}</option>{/each}</select></label>
     <label class="field"><span>Client</span><input class="input" bind:value={customer} placeholder="Client name" list="sale-clients" autocomplete="off" />
@@ -69,7 +78,7 @@
         </select>
         <div class="nums">
           <label class="field"><span>Cases</span><input class="input" type="number" inputmode="numeric" min="1" max={avail(l.productId)} bind:value={l.qty} /></label>
-          <label class="field"><span>Price (USD)</span><input class="input" type="number" inputmode="decimal" min="0" step="0.01" bind:value={l.price} /></label>
+          <label class="field"><span>Price (USD)</span><input class="input" type="number" inputmode="decimal" min="0" step="0.01" bind:value={l.price} readonly={own} />{#if own && !(l.price > 0)}<small>No price yet. Ask a director to set it.</small>{/if}</label>
           {#if lines.length > 1}<button class="del" aria-label="Remove line" onclick={() => lines.splice(i, 1)}><Trash size={18} /></button>{/if}
         </div>
       </div>

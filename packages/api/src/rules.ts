@@ -311,11 +311,12 @@ export const FEATURES: Record<FeatureKey, Role[]> = {
   'inventory': ['director', 'admin', 'receiver', 'accounts', 'sales'],
   // sales, selling prices and trip financials: directors only until someone else is named (§7)
   'sales': ['director', 'admin', 'accounts', 'sales'],
+  'sales.own': ['receiver'],
   'finance': ['director', 'admin', 'fleet', 'operations', 'accounts'],
   'finance.approve': ['director', 'admin'],
   'reports': ['director', 'admin', 'fleet', 'operations', 'accounts'],
   // the Master data screen (read); edits need .static or .transport
-  'master-data': ['director', 'admin', 'planner', 'truck_planner', 'loader', 'reexport', 'fleet'],
+  'master-data': ['director', 'admin', 'planner', 'truck_planner', 'loader', 'reexport', 'receiver', 'fleet'],
   'master-data.transport': ['director', 'admin', 'planner', 'fleet'],
   'master-data.static': ['director', 'admin', 'planner'],
   'users': ['director', 'admin'],
@@ -688,6 +689,42 @@ export const canSetCreditDays = (roles: Role[]) => roles.includes('director') ||
 export const defaultMoneySettings: MoneySettings = { advanceApproval: false };
 export const defaultNotifyPrefs: NotifyPrefs = { email: false, sms: false };
 /** Directors and the system administrator change the Management settings. */
+export const DRIVER_PAPER_KINDS = ['ID', 'Licence', 'Passport', 'Other'] as const;
+/** Driver papers (V3-24): the people who edit drivers, and the warehouse managers. The others never see them. */
+export const mayDriverPapers = (roles: readonly Role[]) => hasFeature(roles as Role[], 'master-data.transport') || roles.includes('receiver');
+export const PAPER_WARN_DAYS = 30;
+export function driverPaperError(x: { kind?: unknown; number?: unknown; fileId?: unknown; fileName?: unknown; expires?: unknown }): string | null {
+  if (!DRIVER_PAPER_KINDS.includes(x?.kind as never)) return 'Pick what the paper is';
+  if (typeof x.fileId !== 'string' || !x.fileId || x.fileId.length > 100) return 'Choose the file';
+  if (typeof x.fileName !== 'string' || !x.fileName.trim() || x.fileName.length > 200) return 'Choose the file';
+  if (x.number !== undefined && (typeof x.number !== 'string' || x.number.length > 60)) return 'The number must be text (60 characters at most)';
+  if (x.expires !== undefined && (typeof x.expires !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x.expires) || Number.isNaN(Date.parse(x.expires)))) return 'Give the expiry as a date';
+  return null;
+}
+/** 'expired', 'soon' (within 30 days) or 'ok'; papers without an end date are fine. */
+export function paperState(expires: string | undefined, today: string): 'expired' | 'soon' | 'ok' {
+  if (!expires) return 'ok';
+  const days = (Date.parse(expires) - Date.parse(today)) / 864e5;
+  return days < 0 ? 'expired' : days <= PAPER_WARN_DAYS ? 'soon' : 'ok';
+}
+/** May record and see sales: everywhere (`sales`) or in their own warehouses only (`sales.own`, V3-24). */
+export const maySell = (roles: readonly Role[]) => hasFeature(roles as Role[], 'sales') || hasFeature(roles as Role[], 'sales.own');
+export const sellsOwnOnly = (roles: readonly Role[]) => !hasFeature(roles as Role[], 'sales') && hasFeature(roles as Role[], 'sales.own');
+/** A sale by someone who sells from their own warehouse only: cash or credit, the directors' price, nothing between our
+ *  companies, not more paid than it is worth. `priceOf` is the directors' selling price. Returns the error or null. */
+export function ownSaleError(input: { kind?: string; paid?: number; counterpartyEntityId?: unknown; lines?: { productId: ID; qty: number; price: number }[] }, priceOf: (productId: ID) => number | null, name: (productId: ID) => string): string | null {
+  if (input.kind !== 'Cash' && input.kind !== 'Credit') return 'Pick cash or credit';
+  if (input.counterpartyEntityId) return 'Sales between our companies are recorded by the directors';
+  let total = 0;
+  for (const l of input.lines ?? []) {
+    const p = priceOf(l.productId);
+    if (p === null) return `${name(l.productId)} has no selling price here yet. Ask a director to set it`;
+    if (Math.abs(Number(l.price) - p) > 0.005) return `The price of ${name(l.productId)} is USD ${p.toFixed(2)}, set by the directors`;
+    total += l.qty * p;
+  }
+  if (Number(input.paid ?? 0) > total + 0.005) return 'The amount paid is more than the sale';
+  return null;
+}
 /** Everything, every company: directors and the system administrator (V3-31). Ask this, never one of the two roles alone. */
 export const fullAccess = (roles: readonly Role[]) => roles.includes('director') || roles.includes('admin');
 export const canChangeSettings = (roles: Role[]) => roles.includes('director') || roles.includes('admin');

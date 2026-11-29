@@ -5,6 +5,8 @@ type Q = typeof db | Tx;
 import { amount, canSetCreditDays, fxFor, paymentError, saleBalance, cleanClientName, clientKey, validTermsDays, betweenCompanies, computeStock, computeVelocity, DAY, flagsFrom, hasFeature, saleStatus, toUsd, type StockMove, type Thresholds } from '@btw/api/rules';
 import { fxRates } from './companies';
 import { canSell, seesPrices, seesShipment } from '@btw/api/access';
+import { sellingPriceFor } from '@btw/api/money';
+import { maySell, ownSaleError, sellsOwnOnly } from '@btw/api/rules';
 import { landedCostMap } from '@btw/api/landed';
 import { casesInTransit, casesOnHand, clientFigures, fleetFigures, owedByCustomers, stockValue } from '@btw/api/metrics';
 import type { Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, Sale } from '@btw/api/types';
@@ -46,8 +48,10 @@ export class StockService {
   }
 
   async sales(p: Principal, warehouseId?: string) {
-    if (!hasFeature(p.roles, 'sales')) return [];
-    const rows = await db.select().from(t.sales).where(and(inArray(t.sales.entityId, p.scope), warehouseId ? eq(t.sales.warehouseId, warehouseId) : undefined)).orderBy(desc(t.sales.at)).limit(200);
+    if (!maySell(p.roles)) return [];
+    const own = sellsOwnOnly(p.roles);
+    if (own && !p.warehouseIds.length) return [];
+    const rows = await db.select().from(t.sales).where(and(inArray(t.sales.entityId, p.scope), warehouseId ? eq(t.sales.warehouseId, warehouseId) : undefined, own ? inArray(t.sales.warehouseId, p.warehouseIds) : undefined)).orderBy(desc(t.sales.at)).limit(own ? 1000 : 200);
     return rows.map(map.sale).filter((s) => canSeeWarehouse(p, s.warehouseId));
   }
   // ---- Client payments (V3-12 step 2) ----------------------------------------------------------------------------------
@@ -85,7 +89,7 @@ export class StockService {
   }
   /** Payments the caller may see (one sale, or all; newest first). */
   async payments(p: Principal, saleId?: string): Promise<ClientPayment[]> {
-    if (!hasFeature(p.roles, 'sales')) return [];
+    if (!maySell(p.roles)) return [];
     const rows = await db.select({ p: t.clientPayments, ref: t.sales.ref, customer: t.sales.customer }).from(t.clientPayments).innerJoin(t.sales, eq(t.sales.id, t.clientPayments.saleId))
       .where(and(inArray(t.clientPayments.entityId, p.scope), saleId ? eq(t.clientPayments.saleId, saleId) : undefined)).orderBy(desc(t.clientPayments.at)).limit(saleId ? 100 : 500);
     return rows.filter((x) => canSeeWarehouse(p, x.p.warehouseId)).map((x) => this.paymentOut(x.p, x));
@@ -97,15 +101,17 @@ export class StockService {
   }
   /** Clients with their figures over all their sales (USD at the approved month rate, the same rule as Sales and Today). */
   async clients(p: Principal): Promise<ClientRow[]> {
-    if (!hasFeature(p.roles, 'sales') && !hasFeature(p.roles, 'reports')) return [];
+    if (!maySell(p.roles) && !hasFeature(p.roles, 'reports')) return [];
+    const own = sellsOwnOnly(p.roles) && !hasFeature(p.roles, 'reports') ? p.warehouseIds : null; // own warehouses: their clients, and only what was sold there
+    if (own && !own.length) return [];
     const [rows, sold, rates] = await Promise.all([
       db.select().from(t.clients).where(inArray(t.clients.entityId, p.scope)).orderBy(t.clients.name),
-      db.select({ clientId: t.sales.clientId, at: t.sales.at, lines: t.sales.lines, paid: t.sales.paid, status: t.sales.status, currency: t.sales.currency, termsDays: t.sales.termsDays }).from(t.sales).where(inArray(t.sales.entityId, p.scope)),
+      db.select({ clientId: t.sales.clientId, at: t.sales.at, lines: t.sales.lines, paid: t.sales.paid, status: t.sales.status, currency: t.sales.currency, termsDays: t.sales.termsDays }).from(t.sales).where(and(inArray(t.sales.entityId, p.scope), own ? inArray(t.sales.warehouseId, own) : undefined)),
       fxRates(),
     ]);
     const usd = sold.map((s) => { const at = new Date(s.at).toISOString(); const cv = (v: number) => toUsd(v, s.currency, rates, at); return { clientId: s.clientId ?? undefined, at, termsDays: s.termsDays, paid: cv(s.paid), status: s.status as Sale['status'], lines: s.lines.map((l) => ({ ...l, price: cv(l.price) })) }; });
     const fig = clientFigures(usd, Date.now());
-    return rows.map((r) => ({ ...this.clientOut(r), sales: 0, lastSaleAt: null, owed: 0, overdue: 0, ...fig.get(r.id) }));
+    return rows.filter((r) => !own || !r.warehouseId || own.includes(r.warehouseId) || fig.has(r.id)).map((r) => ({ ...this.clientOut(r), sales: 0, lastSaleAt: null, owed: 0, overdue: 0, ...fig.get(r.id) }));
   }
   private async checkClient(q: Q, input: Partial<ClientInput>, entityId: string, selfId?: string) {
     if (input.name !== undefined) {
@@ -118,7 +124,8 @@ export class StockService {
     if (input.warehouseId && !(await this.ref.get()).bundle.warehouses.some((w) => w.id === input.warehouseId)) fail('Unknown warehouse', 422);
   }
   async createClient(p: Principal, input: ClientInput) {
-    if (!hasFeature(p.roles, 'sales')) forbidden('Clients are added by the people who sell');
+    if (!maySell(p.roles)) forbidden('Clients are added by the people who sell');
+    if (sellsOwnOnly(p.roles) && (!input?.warehouseId || !p.warehouseIds.includes(input.warehouseId))) forbidden('Pick one of your warehouses for the client');
     const entityId = writeEntity(p, typeof input?.entityId === 'string' ? input.entityId : undefined);
     if (input.termsDays !== undefined && input.termsDays !== 14 && !canSetCreditDays(p.roles)) forbidden('Credit days are set by the directors or accounts');
     await this.checkClient(db, input, entityId);
@@ -128,9 +135,10 @@ export class StockService {
     return this.clientOut(row);
   }
   async updateClient(p: Principal, id: string, input: Partial<ClientInput>) {
-    if (!hasFeature(p.roles, 'sales')) forbidden('Clients are changed by the people who sell');
+    if (!maySell(p.roles)) forbidden('Clients are changed by the people who sell');
     const [cur] = await db.select().from(t.clients).where(eq(t.clients.id, id));
     if (!cur || !p.scope.includes(cur.entityId)) notFound('Client');
+    if (sellsOwnOnly(p.roles) && (!cur!.warehouseId || !p.warehouseIds.includes(cur!.warehouseId) || (input.warehouseId !== undefined && (!input.warehouseId || !p.warehouseIds.includes(input.warehouseId))))) forbidden('You can change the clients of your own warehouses');
     if (input.termsDays !== undefined && input.termsDays !== cur!.termsDays && !canSetCreditDays(p.roles)) forbidden('Credit days are set by the directors or accounts');
     await this.checkClient(db, input, cur!.entityId, id);
     const set: Partial<typeof t.clients.$inferInsert> = {};
@@ -167,7 +175,7 @@ export class StockService {
     // Sales staff/receivers record sales; a director may also record one (that is how an above-stock override happens, SL-02).
     // §7: sales, selling prices and trip financials are the directors' until someone else is named
     if (typeof input?.warehouseId !== 'string') fail('Pick the warehouse', 400, 'bad-request');
-    if (!canSell(p, input.warehouseId)) forbidden('Sales are recorded by the directors');
+    if (!canSell(p, input.warehouseId)) forbidden('You can sell from your own warehouses only');
     if (!Array.isArray(input.lines) || !input.lines.length || input.lines.some((l) => !Number.isInteger(l?.qty) || l.qty <= 0)) fail('Each line needs a whole number of cases above zero');
     if (input.lines.some((l) => !(Number(l.price) >= 0))) fail('Price must be a number ≥ 0');
     if (input.paid !== undefined && !(Number(input.paid) >= 0)) fail('Paid amount must be ≥ 0');
@@ -178,6 +186,15 @@ export class StockService {
       if (cp !== undefined && cp !== null && (typeof cp !== 'string' || cp === entityId || !bundle.entities.some((e) => e.id === cp))) fail('An intercompany sale must name a different sibling company');
       if (!bundle.warehouses.some((w) => w.id === input.warehouseId)) fail('Unknown warehouse');
       for (const l of input.lines) if (!bundle.products.some((x) => x.id === l.productId)) fail(`Unknown product ${l.productId}`); }
+    if (sellsOwnOnly(p.roles)) {
+      // V3-24: the directors' price, cash or credit; the seller is the person signed in
+      const prices = (await db.select().from(t.sellingPrices).where(eq(t.sellingPrices.entityId, entityId))).map((x) => ({ ...x, at: new Date(x.at).toISOString() }));
+      const { bundle } = await this.ref.get();
+      const err = ownSaleError(input, (pid) => sellingPriceFor(prices, entityId, input.warehouseId, pid), (pid) => { const x = bundle.products.find((y) => y.id === pid); return x ? `${x.brand} ${x.pack}` : 'This product'; });
+      if (err) fail(err, 422);
+      if (input.at && (Date.parse(input.at) > Date.now() + 60_000 || Date.parse(input.at) < Date.now() - 7 * DAY)) fail('The sale date must be within the last 7 days', 422);
+      input = { ...input, salespersonId: p.id, currency: 'USD' };
+    }
     return db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'stock:' + input.warehouseId}))`);
       // a sale draws only its own company's stock, even in a shared warehouse

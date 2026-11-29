@@ -10,7 +10,7 @@ import * as RP from './reports';
 import * as PO from './mock/po';
 import type {
   AckLine, AppConfig, AuditFilter, AuditPage, Checkpoint, EntityInput, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
-  TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
+  DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
 
@@ -557,7 +557,8 @@ function clientList(): Client[] {
   }
   return m.db.clients;
 }
-const seesClients = () => !!current && (R.hasFeature(current.roles, 'sales') || R.hasFeature(current.roles, 'reports'));
+const seesClients = () => !!current && (R.maySell(current.roles) || R.hasFeature(current.roles, 'reports'));
+const ownWhs = () => (current && R.sellsOwnOnly(current.roles) ? current.warehouseIds : null);
 function checkClient(input: Partial<ClientInput>, entityId: ID, selfId?: ID) {
   if (input.name !== undefined) {
     const name = R.cleanClientName(String(input.name ?? ''));
@@ -570,13 +571,15 @@ function checkClient(input: Partial<ClientInput>, entityId: ID, selfId?: ID) {
 export const clients = {
   async list(): Promise<ClientRow[]> {
     ensure(); if (!seesClients()) return wait([]);
+    const own = ownWhs();
     const mine = clientList().filter((c) => inScope(c.entityId));
     const MX = await import('./metrics');
-    const fig = MX.clientFigures(m.db.sales.filter((s) => inScope(s.entityId)), Date.now());
-    return wait(mine.map((c) => ({ ...c, sales: 0, lastSaleAt: null, owed: 0, overdue: 0, ...fig.get(c.id) })).sort((a, b) => a.name.localeCompare(b.name)));
+    const fig = MX.clientFigures(m.db.sales.filter((s) => inScope(s.entityId) && (!own || own.includes(s.warehouseId))), Date.now());
+    return wait(mine.filter((c) => !own || !c.warehouseId || own.includes(c.warehouseId) || fig.has(c.id)).map((c) => ({ ...c, sales: 0, lastSaleAt: null, owed: 0, overdue: 0, ...fig.get(c.id) })).sort((a, b) => a.name.localeCompare(b.name)));
   },
   async create(input: ClientInput): Promise<Client> {
-    ensure(); if (!current || !R.hasFeature(current.roles, 'sales')) throw forbid('Clients are added by the people who sell');
+    ensure(); if (!current || !R.maySell(current.roles)) throw forbid('Clients are added by the people who sell');
+    { const own = ownWhs(); if (own && (!input.warehouseId || !own.includes(input.warehouseId))) throw forbid('Pick one of your warehouses for the client'); }
     const entityId = writeEntity(input.entityId);
     if (input.termsDays !== undefined && input.termsDays !== DEFAULT_TERMS && !R.canSetCreditDays(current.roles)) throw forbid('Credit days are set by the directors or accounts');
     checkClient(input, entityId);
@@ -586,8 +589,9 @@ export const clients = {
     return commit(c);
   },
   async update(id: ID, input: Partial<ClientInput>): Promise<Client> {
-    ensure(); if (!current || !R.hasFeature(current.roles, 'sales')) throw forbid('Clients are changed by the people who sell');
+    ensure(); if (!current || !R.maySell(current.roles)) throw forbid('Clients are changed by the people who sell');
     const c = clientList().find((x) => x.id === id && inScope(x.entityId)); if (!c) throw httpErr('Client not found', 404);
+    { const own = ownWhs(); if (own && (!c.warehouseId || !own.includes(c.warehouseId) || (input.warehouseId !== undefined && (!input.warehouseId || !own.includes(input.warehouseId))))) throw forbid('You can change the clients of your own warehouses'); }
     if (input.termsDays !== undefined && input.termsDays !== c.termsDays && !R.canSetCreditDays(current.roles)) throw forbid('Credit days are set by the directors or accounts');
     checkClient(input, c.entityId, c.id);
     const before = { ...c };
@@ -626,10 +630,18 @@ export function paymentList(): ClientPayment[] {
 }
 
 export const sales = {
-  async list(warehouseId?: ID) { ensure(); if (!current || !R.hasFeature(current.roles, 'sales')) return wait([] as Sale[]); return wait(m.db.sales.filter((s) => inScope(s.entityId) && seesWh(s.warehouseId) && (!warehouseId || s.warehouseId === warehouseId)).slice(-200).reverse()); },
+  async list(warehouseId?: ID) { ensure(); if (!current || !R.maySell(current.roles)) return wait([] as Sale[]); return wait(m.db.sales.filter((s) => inScope(s.entityId) && seesWh(s.warehouseId) && (!warehouseId || s.warehouseId === warehouseId)).slice(-200).reverse()); },
   async create(input: Omit<Sale, 'id' | 'ref' | 'status' | 'entityId'> & { entityId?: ID }, override = false) {
-    ensure(); if (!A.canSell(me(), input.warehouseId)) throw forbid('Sales are recorded by the directors');
+    ensure(); if (!A.canSell(me(), input.warehouseId)) throw forbid('You can sell from your own warehouses only');
     const entityId = writeEntity(input.entityId);
+    if (current && R.sellsOwnOnly(current.roles)) {
+      const { sellingPriceFor } = await import('./money');
+      (await import('./mock/money')).fill();
+      const err = R.ownSaleError(input, (pid) => sellingPriceFor(m.db.sellingPrices ?? [], entityId, input.warehouseId, pid), (pid) => `${lookup.product(pid)?.brand} ${lookup.product(pid)?.pack}`);
+      if (err) throw httpErr(err, 422);
+      if (Date.parse(input.at) > Date.now() + 60_000 || Date.parse(input.at) < Date.now() - 7 * 864e5) throw httpErr('The sale date must be within the last 7 days', 422);
+      input = { ...input, salespersonId: current.id, currency: 'USD' }; override = false;
+    }
     if (input.counterpartyEntityId && (input.counterpartyEntityId === entityId || !ALL_ENTITIES.includes(input.counterpartyEntityId))) throw new Error('An intercompany sale must name a different sibling company');
     const st = m.stock();
     for (const l of input.lines) {
@@ -665,7 +677,7 @@ export const sales = {
     return commit({ sale: s, payment: p });
   },
   async payments(saleId?: ID): Promise<ClientPayment[]> {
-    ensure(); if (!current || !R.hasFeature(current.roles, 'sales')) return wait([]);
+    ensure(); if (!current || !R.maySell(current.roles)) return wait([]);
     return wait(paymentList().filter((p) => inScope(p.entityId) && seesWh(p.warehouseId) && (!saleId || p.saleId === saleId)).sort((a, b) => (a.at < b.at ? 1 : -1)));
   },
 };
@@ -986,6 +998,20 @@ export const masterdata = {
   async saveProvider(id: ID | null, input: Partial<ProviderInput>): Promise<Provider> { return (await admin()).saveProvider(adminCtx(), id, input); },
   async saveTruck(id: ID | null, input: Partial<TruckInput>): Promise<Truck> { return (await admin()).saveTruck(adminCtx(), id, input); },
   async saveDriver(id: ID | null, input: Partial<DriverInput> & { appLogin?: boolean }): Promise<SavedDriver> { return (await admin()).saveDriver(adminCtx(), id, input); },
+  driverPapers: {
+    async list(): Promise<DriverPaper[]> { ensure(); if (!current || !R.mayDriverPapers(current.roles)) throw forbid('Driver papers are for the people who edit drivers and the warehouse managers'); return wait((m.db.driverPapers ?? []).map(({ url: _u, ...x }) => x)); },
+    async add(driverId: ID, input: DriverPaperInput): Promise<DriverPaper> {
+      ensure(); if (!current || !R.mayDriverPapers(current.roles)) throw forbid('Driver papers are for the people who edit drivers and the warehouse managers');
+      const err = R.driverPaperError(input ?? {}); if (err) throw httpErr(err, 422);
+      if (!m.db.drivers.some((d) => d.id === driverId)) throw httpErr('Driver not found', 404);
+      const x: DriverPaper = { id: m.uid('dp'), driverId, kind: input.kind, number: input.number?.trim() || undefined, fileName: input.fileName.trim(), expires: input.expires || undefined, byUserId: current.id, at: new Date().toISOString() };
+      (m.db.driverPapers ??= []).unshift({ ...x, url: mockFiles.get(input.fileId) ?? '' });
+      log('POST', `/masterdata/drivers/${driverId}/papers`, { recordType: 'driver', recordId: driverId, summary: `${lookup.driver(driverId)?.name}: ${x.kind} added` });
+      return commit(x);
+    },
+    async remove(id: ID) { ensure(); if (!current || !R.mayDriverPapers(current.roles)) throw forbid('Driver papers are for the people who edit drivers and the warehouse managers'); m.db.driverPapers = (m.db.driverPapers ?? []).filter((x) => x.id !== id); return commit({ ok: true }); },
+    async link(id: ID): Promise<{ url: string; name: string }> { ensure(); const x = (m.db.driverPapers ?? []).find((y) => y.id === id); if (!x || !current || !R.mayDriverPapers(current.roles)) throw httpErr('Paper not found', 404); return wait({ url: x.url, name: x.fileName }); },
+  },
   // ---- Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — lazy chunk (./mock/admin) ----
   async saveEntity(id: ID | null, input: Partial<EntityInput>): Promise<Entity> { return (await admin()).saveEntity(adminCtx(), id, input); },
   async saveSupplier(id: ID | null, input: Partial<SupplierInput>): Promise<Supplier> { return (await admin()).saveSupplier(adminCtx(), id, input); },
@@ -1063,9 +1089,12 @@ export const devices = {
   async register(_input: { pushToken?: string; platform?: string; appVersion?: string }) { return wait({ id: 'dev-mock' }); },
   async revoke(_deviceId: ID) { return wait(true); },
 };
+const mockFiles = new Map<ID, string>();
 export const files = {
   async upload(input: { kind: 'photo' | 'signature' | 'document' | 'pdf'; name?: string; contentType: string; dataBase64: string }): Promise<StoredFile> {
-    return wait({ id: m.uid('file'), url: `data:${input.contentType};base64,${input.dataBase64.replace(/^data:[^,]+,/, '')}`, size: Math.round(input.dataBase64.length * 0.75) });
+    const id = m.uid('file'), url = `data:${input.contentType};base64,${input.dataBase64.replace(/^data:[^,]+,/, '')}`;
+    mockFiles.set(id, url);
+    return wait({ id, url, size: Math.round(input.dataBase64.length * 0.75) });
   },
 };
 

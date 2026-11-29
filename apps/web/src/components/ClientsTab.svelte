@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fullAccess } from '@btw/api/rules';
+  import { fullAccess, sellsOwnOnly } from '@btw/api/rules';
   // Sales → Clients (V3-12 step 1): every client of the company, with what each owes and how much is past its credit days.
   // Clients come from the sales themselves (a new name on a sale adds one); here people who sell fix names and phones, and
   // the directors or accounts set the credit days. A sale keeps the days it was made with.
@@ -70,7 +70,7 @@
 {#snippet nameCell(r: Row)}<strong>{r.name}</strong>{#if r.sales}<div class="caption">{r.sales} {r.sales === 1 ? 'sale' : 'sales'}</div>{/if}{/snippet}
 {#snippet overdueCell(r: Row)}{#if r.overdue > 0}<span class="bad">{fmtMoney(r.overdue)}</span>{:else}-{/if}{/snippet}
 {#snippet statusCell(r: Row)}{#if r.active}<Badge tone="success">Active</Badge>{:else}<Badge tone="neutral">Deactivated</Badge>{/if}{/snippet}
-{#snippet editCell(r: Row)}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); openEdit(r); }} aria-label="Edit {r.name}"><Pencil size={14} /></button>{/snippet}
+{#snippet editCell(r: Row)}{#if !sellsOwnOnly(user.roles) || (r.warehouseId && user.warehouseIds.includes(r.warehouseId))}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); openEdit(r); }} aria-label="Edit {r.name}"><Pencil size={14} /></button>{/if}{/snippet}
 
 <dialog class="sheet" bind:this={dialog} style="width:min(520px,calc(100vw - 32px))">
   <form class="body stack" onsubmit={save}>
@@ -78,7 +78,7 @@
     <label class="field"><span>Name</span><input class="input" bind:value={form.name} required autocomplete="off" /></label>
     <div class="form-grid">
       <label class="field"><span>Phone</span><input class="input" type="tel" bind:value={form.phone} autocomplete="off" /></label>
-      <label class="field"><span>Warehouse</span><select class="select" bind:value={form.warehouseId}><option value="">Any warehouse</option>{#each warehouses as x (x.id)}<option value={x.id}>{destinationLabel(x.id)}</option>{/each}</select></label>
+      <label class="field"><span>Warehouse</span><select class="select" bind:value={form.warehouseId}>{#if !sellsOwnOnly(user.roles)}<option value="">Any warehouse</option>{/if}{#each warehouses as x (x.id)}<option value={x.id}>{destinationLabel(x.id)}</option>{/each}</select></label>
       <label class="field"><span>Credit days</span><input class="input num" type="number" min="0" max="180" step="1" bind:value={form.termsDays} disabled={!setDays} /></label>
     </div>
     {#if !setDays}<p class="caption">Credit days are set by the directors or accounts. A new client gets {TERMS_DAYS} days.</p>{/if}

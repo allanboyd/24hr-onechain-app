@@ -18,6 +18,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Receipt from '@lucide/svelte/icons/receipt';
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
+  import ShoppingCart from '@lucide/svelte/icons/shopping-cart';
   import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';
   import { focus } from '../shell/focus.svelte';
   let { user, onlogout, shell = false }: { user: User; onlogout: () => void; shell?: boolean } = $props();
@@ -36,6 +37,7 @@
     expense: () => import('../team/warehouse/ExpenseSheet.svelte'),
     stock: () => import('../team/warehouse/StockSheet.svelte'),
     reexport: () => import('../team/warehouse/ReexportSheet.svelte'),
+    sale: () => import('../team/warehouse/SalesSheet.svelte'),
   } as const;
   let tool = $state<keyof typeof TOOLS | null>(null);
   let toolRev = $state(0);
@@ -97,6 +99,7 @@
 <Sheet bind:el={sheetEl}>
   <nav class="tools" aria-label="Warehouse">
     {#if can('warehouse-expenses')}<button onclick={() => (tool = 'expense')}><Receipt size={20} />Expense</button>{/if}
+    {#if can('sales.own') || can('sales')}<button onclick={() => (tool = 'sale')}><ShoppingCart size={20} />Sales</button>{/if}
     {#if can('warehouse-stock')}<button onclick={() => (tool = 'stock')}><ClipboardCheck size={20} />Stock count</button>{/if}
     {#if user.roles.includes('receiver') || user.roles.includes('reexport')}<button onclick={() => (tool = 'reexport')}><ArrowRightLeft size={20} />Goods transfer</button>{/if}
   </nav>
