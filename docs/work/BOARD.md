@@ -39,6 +39,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-14 | My profile: details (name, email), what you can see, change your own password / PIN, signed-in phones, preferences; inside Settings & alerts → My account; the name chip opens it ([plan](plans/V3-14.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-14-profile` | V3-13 | `screens/system/**`, `App.svelte`, `MeController`, `auth.service.ts`, `platform.service.ts`, `packages/api` http + mock | 5245 |
 | V3-15 | Shipments with the map on one page (split view, journey), Truck desk in the workspace layout, Alerts as an activity list, Stock without sideways scrolling ([plan](plans/V3-15.md)) | 👀 review: steps 1-5 merged (Shipments + map, Alerts activity, Stock, Truck desk lanes + map); Queues as columns left for a follow-up | claude | `v3/V3-15-live-pages` | V3-14 | `Shipments.svelte`, `ShipmentMap.svelte`, `TruckDesk.svelte`, `components/trucks/**`, `system/Alerts.svelte`, `Stock.svelte`, new shared parts in `components/live/**`, `routes.ts` | 5246 |
 | V3-16 | Sign-in page after the owner's reference (white page, blue notched brand panel, truck card with the orange) and light as the default theme (small change, owner asked directly 26 Nov) | 👀 review: merged into design-v3 and main, deployed | claude | `v3/V3-16-login` | V3-6 | `apps/web/src/screens/Login.svelte`, `apps/web/src/lib/theme.svelte.ts`, `apps/web/index.html` (theme before first paint), `tests/design-v3/login.mjs` |
+| V3-17 | One sidebar (no Operations / Management switch), Home is the welcome and Overview only, the rest under Reports & analytics (your 29 Nov note) ([plan](plans/V3-17.md)) | 📝 planned | claude | `v3/V3-17-one-sidebar` | V3-16 | `routes.ts`, `App.svelte`, `components/phone/MoreSheet.svelte`, `SearchSheet.svelte`, new `lib/reports-nav.ts`, `Management.svelte` (topic tabs); `dash/Home.svelte` asked of cursor | 5247 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -84,6 +85,7 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 - V3-1b → V3-7: updated `tools/mockups/flows/a-procurement.mjs` ("Open the menu") and `h-companies.mjs` (company listbox in the sidebar); please run them.
 - V3-8 → shared: `@tanstack/table-core` + `@tanstack/svelte-table` added to `apps/web/package.json`; `apps/web/test/datatable.test.ts` added to the root `pnpm test`.
 - V3-5 → shared: `qrcode-generator` added to `apps/field/package.json` (lockfile changes). `apps/web/src/main.ts` claimed for the PWA banner mount.
+- V3-17 → V3-11 (cursor): `dash/Home.svelte` loses its tab row (Home is the Overview only; the tabs open from Reports & analytics). claude proposes to make the edit, if the human agrees.
 
 ## Log
 | Date | Who | What |
@@ -182,3 +184,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 26 Nov 2026 | cursor | V3-11 Period plans: double-click a month to add a plan, or to update the plan that already covers it. |
 | 26 Nov 2026 | claude | V3-6 fix: on phones nothing drags sideways any more (Management filters, Clients and Cash tables, Truck desk hidden labels), both bars solid; new phone-scroll.mjs runs in Chromium and WebKit (Safari). |
 | 26 Nov 2026 | claude | V3-16: new sign-in page and light by default; login.mjs checks the panel and light on a dark-mode device. |
+| 29 Nov 2026 | claude | Your note → V3-17 planned: one sidebar, Home is the Overview, Reports & analytics. Waiting for approval. |
