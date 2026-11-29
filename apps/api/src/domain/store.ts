@@ -39,7 +39,7 @@ export const map = {
   ack: (r: typeof t.acks.$inferSelect): Acknowledgement => { const { byUserId: _b, ...a } = r; return { ...a, at: toIso(a.at)!, signature: und(a.signature) }; },
   sale: (r: typeof t.sales.$inferSelect): Sale => ({ ...r, counterpartyEntityId: und(r.counterpartyEntityId), clientId: und(r.clientId), at: toIso(r.at)!, kind: r.kind as Sale['kind'], currency: r.currency as Sale['currency'], status: r.status as Sale['status'] }),
   cost: (r: typeof t.tripCosts.$inferSelect): TripCost => ({ ...r, amountUsd: r.amountUsd ?? undefined, legId: und(r.legId), docRef: und(r.docRef), kind: r.kind as TripCost['kind'], currency: r.currency as TripCost['currency'] }),
-  payment: (r: typeof t.tripPayments.$inferSelect): TripPayment => ({ id: r.id, entityId: r.entityId, shipmentId: r.shipmentId, costId: r.costId, amount: r.amount, at: toIso(r.at)!, reference: r.reference, approvedById: und(r.approvedById), status: r.status as TripPayment['status'], fxRate: r.fxRate, amountUsd: r.amountUsd ?? undefined }),
+  payment: (r: typeof t.tripPayments.$inferSelect): TripPayment => ({ id: r.id, entityId: r.entityId, shipmentId: r.shipmentId, costId: r.costId, amount: r.amount, at: toIso(r.at)!, reference: r.reference, approvedById: und(r.approvedById), status: r.status as TripPayment['status'], fxRate: r.fxRate, amountUsd: r.amountUsd ?? undefined, kind: und(r.kind) as TripPayment['kind'], method: und(r.method) as TripPayment['method'], paidOn: und(r.paidOn), clearedOn: und(r.clearedOn) }),
 };
 
 export async function loadShipments(q: Q, ids?: string[]): Promise<ShipmentRow[]> {

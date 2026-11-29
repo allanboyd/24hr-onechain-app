@@ -1,12 +1,12 @@
 <script lang="ts">
   // Trip detail of the Transport costs page, in the page kit's side drawer: the transport fee (agreed vs paid, references,
   // age), every cost line, the payments (directors approve the ones waiting) and — for finance roles — the landing cost.
-  import { finance, type CostKind, type TransportFeeRow } from '@btw/api';
-  import { Badge, fmtDate, fmtDateTime, fmtNum, say } from '@btw/ui';
+  import { type CostKind, type TransportFeeRow } from '@btw/api';
+  import { Badge, fmtDate, fmtNum } from '@btw/ui';
   import { DetailDrawer } from '../page';
   import { StatusBadge } from '../dashboard';
-  import { attempt } from '../../lib/load.svelte';
   import { companyLabel } from '../../lib/companies';
+  import TripStatement from './TripStatement.svelte';
   import { COST_KINDS, STATUS_TONE, canPayTrip, canSetPrice, providerName, providerOfTruck, refOfFee, refOfTrip, routeName, tripLoadedAt, truckReg, type CostAct, type Trip } from './costs';
 
   let { open = $bindable(false), fee = null, trip = null, flagLabel, canApprove = false, canPay = false, canExpense = false, onact }: {
@@ -25,13 +25,6 @@
   const loaded = $derived(fee?.loadedAt ?? (trip ? tripLoadedAt(trip) : null));
   const full = $derived(!!trip && trip.goods !== undefined && trip.goods !== null);
   const byKind = (k: CostKind) => (trip?.costs ?? []).filter((c) => c.kind === k).reduce((a, c) => a + (c.amountUsd ?? c.amount), 0);
-  let busy = $state('');
-  async function approve(id: string) {
-    busy = id;
-    const err = await attempt(() => finance.approve(id));
-    busy = '';
-    say(err || 'Payment approved');
-  }
 </script>
 
 <DetailDrawer bind:open title={r ? `${r.ref} · ${truckReg(truckId)}` : ''} subtitle={r ? `${companyLabel(r.entityId)} · ${providerName(fee?.providerId ?? providerOfTruck(truckId))}` : ''}>
@@ -64,19 +57,7 @@
       </table>
     </section>
 
-    {#if trip}
-      <section class="sec">
-        <div class="overline">Payments</div>
-        <table class="table">
-          <tbody>
-            {#each trip.payments as p (p.id)}
-              <tr><td class="small">{fmtDateTime(p.at)}</td><td class="mono small nowrap">{p.reference}</td><td class="num">{fmtNum(p.amount, 2)}</td>
-                <td>{#if p.status === 'Pending approval' && canApprove}<button class="btn btn-accent btn-sm" disabled={busy === p.id} onclick={() => approve(p.id)}>Approve</button>{:else}<Badge status={p.status} />{/if}</td></tr>
-            {:else}<tr><td class="empty small">No payments yet</td></tr>{/each}
-          </tbody>
-        </table>
-      </section>
-    {/if}
+    {#if trip}<TripStatement {trip} canClear={canPay} {canApprove} />{/if}
 
     {#if full && trip}
       <section class="sec card landing">

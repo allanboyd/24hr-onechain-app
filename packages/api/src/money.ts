@@ -8,7 +8,7 @@ import type {
 } from './types';
 import type { StockMove } from './rules';
 import { fxFor } from './rules';
-import type { CashEntry, CashOpeningInput, CashTransferInput, FxRate, Loading, Plan, PurchaseOrder, SupplierEntry, SupplierEntryInput } from './types';
+import type { BankAccount, BankAccountInput, TripPayInfo, CashEntry, CashOpeningInput, CashTransferInput, FxRate, Loading, Plan, PurchaseOrder, SupplierEntry, SupplierEntryInput } from './types';
 
 const DAY = 864e5;
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -61,6 +61,8 @@ export function validateExpense(e: Partial<WarehouseExpenseInput>, ctx: { wareho
   const out: string[] = [];
   if (!ctx.warehouseIds.includes(e.warehouseId as ID)) out.push('Pick the warehouse');
   if (!WAREHOUSE_EXPENSE_CATEGORIES.includes(e.category as WarehouseExpenseCategory)) out.push('Pick the category');
+  if (e.category === 'Other' && !text(e.detail)) out.push('Say what the expense was');
+  if (e.detail !== undefined && e.detail !== null && (typeof e.detail !== 'string' || e.detail.length > 80)) out.push('What it was: text, 80 characters at most');
   if (!(typeof e.amount === 'number' && Number.isFinite(e.amount) && e.amount > 0 && e.amount < 1e10)) out.push('Enter the amount (above zero)');
   if (e.currency === undefined || e.currency === null) out.push('Choose the currency');
   else if (!CURRENCIES.includes(e.currency)) out.push('Unknown currency');
@@ -138,7 +140,7 @@ export function warehouseStock(moves: StockMove[], acks: Pick<Acknowledgement, '
 
 // ---- Expenses -------------------------------------------------------------------------------------------------------
 /** Monthly totals (USD) per category and warehouse — the expense screens' summary and stacked columns. */
-export function expenseSummary(rows: Pick<WarehouseExpense, 'date' | 'category' | 'amountUsd' | 'warehouseId'>[]) {
+export function expenseSummary(rows: Pick<WarehouseExpense, 'date' | 'category' | 'amountUsd' | 'warehouseId' | 'detail'>[]) {
   const months = [...new Set(rows.map((r) => r.date.slice(0, 7)))].sort();
   const byMonth = months.map((m) => {
     const xs = rows.filter((r) => r.date.startsWith(m));
@@ -148,7 +150,11 @@ export function expenseSummary(rows: Pick<WarehouseExpense, 'date' | 'category' 
   const byCategory = WAREHOUSE_EXPENSE_CATEGORIES.map((c) => ({ category: c, total: r2(rows.filter((x) => x.category === c).reduce((a, x) => a + x.amountUsd, 0)) })).filter((x) => x.total > 0);
   const warehouses = [...new Set(rows.map((r) => r.warehouseId))];
   const byWarehouse = warehouses.map((w) => ({ warehouseId: w, total: r2(rows.filter((x) => x.warehouseId === w).reduce((a, x) => a + x.amountUsd, 0)) }));
-  return { months, byMonth, byCategory, byWarehouse, total: r2(rows.reduce((a, x) => a + x.amountUsd, 0)), count: rows.length };
+  // what is inside Other (V3-22), largest first; spelling differences in capitals count as one
+  const seen = new Map<string, { detail: string; total: number }>();
+  for (const x of rows) if (x.category === 'Other') { const d = text(x.detail) || 'Not described', k = d.toLowerCase(), o = seen.get(k) ?? { detail: d, total: 0 }; o.total = r2(o.total + x.amountUsd); seen.set(k, o); }
+  const other = [...seen.values()].sort((a, b) => b.total - a.total);
+  return { months, byMonth, byCategory, other, byWarehouse, total: r2(rows.reduce((a, x) => a + x.amountUsd, 0)), count: rows.length };
 }
 export const filterExpenses = <T extends Pick<WarehouseExpense, 'warehouseId' | 'date' | 'category'>>(rows: T[], f: { warehouseId?: ID; from?: string; to?: string; category?: string }) =>
   rows.filter((r) => (!f.warehouseId || r.warehouseId === f.warehouseId) && (!f.from || r.date >= f.from.slice(0, 10)) && (!f.to || r.date <= f.to.slice(0, 10)) && (!f.category || r.category === f.category))
@@ -349,6 +355,59 @@ export function transferError(input: Partial<CashTransferInput>, today: string):
   if (!input.currency || !CURRENCIES.includes(input.currency)) return 'Pick a currency';
   if (input.date && (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || input.date > today)) return 'The date can\'t be after today';
   return null;
+}
+// ---- Bank accounts and the trip statement (V3-22) ----------------------------------------------------------------------
+export const maskBank = (a: BankAccount): BankAccount => { const { number: _n, ...rest } = a; return rest; };
+export const bankLabel = (a: Pick<BankAccount, 'bank' | 'accountName' | 'last4'>) => `${a.bank} · ${a.accountName} · ending ${a.last4}`;
+export function bankAccountError(x: Partial<BankAccountInput>, companyIds: ID[]): string | null {
+  if (!companyIds.includes(x.companyId as ID)) return 'Pick the company';
+  for (const [k, label] of [['bank', 'the bank'], ['accountName', 'the account name']] as const) { const v = text(x[k]); if (!v || v.length > 80) return `Enter ${label}`; }
+  if (x.branch !== undefined && (typeof x.branch !== 'string' || x.branch.length > 80)) return 'The branch must be text (80 characters at most)';
+  if (typeof x.number !== 'string' || !/^[A-Za-z0-9 \-/]{4,40}$/.test(x.number.trim()) || x.number.replace(/[^A-Za-z0-9]/g, '').length < 4) return 'Enter the account number (letters and digits, at least 4)';
+  if (!x.currency || !CURRENCIES.includes(x.currency)) return 'Pick a currency';
+  if (x.active !== undefined && typeof x.active !== 'boolean') return 'Active must be yes or no';
+  return null;
+}
+export const last4 = (n: string) => n.replace(/[^A-Za-z0-9]/g, '').slice(-4);
+export const PAY_KINDS = ['Deposit', 'Payment'] as const;
+export const PAY_METHODS = ['Cheque', 'Bank transfer', 'Cash', 'Mobile money'] as const;
+const dayOk = (v: unknown) => typeof v === 'string' && DATE.test(v) && !Number.isNaN(Date.parse(v));
+/** Problems with how a payment was made (null = fine). Nothing is required: older apps send none of it. */
+export function payInfoError(x: TripPayInfo, today: string): string | null {
+  if (x.kind !== undefined && !PAY_KINDS.includes(x.kind)) return 'Deposit or payment';
+  if (x.method !== undefined && !PAY_METHODS.includes(x.method)) return 'Pick how it was paid';
+  if (x.paidOn !== undefined && (!dayOk(x.paidOn) || x.paidOn > today)) return 'The payment date can\'t be after today';
+  if (x.clearedOn !== undefined) {
+    if (!dayOk(x.clearedOn) || x.clearedOn > today) return 'The clearing date can\'t be after today';
+    if (x.clearedOn < (x.paidOn ?? today)) return 'It can\'t clear before it was paid';
+  }
+  return null;
+}
+export const paidDay = (p: Pick<TripPayment, 'at' | 'paidOn'>) => p.paidOn ?? p.at.slice(0, 10);
+/** A trip like a bank statement: agreed price, then each payment with the balance after it. Payments waiting for approval
+ *  are listed and do not move the balance, so the last balance equals the fee report. Other costs by type, then the total. */
+export function tripStatement(costs: TripCost[], payments: TripPayment[]) {
+  const usdOfCost = (c: TripCost) => c.amountUsd ?? c.amount, usdOfPay = (p: TripPayment) => p.amountUsd ?? p.amount;
+  const transport = costs.filter((c) => c.kind === 'Transport');
+  const ids = new Set(transport.map((c) => c.id));
+  const currency: Currency = transport.length && transport.every((c) => c.currency === transport[0].currency) ? transport[0].currency : 'USD';
+  const own = currency !== 'USD' || transport.every((c) => c.currency === 'USD');
+  const agreed = r2(transport.reduce((a, c) => a + (own ? c.amount : usdOfCost(c)), 0)), agreedUsd = r2(transport.reduce((a, c) => a + usdOfCost(c), 0));
+  let balance = agreed, balanceUsd = agreedUsd;
+  const lines = payments.filter((p) => ids.has(p.costId)).sort((a, b) => (paidDay(a) === paidDay(b) ? Date.parse(a.at) - Date.parse(b.at) : paidDay(a) < paidDay(b) ? -1 : 1)).map((p) => {
+    const waiting = p.status === 'Pending approval', amount = r2(own ? p.amount : usdOfPay(p));
+    if (!waiting) { balance = r2(balance - amount); balanceUsd = r2(balanceUsd - usdOfPay(p)); }
+    return { payment: p, day: paidDay(p), amount, waiting, balance, balanceUsd };
+  });
+  const kinds = [...new Set(costs.filter((c) => c.kind !== 'Transport').map((c) => c.kind))];
+  const other = kinds.map((kind) => {
+    const cs = costs.filter((c) => c.kind === kind), set = new Set(cs.map((c) => c.id));
+    return { kind, amountUsd: r2(cs.reduce((a, c) => a + usdOfCost(c), 0)), paidUsd: r2(payments.filter((p) => set.has(p.costId) && p.status !== 'Pending approval').reduce((a, p) => a + usdOfPay(p), 0)) };
+  }).sort((a, b) => b.amountUsd - a.amountUsd);
+  const paid = lines.filter((l) => !l.waiting);
+  return { recorded: transport.length > 0, currency, agreed, agreedUsd, lines, balance, balanceUsd, other, otherUsd: r2(other.reduce((a, x) => a + x.amountUsd, 0)),
+    totalUsd: r2(costs.reduce((a, c) => a + usdOfCost(c), 0)), deposit: r2(paid.filter((l) => l.payment.kind === 'Deposit').reduce((a, l) => a + l.amount, 0)),
+    /** paid but the bank has not cleared it (cheques and transfers) */ notCleared: r2(paid.filter((l) => (l.payment.method === 'Cheque' || l.payment.method === 'Bank transfer') && !l.payment.clearedOn).reduce((a, l) => a + l.amount, 0)) };
 }
 /** What each receiving company and warehouse has as cash at start, and the part of the company amount not split by warehouse. */
 export function cashCompanies(entries: CashEntry[], warehouses: { id: ID; name: string; receivingCompanyId: ID }[], companies: { id: ID; name: string }[]) {

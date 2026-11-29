@@ -6,7 +6,7 @@ import * as RP from './reports';
 import { placedWarehouse } from './names';
 import type {
   AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
-  DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
+  BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
   PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
   DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
@@ -280,7 +280,9 @@ export const finance = {
   /** docs/12 A-04: record (or correct, while unpaid) the agreed transport price of a loaded truck. */
   setAgreedPrice: (shipmentId: ID, input: { amount: number; currency?: Currency; docRef?: string; confirmUnusual?: boolean }) => mutate(post<TripCost>(`/shipments/${shipmentId}/agreed-price`, input)),
   addCost: (c: Omit<TripCost, 'id'> & { confirmUnusual?: boolean }) => mutate(post<TripCost>('/finance/costs', c)),
-  pay: (shipmentId: ID, costId: ID, amount: number, reference: string, _threshold?: number, opts: { confirmUnusual?: boolean } = {}) => mutate(post<TripPayment>('/finance/payments', { shipmentId, costId, amount, reference, ...(opts.confirmUnusual ? { confirmUnusual: true } : {}) })),
+  pay: (shipmentId: ID, costId: ID, amount: number, reference: string, _threshold?: number, opts: { confirmUnusual?: boolean } & TripPayInfo = {}) => mutate(post<TripPayment>('/finance/payments', { shipmentId, costId, amount, reference, kind: opts.kind, method: opts.method, paidOn: opts.paidOn, clearedOn: opts.clearedOn, ...(opts.confirmUnusual ? { confirmUnusual: true } : {}) })),
+  /** V3-22: the day the bank cleared a payment (null takes it back). */
+  clear: (paymentId: ID, clearedOn: string | null) => mutate(post<TripPayment>(`/finance/payments/${paymentId}/cleared`, { clearedOn })),
   approve: (paymentId: ID) => mutate(post<TripPayment>(`/finance/payments/${paymentId}/approve`)),
   /** docs/14 B-04: transport fee per trip — paid / part paid / unpaid against references, age since loading. */
   fees: () => get<TransportFeeRow[]>('/finance/fees'),
@@ -422,6 +424,11 @@ export const dashboards = {
 };
 
 // ---- docs/14 workstream B: warehouse money and data ---------------------------------------------------------------
+/** V3-22: bank accounts (directors, administrator). */
+export const bankAccounts = {
+  list: () => get<BankAccount[]>('/warehouse/bank-accounts'),
+  save: (id: ID | null, input: Partial<BankAccountInput>) => mutate(id ? call<BankAccount>('PATCH', `/warehouse/bank-accounts/${id}`, input) : post<BankAccount>('/warehouse/bank-accounts', input)),
+};
 /** V3-12 step 4: warehouse cash (cash at start; cash sent to the company account). */
 export const cash = {
   overview: () => get<CashOverview>('/warehouse/cash'),

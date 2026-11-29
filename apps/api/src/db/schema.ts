@@ -193,6 +193,11 @@ export const sales = pgTable('sales', {
 }, (t) => [index('sales_wh_at_idx').on(t.warehouseId, t.at), index('sales_entity_idx').on(t.entityId, t.at), index('sales_client_idx').on(t.clientId)]);
 /** V3-12 step 4: warehouse cash: cash at start (per receiving company, warehouseId null; or a warehouse's part) and cash
  *  sent from a warehouse to the company account (with the bank slip). */
+/** V3-22: bank accounts cash is sent to (Settings & alerts); turned off, never deleted. */
+export const bankAccounts = pgTable('bank_accounts', {
+  id: text('id').primaryKey(), companyId: text('company_id').notNull(), bank: text('bank').notNull(), branch: text('branch'), accountName: text('account_name').notNull(), number: text('number').notNull(),
+  currency: text('currency').notNull(), active: boolean('active').notNull().default(true), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
+});
 /** V3-24: driver papers (file kept in the file store; opened through a short signed link). */
 export const driverPapers = pgTable('driver_papers', {
   id: text('id').primaryKey(), driverId: text('driver_id').notNull(), kind: text('kind').notNull(), number: text('number'), fileId: text('file_id').notNull(), fileName: text('file_name').notNull(),
@@ -201,7 +206,7 @@ export const driverPapers = pgTable('driver_papers', {
 export const cashEntries = pgTable('cash_entries', {
   id: text('id').primaryKey(), kind: text('kind').notNull(), receivingCompanyId: text('receiving_company_id').notNull(), warehouseId: text('warehouse_id'),
   amount: doublePrecision('amount').notNull(), currency: text('currency').notNull(), fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd').notNull(),
-  date: text('date').notNull(), reference: text('reference'), note: text('note'), slip: jsonb('slip').$type<DocumentRef | null>(),
+  date: text('date').notNull(), reference: text('reference'), note: text('note'), slip: jsonb('slip').$type<DocumentRef | null>(), bankAccountId: text('bank_account_id'), bankAccount: text('bank_account'),
   byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
 }, (t) => [index('cash_entries_rc_idx').on(t.receivingCompanyId, t.kind), index('cash_entries_wh_idx').on(t.warehouseId, t.date)]);
 /** V3-12 step 3: supplier money on the purchase order (base PO of the chain): pro-forma, advance, credit note, use of held money. */
@@ -234,6 +239,7 @@ export const tripPayments = pgTable('trip_payments', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), shipmentId: text('shipment_id').notNull(), costId: text('cost_id').notNull(), amount: doublePrecision('amount').notNull(),
   at: ts('at').notNull(), reference: text('reference').notNull(), approvedById: text('approved_by_id'), status: text('status').notNull(), receiptFileId: text('receipt_file_id'),
   fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd'),
+  /** V3-22 (older rows: null) */ kind: text('kind'), method: text('method'), paidOn: text('paid_on'), clearedOn: text('cleared_on'),
 }, (t) => [index('trip_payments_entity_idx').on(t.entityId, t.shipmentId)]);
 
 // ---- Warehouse money and data (docs/14, workstream B) ------------------------------------------------
@@ -242,7 +248,7 @@ export const warehouseExpenses = pgTable('warehouse_expenses', {
   id: text('id').primaryKey(), warehouseId: text('warehouse_id').notNull(), receivingCompanyId: text('receiving_company_id').notNull(),
   date: text('date').notNull(), category: text('category').notNull(), amount: doublePrecision('amount').notNull(), currency: text('currency').notNull(),
   fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd').notNull(),
-  reference: text('reference'), note: text('note'), receipt: jsonb('receipt').$type<DocumentRef | null>(), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
+  reference: text('reference'), note: text('note'), detail: text('detail'), receipt: jsonb('receipt').$type<DocumentRef | null>(), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
 }, (t) => [index('warehouse_expenses_wh_idx').on(t.warehouseId, t.date)]);
 /** B-05: selling price per product, per warehouse (null = company-wide default), effective from a date (history kept). */
 export const sellingPrices = pgTable('selling_prices', {

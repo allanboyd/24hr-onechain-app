@@ -45,7 +45,7 @@ export async function expenses(c: Ctx, f: ExpenseFilter = {}): Promise<Warehouse
 /** audit words per input ("unusual amount confirmed …") */
 const notes = new WeakMap<object, string>();
 function expenseFrom(c: Ctx, input: Partial<WarehouseExpenseInput>, cur?: WarehouseExpense): WarehouseExpense {
-  const v = { ...(cur ? { warehouseId: cur.warehouseId, date: cur.date, category: cur.category, amount: cur.amount, currency: cur.currency, reference: cur.reference, note: cur.note } : {}), ...input };
+  const v = { ...(cur ? { warehouseId: cur.warehouseId, date: cur.date, category: cur.category, amount: cur.amount, currency: cur.currency, reference: cur.reference, note: cur.note, detail: cur.detail } : {}), ...input };
   const errs = M.validateExpense(v, { warehouseIds: seed.warehouses.map((w) => w.id) });
   if (errs.length) throw c.httpErr(errs.join('; '), 422);
   if (!M.canRecordWarehouse(u(c), v.warehouseId!)) throw c.httpErr('You record expenses for your own warehouses only', 403);
@@ -57,7 +57,7 @@ function expenseFrom(c: Ctx, input: Partial<WarehouseExpenseInput>, cur?: Wareho
   const receipt = input.receiptFileId ? { id: input.receiptFileId, kind: 'receipt' as const, name: input.receiptName || 'receipt.jpg', ...(input.receiptUrl ? { url: input.receiptUrl } : {}) } : input.receiptFileId === null ? null : cur?.receipt ?? null;
   return {
     id: cur?.id ?? m.uid('wx'), warehouseId: v.warehouseId!, receivingCompanyId: wh(v.warehouseId!)!.receivingCompanyId, date: v.date!, category: v.category!, amount: v.amount!, currency, fxRate: rate,
-    amountUsd: Math.round((v.amount! / rate) * 100) / 100, reference: v.reference?.trim() || null, note: v.note?.trim() || null, receipt, byUserId: cur?.byUserId ?? c.current!.id, at: cur?.at ?? new Date().toISOString(),
+    amountUsd: Math.round((v.amount! / rate) * 100) / 100, reference: v.reference?.trim() || null, note: v.note?.trim() || null, detail: v.category === 'Other' ? v.detail!.trim() : null, receipt, byUserId: cur?.byUserId ?? c.current!.id, at: cur?.at ?? new Date().toISOString(),
   };
 }
 export async function addExpense(c: Ctx, input: WarehouseExpenseInput): Promise<WarehouseExpense> {

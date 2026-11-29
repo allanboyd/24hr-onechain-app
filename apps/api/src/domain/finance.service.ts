@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, schema as t } from '../db/client';
-import type { Currency, TripCost } from '@btw/api/types';
+import { paidDay, payInfoError } from '@btw/api/money';
+import type { Currency, TripCost, TripPayInfo } from '@btw/api/types';
 import { canRecordPayment, seesShipment } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { fail, forbidden, notFound } from '../common/errors';
@@ -94,8 +95,11 @@ export class FinanceService {
     return map.cost(x as typeof t.tripCosts.$inferSelect);
   }
   /** FN-02/03: payments above the director-set threshold wait for approval. */
-  async pay(p: Principal, input: { shipmentId: string; costId: string; amount: number; reference: string; receiptFileId?: string; confirmUnusual?: boolean }) {
+  async pay(p: Principal, input: { shipmentId: string; costId: string; amount: number; reference: string; receiptFileId?: string; confirmUnusual?: boolean } & TripPayInfo) {
     if (!canRecordPayment(p)) forbidden('Only the directors record payments');
+    const info = { kind: input.kind ?? undefined, method: input.method ?? undefined, paidOn: input.paidOn || undefined, clearedOn: input.clearedOn || undefined };
+    const bad = payInfoError(info, iso().slice(0, 10));
+    if (bad) fail(bad, 422);
     if (!(input.amount > 0)) fail('Amount must be above zero');
     if (!input.reference?.trim()) fail('Enter the payment reference');
     const s = await this.shipmentScope(p, input.shipmentId);
@@ -108,13 +112,25 @@ export class FinanceService {
     const fxRate = cost!.fxRate || 1, amountUsd = Math.round((input.amount / fxRate) * 100) / 100;
     const threshold = (await this.ref.get()).bundle.settings.paymentApprovalThreshold;
     const status = amountUsd > threshold ? 'Pending approval' : 'Paid';
-    const row = { id: uid('pay'), entityId: s.entityId, fxRate, amountUsd, shipmentId: input.shipmentId, costId: input.costId, amount: input.amount, at: iso(), reference: input.reference.trim(), status, approvedById: null, receiptFileId: input.receiptFileId ?? null };
+    const row = { id: uid('pay'), entityId: s.entityId, fxRate, amountUsd, shipmentId: input.shipmentId, costId: input.costId, amount: input.amount, at: iso(), reference: input.reference.trim(), status, approvedById: null, receiptFileId: input.receiptFileId ?? null, kind: info.kind ?? null, method: info.method ?? null, paidOn: info.paidOn ?? null, clearedOn: info.clearedOn ?? null };
     auditNote({ recordType: 'payment', recordId: row.id, entityId: s.entityId, summary: `${s.ref}: paid ${cost!.currency} ${input.amount} · ${row.reference}${unusualNote(check)}` });
     await db.transaction(async (tx) => {
       await tx.insert(t.tripPayments).values(row);
       if (status === 'Pending approval') await this.notify.notify(tx, 'Payment needs approval', `${cost!.currency} ${input.amount} · ${input.reference} · ${s.ref}`, '#/transport-costs?tab=trips', ['director'], { email: true, entityId: s.entityId });
     });
     return map.payment(row as typeof t.tripPayments.$inferSelect);
+  }
+  /** V3-22: the day the bank cleared a payment (null takes it back). Does not change what is paid or owed. */
+  async clear(p: Principal, paymentId: string, clearedOn: string | null) {
+    if (!canRecordPayment(p)) forbidden('Only the directors record payments');
+    const [x] = await db.select().from(t.tripPayments).where(eq(t.tripPayments.id, paymentId));
+    if (!x) return notFound('Payment');
+    assertEntity(p, x.entityId);
+    const cur = map.payment(x);
+    if (clearedOn !== null) { const bad = typeof clearedOn === 'string' ? payInfoError({ paidOn: paidDay(cur), clearedOn }, iso().slice(0, 10)) : 'Enter the date it cleared'; if (bad) fail(bad, 422); }
+    await db.update(t.tripPayments).set({ clearedOn }).where(eq(t.tripPayments.id, paymentId));
+    auditNote({ recordType: 'payment', recordId: x.id, entityId: x.entityId, summary: `${x.reference}: ${clearedOn ? `cleared ${clearedOn}` : 'clearing date removed'}`, before: { clearedOn: x.clearedOn }, after: { clearedOn } });
+    return map.payment({ ...x, clearedOn });
   }
   async approve(p: Principal, paymentId: string) {
     if (!has(p, 'director', 'admin')) forbidden('Only directors and the administrator approve payments above the threshold');

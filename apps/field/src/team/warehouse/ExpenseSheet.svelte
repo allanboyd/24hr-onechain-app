@@ -19,7 +19,7 @@
   let amount = $state<number | null>(null);
   let currency = $state<Currency>(untrack(() => localCcy(user.warehouseIds[0] ?? '')));
   let date = $state(today);
-  let reference = $state(''); let note = $state('');
+  let reference = $state(''); let note = $state(''); let detail = $state('');
   let receipt = $state<{ id: string; url: string; name: string } | null>(null);
   let busy = $state(false); let error = $state('');
   let recent = $state<WarehouseExpense[]>([]);
@@ -32,10 +32,10 @@
     try { receipt = await uploadReceipt(f); } catch (x) { error = (x as Error).message || 'Could not attach the photo'; } finally { busy = false; e.currentTarget.value = ''; }
   }
   async function save() {
-    const input = { warehouseId: wh, date, category, amount: Number(amount), currency, reference: reference || null, note: note || null, receiptFileId: receipt?.id ?? null, receiptName: receipt?.name ?? null, receiptUrl: receipt?.url ?? null };
+    const input = { warehouseId: wh, date, category, amount: Number(amount), currency, reference: reference || null, note: note || null, detail: category === 'Other' ? detail.trim() : null, receiptFileId: receipt?.id ?? null, receiptName: receipt?.name ?? null, receiptUrl: receipt?.url ?? null };
     const p = validateExpense(input, { warehouseIds: user.warehouseIds }); if (p.length) { error = p[0]; return; }
     busy = true; error = '';
-    try { if (!(await withUnusualConfirm((confirmUnusual) => warehouse.addExpense({ ...input, confirmUnusual })))) return; haptic('success'); say(`${category} recorded`); amount = null; reference = ''; note = ''; receipt = null; load(); }
+    try { if (!(await withUnusualConfirm((confirmUnusual) => warehouse.addExpense({ ...input, confirmUnusual })))) return; haptic('success'); say(`${category} recorded`); amount = null; reference = ''; note = ''; detail = ''; receipt = null; load(); }
     catch (x) { error = (x as Error).message; } finally { busy = false; }
   }
 </script>
@@ -47,6 +47,7 @@
   <div class="chips" role="radiogroup" aria-label="Category">
     {#each WAREHOUSE_EXPENSE_CATEGORIES as c}<button type="button" class="chip sel-ticked" class:on={category === c} role="radio" aria-checked={category === c} onclick={() => (category = c)}>{c}</button>{/each}
   </div>
+  {#if category === 'Other'}<label class="field"><span>What was it?</span><input class="input" bind:value={detail} maxlength="80" placeholder="For example generator fuel" /></label>{/if}
   <div class="two">
     <label class="field grow"><span>Amount</span><input class="input big" type="number" inputmode="decimal" min="0" step="0.01" bind:value={amount} placeholder="0" /></label>
     <label class="field"><span>Currency</span><select class="input" bind:value={currency}>{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select></label>
@@ -62,7 +63,7 @@
 
   <section class="month">
     <div class="row"><strong>This month · {lookup.warehouse(wh)?.name}</strong><strong>USD {Math.round(month.total).toLocaleString('en-US')}</strong></div>
-    {#each month.byCategory as c (c.category)}<div class="row caption"><span>{c.category}</span><span>USD {Math.round(c.total).toLocaleString('en-US')}</span></div>{/each}
+    {#each month.byCategory as c (c.category)}<div class="row caption"><span>{c.category}</span><span>USD {Math.round(c.total).toLocaleString('en-US')}</span></div>{#if c.category === 'Other'}{#each month.other as o (o.detail)}<div class="row caption"><span>· {o.detail}</span><span>USD {Math.round(o.total).toLocaleString('en-US')}</span></div>{/each}{/if}{/each}
     {#if !recent.length}<p class="caption">Nothing recorded yet this month.</p>{/if}
   </section>
 </Sheet>

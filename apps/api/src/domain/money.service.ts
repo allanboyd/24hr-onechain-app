@@ -11,7 +11,7 @@ import { performanceReport, type PerfFilter } from '@btw/api/performance';
 import { hasFeature, normReg, TRUCK_CASES, type StockMove } from '@btw/api/rules';
 import { orderAccess, seesPrices, seesShipment } from '@btw/api/access';
 import { defaultMoneySettings, fxFor } from '@btw/api/rules';
-import type { CashEntry, CashOpeningInput, CashOverview, CashTransferInput, MoneySettings, SupplierEntry, SupplierEntryInput, SupplierMoney, ExpenseFilter, FeatureKey, ReexportInput, ReexportLoadInput, ReexportOrder, SellingPrice, SellingPriceInput, StockAdjustInput, StockAdjustment, WarehouseExpense, WarehouseExpenseInput } from '@btw/api/types';
+import type { BankAccount, BankAccountInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, MoneySettings, SupplierEntry, SupplierEntryInput, SupplierMoney, ExpenseFilter, FeatureKey, ReexportInput, ReexportLoadInput, ReexportOrder, SellingPrice, SellingPriceInput, StockAdjustInput, StockAdjustment, WarehouseExpense, WarehouseExpenseInput } from '@btw/api/types';
 import { auditNote } from '../common/audit-context';
 import { fail, forbidden, notFound } from '../common/errors';
 import { iso, uid } from '../common/ids';
@@ -58,7 +58,7 @@ export class MoneyService {
   }
   private async expenseRow(p: Principal, input: Partial<WarehouseExpenseInput>, cur?: WarehouseExpense) {
     const { bundle } = await this.ref.get();
-    const v = { ...(cur ? { warehouseId: cur.warehouseId, date: cur.date, category: cur.category, amount: cur.amount, currency: cur.currency, reference: cur.reference, note: cur.note } : {}), ...(input ?? {}) };
+    const v = { ...(cur ? { warehouseId: cur.warehouseId, date: cur.date, category: cur.category, amount: cur.amount, currency: cur.currency, reference: cur.reference, note: cur.note, detail: cur.detail } : {}), ...(input ?? {}) };
     const errs = M.validateExpense(v, { warehouseIds: bundle.warehouses.map((w) => w.id) });
     if (errs.length) fail(errs.join('; '));
     if (!M.canRecordWarehouse(p, v.warehouseId!)) forbidden('You record expenses for your own warehouses only');
@@ -69,7 +69,7 @@ export class MoneyService {
     const receipt = input?.receiptFileId ? { id: input.receiptFileId, kind: 'receipt' as const, name: input.receiptName || 'receipt.jpg', ...(typeof input.receiptUrl === 'string' && input.receiptUrl.length < 2000 ? { url: input.receiptUrl } : {}) } : input?.receiptFileId === null ? null : cur?.receipt ?? null;
     const row = {
       id: cur?.id ?? uid('wx'), warehouseId: v.warehouseId!, receivingCompanyId: bundle.warehouses.find((w) => w.id === v.warehouseId)!.receivingCompanyId, date: v.date!, category: v.category!, amount: v.amount!, currency,
-      fxRate: fx.fxRate, amountUsd: fx.amountUsd, reference: v.reference?.trim() || null, note: v.note?.trim() || null, receipt, byUserId: cur?.byUserId ?? p.id, at: cur?.at ?? iso(),
+      fxRate: fx.fxRate, amountUsd: fx.amountUsd, reference: v.reference?.trim() || null, note: v.note?.trim() || null, detail: v.category === 'Other' ? v.detail!.trim() : null, receipt, byUserId: cur?.byUserId ?? p.id, at: cur?.at ?? iso(),
     };
     /** audit words when an unusual amount was confirmed */
     return [row, check ? unusualNote(check) : ''] as const;
@@ -78,7 +78,7 @@ export class MoneyService {
     this.feat(p, 'warehouse-expenses');
     const [x, note] = await this.expenseRow(p, input);
     await db.insert(t.warehouseExpenses).values(x);
-    auditNote({ recordType: 'warehouse-expense', recordId: x.id, summary: `${x.warehouseId}: ${x.category} ${x.currency} ${x.amount}${note}`, after: { category: x.category, amount: x.amount, currency: x.currency, date: x.date } });
+    auditNote({ recordType: 'warehouse-expense', recordId: x.id, summary: `${x.warehouseId}: ${x.category}${x.detail ? ` (${x.detail})` : ''} ${x.currency} ${x.amount}${note}`, after: { category: x.category, amount: x.amount, currency: x.currency, date: x.date } });
     return toExpense({ ...x, at: x.at } as typeof t.warehouseExpenses.$inferSelect);
   }
   private async expenseOf(p: Principal, id: string) {
@@ -429,7 +429,7 @@ export class MoneyService {
   // ---- Warehouse cash (V3-12 step 4) ---------------------------------------------------------------------------------
   private cashOut(r: typeof t.cashEntries.$inferSelect): CashEntry {
     return { id: r.id, kind: r.kind as CashEntry['kind'], receivingCompanyId: r.receivingCompanyId, warehouseId: r.warehouseId ?? null, amount: r.amount, currency: r.currency as CashEntry['currency'],
-      fxRate: r.fxRate, amountUsd: r.amountUsd, date: r.date, reference: r.reference ?? undefined, note: r.note ?? undefined, slip: r.slip ?? null, byUserId: r.byUserId, at: new Date(r.at).toISOString() };
+      fxRate: r.fxRate, amountUsd: r.amountUsd, date: r.date, reference: r.reference ?? undefined, note: r.note ?? undefined, slip: r.slip ?? null, bankAccountId: r.bankAccountId ?? null, bankAccount: r.bankAccount ?? undefined, byUserId: r.byUserId, at: new Date(r.at).toISOString() };
   }
   async cashOverview(p: Principal): Promise<CashOverview> {
     this.feat(p, 'warehouse-expenses', 'Warehouse cash is for the warehouses and the directors');
@@ -437,7 +437,29 @@ export class MoneyService {
     const whs = bundle.warehouses.filter((w) => M.seesWarehouse(p, w.id));
     const es = (await db.select().from(t.cashEntries)).map((r) => this.cashOut(r));
     return { companies: M.cashCompanies(es, whs, bundle.receivingCompanies), transfers: es.filter((e) => e.kind === 'transfer' && !!e.warehouseId && whs.some((w) => w.id === e.warehouseId)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.at < b.at ? 1 : -1)),
-      canSetOpening: M.canSetOpening(p), canSend: whs.filter((w) => M.canSendCash(p, w.id)).map((w) => w.id) };
+      canSetOpening: M.canSetOpening(p), canSend: whs.filter((w) => M.canSendCash(p, w.id)).map((w) => w.id),
+      accounts: (await this.accounts()).filter((a) => a.active).map(M.maskBank) };
+  }
+  // ---- Bank accounts (V3-22): kept by the directors and the administrator; the full number reaches nobody else ----------
+  private async accounts(): Promise<BankAccount[]> {
+    return (await db.select().from(t.bankAccounts)).map((r) => ({ id: r.id, companyId: r.companyId, bank: r.bank, branch: r.branch ?? undefined, accountName: r.accountName, number: r.number, last4: M.last4(r.number), currency: r.currency as BankAccount['currency'], active: r.active }))
+      .sort((a, b) => a.bank.localeCompare(b.bank) || a.accountName.localeCompare(b.accountName));
+  }
+  private keepsAccounts(p: Principal) { if (!fullAccess(p.roles)) forbidden('Bank accounts are kept by the directors and the administrator'); }
+  async bankAccounts(p: Principal) { this.keepsAccounts(p); return this.accounts(); }
+  async saveBankAccount(p: Principal, id: string | null, input: Partial<BankAccountInput>) {
+    this.keepsAccounts(p);
+    const { bundle } = await this.ref.get();
+    const cur = id ? (await this.accounts()).find((x) => x.id === id) ?? notFound('Bank account') : null;
+    const v = { companyId: cur?.companyId, bank: cur?.bank, branch: cur?.branch, accountName: cur?.accountName, number: cur?.number, currency: cur?.currency, active: cur?.active ?? true, ...(input ?? {}) } as BankAccountInput;
+    const err = M.bankAccountError(v, [...bundle.entities, ...bundle.receivingCompanies].map((x) => x.id));
+    if (err) fail(err, 422);
+    const row = { id: cur?.id ?? uid('ba'), companyId: v.companyId, bank: v.bank.trim(), branch: v.branch?.trim() || null, accountName: v.accountName.trim(), number: v.number.trim(), currency: v.currency, active: v.active !== false, byUserId: p.id, at: iso() };
+    if ((await this.accounts()).some((x) => x.id !== row.id && x.bank.toLowerCase() === row.bank.toLowerCase() && x.number!.replace(/[^A-Za-z0-9]/g, '').toLowerCase() === row.number.replace(/[^A-Za-z0-9]/g, '').toLowerCase())) fail('That account is already listed', 409, 'duplicate');
+    if (cur) await db.update(t.bankAccounts).set(row).where(eq(t.bankAccounts.id, cur.id)); else await db.insert(t.bankAccounts).values(row);
+    const label = M.bankLabel({ ...row, last4: M.last4(row.number) }); // the audit log never holds the full number
+    auditNote({ recordType: 'bank-account', recordId: row.id, summary: `${label}${row.active ? '' : ' (off)'}`, before: cur ? { account: M.bankLabel(cur), active: cur.active } : null, after: { account: label, active: row.active } });
+    return (await this.accounts()).find((x) => x.id === row.id)!;
   }
   /** Cash at start of a receiving company (sets the date and currency for its warehouses) or a warehouse's part of it. */
   async setOpening(p: Principal, input: CashOpeningInput) {
@@ -474,15 +496,19 @@ export class MoneyService {
     if (!M.canSendCash(p, w!.id)) forbidden('Cash is sent by the warehouse\'s receiver or a director');
     const err = M.transferError(input, iso().slice(0, 10));
     if (err) fail(err, 422);
+    // V3-22: the account it goes to, asked for once there is one to choose
+    const open = (await this.accounts()).filter((a) => a.active);
+    const account = input.bankAccountId ? open.find((a) => a.id === input.bankAccountId) : undefined;
+    if (input.bankAccountId ? !account : open.length > 0) fail('Pick the bank account', 422);
     const date = input.date ?? iso().slice(0, 10);
     const rate = input.currency === 'USD' ? 1 : fxFor(await fxRates(), input.currency, `${date}T12:00:00Z`);
     const amount = Math.round(Number(input.amount) * 100) / 100;
     const slip = input.slipFileId ? { id: input.slipFileId, kind: 'receipt' as const, name: input.slipName ?? 'Bank slip', ...(typeof input.slipUrl === 'string' && input.slipUrl.length < 2000 ? { url: input.slipUrl } : {}) } : null;
     const row = { id: uid('ce'), kind: 'transfer', receivingCompanyId: w!.receivingCompanyId, warehouseId: w!.id, amount, currency: input.currency, fxRate: rate, amountUsd: Math.round((amount / rate) * 100) / 100,
-      date, reference: input.reference?.trim() || null, note: input.note?.trim() || null, slip, byUserId: p.id, at: iso() };
+      date, reference: input.reference?.trim() || null, note: input.note?.trim() || null, slip, bankAccountId: account?.id ?? null, bankAccount: account ? M.bankLabel(account) : null, byUserId: p.id, at: iso() };
     await db.transaction(async (tx) => {
       await tx.insert(t.cashEntries).values(row);
-      await this.notify.notifyMoney(tx, 'Cash sent to the company account', `${w!.name}: ${row.currency} ${amount.toLocaleString('en-US')} by ${p.name}${row.reference ? ` · ${row.reference}` : ''}`, '#/warehouse-expenses?view=cash', null);
+      await this.notify.notifyMoney(tx, 'Cash sent to the company account', `${w!.name}: ${row.currency} ${amount.toLocaleString('en-US')}${account ? ` to ${M.bankLabel(account)}` : ''} by ${p.name}${row.reference ? ` · ${row.reference}` : ''}`, '#/warehouse-expenses?view=cash', null);
     });
     auditNote({ recordType: 'cash', recordId: row.id, summary: `${w!.name}: sent ${row.currency} ${amount} to the company account${row.reference ? ` · ${row.reference}` : ''}`, after: row });
     return this.cashOut(row as typeof t.cashEntries.$inferSelect);
