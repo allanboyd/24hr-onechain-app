@@ -50,6 +50,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-25 | Compare the client's data workbook with master data (WA-36) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-25` | none | set in the plan | |
 | V3-26 | `pnpm live`: one command line tool to update the live server (set up, check, back up, update, roll back), human asked directly 29 Nov ([plan](plans/V3-26.md)) | 👀 review (merged into design-v3; first live update run 29 Nov: 2eb5210, 6 s offline) | claude (release agent) | `v3/V3-26-live-cli` | none | `tools/live/**`, `docs/25-live-updates.md`, one script line in `package.json` | - |
 | V3-27 | Test mode: one-tap accounts instead of the sign-in form, switched on by the server's `.env`, off by default (asked directly 29 Nov) ([plan](plans/V3-27.md)) | 👀 review (merged into design-v3; off on live) | claude | `v3/V3-27-test-mode` | V3-18 | see the plan | 5250 |
+| V3-28 | Small fix: the phone app's PIN pad takes 4 to 6 digits (BUG-6), no empty demo box; then open /app/ on the server (human's yes, 29 Nov) | 🔄 in progress | claude | `v3/V3-28-pin` | V3-27 | `apps/field/src/screens/Login.svelte` | 5252 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -206,3 +207,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | V3-18 merged: the client's labels and fixes (WA-2 to WA-18; WA-11 and WA-16 are for the human). |
 | 29 Nov 2026 | claude | V3-27 (test mode sign-in) asked directly by the human and started. |
 | 29 Nov 2026 | claude | V3-27 merged: test mode sign-in, off by default. |
+| 29 Nov 2026 | claude | Human's yes in chat: BUG-6 and opening /app/ (V3-28), then V3-19 and V3-20. |
