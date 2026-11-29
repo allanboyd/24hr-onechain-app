@@ -43,7 +43,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-18 | Client feedback: labels and fixes (WA-2 to WA-18) ([plan](plans/V3-18.md), [doc 24](../24-feedback-27-nov.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-18` | V3-17 | set in the plan | |
 | V3-19 | Client feedback: no repeated analysis, one map, role overviews (WA-19 to WA-23) ([plan](plans/V3-19.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-19` | V3-17 | set in the plan | |
 | V3-20 | Client feedback: Plan vs actual, Create PO form, Sales by day (WA-24 to WA-26) ([plan](plans/V3-20.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-20` | V3-17 | set in the plan | |
-| V3-21 | Goods transfer: choose where the goods go (WA-27) ([plan](plans/V3-21.md)) | 📝 planned | claude | `v3/V3-21` | V3-18 | set in the plan | |
+| V3-21 | Goods transfer: choose where the goods go (WA-27) ([plan](plans/V3-21.md)) | 🔄 in progress | claude | `v3/V3-21` | V3-18 | set in the plan | |
 | V3-22 | Money: typed expense, cash and bank details, transport statement (WA-28 to WA-30) ([plan](plans/V3-22.md)) | 📝 planned | claude | `v3/V3-22` | V3-18 | set in the plan | |
 | V3-23 | PO steps with supplier confirmation, expected days (WA-31, WA-32) ([plan](plans/V3-23.md)) | 📝 planned | claude | `v3/V3-23` | V3-18 | set in the plan | |
 | V3-24 | Access: sales for warehouse managers, driver papers, roles (WA-33 to WA-35) ([plan](plans/V3-24.md)) | 📝 planned | claude | `v3/V3-24` | V3-18 | set in the plan | |
@@ -221,3 +221,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | Human: Daniel stays admin only, admin does everything (V3-31 started). Live passwords and PINs issued again; the accounts page stays up for testing. |
 | 29 Nov 2026 | claude | V3-31 merged: the administrator can do everything a director can. |
 | 29 Nov 2026 | claude | V3-21 to V3-24 planned from the human's answers, waiting for approval. Live: test mode on until 00:18 (30 Nov), Gabriel and Medhanie added with tagged fake numbers. |
+| 29 Nov 2026 | claude | V3-21 to V3-24 approved by the human ("approved all four"). V3-21 started. |
