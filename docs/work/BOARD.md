@@ -53,6 +53,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-28 | Small fix: the phone app's PIN pad takes 4 to 6 digits (BUG-6), no empty demo box; then open /app/ on the server (human's yes, 29 Nov) | 👀 review (merged into design-v3) | claude | `v3/V3-28-pin` | V3-27 | `apps/field/src/screens/Login.svelte` | 5252 |
 | V3-29 | Sign-in page: a real truck scene that shows the goods and the export route (human asked directly 29 Nov) ([plan](plans/V3-29.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-29-login-truck` | V3-27 | `apps/web/src/screens/Login.svelte` (brand panel), new `screens/LoginTruck.svelte`, `tests/design-v3/login.mjs` | 5255 |
 | V3-30 | BUG-1 and BUG-2: plan tests that moved with the date, and Group view stock counted two ways (human's yes, 29 Nov) ([plan](plans/V3-30.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-30-bugs` | V3-29 | `packages/api/test/plans.test.ts`, `metrics.test.ts`, `packages/api/src/reports.ts`, `rules.ts`, `mock-client.ts`, `apps/api` velocity service | - |
+| V3-31 | The system administrator can do everything a director can (human asked 29 Nov) ([plan](plans/V3-31.md)) | 🔄 in progress | claude | `v3/V3-31-admin` | V3-30 | see the plan | 5256 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -216,3 +217,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | V3-29 merged: the truck scene on the sign-in page. |
 | 29 Nov 2026 | claude | Live data, human's yes: three stops and the Juba route renamed, Daniel is admin (was director). V3-30 (BUG-1, BUG-2) started. |
 | 29 Nov 2026 | claude | V3-30 merged: BUG-1 and BUG-2 fixed, `pnpm test` passes, so updates no longer need --allow-failing. |
+| 29 Nov 2026 | claude | Human: Daniel stays admin only, admin does everything (V3-31 started). Live passwords and PINs issued again; the accounts page stays up for testing. |
