@@ -27,6 +27,9 @@ import { ReportsService } from '../domain/reports.service';
 import * as RP from '@btw/api/reports';
 import type { CheckpointPass, DriverInput, Leg, ProviderInput, TruckInput, WarehouseInput, PeriodPlan, PoInput, PoUpdateInput, RouteStop, Sale, TripCost, TruckIssue } from '@btw/api/types';
 import { canChangeSettings, defaultMoneySettings, defaultPvThresholds, featuresFor } from '@btw/api/rules';
+import { expectedDaysError } from '@btw/api/money';
+import { expectedDays } from '../domain/po-steps';
+import type { ExpectedDays, PoConfirmationInput } from '@btw/api/types';
 import type { ClientInput, ClientPaymentInput, MoneySettings, NotifyPrefs } from '@btw/api/types';
 import { auditNote } from '../common/audit-context';
 import { seesPrices } from '@btw/api/access';
@@ -92,6 +95,7 @@ export class MeController {
 /** Companies (tenants) and director-approved exchange rates. */
 @Controller()
 export class CompaniesController {
+  constructor(private ref: RefService) {}
   /** Company records the user may work in (legal/contact/brand fields); `GET /ref` has all three for lookups. */
   @Get('entities') async list(@Me() p: Principal) { return (await loadEntities()).filter((e) => p.allowedEntityIds.includes(e.id)); }
   @Get('settings/fx') fx() { return fxRates(); }
@@ -103,6 +107,19 @@ export class CompaniesController {
     if (!(behind > 0 && behind <= 1) || !(over >= 1 && over <= 2)) fail('Behind must be above 0 and at most 1; over between 1 and 2', 400, 'bad-request');
     const value = { behind, over };
     await db.insert(schema.settings).values({ key: 'pvThresholds', value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
+    return value;
+  }
+  /** V3-23: expected days to load and to arrive, per supplier and route (planner, directors, administrator). */
+  @Get('settings/expected-days') expected(): Promise<ExpectedDays> { return expectedDays(); }
+  @Put('settings/expected-days') async setExpected(@Me() p: Principal, @Body() b: ExpectedDays): Promise<ExpectedDays> {
+    if (!fullAccess(p.roles) && !p.roles.includes('planner')) forbidden('Expected days are set by the planner, the directors and the administrator');
+    const { bundle } = await this.ref.get();
+    const err = expectedDaysError(b, bundle.suppliers.map((x) => x.id), bundle.routes.map((x) => x.id));
+    if (err) fail(err, 422);
+    const before = await expectedDays();
+    const value: ExpectedDays = { rows: b.rows.map((r) => ({ supplierId: r.supplierId, routeId: r.routeId, loadDays: r.loadDays, arriveDays: r.arriveDays })) };
+    await db.insert(schema.settings).values({ key: 'expectedDays', value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
+    auditNote({ recordType: 'settings', recordId: 'expectedDays', summary: `Expected days: ${value.rows.length} set`, before, after: value });
     return value;
   }
   /** V3-12: Management → Settings. Everyone with the Management pages may read; directors and the system administrator change. */
@@ -205,6 +222,10 @@ export class PlanningController {
   @Post('pos/:id/delete') @HttpCode(200) deletePo(@Me() p: Principal, @Param('id') id: string, @Body() b: { reason?: string }) { return this.planning.deletePo(p, id, b?.reason ?? ''); }
   /** Approvals on: a director approves (signature) or rejects (comment → deleted) a PO awaiting approval. */
   @Post('pos/:id/decision') @HttpCode(200) decide(@Me() p: Principal, @Param('id') id: string, @Body() b: { action: 'approved' | 'rejected'; comment?: string; signature?: string }) { return this.planning.decidePo(p, id, b?.action, b?.comment, b?.signature); }
+  /** V3-23 steps: Sent, Supplier confirmed, Revised, Pro-forma, Paid, Loading. */
+  @Get('pos/:id/steps') poSteps(@Me() p: Principal, @Param('id') id: string) { return this.planning.steps(p, id); }
+  @Post('pos/:id/confirm') @HttpCode(200) confirmPo(@Me() p: Principal, @Param('id') id: string, @Body() b: PoConfirmationInput) { return this.planning.confirmSupplier(p, id, b ?? ({} as PoConfirmationInput)); }
+  @Post('pos/:id/load-early') @HttpCode(200) loadEarly(@Me() p: Principal, @Param('id') id: string, @Body() b: { reason?: string }) { return this.planning.allowEarly(p, id, b?.reason); }
   @Post('pos/:id/sent') @HttpCode(200) sent(@Me() p: Principal, @Param('id') id: string) { return this.planning.markSent(p, id); }
   @Post('pos/:id/send') @HttpCode(200) send(@Me() p: Principal, @Param('id') id: string) { return this.planning.sendPo(p, id); }
   @Get('pos/:id/pdf') async pdf(@Me() p: Principal, @Param('id') id: string, @Res() res: FastifyReply) { const { po } = await this.planning.getPo(p, id); return sendPdf(res, po.ref, await this.planning.poPdf(p, id)); }

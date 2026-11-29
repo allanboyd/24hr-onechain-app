@@ -1,5 +1,6 @@
 // Light load: 50 drivers (own accounts, trucks and legs) posting GPS pings, check-ins (sync batch) and refreshing
 // their trip for 60 s. Reports p50/p95/p99 per call type and errors.
+import { payPo } from './pay';
 import { client, ok, section, type Env } from './harness';
 
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -13,6 +14,7 @@ export async function loadSuite(env: Env, opts = { drivers: 50, seconds: 60 }) {
   const created = (await c.req('POST', '/pos', { token: planner, body: { entityId: 'e-btw', supplierId: 's-kbl', title: 'QA load', lines: Array.from({ length: N }, (_, i) => ({ truckNo: i + 1, productId: 'p-a300', qty: 100, price: 1, routeId: 'r-nbo-kgl', deliveredToId: 'rc-asie', exceptionReason: 'QA load test (over plan by design)' })) } })).body; // approvals off: issued at once
   if (created.status === 'Awaiting approval') await c.req('POST', `/pos/${created.id}/decision`, { token: dir, body: { action: 'approved', signature: SIG } });
   const po = created.id;
+  await payPo(c, dir, 'e-btw', po);
   const provider = (await c.req('POST', '/masterdata/providers', { token: dir, body: { name: 'QA Load Haulage' } })).body;
   const loadings = ((await c.req('GET', '/loadings?loadingPointId=s-kbl', { token: joel })).body as any[]).filter((l) => l.poId === po).sort((a, b) => a.truckNo - b.truckNo);
   const drivers: { phone: string; legId: string; token?: string }[] = [];

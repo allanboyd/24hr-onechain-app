@@ -1,0 +1,20 @@
+// V3-23: steps of a purchase order, payment before loading, expected days.
+import { confirmationError, expectedDates, expectedDaysError, expectedFor, loadBlock, poSteps, stopsForDays } from '../src/po-steps';
+let failed = 0; const ok = (c: unknown, m: string) => { if (!c) { failed++; console.log('FAIL', m); } else console.log('ok  ', m); };
+const m = (proforma: number, advances: number, pending = 0) => ({ proforma, advances, pending });
+ok(loadBlock({ steps: false }, m(0, 0)) === null && loadBlock({}, m(100, 0)) === null, 'orders made before the steps load as before');
+ok(/not recorded/.test(loadBlock({ steps: true }, m(0, 0))!) && /not fully paid/.test(loadBlock({ steps: true }, m(100, 99))!) && /waiting for a director/.test(loadBlock({ steps: true }, m(100, 60, 40))!), 'why not, in words');
+ok(loadBlock({ steps: true }, m(100, 100)) === null && loadBlock({ steps: true }, m(0, 0)) !== null && loadBlock({ steps: true, loadOverride: { at: '', byUserId: 'd', reason: 'x' } }, m(0, 0)) === null, 'paid in full, or allowed by a director');
+ok(![loadBlock({ steps: true }, m(123456, 1))].join('').match(/\d/), 'no amounts in the words (loaders read them)');
+const st = (o: object) => poSteps({ base: { steps: true }, revised: false, sent: false, money: m(0, 0), loadedTrucks: 0, trucks: 2, ...o } as never);
+ok(st({}).map((s) => s.key).join() === 'sent,confirmed,proforma,paid,loading' && st({})[0].state === 'now' && st({})[1].state === 'todo', 'the steps in order');
+ok(st({ revised: true }).some((s) => s.key === 'revised') && st({ sent: true, money: m(5, 5) }).find((s) => s.key === 'paid')!.state === 'done' && st({ sent: true })[1].state === 'now', 'revised only when changed; done and next');
+ok(st({ loadedTrucks: 1 }).at(-1)!.detail === '1 of 2 trucks', 'trucks loaded');
+ok(confirmationError({ date: '2026-11-29' }, '2026-11-29') === null && confirmationError({ date: '2026-11-30' }, '2026-11-29') && confirmationError({}, '2026-11-29'), 'confirmation needs a day, not in the future');
+const x = { rows: [{ supplierId: 's', routeId: null, loadDays: 4, arriveDays: 6 }, { supplierId: 's', routeId: 'r', loadDays: null, arriveDays: 9 }] };
+ok(JSON.stringify(expectedFor(x, 's', 'r')) === '{"loadDays":4,"arriveDays":9}' && JSON.stringify(expectedFor(x, 's', 'q')) === '{"loadDays":4,"arriveDays":6}' && expectedFor(x, 'z', 'r').loadDays === null && expectedFor(null, 's').loadDays === null, 'the route first, then the supplier');
+ok(JSON.stringify(expectedDates('2026-11-28', { loadDays: 4, arriveDays: 9 })) === '{"load":"2026-12-02","arrive":"2026-12-11"}' && expectedDates('2026-11-28', { loadDays: null, arriveDays: 9 }).arrive === null, 'expected dates');
+ok(expectedDaysError(x, ['s'], ['r']) === null && expectedDaysError({ rows: [x.rows[0], x.rows[0]] }, ['s'], ['r']) && expectedDaysError({ rows: [{ ...x.rows[0], loadDays: 0 }] }, ['s'], ['r']) && expectedDaysError({ rows: [{ ...x.rows[0], loadDays: null, arriveDays: null }] }, ['s'], ['r']) && expectedDaysError({}, [], []), 'the list is checked');
+const stops = [{ plannedHours: 0, plannedDwellHours: 0 }, { plannedHours: 24, plannedDwellHours: 2 }, { plannedHours: 48, plannedDwellHours: 0 }];
+ok(stopsForDays(stops, 4).map((s) => s.plannedHours).join() === '0,48,96' && stopsForDays(stops, null) === stops, 'a trip is planned over the expected days');
+console.log(failed ? `${failed} failed` : 'po steps ok'); process.exit(failed ? 1 : 0);

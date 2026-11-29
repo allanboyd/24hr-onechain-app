@@ -6,6 +6,7 @@
   import { defaultPvThresholds, defaultThresholds, type Thresholds } from '@btw/api/rules';
   import { say } from '@btw/ui';
   import ErrorState from '../../components/ErrorState.svelte';
+  import ExpectedDays from './ExpectedDays.svelte';
   import { watch } from '../../lib/load.svelte';
   let { user }: { user: User; params?: unknown; section?: boolean } = $props();
   const canEdit = $derived(fullAccess(user.roles));
@@ -72,6 +73,8 @@
       <button class="btn btn-primary btn-sm" disabled={!stDirty || busy === 'st'} onclick={() => ask('st')}>Save</button></div>{/if}
   </section>
 {/if}
+
+<ExpectedDays {user} />
 
 <dialog class="sheet" bind:this={confirmDlg} style="width:min(440px,calc(100vw - 32px))" aria-labelledby="thc-h">
   <div class="body stack">

@@ -2,6 +2,7 @@
   // docs/09 §4: one purchase order — the letter of the version asked for, its Versions panel (original vs each revision,
   // office updates and revisions at loading, who / when / why, a PDF per version), and Update / Delete / Approve.
   import RecordFor from '../components/RecordFor.svelte';
+  import PoStepsCard from '../components/PoStepsCard.svelte';
   import SupplierMoneyCard from '../components/SupplierMoneyCard.svelte';
   import { amount, lookup, pos, type PlanLine, type PoDetail, type PoVersion, type User } from '@btw/api';
   import { approvalText, lineChangeText } from '@btw/api/rules';
@@ -157,6 +158,7 @@
     <div class="card flag-warning note no-print" role="status">This is an earlier version. The purchase order in force is <a class="mono" href="#/pos/{latest.id}">{latest.ref}</a>.</div>
   {/if}
 
+  {#if !deleted}<PoStepsCard poId={data.po.id} />{/if}
   <!-- V3-12 step 3: the supplier's pro-forma, advances and credit notes (prices only; Management reads these) -->
   {#if !noPrice && !deleted}<SupplierMoneyCard poId={data.po.id} issued={!awaiting} />{/if}
 

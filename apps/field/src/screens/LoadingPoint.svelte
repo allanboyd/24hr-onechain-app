@@ -41,7 +41,8 @@
   async function load() { work = await field.giver(); }
   $effect(() => live(load));
   const queue = $derived(work ? work.waiting.filter((w) => w.loadingPointId === lp) : null);
-  const pending = $derived((work?.toLoad ?? []).filter((x) => x.loadingPointId === lp).sort((a, b) => a.truckNo - b.truckNo));
+  const pending = $derived((work?.toLoad ?? []).filter((x) => x.loadingPointId === lp)
+    .sort((a, b) => Number(!!a.blocked) - Number(!!b.blocked) || a.truckNo - b.truckNo)); // V3-23: orders that may not load yet come last
   $effect(() => { if (!sheetEl) return; const ro = new ResizeObserver(() => (sheetH = sheetEl!.offsetHeight)); ro.observe(sheetEl); return () => ro.disconnect(); });
 
   const supplier = $derived(work?.loadingPoints.find((x) => x.id === lp) ?? lookup.supplier(lp));
@@ -135,6 +136,12 @@
     <p class="eyebrow">Nothing to load</p>
     <p class="headline">No open orders here</p>
     <p class="subline">When a purchase order for {supplier?.code} is approved, its trucks appear here.{#if queue.length} {queue.length} truck{queue.length > 1 ? 's' : ''} waiting.{/if}</p>
+  {:else if order.blocked}
+    <CompanyChip entityId={order.entityId} />
+    <p class="eyebrow">{orderRef} · truck {order.truckNo}</p>
+    <p class="headline">Not to be loaded yet</p>
+    <p class="subline">{order.blocked}.</p>
+    <button class="btn btn-secondary btn-lg btn-block" onclick={() => (arrived = true)}><Plus size={20} />Truck arrived</button>
   {:else if !next}
     <CompanyChip entityId={order.entityId} />
     <p class="eyebrow">Next to load · {orderRef} truck {order.truckNo}</p>

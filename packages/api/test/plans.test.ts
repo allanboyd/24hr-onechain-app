@@ -167,6 +167,7 @@ api.demo.setConfig({ approvals: { purchaseOrders: false } });
 await rejects(() => api.pos.decide(d.id, 'approved', '', 'sig'), 409, 'approvals off: no director decision');
 
 // Loading against the PO: allowance, alternatives, automatic revisions (rule 3)
+await api.supplierMoney.record(o.poId!, { kind: 'proforma', amount: 1000 }); await api.supplierMoney.record(o.poId!, { kind: 'advance', amount: 1000 }); // V3-23: new orders load once paid
 await api.auth.login('u-sbl-loader', ''); api.entities.setActive('e-kivu');
 const lds = (await api.loading.list('s-sbl')).filter((l) => l.poId === o.poId).sort((a, b) => a.truckNo - b.truckNo);
 const baseRef = issued.po.ref;

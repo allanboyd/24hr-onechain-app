@@ -59,6 +59,8 @@ await rejects(api.pos.create({ entityId: 'e-nud', supplierId: 's-gbi', title: 'Q
 await as('u-daniel');
 const ld0 = (await api.loading.list('s-kbl')).find((l) => l.poId === o.poId)!;
 await rejects(api.loading.confirm(ld0.id, { truckId: 't2', driverId: 'd3', loadedQty: {}, documents: [] }), /loaders|403/, 'a director views loadings but does not record them');
+api.entities.setActive('e-btw');
+await api.supplierMoney.record(o.poId, { kind: 'proforma', amount: 1000 }); await api.supplierMoney.record(o.poId, { kind: 'advance', amount: 1000 }); // V3-23: new orders load once paid
 await as('u-joel');
 const sh = await api.loading.confirm(ld0.id, { truckId: 't2', driverId: 'd3', loadedQty: {}, agreedTransport: 999, documents: ['dn.jpg'] });
 await as('u-daniel');

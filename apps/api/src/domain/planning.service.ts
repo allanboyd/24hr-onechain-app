@@ -1,7 +1,10 @@
+import { confirmationError, expectedDates, expectedFor, hasSteps, poSteps } from '@btw/api/money';
+import type { PoConfirmation, PoConfirmationInput, PoStepsView } from '@btw/api/types';
+import { expectedDays, loadState } from './po-steps';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPlanLinks, approvalText, diffPoLines, hasFeature, lineChangeText, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef } from '@btw/api/rules';
+import { applyPlanLinks, approvalText, diffPoLines, fullAccess, hasFeature, lineChangeText, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef } from '@btw/api/rules';
 import type { Loading, PeriodPlan, Plan, PlanLine, PoActions, PoDetail, PoInput, PoUpdateInput, PoVersion, PurchaseOrder } from '@btw/api/types';
 import { fail, forbidden, notFound } from '../common/errors';
 import { isUsableImage } from '../common/images';
@@ -163,7 +166,7 @@ export class PlanningService implements OnModuleInit {
         approvedById: awaiting ? '' : p.id, approvedAt: at, approval: 'issued', status: awaiting ? 'Awaiting approval' : 'Issued' };
       plan.poId = po.id;
       await tx.insert(t.plans).values({ ...plan, poId: po.id });
-      await tx.insert(t.pos).values({ ...po, sentAt: null, signature: null, status: po.status! });
+      await tx.insert(t.pos).values({ ...po, sentAt: null, signature: null, status: po.status!, steps: true }); // V3-23: new orders follow the steps
       await this.snapshot(tx, po, plan, po.id, 0, 'original', [], null, p.id, at);
       const cases = plan.lines.reduce((a, l) => a + l.qty, 0);
       if (awaiting) {
@@ -387,6 +390,52 @@ export class PlanningService implements OnModuleInit {
       plan: await this.out(p, plan), revisions: c.chain.length > 1 ? c.chain.map(strip) : [], versions: visibleVersions, effectiveId: c.effective.id,
       loaded, actions,
     };
+  }
+  // ---- V3-23 steps: the supplier's confirmation, and a director's permission to load before payment -------------------------
+  private mayConfirm(p: Principal, po: PurchaseOrder) {
+    return fullAccess(p.roles) || (has(p, 'planner') && (!p.pairs?.length || p.pairs.some((x) => x.entityId === po.entityId && x.supplierId === po.supplierId)));
+  }
+  async steps(p: Principal, id: string): Promise<PoStepsView> {
+    const c = await this.chain(p, id);
+    const base = c.chain.find((x) => !x.revisionOf) ?? c.chain[0];
+    const [st, lds, exp] = await Promise.all([loadState(db, base.id), db.select().from(t.loadings).where(inArray(t.loadings.poId, c.chain.map((x) => x.id))), expectedDays()]);
+    const open = c.effective.status === 'Issued' || !c.effective.status;
+    const loaded = lds.filter((l) => l.status === 'Loaded').length;
+    const route = c.plan.lines[0]?.routeId ?? null;
+    const dates = expectedDates(base.date, expectedFor(exp, base.supplierId, route));
+    return {
+      applies: hasSteps(base), block: open && loaded < lds.length ? st.block : null, confirmed: base.confirmed ?? null, override: base.loadOverride ?? null,
+      steps: poSteps({ base, revised: c.chain.some((x) => x.revisionKind === 'updated'), sent: c.chain.some((x) => !!x.sentAt), money: st.money, loadedTrucks: loaded, trucks: lds.length }),
+      canConfirm: open && hasSteps(base) && this.mayConfirm(p, base), canOverride: open && hasSteps(base) && !!st.block && fullAccess(p.roles),
+      expectedLoad: loaded && loaded === lds.length ? null : dates.load, expectedArrive: dates.arrive,
+    };
+  }
+  async confirmSupplier(p: Principal, id: string, input: PoConfirmationInput) {
+    const c = await this.chain(p, id);
+    const base = c.chain.find((x) => !x.revisionOf) ?? c.chain[0];
+    if (!this.mayConfirm(p, base)) forbidden('The supplier\'s confirmation is recorded by the planner of this supplier, the directors and the administrator');
+    if (!hasSteps(base)) fail('This order was made before the steps; nothing to confirm', 409, 'state');
+    if (c.effective.status === 'Deleted' || c.effective.status === 'Awaiting approval') fail('Confirm an issued purchase order', 409, 'state');
+    const err = confirmationError(input ?? {}, iso().slice(0, 10));
+    if (err) fail(err, 422);
+    const document = input.documentFileId ? { id: input.documentFileId, kind: 'invoice' as const, name: input.documentName ?? 'Document', ...(typeof input.documentUrl === 'string' && input.documentUrl.length < 2000 ? { url: input.documentUrl } : {}) } : base.confirmed?.document ?? null;
+    const confirmed: PoConfirmation = { at: iso(), byUserId: p.id, date: input.date, ...(input.changes?.trim() ? { changes: input.changes.trim() } : {}), document };
+    await db.update(t.pos).set({ confirmed }).where(eq(t.pos.id, base.id));
+    auditNote({ recordType: 'po', recordId: base.id, entityId: base.entityId, summary: `${base.ref}: supplier confirmed ${input.date}${confirmed.changes ? ` · ${confirmed.changes}` : ''}`, before: base.confirmed ? { date: base.confirmed.date } : null, after: { date: input.date } });
+    return this.steps(p, id);
+  }
+  async allowEarly(p: Principal, id: string, reason: unknown) {
+    const c = await this.chain(p, id);
+    if (!fullAccess(p.roles)) forbidden('Only the directors and the administrator allow loading before payment');
+    const base = c.chain.find((x) => !x.revisionOf) ?? c.chain[0];
+    if (typeof reason !== 'string' || reason.trim().length < 5 || reason.length > 300) fail('Give the reason (5 to 300 characters)', 422);
+    const { block } = await loadState(db, base.id);
+    if (!block) fail('This order can already be loaded', 409, 'state');
+    if (c.effective.status === 'Deleted' || c.effective.status === 'Awaiting approval') fail('Only an issued purchase order is loaded', 409, 'state');
+    const loadOverride = { at: iso(), byUserId: p.id, reason: String(reason).trim() };
+    await db.update(t.pos).set({ loadOverride }).where(eq(t.pos.id, base.id));
+    auditNote({ recordType: 'po', recordId: base.id, entityId: base.entityId, summary: `${base.ref}: loading allowed before payment · ${loadOverride.reason}`, after: { reason: loadOverride.reason } });
+    return this.steps(p, id);
   }
   async markSent(p: Principal, id: string) {
     const { asked } = await this.chain(p, id, 'edit');

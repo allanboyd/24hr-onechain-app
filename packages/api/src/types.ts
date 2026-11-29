@@ -284,7 +284,21 @@ export interface PurchaseOrder {
   supersededById?: ID;
   /** docs/12 A-04: prices were removed for this reader. */
   pricesHidden?: boolean;
+  /** V3-23, on the original order: it follows the steps (orders made before do not); the supplier's confirmation; a director's
+   *  permission to load before payment. */
+  steps?: boolean; confirmed?: PoConfirmation | null; loadOverride?: { at: ISODate; byUserId: ID; reason: string } | null;
 }
+export interface PoConfirmation { at: ISODate; byUserId: ID; /** day the supplier confirmed */ date: string; /** what changed (stock, prices) */ changes?: string; document?: DocumentRef | null }
+export interface PoConfirmationInput { date: string; changes?: string | null; documentFileId?: ID | null; documentName?: string | null; documentUrl?: string | null }
+/** The steps of an order as a person may see them (no amounts). */
+export interface PoStepsView {
+  applies: boolean; steps: { key: string; label: string; state: 'done' | 'now' | 'todo'; detail?: string }[];
+  /** why trucks may not be loaded yet; null = they may */ block: string | null;
+  confirmed: PoConfirmation | null; override: { at: ISODate; byUserId: ID; reason: string } | null;
+  canConfirm: boolean; canOverride: boolean; expectedLoad: string | null; expectedArrive: string | null;
+}
+/** V3-23: days from the order to loading, and from loading to arrival, per supplier (routeId null = every route). */
+export interface ExpectedDays { rows: { supplierId: ID; routeId: ID | null; loadDays: number | null; arriveDays: number | null }[] }
 /** One line of a PO revision made at loading: what was ordered vs what the truck actually took. */
 export interface PoRevisionChange {
   truckNo: number; productId: ID; ordered: number; loaded: number;
@@ -307,6 +321,7 @@ export interface LoadingAlternative { productId: ID; qty: number; replacesPlanLi
 export interface WaitingEntry { id: ID; entityId: ID; loadingPointId: ID; truckId: ID; driverId: ID; arrivedAt: ISODate; position: number; status: 'Waiting' | 'Assigned' | 'Loaded' }
 export interface LoadingLine { planLineId: ID; productId: ID; orderedQty: number; loadedQty: number; /** substitute loaded at the loading point (orderedQty 0) */ alternativeFor?: ID }
 export interface Loading {
+  /** V3-23: why it may not be loaded yet (pending trucks of an unpaid order) */ blocked?: string;
   id: ID; entityId: ID; poId: ID; truckNo: number; truckId: ID; driverId: ID; loadingPointId: ID;
   /** docs/12 A-04: agreed transport price, recorded by the truck follow-up officer AFTER loading (null = not recorded yet).
    *  Hidden (absent) for loaders, receivers and drivers. */

@@ -1,6 +1,7 @@
 // Truck follow-up officer (Testfie; role id truck_planner, docs/10 reshaped by docs/12): every truck and queue, truck
 // expenses, the agreed transport price after loading, loading at GBI Mombasa only; transport master data view-only —
 // onboarding is Kabonge's (static data). Queue reorder / remove with a reason (loader notified, audited).
+import { payPo } from './pay';
 import { client, expectStatus, ok, section, type Env } from './harness';
 
 export async function trucksSuite(env: Env) {
@@ -61,6 +62,8 @@ export async function trucksSuite(env: Env) {
   expectStatus(gi, 201, 'director creates the Nihna–GBI order (issued at once)');
   const gld = ((await get('/loadings?loadingPointId=s-gbi')) as any[]).find((l) => l.poId === gi.body.id);
   ok(gld && gld.status === 'Pending', 'Testfie sees the GBI truck to load', gld);
+  expectStatus(await c.req('POST', `/loadings/${gld.id}/confirm`, { token: T.tp, body: { truckId: 't4', driverId: 'd4', loadedQty: {} } }), 409, 'a new unpaid order is not loaded');
+  await payPo(c, T.dir, 'e-nud', gi.body.id);
   const gl = await c.req('POST', `/loadings/${gld.id}/confirm`, { token: T.tp, body: { truckId: 't4', driverId: 'd4', loadedQty: {}, agreedTransport: 2300, transportCurrency: 'USD', documents: ['dn.jpg'] } });
   ok(gl.status === 201 && gl.body.legs[0].status === 'Loaded', 'Testfie records the loading at GBI Mombasa', gl.body);
   const glTrip = ((await get('/finance/trips')) as any[]).find((x) => x.shipment.id === gl.body.id);

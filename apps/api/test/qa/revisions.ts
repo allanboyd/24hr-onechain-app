@@ -3,6 +3,7 @@
 //  1) period plans are standalone suggestions — no approval; Active plans never overlap (409 + conflicts, or replace);
 //  2) the planner issues a PO directly (no director approval), the letter says ISSUED;
 //  3) loading uses the PO with an allowance; any deviation writes a PO revision (…-rev001, -rev002) that downstream follows.
+import { payPo } from './pay';
 import { client, expectStatus, ok, section, type Env } from './harness';
 
 export async function revisionsSuite(env: Env) {
@@ -81,6 +82,7 @@ export async function revisionsSuite(env: Env) {
   const [t1, t2, t3] = lds;
   const a300 = t1.lines.find((l: any) => l.productId === 'p-a300').planLineId;
   const confirm = (ld: any, loadedQty: Record<string, number>, alternatives?: unknown[]) => c.req('POST', `/loadings/${ld.id}/confirm`, { token: T.joel, body: { truckId: truck.id, driverId: 'd3', loadedQty, agreedTransport: 700, documents: ['dn.jpg'], ...(alternatives ? { alternatives } : {}) } });
+  await payPo(c, T.dir, 'e-btw', poId);
   r = await confirm(t1, { [a300]: 1300 });
   ok(r.status === 422 && /Over the 10% loading allowance — ask the planner to change the PO/.test(r.body.title), 'over the ±10 % allowance refused with a clear message', r.body);
   r = await confirm(t1, { [a300]: 0, [t1.lines[1].planLineId]: 700 });
@@ -159,6 +161,7 @@ export async function revisionsSuite(env: Env) {
   const u2 = r.body;
   const uLds = ((await c.req('GET', '/loadings?loadingPointId=s-kbl', { token: T.joel })).body as any[]).filter((l) => l.poId === u2.id).sort((a, b) => a.truckNo - b.truckNo);
   ok(uLds.length === 3, 'the added truck got a loading');
+  await payPo(c, T.dir, 'e-btw', u2.id);
   r = await c.req('POST', `/loadings/${uLds[0].id}/confirm`, { token: T.joel, body: { truckId: truck.id, driverId: 'd3', loadedQty: { [uLds[0].lines[0].planLineId]: 950 }, documents: [] } });
   ok(r.status === 201, 'truck 1 loads 950 of 1,000', r.body);
   d = (await c.req('GET', `/pos/${r.body.poId}`, { token: T.plan })).body;

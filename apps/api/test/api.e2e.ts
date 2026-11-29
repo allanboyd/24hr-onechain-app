@@ -60,6 +60,8 @@ async function main() {
     const draftGone = await raw('POST', '/plans', { entityId: 'e-kivu', supplierId: 's-sbl' }, { authorization: `Bearer ${(await raw('POST', '/auth/login', { username: 'kabonge', password: 'demo1234' })).body?.accessToken}` });
     ok(draftGone.status === 404, 'POST /plans (drafts) is gone', draftGone.status);
 
+    await api.auth.signIn({ username: 'daniel', password: 'demo1234' });
+    await api.supplierMoney.record(p.poId, { kind: 'proforma', amount: 1000 }); await api.supplierMoney.record(p.poId, { kind: 'advance', amount: 1000 }); // V3-23: new orders load once paid
     await api.auth.signIn({ phone: '+255700000021', pin: '1234' }); // the SBL loader (to confirm, roles document Q2)
     ok(api.auth.me()?.id === 'u-sbl-loader', 'loader signs in with phone + PIN');
     const ld = (await api.loading.list('s-sbl')).find((l) => l.poId === p.poId)!;

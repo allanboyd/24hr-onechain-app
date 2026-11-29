@@ -6,7 +6,7 @@ import {
   bigserial, boolean, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type {
-  AckLine, ApprovalEvent, PeriodPlanLine, UserPair, CheckpointPass, DocumentRef, LoadingLine, PlanLine, PoLineChange, PoRevisionChange, RouteStop, SaleLine, TruckIssue,
+  AckLine, ApprovalEvent, PeriodPlanLine, UserPair, CheckpointPass, DocumentRef, LoadingLine, PlanLine, PoLineChange, PoConfirmation, PurchaseOrder, PoRevisionChange, RouteStop, SaleLine, TruckIssue,
 } from '@btw/api/types';
 
 /** PostGIS geography(Point, 4326). Written with sql`ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`. */
@@ -127,6 +127,8 @@ export const pos = pgTable('pos', {
   status: text('status').notNull().default('Issued'), deletedAt: ts('deleted_at'), deletedById: text('deleted_by_id'), deleteReason: text('delete_reason'),
   /** Revisions: 'updated' (office) | 'revised at loading'; per-line before → after. */
   revisionKind: text('revision_kind'), lineChanges: jsonb('line_changes').$type<PoLineChange[]>(),
+  /** V3-23, on the original order (older orders: false, they load as before). */
+  steps: boolean('steps').notNull().default(false), confirmed: jsonb('confirmed').$type<PoConfirmation | null>(), loadOverride: jsonb('load_override').$type<PurchaseOrder['loadOverride']>(),
 }, (t) => [index('pos_entity_idx').on(t.entityId), index('pos_revision_idx').on(t.revisionOf)]);
 /** docs/09 §4: immutable snapshot of every PO version — the original (revision 0) and each revision (office update or
  *  loading), with its lines and per-line changes. Insert-only. */

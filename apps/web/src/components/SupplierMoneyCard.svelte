@@ -29,7 +29,9 @@
   const today = () => new Date().toISOString().slice(0, 10);
   function open(k: Kind) {
     kind = k; error = ''; doc = null;
-    form = { amount: k === 'advance' ? m?.po.open ?? 0 : 0, useHeld: 0, date: today(), reference: '', note: '' };
+    // V3-23: what the supplier already holds is offered first (held money is kept in USD)
+    const open = m?.po.open ?? 0, use = k === 'advance' && m?.currency === 'USD' ? Math.max(0, Math.min(m.held.available, open)) : 0;
+    form = { amount: k === 'advance' ? Math.round((open - use) * 100) / 100 : 0, useHeld: use, date: today(), reference: '', note: '' };
     dialog?.showModal();
   }
   async function pick(e: Event) {
