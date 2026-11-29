@@ -222,8 +222,9 @@ const A_isDirector = (c: Ctx) => !!c.current?.roles.some((r) => r === 'director'
 
 // ---- B-05 selling prices --------------------------------------------------------------------------------------------------
 export async function listPrices(c: Ctx): Promise<SellingPrice[]> {
-  start(c); feat(c, 'selling-prices', 'Selling prices are set by the directors');
-  return c.wait((m.db.sellingPrices ?? []).filter((p) => c.inScope(p.entityId)).slice().sort((a, b) => (a.from < b.from ? 1 : -1)));
+  const own = !!c.current && !R.hasFeature(c.current.roles, 'selling-prices') && R.sellsOwnOnly(c.current.roles);
+  start(c); if (!own) feat(c, 'selling-prices', 'Selling prices are set by the directors');
+  return c.wait((m.db.sellingPrices ?? []).filter((p) => c.inScope(p.entityId) && (!own || !p.warehouseId || c.current!.warehouseIds.includes(p.warehouseId))).slice().sort((a, b) => (a.from < b.from ? 1 : -1)));
 }
 export async function setPrice(c: Ctx, input: SellingPriceInput): Promise<SellingPrice> {
   start(c); feat(c, 'selling-prices', 'Selling prices are set by the directors');

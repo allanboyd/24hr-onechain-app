@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fullAccess } from '@btw/api/rules';
+  import { fullAccess, sellsOwnOnly } from '@btw/api/rules';
   // Sales work page (docs/17 Phase 1): opens on the sales list (latest first) with a strip of the registry's sales figures
   // (same numbers as Home · Sales and Today), filters in the address and one "New sale" action. Charts: Home · Sales.
   // No needs-action default: people come here to record and look up sales; overdue balances are one click (the strip) and
@@ -23,6 +23,8 @@
   import ExportMenu from '../components/ExportMenu.svelte';
   let { user }: { params?: any; user: User } = $props();
   const r = ref();
+  // V3-24: a warehouse manager sells from their own warehouses at the directors' price; figures come from their own list
+  const own = $derived(sellsOwnOnly(user.roles));
   const scoped = $derived(fullAccess(user.roles) || !user.warehouseIds.length ? null : user.warehouseIds);
   const warehouses = $derived(r.warehouses.filter((w) => !scoped || scoped.includes(w.id)));
 
@@ -61,12 +63,13 @@
   let seq = 0;
   $effect(() => {
     const [a, b] = range; list; const n = ++seq; sold = null; soldErr = false;
+    if (own) return;
     reports.sales({ from: new Date(a).toISOString(), to: new Date(b).toISOString() }).then((x) => { if (n === seq) sold = x; }, () => { if (n === seq) soldErr = true; });
   });
   const stillHere = intentGate();
   async function load() {
     // this month to now: the same period as the Today view's Sales card
-    [list, stock, prices, clientList, rep] = await Promise.all([sales.list(), inventory.stock(), pricing.list().catch(() => [] as SellingPrice[]), clients.list().catch(() => [] as Client[]), reports.sales({ from: new Date(monthStart).toISOString(), to: new Date(Date.now() + DAY).toISOString() }).catch(() => null)]);
+    [list, stock, prices, clientList, rep] = await Promise.all([sales.list(), inventory.stock(), pricing.list().catch(() => [] as SellingPrice[]), clients.list().catch(() => [] as Client[]), own ? null : reports.sales({ from: new Date(monthStart).toISOString(), to: new Date(Date.now() + DAY).toISOString() }).catch(() => null)]);
     // The screen that is leaving also reloads when the company changes. Only the one still on screen may take the intent.
     if (stillHere() && takeIntent('new-sale')) { view.set('view', ''); openNew(); }
   }
@@ -86,7 +89,18 @@
   // docs/18: figures from the sales report over every sale (USD, intercompany removed in the Group view) — same as Home
   const fig = $derived(rep ? salesTiles(rep) : null);
   const usd0 = (n: number) => `USD ${fmtNum(Math.round(n))}`;
-  const tiles = $derived<SummaryTile[]>([
+  const mineFig = $derived.by(() => {
+    const xs = (list ?? []).filter((s) => !scoped || scoped.includes(s.warehouseId));
+    const sum = (ys: Sale[]) => ({ v: ys.reduce((a, s) => a + total(s), 0), n: ys.length, c: ys.reduce((a, s) => a + qtyOf(s), 0) });
+    const bal = (ys: Sale[]) => ys.reduce((a, s) => a + Math.max(0, total(s) - s.paid), 0);
+    return { sold: sum(xs.filter(SHOW.sold)), month: sum(xs.filter(SHOW.month)), owed: bal(xs.filter(SHOW.owed)), overdue: bal(xs.filter(SHOW.overdue)) };
+  });
+  const tiles = $derived<SummaryTile[]>(own ? [
+    { key: 'sold', label: `Sold ${spanLabel === 'today' ? 'today' : ''}`.trim(), value: list ? mineFig.sold.v : null, format: usd0, sub: `${spanLabel === 'today' ? '' : `${spanLabel} · `}${fmtNum(mineFig.sold.n)} sales · ${fmtNum(mineFig.sold.c)} cases` },
+    { key: 'month', label: 'Sales this month', value: list ? mineFig.month.v : null, format: usd0, sub: `${fmtNum(mineFig.month.n)} sales · ${fmtNum(mineFig.month.c)} cases` },
+    { key: 'owed', label: 'Owed by customers', value: list ? mineFig.owed : null, format: usd0, sub: 'of your sales' },
+    { key: 'overdue', label: 'Overdue', value: list ? mineFig.overdue : null, format: usd0, status: mineFig.overdue ? 'warn' : undefined, statusLabel: mineFig.overdue ? 'Chase' : undefined, sub: 'past each client\'s credit days' },
+  ] : [
     { key: 'sold', label: `Sold ${spanLabel === 'today' ? 'today' : ''}`.trim(), value: sold ? sold.totals.revenue : null, format: usd0, sub: sold ? `${spanLabel === 'today' ? '' : `${spanLabel} · `}${fmtNum(sold.totals.orders)} sales · ${fmtNum(sold.totals.cases)} cases` : soldErr ? 'Could not be read' : undefined, info: infoOf('sales') },
     { key: 'month', label: 'Sales this month', value: fig?.sales ?? null, format: usd0, sub: rep ? `${fmtNum(rep.totals.orders)} sales · ${fmtNum(rep.totals.cases)} cases` : undefined, info: infoOf('sales') },
     { key: 'owed', label: 'Owed by customers', value: fig?.owed ?? null, format: usd0, sub: balances.length ? `${balances.length} customers in this list` : undefined, info: infoOf('owed') },
@@ -133,10 +147,10 @@
   let error = $state('');
   let busy = $state(false);
   const avail = (pid: string) => stock.find((x) => x.warehouseId === wh && x.productId === pid)?.closing ?? 0;
-  const inStock = $derived(stock.filter((x) => x.warehouseId === wh && x.closing > 0));
+  const inStock = $derived(stock.filter((x) => x.warehouseId === wh && x.closing > 0 && (!own || x.entityId === scopeEntity())));
   const saleTotal = $derived(lines.reduce((a, l) => a + amount(l.qty || 0, l.price || 0), 0));
   const markup = 1.35; // fallback when no selling price is set yet: supplier price × 1.35
-  const sellPrice = (pid: string) => sellingPriceAny(prices, stock.filter((x) => x.warehouseId === wh && x.productId === pid).map((x) => x.entityId), wh, pid) ?? Math.round(lookup.price(pid) * markup * 100) / 100;
+  const sellPrice = (pid: string) => (own ? sellingPriceAny(prices, [scopeEntity() ?? ''], wh, pid) ?? 0 : sellingPriceAny(prices, stock.filter((x) => x.warehouseId === wh && x.productId === pid).map((x) => x.entityId), wh, pid) ?? Math.round(lookup.price(pid) * markup * 100) / 100);
   function addLine() { const p = inStock.find((x) => !lines.some((l) => l.productId === x.productId)) ?? inStock[0]; if (p) lines.push({ productId: p.productId, qty: 0, price: sellPrice(p.productId) }); }
   function openNew() { wh = warehouses[0]?.id ?? ''; customer = 'Walk-in'; kind = 'Cash'; lines = []; paid = 0; payMethod = 'Cash'; override = false; error = ''; addLine(); dialog?.showModal(); }
   function changeWh() { lines = []; addLine(); }
@@ -144,7 +158,7 @@
   // V3-12 step 2: Record payment on a sale that still owes money (paid amount and status follow; Cash counts it on its date)
   const METHODS: ClientPaymentMethod[] = ['Cash', 'Mobile money', 'Bank'];
   const balanceOf = (s: Sale) => Math.max(0, Math.round((total(s) - s.paid) * 100) / 100);
-  const canPay = (s: Sale) => open(s) && user.roles.some((r) => r === 'director' || r === 'accounts' || r === 'sales' || r === 'admin');
+  const canPay = (s: Sale) => open(s) && user.roles.some((r) => r === 'director' || r === 'accounts' || r === 'sales' || r === 'admin' || (r === 'receiver' && user.warehouseIds.includes(s.warehouseId)));
   let payDialog = $state<HTMLDialogElement>();
   let paying = $state<Sale | null>(null);
   let payHist = $state<ClientPayment[]>([]);
@@ -182,10 +196,10 @@
   }
 </script>
 
-<PageHeader overline="Stock & sales" title="Sales" description="Cash, credit and batch sales from our warehouses." analysis="sales"
+<PageHeader overline="Stock & sales" title="Sales" description="Cash, credit and batch sales from our warehouses." analysis={own ? undefined : 'sales'}
   info="Stock reduces when a sale is saved. Amounts are in USD at the approved month rate; in the Group view sales between our own companies are left out of the figures. Returns and credit notes that restore stock come in a later release.">
   {#snippet secondary()}<ExportMenu name="sales" rows={exportRows} />{/snippet}
-  {#snippet primary()}<ActionInCompany label="New sale" what="sale" feature="sales" intent="new-sale" onclick={openNew} />{/snippet}
+  {#snippet primary()}<ActionInCompany label="New sale" what="sale" feature={['sales', 'sales.own']} intent="new-sale" onclick={openNew} />{/snippet}
 </PageHeader>
 <Tabs label="Sales" tabs={VIEWS} value={view.values.view === 'clients' ? 'clients' : 'sales'} onselect={(k) => view.set('view', k === 'sales' ? '' : k)} />
 {#if view.values.view === 'clients'}
@@ -250,7 +264,7 @@
       <label class="field"><span>Warehouse</span><select class="select" bind:value={wh} onchange={changeWh}>{#each warehouses as w}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select></label>
       <label class="field"><span>Client</span><input class="input" bind:value={customer} list="clients" autocomplete="off" aria-describedby="client-hint" />
         <small id="client-hint" class="caption" class:warn={!!offDuty}>{#if offDuty}{offDuty.name} is deactivated{:else if picked}{picked.termsDays === 0 ? 'Pays at once' : `${picked.termsDays} credit days`}{:else if customer.trim().length >= 1}New client: added with {TERMS_DAYS} credit days{:else}Pick or type a client{/if}</small></label>
-      <label class="field"><span>Type</span><select class="select" bind:value={kind}><option>Cash</option><option>Credit</option><option>Batch</option></select></label>
+      <label class="field"><span>Type</span><select class="select" bind:value={kind}><option>Cash</option><option>Credit</option>{#if !own}<option>Batch</option>{/if}</select></label>
     </div>
     <datalist id="clients">{#each pickable as c (c.id)}<option value={c.name}></option>{/each}</datalist>
     <div class="table-wrap"><table class="table">
@@ -278,7 +292,7 @@
     </div>
     {#if fullAccess(user.roles)}<label class="row small"><input type="checkbox" bind:checked={override} /> Override stock check (authorised, logged)</label>{/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
-    <p class="caption">Only SKUs with stock at this warehouse are offered. Default price = the directors' selling price (Selling prices), else the price list × 1.35; changes need permission. Stock reduces automatically on save. {#if kind === 'Batch'}Batch sale terms are still to be confirmed.{/if}</p>
+    {#if own}<p class="caption">Only products in stock at this warehouse are offered. The price is set by the directors.{#if lines.some((l) => l.qty > 0 && !l.price)} <strong>A product without a price cannot be sold: ask a director to set it.</strong>{/if}</p>{:else}<p class="caption">Only SKUs with stock at this warehouse are offered. Default price = the directors' selling price (Selling prices), else the price list × 1.35; changes need permission. Stock reduces automatically on save. {#if kind === 'Batch'}Batch sale terms are still to be confirmed.{/if}</p>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Record sale</button></div>
   </form>
 </dialog>

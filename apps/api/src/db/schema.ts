@@ -193,6 +193,11 @@ export const sales = pgTable('sales', {
 }, (t) => [index('sales_wh_at_idx').on(t.warehouseId, t.at), index('sales_entity_idx').on(t.entityId, t.at), index('sales_client_idx').on(t.clientId)]);
 /** V3-12 step 4: warehouse cash: cash at start (per receiving company, warehouseId null; or a warehouse's part) and cash
  *  sent from a warehouse to the company account (with the bank slip). */
+/** V3-24: driver papers (file kept in the file store; opened through a short signed link). */
+export const driverPapers = pgTable('driver_papers', {
+  id: text('id').primaryKey(), driverId: text('driver_id').notNull(), kind: text('kind').notNull(), number: text('number'), fileId: text('file_id').notNull(), fileName: text('file_name').notNull(),
+  expires: text('expires'), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
+}, (t) => [index('driver_papers_driver_idx').on(t.driverId)]);
 export const cashEntries = pgTable('cash_entries', {
   id: text('id').primaryKey(), kind: text('kind').notNull(), receivingCompanyId: text('receiving_company_id').notNull(), warehouseId: text('warehouse_id'),
   amount: doublePrecision('amount').notNull(), currency: text('currency').notNull(), fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd').notNull(),

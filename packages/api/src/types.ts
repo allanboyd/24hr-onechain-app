@@ -30,7 +30,8 @@ export interface User {
 }
 export type FeatureKey =
   | 'dashboard' | 'period-plans' | 'purchase-orders' | 'purchase-orders.approve' | 'planned-vs-actual'
-  | 'logistics' | 'inventory' | 'sales' | 'finance' | 'finance.approve' | 'reports' | 'master-data' | 'users' | 'integrations'
+  /** sales.own (V3-24): sell from your own warehouses, at the directors' price; no sales reports, no cost. */
+  | 'logistics' | 'inventory' | 'sales' | 'sales.own' | 'finance' | 'finance.approve' | 'reports' | 'master-data' | 'users' | 'integrations'
   /** Truck desk: every truck by state, queue management across loading points, transport costs (docs/10). */
   | 'trucks'
   /** Master data limited to transport: providers, trucks and drivers (add / edit / deactivate). */
@@ -114,6 +115,10 @@ export interface Driver { id: ID; name: string; /** international (E.164) */ pho
 export interface ProviderInput { name: string; kind: ProviderKind; regular?: boolean; phone?: string; contactName?: string; email?: string; notes?: string; active?: boolean }
 export interface TruckInput { providerId: ID; reg: string; trailer?: string; capacityCases: number; defaultDriverId?: ID | null; active?: boolean; note?: string | null; documents?: DocumentRef[] }
 export interface DriverInput { providerId: ID; name: string; phone: string; licence?: string; hasApp?: boolean; active?: boolean }
+/** V3-24: a driver's paper (ID, licence …), kept as an uploaded file; it opens through a short link only. */
+export type DriverPaperKind = 'ID' | 'Licence' | 'Passport' | 'Other';
+export interface DriverPaper { id: ID; driverId: ID; kind: DriverPaperKind; number?: string; fileName: string; /** YYYY-MM-DD */ expires?: string; byUserId: ID; at: ISODate }
+export interface DriverPaperInput { kind: DriverPaperKind; number?: string; fileId: string; fileName: string; expires?: string }
 /** A new driver with the app gets a field-app login; `pin` is shown once to the person who added them. */
 export type SavedDriver = Driver & { login?: { userId: ID; username: string; pin?: string } };
 

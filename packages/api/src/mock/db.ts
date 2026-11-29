@@ -59,6 +59,7 @@ export interface DB {
   /** docs/12 A-08: last sign-in per user id (mock). */
   lastLogin?: Record<string, string>;
   /** docs/14 (workstream B): warehouse expenses, selling prices (with history) and re-export orders. */
+  driverPapers?: (import('../types').DriverPaper & { url: string })[];
   expenses?: WarehouseExpense[]; sellingPrices?: SellingPrice[]; reexports?: ReexportOrder[];
   /** when this dataset was built (the money history is relative to it) */ builtAt?: number;
 }

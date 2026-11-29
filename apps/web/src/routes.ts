@@ -95,7 +95,7 @@ export const nav: NavGroup[] = [
   { label: 'Stock & sales', items: [
     { href: '#/stock', label: 'Stock', icon: Boxes, feature: ['inventory', 'warehouse-stock'] },
     { href: '#/warehouse-expenses', label: 'Warehouse expenses', icon: Receipt, feature: 'warehouse-expenses' },
-    { href: '#/sales', label: 'Sales', icon: ShoppingCart, feature: 'sales' },
+    { href: '#/sales', label: 'Sales', icon: ShoppingCart, feature: ['sales', 'sales.own'] },
   ] },
   // Taken out of the menu in design v3 (docs/23 §2, decisions 26 Nov). Pages and routes are kept; their access rule is in
   // HIDDEN so a link or typed address still checks it.

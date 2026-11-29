@@ -2,7 +2,11 @@
   // Drivers (docs/10): name, phone (unique — it is how they sign in and get SMS), licence, provider, app or SMS.
   // A new driver with the app gets a field-app login with a PIN, shown once to pass on (like a PIN reset).
   import { lookup, masterdata, onChange, ref, type Driver, type DriverInput, type SavedDriver, type User } from '@btw/api';
-  import { validateDriver } from '@btw/api/rules';
+  import { DRIVER_PAPER_KINDS, mayDriverPapers, paperState, validateDriver } from '@btw/api/rules';
+  import type { DriverPaper, DriverPaperKind } from '@btw/api';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import Trash from '@lucide/svelte/icons/trash-2';
+  import { uploadPhoto } from '../lib/upload';
   import { Badge, say } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -48,6 +52,34 @@
       if (x.login?.pin) { created = x; pinDlg?.showModal(); } else say(id ? `${x.name} saved` : `${x.name} added${x.login ? ' — linked to the existing field-app login' : ''}`);
     } catch (err) { errs = [describe(err).message]; } finally { busy = false; }
   }
+  // V3-24: papers (ID, licence …): who edits drivers and the warehouse managers
+  const seesPapers = $derived(mayDriverPapers(user.roles));
+  let papers = $state<DriverPaper[]>([]);
+  const loadPapers = () => { if (seesPapers) masterdata.driverPapers.list().then((x) => (papers = x), () => {}); };
+  $effect(() => { void v; loadPapers(); });
+  const today = new Date().toISOString().slice(0, 10);
+  const of = (id: string) => papers.filter((p) => p.driverId === id);
+  const worst = (id: string) => { const s = of(id).map((p) => paperState(p.expires, today)); return s.includes('expired') ? 'expired' : s.includes('soon') ? 'soon' : 'ok'; };
+  const papersText = (d: Driver) => (!of(d.id).length ? 'None' : worst(d.id) === 'expired' ? 'Expired' : worst(d.id) === 'soon' ? 'Expires soon' : `${of(d.id).length}`);
+  const late = $derived(r.drivers.filter((d) => d.active !== false && worst(d.id) !== 'ok').length);
+  let ppDlg = $state<HTMLDialogElement>();
+  let who = $state<Driver | null>(null);
+  let pf = $state<{ kind: DriverPaperKind; number: string; expires: string }>({ kind: 'Licence', number: '', expires: '' });
+  let fileEl = $state<HTMLInputElement>();
+  let file = $state<File | null>(null), ppErr = $state(''), ppBusy = $state(false);
+  function openPapers(d: Driver) { who = d; pf = { kind: 'Licence', number: '', expires: '' }; file = null; if (fileEl) fileEl.value = ''; ppErr = ''; ppDlg?.showModal(); }
+  async function addPaper(e: Event) {
+    e.preventDefault(); if (!who) return;
+    if (!file) { ppErr = 'Choose the file (a photo or a PDF).'; return; }
+    ppBusy = true; ppErr = '';
+    try {
+      const up = await uploadPhoto(file);
+      await masterdata.driverPapers.add(who.id, { kind: pf.kind, number: pf.number.trim() || undefined, expires: pf.expires || undefined, fileId: up.id, fileName: file.name });
+      say(`${pf.kind} of ${who.name} added`); file = null; if (fileEl) fileEl.value = ''; pf = { kind: 'ID', number: '', expires: '' }; loadPapers();
+    } catch (x) { ppErr = describe(x).message; } finally { ppBusy = false; }
+  }
+  async function openFile(p: DriverPaper) { try { const { url } = await masterdata.driverPapers.link(p.id); if (url) window.open(url, '_blank', 'noopener'); } catch (x) { ppErr = describe(x).message; } }
+  async function removePaper(p: DriverPaper) { if (!window.confirm(`Remove ${p.kind} (${p.fileName})?`)) return; try { await masterdata.driverPapers.remove(p.id); loadPapers(); } catch (x) { ppErr = describe(x).message; } }
   const columns = $derived<Column<Driver>[]>([
     { key: 'name', label: 'Name', sticky: true, mobile: 'title', value: (d) => d.name, cell: nameCell },
     { key: 'phone', label: 'Phone', value: (d) => d.localPhone ?? d.phone, cell: phoneCell, class: 'small' },
@@ -55,6 +87,7 @@
     { key: 'provider', label: 'Provider', value: (d) => lookup.provider(d.providerId)?.name ?? '-', filter: 'select' },
     { key: 'trucks', label: 'Trucks', value: (d) => trucksOf(d.id).join(', ') || '-', class: 'small', hideBelow: 1000 },
     { key: 'channel', label: 'Tracking channel', value: (d) => (d.hasApp ? 'Driver app' : 'SMS / office updates'), cell: channelCell, filter: 'select', mobile: 'aside' },
+    ...(seesPapers ? [{ key: 'papers', label: 'Papers', value: papersText, cell: papersCell, filter: 'select' as const }] : []),
     ...(canEdit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: actsCell, mobile: 'actions' as const }] : []),
   ]);
   async function toggle(d: Driver) {
@@ -66,6 +99,7 @@
 
 <div class="toolbar">
   {#if inactive}<label class="small chk"><input type="checkbox" bind:checked={showInactive} />Show deactivated ({inactive})</label>{/if}
+  {#if late}<Badge tone="warning">{late} with papers expired or ending within 30 days</Badge>{/if}
   <span class="grow"></span>
   {#if canEdit}<button class="btn btn-primary" onclick={() => open(null)}><Plus size={16} />Add driver</button>{/if}
 </div>
@@ -76,6 +110,7 @@
 {#snippet nameCell(d: Driver)}{d.name}{#if d.active === false} <Badge tone="danger">off</Badge>{/if}{/snippet}
 {#snippet phoneCell(d: Driver)}{d.localPhone ?? d.phone}{#if d.phoneNote}<div class="caption tbc">{d.phoneNote}</div>{/if}{/snippet}
 {#snippet channelCell(d: Driver)}{#if d.hasApp}<Badge tone="success">Driver app</Badge>{#if !hasLogin(d.phone)}<div class="caption tbc">no login yet</div>{/if}{:else}<Badge tone="warning">SMS / office updates</Badge>{/if}{/snippet}
+{#snippet papersCell(d: Driver)}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); openPapers(d); }} aria-label="Papers of {d.name}"><FileText size={14} />{#if !of(d.id).length}Add{:else if worst(d.id) === 'expired'}<Badge tone="danger">Expired</Badge>{:else if worst(d.id) === 'soon'}<Badge tone="warning">Expires soon</Badge>{:else}{of(d.id).length}{/if}</button>{/snippet}
 {#snippet actsCell(d: Driver)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => open(d)} aria-label="Edit {d.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggle(d)} aria-label="{d.active === false ? 'Reactivate' : 'Deactivate'} {d.name}" title={d.active === false ? 'Reactivate' : 'Deactivate'}><Power size={14} /></button></div>{/snippet}
 
 <dialog class="sheet" bind:this={dlg} aria-labelledby="dr-title">
@@ -95,6 +130,30 @@
   </form>
 </dialog>
 
+<dialog class="sheet" bind:this={ppDlg} style="width:min(620px,calc(100vw - 32px))" aria-labelledby="pp-title">
+  {#if who}
+  <form class="body stack" onsubmit={addPaper}>
+    <div><h3 id="pp-title">Papers of {who.name}</h3><div class="caption">Seen by the people who edit drivers and by the warehouse managers.</div></div>
+    <ul class="pp">
+      {#each of(who.id) as p (p.id)}{@const st = paperState(p.expires, today)}
+        <li><span class="grow"><strong>{p.kind}</strong>{p.number ? ` · ${p.number}` : ''}<span class="caption block">{p.fileName}{p.expires ? ` · valid to ${p.expires}` : ''}</span></span>
+          {#if st === 'expired'}<Badge tone="danger">Expired</Badge>{:else if st === 'soon'}<Badge tone="warning">Expires soon</Badge>{/if}
+          <button type="button" class="btn btn-secondary btn-sm" onclick={() => openFile(p)}>Open</button>
+          <button type="button" class="btn btn-ghost btn-sm" aria-label="Remove {p.kind}" onclick={() => removePaper(p)}><Trash size={14} /></button></li>
+      {:else}<li class="caption">No papers yet.</li>{/each}
+    </ul>
+    <div class="form-grid">
+      <label class="field"><span>Paper</span><select class="select" bind:value={pf.kind}>{#each DRIVER_PAPER_KINDS as k}<option>{k}</option>{/each}</select></label>
+      <label class="field"><span>Number</span><input class="input" bind:value={pf.number} maxlength="60" autocomplete="off" /></label>
+      <label class="field"><span>Valid to</span><input class="input" type="date" bind:value={pf.expires} /></label>
+      <label class="field"><span>File</span><input class="input" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onchange={(e) => (file = e.currentTarget.files?.[0] ?? null)} bind:this={fileEl} /></label>
+    </div>
+    {#if ppErr}<div class="error" role="alert">{ppErr}</div>{/if}
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => ppDlg?.close()}>Close</button><button class="btn btn-primary" disabled={ppBusy}>{ppBusy ? 'Saving…' : 'Add paper'}</button></div>
+  </form>
+  {/if}
+</dialog>
+
 <dialog class="sheet" bind:this={pinDlg} aria-labelledby="pin-title">
   {#if created?.login}
     <div class="body stack">
@@ -108,6 +167,8 @@
 </dialog>
 
 <style>
+  .pp { list-style: none; margin: 0; padding: 0; } .pp li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+  .block { display: block; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-4); }
   .toolbar .grow { flex: 1; }
   .chk { display: inline-flex; align-items: center; gap: var(--space-2); }

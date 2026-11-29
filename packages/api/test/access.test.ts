@@ -30,9 +30,9 @@ ok(canEditQueue({ roles: ['planner'], loadingPointIds: [], pairs: kab.pairs }, '
 
 // ---- §7 features per person (what /me.features says; the UI and API gate on the same keys) -------------------------------
 const M: Record<string, string> = { // feature: daniel kabonge testfie joel moses asie yonas driver (F/O/V = has it, - = not)
-  users: 'F-------', 'master-data.static': 'FF------', 'master-data.transport': 'FF------', 'master-data': 'FFVVVV--', 'period-plans': 'FO------',
+  users: 'F-------', 'master-data.static': 'FF------', 'master-data.transport': 'FF------', 'master-data': 'FFVVVVV-', 'period-plans': 'FO------',
   'purchase-orders': 'FOVVVVV-', loading: 'VVOOO---', logistics: 'VVFOOOV-', fleet: 'VVF--VV-', 'truck-expenses': 'F-F-----', inventory: 'F----OO-',
-  'warehouse-expenses': 'F----OO-', sales: 'F-------', finance: 'F-------', reports: 'F-------', performance: 'F-------', audit: 'F-------',
+  'warehouse-expenses': 'F----OO-', sales: 'F-------', 'sales.own': '-----OO-', finance: 'F-------', reports: 'F-------', performance: 'F-------', audit: 'F-------',
 };
 const people = ['director', 'planner', 'truck_planner', 'loader', 'loader', ['receiver', 'reexport'], 'receiver', 'driver'] as const;
 for (const [f, row] of Object.entries(M)) {

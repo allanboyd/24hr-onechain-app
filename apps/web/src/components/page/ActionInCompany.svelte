@@ -13,7 +13,7 @@
   import { session } from '../../lib/session.svelte';
   import { company, GROUP, allowedIds, setCompany } from '../../lib/company.svelte';
   import { allCompanies, companyBrand, companyLabel } from '../../lib/companies';
-  import { can, type Feature } from '../../lib/features';
+  import { canAny, type Feature } from '../../lib/features';
   import CompanyMark from '../CompanyMark.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -23,7 +23,7 @@
     /** where the action goes (e.g. "#/pos/new"); the company is added as ?co= */ href?: string;
     /** called with the company id when the action runs on this page */ onclick?: (entityId: string) => void;
     /** Group view + onclick: name left in ?do= after the company switch (the screen remounts; read it with takeIntent) */ intent?: string;
-    /** hide unless the user has this feature (read-only users never see the button) */ feature?: Feature;
+    /** hide unless the user has this feature (read-only users never see the button) */ feature?: Feature | Feature[];
     /** the screen's own write check (e.g. may edit POs); false hides the button */ when?: boolean;
     /** defaults to the signed-in user */ user?: User | null;
     /** noun for the menu title: "Which company is this {what} for?" */ what?: string;
@@ -37,7 +37,7 @@
   const uid = $props.id();
   const user = $derived(userProp === undefined ? session.user : userProp);
   const options = $derived(user ? allCompanies().filter((c) => allowedIds(user).includes(c.id)) : []);
-  const allowed = $derived(when && !!user && options.length > 0 && (!feature || can(user, feature)));
+  const allowed = $derived(when && !!user && options.length > 0 && (!feature || canAny(user, feature)));
   const group = $derived(company.active === GROUP);
   const cls = $derived(`btn btn-${variant}${size === 'sm' ? ' btn-sm' : ''}`);
 

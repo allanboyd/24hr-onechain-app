@@ -18,6 +18,8 @@ import { LogisticsService, type AckInput, type ConfirmLoadingInput } from '../do
 import { PeriodPlansService } from '../domain/period-plans.service';
 import { PlanningService } from '../domain/planning.service';
 import { PlatformService } from '../domain/platform.service';
+import { DriverPapersService } from '../domain/driver-papers.service';
+import type { DriverPaperInput } from '@btw/api/types';
 import { RefService } from '../domain/ref.service';
 import { StockService } from '../domain/stock.service';
 import { SyncService, type SyncItem } from '../domain/sync.service';
@@ -130,7 +132,7 @@ export class CompaniesController {
 
 @Controller()
 export class RefController {
-  constructor(private ref: RefService, private platform: PlatformService) {}
+  constructor(private driverPapers: DriverPapersService, private ref: RefService, private platform: PlatformService) {}
   /** Reference bundle for both apps; supports If-None-Match. */
   /** docs/12 A-04: loaders, receivers and drivers get the bundle without the price list (own ETag). */
   @Get('ref') async bundle(@Me() p: Principal, @Headers('if-none-match') inm: string | undefined, @Res() res: FastifyReply) {
@@ -149,6 +151,11 @@ export class RefController {
   // Transport onboarding (docs/10): truck planners, fleet, planners, directors, admins
   @Post('masterdata/trucks') addTruck(@Me() p: Principal, @Body() b: Partial<TruckInput>) { return this.platform.saveTruck(p, null, b ?? {}); }
   @Patch('masterdata/trucks/:id') editTruck(@Me() p: Principal, @Param('id') id: string, @Body() b: Partial<TruckInput>) { return this.platform.saveTruck(p, id, b ?? {}); }
+  /** V3-24 driver papers: list, add (after POST /files), open (a five minute link), remove. */
+  @Get('masterdata/driver-papers') papers(@Me() p: Principal) { return this.driverPapers.list(p); }
+  @Post('masterdata/drivers/:id/papers') addPaper(@Me() p: Principal, @Param('id') id: string, @Body() b: DriverPaperInput) { return this.driverPapers.add(p, id, b ?? ({} as DriverPaperInput)); }
+  @Get('masterdata/driver-papers/:id/link') paperLink(@Me() p: Principal, @Param('id') id: string) { return this.driverPapers.link(p, id); }
+  @Delete('masterdata/driver-papers/:id') removePaper(@Me() p: Principal, @Param('id') id: string) { return this.driverPapers.remove(p, id); }
   @Post('masterdata/drivers') addDriver(@Me() p: Principal, @Body() b: Partial<DriverInput> & { appLogin?: boolean }) { return this.platform.saveDriver(p, null, b ?? {}); }
   @Patch('masterdata/drivers/:id') editDriver(@Me() p: Principal, @Param('id') id: string, @Body() b: Partial<DriverInput> & { appLogin?: boolean }) { return this.platform.saveDriver(p, id, b ?? {}); }
   @Post('masterdata/providers') addProvider(@Me() p: Principal, @Body() b: Partial<ProviderInput>) { return this.platform.saveProvider(p, null, { kind: (b as { regular?: boolean })?.regular === false ? 'market' : 'company', ...(b ?? {}) }); }

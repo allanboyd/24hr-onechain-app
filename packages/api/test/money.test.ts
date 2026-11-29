@@ -225,7 +225,14 @@ const rev = (r: typeof perf) => Math.round(r.rows.reduce((a, x) => a + x.revenue
 ok(byLevel.every((r) => Math.abs(rev(r) - rev(perf)) <= 2) && byLevel[3].rows.length === 1, 'the four levels add up to the same revenue', byLevel.map(rev));
 ok(Math.abs(byLevel[3].rows[0].qtyReceived - perf.totals.qtyReceived) <= 1 && byLevel[1].rows.length === 3, 'company level: BTW, Nihna, Kivu; whole business counts transfers once');
 ok(perf.fast.length > 0 && perf.slow.length > 0 && perf.byTruck.length > 0, 'fast / slow products and landed cost per truck');
-for (const who of ['u-kabonge', 'u-testfie', 'u-asie', 'u-yonas']) { await as(who); await rejects(api.reports.performance(), /403/, `${who}: no performance report`); await rejects(api.pricing.list(), /403/, `${who}: no selling prices`); }
+for (const who of ['u-kabonge', 'u-testfie', 'u-asie', 'u-yonas']) { await as(who); await rejects(api.reports.performance(), /403/, `${who}: no performance report`); }
+for (const who of ['u-kabonge', 'u-testfie']) { await as(who); await rejects(api.pricing.list(), /403/, `${who}: no selling prices`); }
+// V3-24: the warehouse managers read the prices they sell at (their warehouses only) and cannot set any
+for (const [who, whs] of [['u-asie', ['w-kgl', 'w-goma']], ['u-yonas', ['w-juba']]] as const) {
+  await as(who);
+  ok((await api.pricing.list()).every((x) => !x.warehouseId || (whs as readonly string[]).includes(x.warehouseId)), `${who}: own warehouses' selling prices only`);
+  await rejects(api.pricing.set({ productId: 'x', warehouseId: whs[0], price: 1 } as never), /403/, `${who}: cannot set a price`);
+}
 
 // ---- V3-12 step 0: Management settings and money notifications ----------------------------------------------------------
 {
