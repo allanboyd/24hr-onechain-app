@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { isNotNull, and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
 type Q = typeof db | Tx;
-import { amount, canSetCreditDays, fxFor, paymentError, saleBalance, cleanClientName, clientKey, validTermsDays, computeStock, computeVelocity, DAY, flagsFrom, hasFeature, saleStatus, toUsd, type StockMove, type Thresholds } from '@btw/api/rules';
+import { amount, canSetCreditDays, fxFor, paymentError, saleBalance, cleanClientName, clientKey, validTermsDays, betweenCompanies, computeStock, computeVelocity, DAY, flagsFrom, hasFeature, saleStatus, toUsd, type StockMove, type Thresholds } from '@btw/api/rules';
 import { fxRates } from './companies';
 import { canSell, seesPrices, seesShipment } from '@btw/api/access';
 import { landedCostMap } from '@btw/api/landed';
@@ -203,10 +203,10 @@ export class StockService {
 
   // ---- Analytics (§9, §10) ------------------------------------------------------
   /** Sales per (warehouse, SKU) from 'sold' moves: 30-day sum + last sale date, shaped for the shared velocity rule. */
-  private async salesShape(now: number) {
+  private async salesShape(now: number, skip: string[] = []) {
     const since = iso(now - 30 * DAY);
     const rows = await db.execute<{ entity_id: string; warehouse_id: string; product_id: string; q30: number; last: string }>(sql`
-      SELECT entity_id, warehouse_id, product_id, COALESCE(SUM(qty) FILTER (WHERE at >= ${since}), 0)::int AS q30, MAX(at) AS last FROM stock_moves WHERE kind = 'sold' GROUP BY 1, 2, 3`);
+      SELECT entity_id, warehouse_id, product_id, COALESCE(SUM(qty) FILTER (WHERE at >= ${since}), 0)::int AS q30, MAX(at) AS last FROM stock_moves WHERE kind = 'sold' ${skip.length ? sql`AND ref NOT IN ${skip}` : sql``} GROUP BY 1, 2, 3`);
     // The rule needs (at, qty) pairs: one entry at the last sale date (qty 0) + the 30-day total placed inside the window.
     return rows.flatMap((r) => [
       { entityId: r.entity_id, warehouseId: r.warehouse_id, at: new Date(r.last).toISOString(), lines: [{ productId: r.product_id, qty: 0, price: 0 }] },
@@ -215,7 +215,11 @@ export class StockService {
   }
   async velocity(p: Principal | null, now = Date.now()) {
     const t0 = (await this.ref.get()).bundle.settings.thresholds;
-    const rows = computeVelocity(await this.stock(null, now), await this.salesShape(now), t0, now);
+    // sales between the companies in view are moves, not customer demand (rules.betweenCompanies)
+    const ic = p ? (await db.select({ ref: t.sales.ref, entityId: t.sales.entityId, counterpartyEntityId: t.sales.counterpartyEntityId }).from(t.sales).where(isNotNull(t.sales.counterpartyEntityId))) : [];
+    const scope = p ? [...new Set(ic.flatMap((s) => [s.entityId!, s.counterpartyEntityId!]))].filter((e) => canSeeEntity(p, e)) : [];
+    const skip = ic.filter((s) => betweenCompanies(s, scope)).map((s) => s.ref);
+    const rows = computeVelocity(await this.stock(null, now), await this.salesShape(now, skip), t0, now);
     return p ? rows.filter((r) => canSeeEntity(p, r.entityId) && canSeeWarehouse(p, r.warehouseId)) : rows;
   }
   async flags(p: Principal | null) { return flagsFrom(await this.velocity(p)); }

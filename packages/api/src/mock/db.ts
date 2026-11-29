@@ -465,5 +465,6 @@ export function stock(): StockRow[] {
   return R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), (pid) => landed.get(pid));
 }
 export const thresholds = { ...R.defaultThresholds };
-export function velocity(): VelocityRow[] { return R.computeVelocity(stock(), db.sales, thresholds); }
+/** `scope`: the companies in view; sales between them are moves, not customer demand (as in the reports). */
+export function velocity(scope: ID[] = []): VelocityRow[] { return R.computeVelocity(stock(), db.sales.filter((s) => !R.betweenCompanies(s, scope)), thresholds); }
 export function flags(): Flag[] { return R.flagsFrom(velocity()); }

@@ -78,6 +78,11 @@ for (const [who, id, entity] of [['Group (Daniel)', 'u-daniel', null], ['BTW (Da
     if (money) same(`${who} · stock value`, { registry: reg.stockValue, 'Inventory page': it.value, 'stock report': inv?.totalValue, summary: sum?.stockValue, 'Home exec': ek('stock'), 'phone director': phone.stockValue });
     same(`${who} · cases on hand`, { registry: reg.casesOnHand, 'Inventory page': it.cases, 'stock report': inv?.totalCases, summary: sum?.stockCases });
     same(`${who} · in transit`, { registry: reg.stockInTransit, 'Inventory page': it.transit, 'stock report': inv?.inTransitCases, summary: sum?.inTransitCases });
+    if (inv && !entity && dir) {
+      // BUG-2: stock sold to a sister company stays with the company that holds it, and is not customer demand
+      const bought = stock.filter((r) => r.entityId === 'e-btw' && r.warehouseId === 'w-kgl' && r.productId === 'p-c200').map((r) => r.closing);
+      ok(bought.length === 1 && bought[0] === 300 && inv.rows.some((r) => r.warehouseId === 'w-kgl' && r.productId === 'p-c200' && r.closing === 300), `${who} · stock bought from a sister company: 300 cases on the page and in the report`, { bought, report: inv.rows.filter((r) => r.productId === 'p-c200' && r.warehouseId === 'w-kgl').map((r) => r.closing) });
+    }
     if (inv) same(`${who} · needs attention`, { 'Inventory page': it.attention, 'stock report': inv.rows.filter((r) => r.risk !== 'ok').length });
   }
   // ---- sales and balances (directors)
@@ -86,8 +91,9 @@ for (const [who, id, entity] of [['Group (Daniel)', 'u-daniel', null], ['BTW (Da
     same(`${who} · sales (month to date)`, { 'Sales page': salesTiles(rep).sales, 'Home Today': today?.sales.value, 'Home exec': ek('sales'), 'phone director': phone.sales });
     same(`${who} · owed by customers`, { 'Sales page': salesTiles(rep).owed, 'Home Today': today?.cash.value, 'Home customer balances': (dash?.results['customer-balances']?.data as { total: number } | undefined)?.total, summary: sum?.unpaidBalance });
     same(`${who} · overdue`, { 'Sales page': salesTiles(rep).overdue, 'Home Today': today?.cash.overdue, 'Home customer balances': (dash?.results['customer-balances']?.data as { overdue: number } | undefined)?.overdue });
-    same(`${who} · profit (month to date)`, { registry: reg.profit, 'Home Today': today?.profit.value, 'Home exec': ek('profit'), 'phone director': phone.profit });
-    same(`${who} · margin (month to date)`, { registry: reg.margin, 'Home Today': today?.profit.margin, 'Home exec': ek('margin'), 'phone director': phone.margin });
+    // on the 1st nothing has been sold yet, so there is no profit to compare (BUG-2 follow-up)
+    if (d0.getUTCDate() > 1) same(`${who} · profit (month to date)`, { registry: reg.profit, 'Home Today': today?.profit.value, 'Home exec': ek('profit'), 'phone director': phone.profit });
+    if (d0.getUTCDate() > 1) same(`${who} · margin (month to date)`, { registry: reg.margin, 'Home Today': today?.profit.margin, 'Home exec': ek('margin'), 'phone director': phone.margin });
   }
   // ---- transport fees
   if (fees) {

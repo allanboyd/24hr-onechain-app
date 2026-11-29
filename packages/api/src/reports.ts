@@ -78,15 +78,16 @@ export function scopeData(dt: ReportData, entityIds: ID[] | null): ReportData {
   };
   return inUsd(scoped);
 }
-/** Group stock rows with intercompany transfers netted out: the buyer's transfer-in and the seller's sale cancel. */
+/** Group stock rows: the buyer's transfer-in and the seller's sale cancel in the movements, but what each company holds
+ *  (closing) is what is in the warehouse, so it is not moved back to the seller (BUG-2). Totals are the same either way. */
 function stockWithoutIntercompany(dt: ReportData, ids: ID[] | null, icRefs: Set<string>) {
   const rows = dt.stock.filter((r) => inSet(ids, r.entityId)).map((r) => ({ ...r }));
   for (const m of dt.moves) {
     if (!icRefs.has(m.ref) || !inSet(ids, m.entityId)) continue;
     const r = rows.find((x) => x.entityId === m.entityId && x.warehouseId === m.warehouseId && x.productId === m.productId);
     if (!r) continue;
-    if (m.kind === 'sold') { r.sold -= m.qty; r.closing += m.qty; }
-    if (m.kind === 'transferIn') { r.transfersIn -= m.qty; r.closing -= m.qty; }
+    if (m.kind === 'sold') { r.sold -= m.qty; }
+    if (m.kind === 'transferIn') { r.transfersIn -= m.qty; }
   }
   return rows;
 }

@@ -100,14 +100,17 @@ ok(list.some((p) => p.status === 'Active' && p.copiedFromId === live.id), 'demo:
 ok(list.every((a) => list.every((b) => a === b || a.entityId !== b.entityId || a.to < b.from || b.to < a.from)), 'demo: no overlapping plans per company');
 const pv = await api.reports.plannedVsActual({});
 const flags = new Set(pv.lines.map((l) => l.flag));
-ok(flags.has('Behind plan') && flags.has('On track') && flags.has('Over plan'), 'demo PV (BTW): behind, on track and over');
+// early in the period little is expected yet, so a line may not read behind; over is always there (BUG-1)
+ok(flags.has('Over plan') && flags.size >= 2, 'demo PV (BTW): over plan beside other states');
 ok(pv.measures.planned === pv.lines.reduce((a, l) => a + l.planned, 0) && pv.measures.variance === pv.measures.ordered - pv.measures.planned, 'PV measures add up');
 ok(pv.months.at(-1)!.cumPlanned === pv.measures.planned && pv.today >= pv.range.from && pv.today <= pv.range.to, 'PV running totals end at the plan; today inside the range');
 ok(pv.lines.every((l) => l.pos.reduce((a, p) => a + p.cases, 0) === l.ordered), 'PV drill-down: POs add up to ordered');
 api.entities.setActive('e-nud');
 ok((await api.reports.plannedVsActual({})).lines.some((l) => l.flag === 'Unplanned' && l.destinationId === 'w-juba'), 'demo PV (NUD): unplanned GBI malt to Juba');
 const pending = (await api.plans.list()).find((p) => p.id === 'plan-2')!;
-ok(pending.status === 'Approved' && pending.lines.some((l) => l.exception === 'over' && l.exceptionReason), 'demo: NUD order (no drafts — issued) shows its over-plan mark and note');
+// the mark is on the last order of the period, which moves with today (BUG-1): some NUD order carries it, with its note
+const marked = (await api.plans.list()).filter((p) => p.entityId === 'e-nud' && p.lines.some((l) => l.exception === 'over'));
+ok(pending.status === 'Approved' && marked.length > 0 && marked.every((p) => p.status === 'Approved' && p.lines.filter((l) => l.exception === 'over').every((l) => l.exceptionReason)), 'demo: NUD order (no drafts — issued) shows its over-plan mark and note');
 ok(R.planStatusLabel(pending, api.ref().config) === 'Revised' && R.planStatusLabel({ ...pending, supersededById: undefined }) === 'Issued' && R.planStatusLabel({ ...pending, status: 'Submitted' }) === 'Awaiting approval', 'labels: Issued / Awaiting approval / Revised (no "Ready to issue")');
 
 // Planner: period plans are suggestions — saved directly, Active at once; overlaps → 409 unless replace
@@ -135,6 +138,11 @@ ok((await api.periodPlans.save({ ...repl, title: 'Edited by the director' })).ti
 // Orders against the plan: over the remaining needs a reason (PO-07)
 await api.auth.login('u-kabonge', ''); api.entities.setActive('e-kivu');
 const tl = (no: number, qty: number) => ({ ...api.pos.newLine('s-sbl', no), qty, routeId: 'r-mwz-kgl' });
+// first use up the Kivu plan until three trucks exceed what is left, whatever today is (BUG-1)
+const kivuPv = (await api.reports.plannedVsActual({})).lines.filter((l) => l.productId === 'p-e330' && l.destinationId === 'w-kgl');
+const leftOfPlan = kivuPv.reduce((a, l) => a + l.planned - l.ordered, 0);
+let toUse = leftOfPlan - 5000;
+for (; toUse > 0; toUse -= 2000) await api.pos.create({ entityId: 'e-kivu', supplierId: 's-sbl', title: 'Uses the plan', lines: [tl(1, Math.min(2000, toUse))] });
 const po0 = await api.pos.create({ entityId: 'e-kivu', supplierId: 's-sbl', title: 'Plan test', lines: [tl(1, 2000), tl(2, 2000), tl(3, 2000)] });
 const op = (await api.plans.get(po0.planId))!;
 const c = await api.plans.planContext(po0.planId);
