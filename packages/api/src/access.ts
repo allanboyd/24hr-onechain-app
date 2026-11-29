@@ -103,7 +103,7 @@ export function seesShipment(u: Subject, sh: ShipmentLike, ctx: { loadingPointId
 export const canUpdateTrip = (u: Subject, leg: { driverId: ID }) => has(u, ...TRIP_ROLES) || (has(u, 'driver') && !!u.driverId && leg.driverId === u.driverId);
 /** Dispatch (leaves the first checkpoint): also the loader at that loading point and the re-export planner at that warehouse. */
 export const canDispatch = (u: Subject, leg: { driverId: ID; fromId: ID }, ctx: { myLoadingCps: ID[]; myWarehouseCps: ID[] }) =>
-  canUpdateTrip(u, leg) || (has(u, 'loader', 'truck_planner') && ctx.myLoadingCps.includes(leg.fromId)) || (has(u, 'reexport') && ctx.myWarehouseCps.includes(leg.fromId));
+  canUpdateTrip(u, leg) || (has(u, 'loader', 'truck_planner') && ctx.myLoadingCps.includes(leg.fromId)) || (has(u, 'reexport', 'receiver') && ctx.myWarehouseCps.includes(leg.fromId));
 /** Unload at a transfer point (split a leg): truck follow-up only. */
 export const canSplitLeg = (u: Subject) => has(u, ...TRIP_ROLES);
 /** Send goods on from a warehouse (a new shipment): truck follow-up, or the re-export planner from their own warehouse. */

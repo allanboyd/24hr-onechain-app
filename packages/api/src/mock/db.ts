@@ -1,5 +1,6 @@
 // In-browser mock backend. Mirrors the business rules the real server must enforce (§12: rules run on the server),
 // so screens built against it behave the same when switched to HTTP. State persists in localStorage.
+import { warehouseRoutes } from '../warehouse-routes';
 import { warehouseName } from '../names';
 import * as seed from './seed';
 import { buildHistory } from './history';
@@ -12,7 +13,7 @@ import type {
   PoVersion, PurchaseOrder, PvThresholds, Role, Sale, Shipment, StockRow, TripCost, TripPayment, TruckIssue, User, VelocityRow, Warehouse, WaitingEntry,
 } from '../types';
 
-const KEY = 'btw-mock-v7'; // v7: POs never drafted — created / updated (revisions with version snapshots) / deleted (docs/09 §4); v6: warehouse money (expenses, selling prices, re-exports, ack reasons — docs/14); v5: client roster + access matrix, editable static data, audit log (docs/12); v4: editable providers / drivers (truck planner, docs/10); v3: client master data (doc 08) + shipment chains; v2: rows carry entityId
+const KEY = 'btw-mock-v8'; // v8: routes between every two warehouses (V3-21); v7: POs never drafted — created / updated (revisions with version snapshots) / deleted (docs/09 §4); v6: warehouse money (expenses, selling prices, re-exports, ack reasons — docs/14); v5: client roster + access matrix, editable static data, audit log (docs/12); v4: editable providers / drivers (truck planner, docs/10); v3: client master data (doc 08) + shipment chains; v2: rows carry entityId
 // Browser storage when present (the server imports this module only for the demo snapshot).
 const ls = () => (globalThis as { localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
 const H = 36e5;
@@ -108,6 +109,8 @@ function initial(): DB {
     id: 'r-kgl-goma', code: 'GIS-GOM', name: 'Rwanda → Congo (Gisenyi → Goma transfer)', distanceKm: 20,
     stops: [{ checkpointId: 'cp-gisenyi-wh', plannedHours: 0, plannedDwellHours: 0 }, { checkpointId: 'cp-gisenyi', plannedHours: 0.5, plannedDwellHours: 10 }, { checkpointId: 'cp-goma', plannedHours: 11.5, plannedDwellHours: 0 }],
   }];
+  // V3-21: the other roads between warehouses, made of the two above
+  routes.push(...warehouseRoutes(routes.find((r) => r.id === 'r-kgl-juba')!, routes.find((r) => r.id === 'r-kgl-goma')!));
   const d: DB = {
     plans: structuredClone(seed.plans), pos: [], waiting: structuredClone(seed.waitingList), loadings: [], shipments: [],
     acks: [], sales: seed.seedSales(now), costs: [], payments: [], notifications: [], stockMoves: [], trucks, routes, fxRates: seed.seedFxRates(now),

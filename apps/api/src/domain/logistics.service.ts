@@ -698,7 +698,7 @@ export class LogisticsService implements InboundHandler {
     const { bundle } = await this.ref.get();
     // the loading points on the profile (Testfie: GBI Mombasa only, although she follows every queue)
     const lps = bundle.suppliers.filter((s) => p.loadingPointIds.includes(s.id));
-    const lpCps = lps.map((s) => s.checkpointId).concat(has(p, 'reexport') ? await this.warehouseCheckpoints(p) : []);
+    const lpCps = lps.map((s) => s.checkpointId).concat(has(p, 'reexport', 'receiver') ? await this.warehouseCheckpoints(p) : []);
     const waiting = (await this.waiting(p)).filter((w) => p.loadingPointIds.includes(w.loadingPointId));
     const pending = (await this.loadings(p)).filter((l) => l.status === 'Pending' && p.loadingPointIds.includes(l.loadingPointId));
     const pos = new Map((await db.select().from(t.pos)).map((x) => [x.id, x]));

@@ -138,7 +138,7 @@
     {:else}<p class="caption">No stock moved in these days.</p>{/if}
   </DashboardPanel>
 {:else if key === 'reexports'}
-  <DashboardPanel span={span ?? 1} subtitle="Rwanda → Juba" decision="Assign an owner and load every Open order." {...fr} title={r.title} rows={() => [['Order', 'Status', 'From', 'To', 'Cases', 'Truck', 'Loaded', 'Delivered', 'Follow-up'], ...(d.rows ?? []).map((x: any) => [x.ref, x.status, x.from, x.to, x.cases, x.truck ?? '', x.loadedAt ?? '', x.deliveredAt ?? '', x.owner ?? 'Owner not assigned'])]} filename="re-exports" {drill}>
+  <DashboardPanel span={span ?? 1} subtitle="between our warehouses" decision="Assign an owner and load every Open order." {...fr} title={r.title} rows={() => [['Order', 'Status', 'From', 'To', 'Cases', 'Truck', 'Loaded', 'Delivered', 'Follow-up'], ...(d.rows ?? []).map((x: any) => [x.ref, x.status, x.from, x.to, x.cases, x.truck ?? '', x.loadedAt ?? '', x.deliveredAt ?? '', x.owner ?? 'Owner not assigned'])]} filename="re-exports" {drill}>
     <ul class="att">{#each d.rows ?? [] as x}<li><a href="#/re-exports">{x.ref}</a><span class="caption">{x.from} → {x.to} · {n0(x.cases)} cases{x.truck ? ` · ${x.truck}` : ''}</span>
       <span class="icons"><StatusBadge status={rxTone(x.status)} label={x.status} />{#if !x.owner && x.status !== 'Delivered'}<StatusBadge status="warn" label="Owner not assigned" />{/if}</span></li>{/each}</ul>
   </DashboardPanel>
