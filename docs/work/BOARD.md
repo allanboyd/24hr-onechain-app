@@ -41,8 +41,8 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-16 | Sign-in page after the owner's reference (white page, blue notched brand panel, truck card with the orange) and light as the default theme (small change, owner asked directly 26 Nov) | 👀 review: merged into design-v3 and main, deployed | claude | `v3/V3-16-login` | V3-6 | `apps/web/src/screens/Login.svelte`, `apps/web/src/lib/theme.svelte.ts`, `apps/web/index.html` (theme before first paint), `tests/design-v3/login.mjs` |
 | V3-17 | One sidebar (no Operations / Management switch), Home is the welcome and Overview only, the rest under Reports & analytics (your 29 Nov note) ([plan](plans/V3-17.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-17-one-sidebar` | V3-16 | `routes.ts`, `App.svelte`, `components/phone/MoreSheet.svelte`, `SearchSheet.svelte`, new `dash/Reports.svelte`, `dash/Report.svelte`, `dash/reports.ts`, `Management.svelte` (topic tabs); `dash/Home.svelte` asked of cursor | 5247 |
 | V3-18 | Client feedback: labels and fixes (WA-2 to WA-18) ([plan](plans/V3-18.md), [doc 24](../24-feedback-27-nov.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-18` | V3-17 | set in the plan | |
-| V3-19 | Client feedback: no repeated analysis, one map, role overviews (WA-19 to WA-23) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-19` | V3-17 | set in the plan | |
-| V3-20 | Client feedback: Plan vs actual, Create PO form, Sales by day (WA-24 to WA-26) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-20` | V3-17 | set in the plan | |
+| V3-19 | Client feedback: no repeated analysis, one map, role overviews (WA-19 to WA-23) ([plan](plans/V3-19.md)) | 🔄 in progress | claude | `v3/V3-19` | V3-17 | set in the plan | |
+| V3-20 | Client feedback: Plan vs actual, Create PO form, Sales by day (WA-24 to WA-26) ([plan](plans/V3-20.md)) | 🔄 in progress | claude | `v3/V3-20` | V3-17 | set in the plan | |
 | V3-21 | Goods transfer: choose where the goods go (WA-27) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-21` | V3-18 | set in the plan | |
 | V3-22 | Money: typed expense, cash and bank details, transport statement (WA-28 to WA-30) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-22` | V3-18 | set in the plan | |
 | V3-23 | PO steps with supplier confirmation, expected days (WA-31, WA-32) ([doc 24](../24-feedback-27-nov.md)) | ⬜ open | | `v3/V3-23` | V3-18 | set in the plan | |
@@ -208,3 +208,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | V3-27 (test mode sign-in) asked directly by the human and started. |
 | 29 Nov 2026 | claude | V3-27 merged: test mode sign-in, off by default. |
 | 29 Nov 2026 | claude | Human's yes in chat: BUG-6 and opening /app/ (V3-28), then V3-19 and V3-20. |
+| 29 Nov 2026 | claude | /app/ opened on the server (Caddy, backup kept). V3-19 and V3-20 planned, approved ("yes to everything") and started. |
