@@ -56,7 +56,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-31 | The system administrator can do everything a director can (human asked 29 Nov) ([plan](plans/V3-31.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-31-admin` | V3-30 | see the plan | 5256 |
 | V3-32 | Sign-in: the truck shows what is happening, grey page (human asked directly 29 Nov) ([plan](plans/V3-32.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-32` | none | `Login.svelte`, `LoginTruck.svelte` | |
 | V3-33 | The administrator records loadings and check-ins (human asked directly 29 Nov) ([plan](plans/V3-33.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-33` | V3-31 | `access.ts`, `logistics.service.ts` | |
-| V3-34 | Period plans: one line per company, what is planned and what to plan next (human asked 29 Nov) ([plan](plans/V3-34.md)) | 🔄 in progress | claude | `v3/V3-34` | none | `PeriodPlans.svelte`, `PlanYear.svelte` | |
+| V3-34 | Period plans: one line per company, what is planned and what to plan next (human asked 29 Nov) ([plan](plans/V3-34.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-34` | none | `PeriodPlans.svelte`, `PlanYear.svelte` | |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -233,3 +233,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | V3-21 and V3-24 live (c42220c). V3-22 merged: typed expense, bank accounts, trip statement (migration 0020). V3-23 started. |
 | 29 Nov 2026 | claude | V3-22 live (5449202). V3-23 and V3-32 merged, not deployed: the human says when. |
 | 29 Nov 2026 | claude | V3-33 merged (administrator records loadings and check-ins). Human said go: V3-23, V3-32 and V3-33 to live. |
+| 30 Nov 2026 | claude | V3-34 approved, merged and deployed: period plans as one line per company. |
