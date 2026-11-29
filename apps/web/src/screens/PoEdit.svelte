@@ -180,7 +180,7 @@
       <div class="overline crumb"><a href="#/pos">Purchase orders</a>{#if detail} / <a class="mono" href="#/pos/{detail.po.id}">{detail.po.ref}</a>{/if}</div>
       <h1 class="row">{editing ? 'Update purchase order' : 'Create purchase order'}{#if editing}<Badge tone="accent">saves as {revTag(nextRev)}</Badge>{/if}</h1>
       <p class="muted small" style="max-width:70ch">{#if editing}Your changes are saved as <span class="mono">{baseRef}-{revTag(nextRev)}</span>. The original and every earlier version are kept and stay viewable; loadings, shipments and reports follow the new version.
-        {:else}{approvals ? 'The purchase order is created at once and waits for a director’s approval before it goes to the supplier.' : 'The purchase order is created and approved automatically — there are no drafts.'} The reference (e.g. <span class="mono">{r.entities.find((e) => e.id === entityId)?.poPrefix ?? 'BTW-PO'}-{today.slice(0, 4)}-00NN</span>) is given on create.{/if}</p>
+        {:else}{approvals ? 'The purchase order is created at once and waits for a director’s approval before it goes to the supplier.' : 'Fill in the four steps, then create the order. It is approved at once.'} The reference (e.g. <span class="mono">{r.entities.find((e) => e.id === entityId)?.poPrefix ?? 'BTW-PO'}-{today.slice(0, 4)}-00NN</span>) is given on create.{/if}</p>
     </div>
     <div class="row">
       <a class="btn btn-ghost" href={detail ? `#/pos/${detail.po.id}` : '#/pos'}>Cancel</a>
@@ -204,18 +204,25 @@
 
   <div class="top-grid">
     <section class="card">
-      <div class="form-grid">
-        <div class="field"><span>Ordering company (letterhead)</span>
+      <div class="step"><span class="no" aria-hidden="true">1</span><div class="sb"><h3>Who is ordering, and from whom</h3><p class="caption">The company on the letterhead and the supplier who loads the goods.</p>
+        <div class="form-grid">
+        <div class="field"><span>Ordering company</span>
           {#if co}<div class="co"><CompanyMark entityId={entityId} size={28} /><strong>{co.name}</strong></div>{:else}<RecordFor what="a purchase order"><span></span></RecordFor>{/if}</div>
-        <label class="field"><span>Addressed to (supplier export section)</span>
+        <label class="field"><span>Supplier</span>
           {#if editing}<div class="ro">The Export Section – {supplier?.code}, {supplier?.city}, {supplier?.country}</div>
           {:else}<select class="select" bind:value={form.supplierId} onchange={changeSupplier}>{#each choices as s}<option value={s.id}>{s.code} — {s.city}, {s.country}</option>{:else}<option value="" disabled>None of your buyer–supplier pairs is for this company</option>{/each}</select>{/if}</label>
-        <label class="field"><span>Title</span><input class="input" bind:value={form.title} placeholder="e.g. October '26 Order" aria-invalid={tried && !form.title.trim()} /></label>
+        </div></div></div>
+      <div class="step"><span class="no" aria-hidden="true">2</span><div class="sb"><h3>Name and dates</h3><p class="caption">A name you will recognise later, and when you need the goods.</p>
+        <div class="form-grid">
+        <label class="field"><span>Order name</span><input class="input" bind:value={form.title} placeholder="e.g. October '26 Order" aria-invalid={tried && !form.title.trim()} /></label>
         <label class="field"><span>Order date</span>{#if editing}<div class="ro">{fmtDate(form.date)}</div>{:else}<input class="input" type="date" bind:value={form.date} />{/if}</label>
-        <label class="field"><span>Required by</span><input class="input" type="date" bind:value={form.requiredBy} /></label>
-        <label class="field"><span>Order currency</span><select class="select" bind:value={form.currency}><option>USD</option><option>KES</option></select></label>
-        <label class="field wide"><span>Instruction to the supplier</span><input class="input" bind:value={form.instruction} /></label>
-      </div>
+        <label class="field"><span>Goods needed by</span><input class="input" type="date" bind:value={form.requiredBy} /></label>
+        <label class="field"><span>Currency</span><select class="select" bind:value={form.currency}><option>USD</option><option>KES</option></select></label>
+        </div></div></div>
+      <div class="step"><span class="no" aria-hidden="true">3</span><div class="sb"><h3>Note to the supplier</h3><p class="caption">Printed on the order.</p>
+        <div class="form-grid">
+        <label class="field wide"><span>Note to the supplier</span><input class="input" bind:value={form.instruction} /></label>
+        </div></div></div>
       {#if !editing && !choices.length}<p class="error">None of your buyer–supplier pairs is for this company (e.g. Nihna–GBI orders are raised by the directors — to confirm).</p>{/if}
     </section>
     <section class="card stack-sm">
@@ -230,7 +237,7 @@
 
   <section class="card flush" style="margin-top:var(--space-4)">
     <header>
-      <div><h3>Trucks and lines</h3><div class="caption">One row per brand on a truck. Mixed loads: use <Layers size={12} /> to add another brand to the same truck.</div></div>
+      <div class="step flat"><span class="no" aria-hidden="true">4</span><div class="sb"><h3>Trucks and goods</h3><p class="caption">One row for each brand on a truck. To put two brands on one truck, press <Layers size={12} /> on its row.</p></div></div>
       <button class="btn btn-secondary btn-sm" onclick={addTruck} disabled={!form.supplierId}><Plus size={16} />Add truck</button>
     </header>
     <div class="table-wrap"><table class="table lines editing">
@@ -262,8 +269,12 @@
         {#if form.lines.length}<tr class="grand"><td></td><td colspan="3">Total · {trucks.length} truck{trucks.length === 1 ? '' : 's'}</td><td class="num">{fmtNum(totalQty)}</td>{#if money}<td></td><td class="num">{fmtNum(totalAmt, 2)}</td>{/if}<td></td></tr>{/if}
       </tbody>
     </table></div>
-    <p class="caption foot">Prices come from the supplier price list; directors may override them. Amount = quantity × price and is never typed.</p>
+    <p class="caption foot">Prices come from the supplier's price list; directors may change them. The amount is worked out for you.</p>
   </section>
+  {#if canEdit && !editing}
+    <div class="end"><span class="muted small">{trucks.length ? `${trucks.length} ${trucks.length === 1 ? 'truck' : 'trucks'} · ${fmtNum(totalQty)} cases` : 'Add at least one truck.'}</span>
+      <RecordFor entityId={entityId || undefined} what="a purchase order" cue={false}><button class="btn btn-primary" onclick={create} disabled={busy || !entityId || !form.supplierId}>{busy ? 'Creating…' : 'Create purchase order'}</button></RecordFor></div>
+  {/if}
 
   {#if editing && vsPlan.length}
     <section class="card flush" style="margin-top:var(--space-4)" aria-labelledby="vsplan-h">
@@ -298,6 +309,11 @@
   @media (max-width: 900px) { .top-grid { grid-template-columns: minmax(0, 1fr); } }
   .top-grid .form-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
   .wide { grid-column: 1 / -1; }
+  .step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--border); }
+  .step:first-child { border-top: 0; padding-top: 0; } .step.flat { padding: 0; }
+  .step h3 { margin: 0; font-size: var(--fs-h4); } .sb > .caption { margin: 2px 0 var(--space-3); } .step.flat .caption { margin-bottom: 0; }
+  .no { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--text-on-primary); font: 700 14px/1 var(--ff-body); }
+  .end { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
   .co { display: flex; gap: var(--space-2); align-items: center; min-height: var(--control-md); }
   .ro { min-height: var(--control-md); display: flex; align-items: center; }
   .note { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-5); display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }

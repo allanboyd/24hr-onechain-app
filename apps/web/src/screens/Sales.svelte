@@ -40,6 +40,28 @@
   let rep = $state<SalesReport | null>(null);
   const DAY = 864e5;
   const monthStart = (() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); })();
+  // WA-26: what was sold in a day, week, month or year, or between two dates. Days are UTC, as in every report.
+  type Span = 'day' | 'week' | 'month' | 'year' | 'custom';
+  const SPANS: { key: Span; label: string }[] = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'year', label: 'Year' }, { key: 'custom', label: 'Custom' }];
+  const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const day0 = (s: string) => Date.parse(`${s}T00:00:00Z`);
+  let span = $state<Span>('day'), on = $state(ymd(Date.now())), till = $state(ymd(Date.now()));
+  const range = $derived.by<[number, number]>(() => {
+    const a = day0(on || ymd(Date.now())), d = new Date(a), y = d.getUTCFullYear(), m = d.getUTCMonth();
+    if (span === 'week') { const mon = a - ((d.getUTCDay() + 6) % 7) * DAY; return [mon, mon + 7 * DAY]; }
+    if (span === 'month') return [Date.UTC(y, m, 1), Date.UTC(y, m + 1, 1)];
+    if (span === 'year') return [Date.UTC(y, 0, 1), Date.UTC(y + 1, 0, 1)];
+    if (span === 'custom') { const b = day0(till || on); return [Math.min(a, b), Math.max(a, b) + DAY]; }
+    return [a, a + DAY];
+  });
+  const dm = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const spanLabel = $derived(range[1] - range[0] === DAY ? (on === ymd(Date.now()) && span === 'day' ? 'today' : dm(range[0])) : span === 'month' ? new Date(range[0]).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : span === 'year' ? String(new Date(range[0]).getUTCFullYear()) : `${dm(range[0])} to ${dm(range[1] - DAY)}`);
+  let sold = $state<SalesReport | null>(null), soldErr = $state(false);
+  let seq = 0;
+  $effect(() => {
+    const [a, b] = range; list; const n = ++seq; sold = null; soldErr = false;
+    reports.sales({ from: new Date(a).toISOString(), to: new Date(b).toISOString() }).then((x) => { if (n === seq) sold = x; }, () => { if (n === seq) soldErr = true; });
+  });
   const stillHere = intentGate();
   async function load() {
     // this month to now: the same period as the Today view's Sales card
@@ -49,7 +71,7 @@
   }
   const w = watch(load);
   const open = (s: Sale) => s.status !== 'Paid' && total(s) - s.paid > 0.005;
-  const SHOW: Record<string, (s: Sale) => boolean> = { month: (s) => Date.parse(s.at) >= monthStart, owed: open, overdue: (s) => open(s) && Date.now() - Date.parse(s.at) > termsOf(s) * DAY };
+  const SHOW: Record<string, (s: Sale) => boolean> = { month: (s) => Date.parse(s.at) >= monthStart, sold: (s) => Date.parse(s.at) >= range[0] && Date.parse(s.at) < range[1], owed: open, overdue: (s) => open(s) && Date.now() - Date.parse(s.at) > termsOf(s) * DAY };
   // the strip (Show) stays here; the table applies search + filters on top. `tableRows` = what the table shows (balances, export)
   const rows = $derived((list ?? []).filter((s) => (!scoped || scoped.includes(s.warehouseId)) && (!f.values.show || SHOW[f.values.show]?.(s) !== false)));
   const inScope = $derived((list ?? []).filter((s) => !scoped || scoped.includes(s.warehouseId)).length);
@@ -64,6 +86,7 @@
   const fig = $derived(rep ? salesTiles(rep) : null);
   const usd0 = (n: number) => `USD ${fmtNum(Math.round(n))}`;
   const tiles = $derived<SummaryTile[]>([
+    { key: 'sold', label: `Sold ${spanLabel === 'today' ? 'today' : ''}`.trim(), value: sold ? sold.totals.revenue : null, format: usd0, sub: sold ? `${spanLabel === 'today' ? '' : `${spanLabel} · `}${fmtNum(sold.totals.orders)} sales · ${fmtNum(sold.totals.cases)} cases` : soldErr ? 'Could not be read' : undefined, info: infoOf('sales') },
     { key: 'month', label: 'Sales this month', value: fig?.sales ?? null, format: usd0, sub: rep ? `${fmtNum(rep.totals.orders)} sales · ${fmtNum(rep.totals.cases)} cases` : undefined, info: infoOf('sales') },
     { key: 'owed', label: 'Owed by customers', value: fig?.owed ?? null, format: usd0, sub: balances.length ? `${balances.length} customers in this list` : undefined, info: infoOf('owed') },
     { key: 'overdue', label: 'Overdue', value: fig?.overdue ?? null, format: usd0, status: fig?.overdue ? 'warn' : undefined, statusLabel: fig?.overdue ? 'Chase' : undefined, sub: 'past each client\'s credit days', info: infoOf('overdue') },
@@ -168,6 +191,11 @@
   <ClientsTab {user} />
 {:else}
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
+<div class="spans card">
+  <div class="sel-seg" role="group" aria-label="Sold in">{#each SPANS as x (x.key)}<button type="button" aria-pressed={span === x.key} onclick={() => (span = x.key)}>{x.label}</button>{/each}</div>
+  <label>{span === 'custom' ? 'From' : span === 'day' ? 'Day' : 'Any day in it'} <input class="select" type="date" aria-label={span === 'custom' ? 'From' : 'Date'} bind:value={on} max={ymd(Date.now())} /></label>
+  {#if span === 'custom'}<label>To <input class="select" type="date" aria-label="To" bind:value={till} max={ymd(Date.now())} /></label>{/if}
+</div>
 <SummaryStrip {tiles} bind:value={f.values.show} param="show" label="Sales summary" noun="sales" total={list ? inScope : null} shown={list ? shown : null} />
 
 <div class="layout">
@@ -255,6 +283,10 @@
 </dialog>
 
 <style>
+  .spans { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3); margin-bottom: var(--space-3); }
+  .spans label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
+  .spans input { width: auto; height: 32px; background-image: none; }
+  .spans .sel-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-4); align-items: start; }
   @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } }
   .cc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
