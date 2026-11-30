@@ -6,8 +6,7 @@
   import { Badge, fmtNum, say } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
-  import Power from '@lucide/svelte/icons/power';
-  import Search from '@lucide/svelte/icons/search';
+  import { DataTable, Tabs, type Column } from './page';
   import { can } from '../lib/features';
   import { describe } from '../lib/errors';
   let { user }: { user: User } = $props();
@@ -17,14 +16,38 @@
   const r = $derived.by(() => { void v; return ref(); });
   const canEdit = $derived(can(user, 'master-data.transport'));
   const kindLabel = (k?: string) => PROVIDER_KINDS.find((x) => x.kind === k)?.label ?? 'Transport company';
-  const kindTone = { company: 'info', sacco: 'accent', individual: 'neutral', market: 'warning' } as const;
 
-  let q = $state(''); let kind = $state(''); let showInactive = $state(false);
-  const providers = $derived(r.providers.filter((p) => (showInactive || p.active !== false) && (!kind || (p.kind ?? (p.regular ? 'company' : 'market')) === kind)
-    && (!q.trim() || `${p.name} ${p.contactName ?? ''} ${p.phone} ${r.trucks.filter((t) => t.providerId === p.id).map((t) => `${t.reg} ${t.trailer}`).join(' ')}`.toLowerCase().includes(q.trim().toLowerCase()))));
-  const fleetOf = (pid: string) => r.trucks.filter((t) => t.providerId === pid && (showInactive || t.active !== false)).sort((a, b) => (a.fleetNo ?? 999) - (b.fleetNo ?? 999) || a.reg.localeCompare(b.reg));
+  let tab = $state<'providers' | 'trucks'>('providers');
+  let pq = $state(''), pflt = $state<Record<string, any>>({}), tq = $state(''), tflt = $state<Record<string, any>>({});
+  const statusOf = (x: { active?: boolean }) => (x.active === false ? 'Deactivated' : 'Active');
+  const trucksOf = (pid: string) => r.trucks.filter((t) => t.providerId === pid && t.active !== false).length;
+  const provCols = $derived<Column<Provider>[]>([
+    { key: 'name', label: 'Provider', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
+    { key: 'kind', label: 'Kind', value: (x) => kindLabel(x.kind ?? (x.regular ? 'company' : 'market')), filter: 'select' },
+    { key: 'arr', label: 'Arrangement', value: (x) => (x.regular ? 'Regular' : 'Non-regular'), filter: 'select' },
+    { key: 'contact', label: 'Contact', value: (x) => x.contactName || null, hideBelow: 1000 },
+    { key: 'phone', label: 'Phone', value: (x) => x.phone || null, class: 'small nowrap' },
+    { key: 'email', label: 'Email', value: (x) => x.email || null, class: 'small', hideBelow: 1200 },
+    { key: 'trucks', label: 'Trucks', align: 'right', sortValue: (x) => trucksOf(x.id), value: (x) => String(trucksOf(x.id)), cell: trucksCell },
+    { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },
+    ...(canEdit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: provActs, mobile: 'actions' as const }] : []),
+  ]);
+  const provName = (id: string) => lookup.provider(id)?.name ?? '-';
+  const tracking = (t: Truck) => { const d = driverOf(t); return !d ? 'No driver' : d.hasApp ? 'Driver app' : 'SMS'; };
+  const truckCols = $derived<Column<Truck>[]>([
+    { key: 'reg', label: 'Truck', sticky: true, mobile: 'title', value: (x) => x.reg, class: 'strong nowrap' },
+    { key: 'trailer', label: 'Trailer', value: (x) => x.trailer || null, class: 'nowrap' },
+    { key: 'provider', label: 'Provider', value: (x) => provName(x.providerId), filter: 'select', filterValue: (x) => x.providerId, filterLabel: provName },
+    { key: 'driver', label: 'Driver', value: (x) => driverOf(x)?.name ?? null, cell: driverCell },
+    { key: 'phone', label: 'Phone', value: (x) => { const d = driverOf(x); return d ? (d.localPhone ?? d.phone) : null; }, class: 'small nowrap', hideBelow: 1000 },
+    { key: 'track', label: 'Tracking', value: tracking, filter: 'select', hideBelow: 1200 },
+    { key: 'cap', label: 'Capacity (cases)', align: 'right', sortValue: (x) => x.capacityCases, value: (x) => fmtNum(x.capacityCases), cell: capCell },
+    { key: 'papers', label: 'Papers', value: (x) => x.documents?.map((d) => d.name).join(', ') || null, class: 'small', hideBelow: 1300 },
+    { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },
+    ...(canEdit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: truckActs, mobile: 'actions' as const }] : []),
+  ]);
+  function showTrucks(p: Provider) { tflt = { provider: [p.id] }; tq = ''; tab = 'trucks'; }
   const driverOf = (t: Truck) => (t.defaultDriverId ? lookup.driver(t.defaultDriverId) : undefined);
-  const inactiveCount = $derived(r.providers.filter((p) => p.active === false).length + r.trucks.filter((t) => t.active === false).length);
 
   // ---- provider form ----
   let pDlg = $state<HTMLDialogElement>();
@@ -86,45 +109,24 @@
   }
 </script>
 
-<div class="toolbar">
-  <label class="t-search"><Search size={16} /><input class="input" type="search" bind:value={q} placeholder="Provider, contact or truck" aria-label="Search providers and trucks" /></label>
-  <label class="field inline"><span class="sr-only">Kind</span><select class="select" bind:value={kind} aria-label="Kind of provider"><option value="">All kinds</option>{#each PROVIDER_KINDS as k}<option value={k.kind}>{k.label}</option>{/each}</select></label>
-  {#if inactiveCount}<label class="small chk"><input type="checkbox" bind:checked={showInactive} />Show deactivated ({inactiveCount})</label>{/if}
-  <span class="grow"></span>
-  {#if canEdit}<button class="btn btn-secondary" onclick={() => openTruck(null)}><Plus size={16} />Add truck</button><button class="btn btn-primary" onclick={() => openProvider(null)}><Plus size={16} />Add provider</button>{/if}
+<div class="bar">
+  <Tabs label="Providers and trucks" tabs={[{ key: 'providers', label: 'Providers', n: r.providers.length }, { key: 'trucks', label: 'Trucks', n: r.trucks.length }]} value={tab} onselect={(k) => (tab = k as typeof tab)} />
+  {#if canEdit}{#if tab === 'trucks'}<button class="btn btn-primary" onclick={() => openTruck(null, tflt.provider?.[0])}><Plus size={16} />Add truck</button>{:else}<button class="btn btn-primary" onclick={() => openProvider(null)}><Plus size={16} />Add provider</button>{/if}{/if}
 </div>
+{#if tab === 'providers'}
+  <DataTable id="md-providers" label="Transport providers" noun="providers" rows={r.providers} columns={provCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'name', dir: 'asc' }} filename="providers"
+    searchable searchPlaceholder="Provider, contact, phone…" bind:search={pq} bind:filters={pflt} emptyTitle="No provider matches" />
+{:else}
+  <DataTable id="md-trucks" label="Trucks" noun="trucks" rows={r.trucks} columns={truckCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'reg', dir: 'asc' }} filename="trucks"
+    searchable searchPlaceholder="Truck, trailer, driver…" bind:search={tq} bind:filters={tflt} emptyTitle="No truck matches" />
+{/if}
 
-<div class="stack">
-  {#each providers as pr (pr.id)}
-    {@const fleet = fleetOf(pr.id)}
-    <section class="card flush" class:off={pr.active === false}>
-      <header>
-        <div class="stack-xs">
-          <div class="row"><h3>{pr.name}</h3><Badge tone={kindTone[pr.kind ?? 'company']}>{kindLabel(pr.kind)}</Badge><Badge tone={pr.regular ? 'success' : 'neutral'}>{pr.regular ? 'Regular' : 'Non-regular'}</Badge>{#if pr.active === false}<Badge tone="danger">Deactivated</Badge>{/if}<span class="caption">{fleet.length} truck{fleet.length === 1 ? '' : 's'}</span></div>
-          <div class="small muted">{[pr.contactName, pr.phone, pr.email].filter(Boolean).join(' · ') || 'No contact details yet'}</div>
-          {#if pr.notes}<div class="caption">{pr.notes}</div>{/if}
-        </div>
-        {#if canEdit}<div class="row acts">
-          <button class="btn btn-ghost btn-sm" onclick={() => openTruck(null, pr.id)} disabled={pr.active === false}><Plus size={14} />Truck</button>
-          <button class="btn btn-ghost btn-sm" onclick={() => openProvider(pr)} aria-label="Edit {pr.name}"><Pencil size={14} />Edit</button>
-          <button class="btn btn-ghost btn-sm" onclick={() => toggleProvider(pr)} aria-label="{pr.active === false ? 'Reactivate' : 'Deactivate'} {pr.name}"><Power size={14} />{pr.active === false ? 'Reactivate' : 'Deactivate'}</button>
-        </div>{/if}
-      </header>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th class="num">#</th><th>Prime</th><th>Trailer</th><th>Driver</th><th>Phone</th><th>Tracking</th><th class="num">Capacity (cases)</th><th>Papers</th>{#if canEdit}<th><span class="sr-only">Actions</span></th>{/if}</tr></thead>
-        <tbody>{#each fleet as t, i (t.id)}{@const d = driverOf(t)}
-          <tr class:off={t.active === false}><td class="num">{t.fleetNo ?? i + 1}</td><td><strong>{t.reg}</strong>{#if t.active === false} <Badge tone="danger">off</Badge>{/if}</td><td>{t.trailer || '—'}</td>
-            <td>{#if d}{d.name}{:else}<Badge tone="warning">no driver — to confirm</Badge>{/if}</td>
-            <td class="small">{#if d}{d.localPhone ?? d.phone}{#if d.phoneNote}<div class="caption tbc">{d.phoneNote}</div>{/if}{:else}—{/if}</td>
-            <td>{#if d}{#if d.hasApp}<Badge tone="success">Driver app</Badge>{:else}<Badge tone="neutral">no app — SMS</Badge>{/if}{:else}—{/if}</td>
-            <td class="num">{fmtNum(t.capacityCases)}{#if t.note}<div class="caption tbc">{t.note}</div>{/if}</td>
-            <td class="small">{t.documents?.length ? t.documents.map((x) => x.name).join(', ') : '—'}</td>
-            {#if canEdit}<td><div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(t)} aria-label="Edit {t.reg}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleTruck(t)} aria-label="{t.active === false ? 'Reactivate' : 'Deactivate'} {t.reg}" title={t.active === false ? 'Reactivate' : 'Deactivate'}><Power size={14} /></button></div></td>{/if}</tr>
-        {:else}<tr><td colspan={canEdit ? 9 : 8} class="empty small">No trucks yet{#if canEdit && pr.active !== false} — <button class="btn btn-ghost btn-sm" onclick={() => openTruck(null, pr.id)}>add the first truck</button>{/if}</td></tr>{/each}</tbody>
-      </table></div>
-    </section>
-  {:else}<div class="card empty">No provider matches.</div>{/each}
-</div>
+{#snippet statusCell(x: { active?: boolean })}{#if x.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
+{#snippet trucksCell(p: Provider)}<button class="btn btn-ghost btn-sm" onclick={() => showTrucks(p)} aria-label="Trucks of {p.name}">{trucksOf(p.id)}</button>{/snippet}
+{#snippet driverCell(t: Truck)}{@const d = driverOf(t)}{#if d}{d.name}{:else}<span class="tbc">To confirm</span>{/if}{/snippet}
+{#snippet capCell(t: Truck)}{fmtNum(t.capacityCases)}{#if t.note}<div class="caption tbc">{t.note}</div>{/if}{/snippet}
+{#snippet provActs(p: Provider)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(null, p.id)} disabled={p.active === false}><Plus size={14} />Truck</button><button class="btn btn-ghost btn-sm" onclick={() => openProvider(p)} aria-label="Edit {p.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleProvider(p)} aria-label="{p.active === false ? 'Reactivate' : 'Deactivate'} {p.name}">{p.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}
+{#snippet truckActs(t: Truck)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(t)} aria-label="Edit {t.reg}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleTruck(t)} aria-label="{t.active === false ? 'Reactivate' : 'Deactivate'} {t.reg}">{t.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}
 
 <dialog class="sheet" bind:this={pDlg} aria-labelledby="pr-title">
   <form class="body stack" onsubmit={saveProvider}>
@@ -171,22 +173,13 @@
 </dialog>
 
 <style>
-  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-4); }
-  .toolbar .grow { flex: 1; }
-  .t-search { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); }
-  .t-search .input { width: min(280px, 60vw); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
   .chk { display: inline-flex; align-items: center; gap: var(--space-2); }
   .chkfield .chk { min-height: 40px; }
-  .acts { display: flex; gap: 2px; justify-content: flex-end; flex-wrap: wrap; }
-  header { align-items: flex-start; }
-  section.off, tr.off { opacity: 0.6; }
+  .acts { display: flex; gap: 2px; justify-content: flex-end; flex-wrap: nowrap; }
   .tbc { color: var(--warning); }
   .errs { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6); background: var(--danger-subtle); color: var(--danger); border-radius: var(--radius-md); font-weight: 600; }
   .doc { display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
   .wrap { flex-wrap: wrap; }
   .stack-xs { display: flex; flex-direction: column; gap: 4px; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  /* V3-6: keep the hidden header labels inside the table scroller (they widened the page in Safari) */
-  .table-wrap { position: relative; }
-  .field.inline { margin: 0; }
 </style>

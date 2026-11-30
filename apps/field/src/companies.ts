@@ -9,10 +9,10 @@ const FALL: Record<string, { name: string; short: string; primary: string; accen
 };
 export function company(entityId?: string | null) {
   if (!entityId) return null;
-  const e = lookup.entity(entityId) as ({ code: string; name: string; shortName?: string; colors?: { primary: string; accent: string } } | undefined);
+  const e = lookup.entity(entityId) as ({ code: string; logo?: string; name: string; shortName?: string; colors?: { primary: string; accent: string } } | undefined);
   const code = (e?.code ?? ID_CODE[entityId] ?? 'BTW').toUpperCase();
   const f = FALL[code] ?? FALL.BTW;
   const dir = `/entities/${code.toLowerCase()}/`;
   const pick = (n: string) => Object.entries(files).find(([p]) => p.includes(dir) && p.endsWith(n))?.[1];
-  return { id: entityId, code, name: e?.name ?? f.name, short: e?.shortName ?? f.short, primary: e?.colors?.primary ?? f.primary, accent: e?.colors?.accent ?? f.accent, mark: pick('mark-128.png'), logo: pick('logo-480w.png') };
+  return { id: entityId, code, name: e?.name ?? f.name, short: e?.shortName ?? f.short, primary: e?.colors?.primary ?? f.primary, accent: e?.colors?.accent ?? f.accent, mark: e?.logo ?? pick('mark-128.png'), logo: e?.logo ?? pick('logo-480w.png') };
 }

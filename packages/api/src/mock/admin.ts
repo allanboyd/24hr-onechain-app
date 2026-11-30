@@ -25,13 +25,16 @@ export async function saveEntity(c: Ctx, id: ID | null, input: Partial<EntityInp
     c.ensure(); canStatic(c);
     const cur = id ? seed.entities.find((e) => e.id === id) : null;
     if (id && !cur) throw c.httpErr('Company not found', 404);
-    const v = { code: cur?.code, name: cur?.name, shortName: cur?.shortName, poPrefix: cur?.poPrefix, address: cur?.address, phones: cur?.phones, email: cur?.email, website: cur?.website, tagline: cur?.tagline, reportingCurrency: cur?.reportingCurrency, active: cur?.active ?? true, ...input } as Partial<EntityInput>;
+    const v = { code: cur?.code, name: cur?.name, shortName: cur?.shortName, poPrefix: cur?.poPrefix, address: cur?.address, phones: cur?.phones, email: cur?.email, website: cur?.website, tagline: cur?.tagline, reportingCurrency: cur?.reportingCurrency, active: cur?.active ?? true, logo: cur?.logo, footerLine: cur?.footerLine, kraPin: cur?.kraPin, registrationNo: cur?.registrationNo, registeredOffice: cur?.registeredOffice, colors: cur?.colors, ...input } as Partial<EntityInput>;
     const errs = SD.validateEntity(v, seed.entities, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
     const code = v.code!.trim().toUpperCase();
     const base = cur ?? { ...seed.entities[0], id: `e-${code.toLowerCase()}`, logoKey: code.toLowerCase(), colors: { primary: '#334155', accent: '#0EA5E9', ink: '#0F172A' }, letterhead: { header: '', footer: '' }, kraPin: 'to confirm', registrationNo: 'to confirm', registeredOffice: 'to confirm', footerLine: '' };
-    const x: Entity = { ...base, code, name: v.name!.trim(), shortName: (v.shortName ?? '').trim() || code, poPrefix: (v.poPrefix || `${code}-PO`).trim().toUpperCase(), address: v.address ?? [], phones: v.phones ?? [], email: (v.email ?? '').trim(), website: v.website, tagline: (v.tagline ?? '').trim(), reportingCurrency: v.reportingCurrency ?? 'USD', active: v.active !== false };
+    const x: Entity = { ...base, code, name: v.name!.trim(), shortName: (v.shortName ?? '').trim() || code, poPrefix: (v.poPrefix || `${code}-PO`).trim().toUpperCase(), address: v.address ?? [], phones: v.phones ?? [], email: (v.email ?? '').trim(), website: v.website, tagline: (v.tagline ?? '').trim(), reportingCurrency: v.reportingCurrency ?? 'USD', active: v.active !== false, ...SD.entityExtras(v, cur) };
     m.db.entityEdits = upsert(m.db.entityEdits, x); m.applyMasterEdits();
     if (!c.ALL_ENTITIES.includes(x.id)) c.ALL_ENTITIES.push(x.id);
+    // FX-8: whoever adds a company works in it at once; directors and the administrator reach every company
+    if (!cur) for (const u of c.allUsers()) if (R.fullAccess(u.roles) || u.id === c.current!.id) { if (!u.entityIds.includes(x.id)) u.entityIds = [...u.entityIds, x.id]; if (!u.allowedEntityIds.includes(x.id)) u.allowedEntityIds = [...u.allowedEntityIds, x.id]; }
+    if (!cur && !c.current!.allowedEntityIds.includes(x.id)) c.current!.allowedEntityIds = [...c.current!.allowedEntityIds, x.id];
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/entities${cur ? `/${x.id}` : ''}`, { recordType: 'entity', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
     return c.commit(x);
 }

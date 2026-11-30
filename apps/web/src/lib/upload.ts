@@ -15,3 +15,19 @@ export async function uploadPhoto(file: File, max = 1400): Promise<{ id: string;
   const f = await files.upload({ kind, name: file.name, contentType: type, dataBase64: dataUrl.replace(/^data:[^,]+,/, '') });
   return { id: f.id, url: f.url, name: file.name };
 }
+
+/** FX-7: a company logo as a small data URL kept with the record (transparent pictures stay transparent). */
+export async function logoDataUrl(file: File): Promise<string> {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Choose a PNG, JPG or WebP picture.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('This picture could not be opened.')); i.src = url; });
+    for (const max of [480, 320, 200, 128]) {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      const out = c.toDataURL('image/png'); if (out.length <= 160_000) return out;
+    }
+    throw new Error('This picture is too detailed for a logo. Choose a simpler one.');
+  } finally { URL.revokeObjectURL(url); }
+}

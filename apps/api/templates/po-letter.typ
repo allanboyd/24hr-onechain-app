@@ -3,7 +3,8 @@
 #import "/letterhead.typ": stationery, legal-line
 #let d = json("/data.json")
 #let lh = d.at("lh", default: none)
-#let primary = if lh != none { rgb(lh.colors.primary) } else { rgb("#062953") }
+#let plain = d.at("plain", default: none)
+#let primary = if lh != none { rgb(lh.colors.primary) } else if plain != none { rgb(plain.primary) } else { rgb("#062953") }
 #let ink = if lh != none { rgb(lh.colors.ink) } else { rgb("#B83A00") }
 #let sunken = rgb("#EEF1F6")
 #let info = [#d.ref #if d.version != none [· version #d.version] · BTW Supply Chain]
@@ -20,11 +21,11 @@
      #if d.entity.address != none [#d.entity.address \ ]
      #if d.entity.phone != none [#d.entity.phone \ ]
      #if d.entity.email != none [#d.entity.email]])
-  v(0.25cm); line(length: 100%, stroke: 2pt + rgb("#FE7514")); v(0.6cm)
+  v(0.25cm); line(length: 100%, stroke: 2pt + if plain != none { rgb(plain.accent) } else { rgb("#FE7514") }); v(0.6cm)
 }
 
 #grid(columns: (1fr, auto), align: (left + bottom, right + bottom),
-  if lh != none { legal-line(lh) } else [],
+  if lh != none { legal-line(lh) } else if plain != none { legal-line(plain) } else [],
   d.date)
 #v(0.35cm)
 #if d.addressedTo.section != none [#d.addressedTo.section \ ]

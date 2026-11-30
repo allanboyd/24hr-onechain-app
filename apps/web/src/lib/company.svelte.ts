@@ -6,7 +6,8 @@ import { router } from '@btw/ui';
 import { companyBrand } from './companies';
 
 export const GROUP = 'group';
-export const company = $state<{ active: string; user: string }>({ active: '', user: '' });
+/** `rev` goes up when a company's record changes (name, logo), so the shell draws it again. */
+export const company = $state<{ active: string; user: string; rev: number }>({ active: '', user: '', rev: 0 });
 
 const GROUP_ROLES = ['director', 'admin'];
 /** Directors and admins may see every company and the combined group view. */
