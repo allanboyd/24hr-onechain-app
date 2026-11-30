@@ -1,5 +1,4 @@
-// Shared dashboard period chips. Every Home tab (and the directors' Today view) starts on the last 30 days, so a
-// fresh demo or a quiet morning never opens on empty panels (docs/19 D2).
+// Shared dashboard period chips. Home opens on Today (client, 30 Nov); the reports start on the last 30 days.
 export const DAY = 864e5;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export function utcDay(ms = Date.now()) {
@@ -9,6 +8,7 @@ export function utcDay(ms = Date.now()) {
 
 export type PeriodKey = 'today' | '7' | '30' | 'month' | 'last-month' | '90' | 'ytd' | 'custom';
 export const DEFAULT_PERIOD: PeriodKey = '30';
+export const HOME_PERIOD: PeriodKey = 'today';
 
 export const PERIODS: { key: PeriodKey; label: string; short: string; range: () => [number, number] }[] = [
   { key: 'today', label: 'Today', short: 'Today', range: () => { const a = utcDay(); return [a, a]; } },

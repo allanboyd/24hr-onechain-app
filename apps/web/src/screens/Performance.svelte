@@ -14,7 +14,7 @@
   let { user: _user }: { params?: any; user: User } = $props();
 
   const PERIODS = [['last-30', 'Last 30 days'], ['last-90', 'Last 90 days'], ['this-quarter', 'This quarter'], ['last-quarter', 'Last quarter'], ['ytd', 'Year to date'], ['last-12m', 'Last 12 months']] as const;
-  const LEVELS: [PerfLevel, string][] = [['product', 'Product'], ['warehouse', 'Warehouse'], ['company', 'Company (BTW, Nihna, Kivu)'], ['receiving', 'Receiving company (Asie, Yonas)'], ['business', 'Whole business']];
+  const LEVELS: [PerfLevel, string][] = [['product', 'Product'], ['warehouse', 'Warehouse'], ['company', 'Company (BTW, Nihna, Kivu)'], ['receiving', 'Received by (Asie, Yonas)'], ['business', 'Whole business']];
   let period = $state<(typeof PERIODS)[number][0]>('last-90');
   let level = $state<PerfLevel>('product');
   let warehouseId = $state('');

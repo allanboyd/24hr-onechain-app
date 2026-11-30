@@ -6,7 +6,7 @@ import { amount, canSetCreditDays, fxFor, paymentError, saleBalance, cleanClient
 import { fxRates } from './companies';
 import { canSell, seesPrices, seesShipment } from '@btw/api/access';
 import { sellingPriceFor } from '@btw/api/money';
-import { maySell, ownSaleError, sellsOwnOnly } from '@btw/api/rules';
+import { maySell, ownSaleError, saleKindError, sellsOwnOnly } from '@btw/api/rules';
 import { landedCostMap } from '@btw/api/landed';
 import { casesInTransit, casesOnHand, clientFigures, fleetFigures, owedByCustomers, stockValue } from '@btw/api/metrics';
 import type { Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, Sale } from '@btw/api/types';
@@ -179,6 +179,7 @@ export class StockService {
     if (!Array.isArray(input.lines) || !input.lines.length || input.lines.some((l) => !Number.isInteger(l?.qty) || l.qty <= 0)) fail('Each line needs a whole number of cases above zero');
     if (input.lines.some((l) => !(Number(l.price) >= 0))) fail('Price must be a number ≥ 0');
     if (input.paid !== undefined && !(Number(input.paid) >= 0)) fail('Paid amount must be ≥ 0');
+    { const bad = saleKindError(input.kind); if (bad) fail(bad, 422); }
     if (override && !has(p, 'director', 'admin') && !isGlobal(p)) forbidden('Only a director can sell above stock');
     const entityId = writeEntity(p, typeof input.entityId === 'string' ? input.entityId : undefined);
     const cp = input.counterpartyEntityId;

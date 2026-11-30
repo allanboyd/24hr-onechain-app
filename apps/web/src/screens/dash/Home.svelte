@@ -9,7 +9,7 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Board from './Board.svelte';
   import Filters from './Filters.svelte';
-  import { DEFAULT_PERIOD, datesOf } from './period';
+  import { HOME_PERIOD, datesOf } from './period';
   import { topicsFor } from './reports';
   let { user }: { user: User } = $props();
 
@@ -19,7 +19,7 @@
   const analysisKeys = $derived(home.filter((k) => dashDef(k)?.analysis));
   const panelKeys = $derived(home.filter((k) => !dashDef(k)?.analysis));
   const topics = $derived(home.length ? [] : topicsFor(user, groupView));
-  let filter = $state<DashFilter>(datesOf(DEFAULT_PERIOD));
+  let filter = $state<DashFilter>(datesOf(HOME_PERIOD));
   let options = $state<DashResponse['options'] | null>(null);
   const hour = new Date().getHours();
 </script>
@@ -38,10 +38,10 @@
 </div>
 
 {#if home.includes('director-today')}
-  <Filters bind:filter {options} money={director} />
+  <Filters bind:filter {options} start={HOME_PERIOD} money={director} />
   {#await import('./today/Today.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
 {:else if home.length}
-  <Filters bind:filter {options} money={director} />
+  <Filters bind:filter {options} start={HOME_PERIOD} money={director} />
   {#if panelKeys.length}<Board keys={panelKeys} {filter} onload={(r) => (options = r.options)} />{/if}
   {#if analysisKeys.length}{#await import('./Analysis.svelte') then An}<An.default keys={analysisKeys} {filter} {user} />{/await}{/if}
 {:else if topics.length}

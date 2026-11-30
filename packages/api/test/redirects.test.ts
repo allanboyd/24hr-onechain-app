@@ -68,7 +68,7 @@ const hrefsIn = (from: string, to: string) => {
 // V3-17: one sidebar in process order (no Operations / Management switch); every report is on Reports & analytics
 const ops = hrefsIn('export const nav', 'const HIDDEN');
 const mgmt = REPORTS.filter((r) => r.href.startsWith('#/management/')).map((r) => r.href.slice(1));
-const OPS = ['/', '/period-plans', '/pos', '/trucks', '/shipments', '/re-exports', '/stock', '/warehouse-expenses', '/sales', '/dashboards', '/master', '/system/alerts'];
+const OPS = ['/', '/period-plans', '/pos', '/trucks', '/shipments', '/re-exports', '/transport-costs', '/stock', '/warehouse-expenses', '/sales', '/dashboards', '/master', '/system/alerts'];
 ok(JSON.stringify(ops) === JSON.stringify(OPS), `one sidebar in process order (${ops.length})`, ops);
 ok(mgmt.length === 7 && mgmt.every((h) => isRoute(h)), `reports: the 7 Management pages, all routes (${mgmt.length})`, mgmt);
 ok(REPORTS.every((r) => isRoute(r.href)), 'every report is a route');
@@ -92,8 +92,9 @@ for (const role of ['director', 'admin', 'planner', 'truck_planner', 'loader', '
 ok(reportsFor({ roles: ['director'] } as User, true).some((r) => r.key === 'companies') && !reportsFor({ roles: ['planner'] } as User, true).some((r) => r.key === 'companies'), 'Companies: directors, Group view only');
 // pages taken out of the menu keep their access rule (HIDDEN), or anyone could open them by address
 const hidden = nav.slice(nav.indexOf('const HIDDEN'), nav.indexOf('const visible'));
-for (const [seg, rule] of [['performance', "'performance'"], ['selling-prices', "'selling-prices'"], ['transport-costs', "['finance', 'transport-fees']"]])
+for (const [seg, rule] of [['performance', "'performance'"], ['selling-prices', "'selling-prices'"]])
   ok(hidden.includes(`${seg.includes('-') ? `'${seg}'` : seg}: ${rule}`) && !ops.includes(`/${seg}`) && isRoute(`/${seg}`), `${seg}: off the menu, still a route, access rule kept`);
+ok(/'#\/transport-costs'[^\n]*feature: \['finance', 'transport-fees'\]/.test(nav), 'FX-5: Transport costs is in the menu with its access rule');
 for (const r of RETIRED.concat(['/integrations'])) ok(![...ops, ...mgmt].includes(r), `sidebar has no ${r}`);
 for (const h of [...ops, ...mgmt]) ok(isRoute(h), `sidebar ${h} is a route`);
 

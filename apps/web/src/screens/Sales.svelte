@@ -196,7 +196,7 @@
   }
 </script>
 
-<PageHeader overline="Stock & sales" title="Sales" description="Cash, credit and batch sales from our warehouses." analysis={own ? undefined : 'sales'}
+<PageHeader overline="Stock & sales" title="Sales" description="Cash and credit sales from our warehouses." analysis={own ? undefined : 'sales'}
   info="Stock reduces when a sale is saved. Amounts are in USD at the approved month rate; in the Group view sales between our own companies are left out of the figures. Returns and credit notes that restore stock come in a later release.">
   {#snippet secondary()}<ExportMenu name="sales" rows={exportRows} />{/snippet}
   {#snippet primary()}<ActionInCompany label="New sale" what="sale" feature={['sales', 'sales.own']} intent="new-sale" onclick={openNew} />{/snippet}
@@ -264,7 +264,7 @@
       <label class="field"><span>Warehouse</span><select class="select" bind:value={wh} onchange={changeWh}>{#each warehouses as w}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select></label>
       <label class="field"><span>Client</span><input class="input" bind:value={customer} list="clients" autocomplete="off" aria-describedby="client-hint" />
         <small id="client-hint" class="caption" class:warn={!!offDuty}>{#if offDuty}{offDuty.name} is deactivated{:else if picked}{picked.termsDays === 0 ? 'Pays at once' : `${picked.termsDays} credit days`}{:else if customer.trim().length >= 1}New client: added with {TERMS_DAYS} credit days{:else}Pick or type a client{/if}</small></label>
-      <label class="field"><span>Type</span><select class="select" bind:value={kind}><option>Cash</option><option>Credit</option>{#if !own}<option>Batch</option>{/if}</select></label>
+      <label class="field"><span>Type</span><select class="select" bind:value={kind}><option>Cash</option><option>Credit</option></select></label>
     </div>
     <datalist id="clients">{#each pickable as c (c.id)}<option value={c.name}></option>{/each}</datalist>
     <div class="table-wrap"><table class="table">
@@ -292,7 +292,7 @@
     </div>
     {#if fullAccess(user.roles)}<label class="row small"><input type="checkbox" bind:checked={override} /> Override stock check (authorised, logged)</label>{/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
-    {#if own}<p class="caption">Only products in stock at this warehouse are offered. The price is set by the directors.{#if lines.some((l) => l.qty > 0 && !l.price)} <strong>A product without a price cannot be sold: ask a director to set it.</strong>{/if}</p>{:else}<p class="caption">Only SKUs with stock at this warehouse are offered. Default price = the directors' selling price (Selling prices), else the price list × 1.35; changes need permission. Stock reduces automatically on save. {#if kind === 'Batch'}Batch sale terms are still to be confirmed.{/if}</p>{/if}
+    {#if own && lines.some((l) => l.qty > 0 && !l.price)}<p class="caption warn">A product without a price cannot be sold: ask a director to set it.</p>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Record sale</button></div>
   </form>
 </dialog>

@@ -12,6 +12,15 @@
   import { expenseTiles, infoOf } from '../lib/tiles';
   import WarehouseCashTab from '../components/WarehouseCashTab.svelte';
   import ExportMenu from '../components/ExportMenu.svelte';
+  import Boxes from '@lucide/svelte/icons/boxes';
+  import House from '@lucide/svelte/icons/house';
+  import PackageX from '@lucide/svelte/icons/package-x';
+  import Paperclip from '@lucide/svelte/icons/paperclip';
+  import PencilLine from '@lucide/svelte/icons/pencil-line';
+  import Truck from '@lucide/svelte/icons/truck';
+  import Users from '@lucide/svelte/icons/users';
+  import Zap from '@lucide/svelte/icons/zap';
+  import X from '@lucide/svelte/icons/x';
   import Plus from '@lucide/svelte/icons/plus';
   import SearchX from '@lucide/svelte/icons/search-x';
   import { attempt, watch } from '../lib/load.svelte';
@@ -42,7 +51,8 @@
     ]);
   }, () => [f.values.wh, f.values.cat, f.values.from, f.values.to, f.values.show]);
   const usd = (n: number) => `USD ${fmtNum(n)}`;
-  const catList = WAREHOUSE_EXPENSE_CATEGORIES;
+  const catList = WAREHOUSE_EXPENSE_CATEGORIES.filter((c) => c !== 'Other');
+  const CAT_ICON: Record<string, typeof Truck> = { Offloading: Truck, Storage: Boxes, Salary: Users, Rent: House, Utilities: Zap, 'Damaged goods': PackageX };
   // docs/18: strip figures from the registry
   const fig = $derived(expenseTiles(recent ?? []));
   const tiles = $derived<SummaryTile[]>([
@@ -111,20 +121,31 @@
 {:else}
 {#if form}
   <section class="card form-card" aria-label={form.id ? 'Edit expense' : 'New expense'}>
-    <h2 class="h4">{form.id ? 'Edit expense' : 'New expense'}</h2>
-    <div class="form-grid">
+    <header class="fh"><h2>{form.id ? 'Edit expense' : 'New expense'}</h2><button type="button" class="btn btn-ghost btn-sm" aria-label="Close" onclick={() => (form = null)}><X size={18} aria-hidden="true" /></button></header>
+    <fieldset class="cats"><legend>What was it for?</legend>
+      {#each catList as c (c)}{@const Icon = CAT_ICON[c]}
+        <label class="cat" class:on={form.category === c}><input type="radio" name="wh-exp-cat" value={c} bind:group={form.category} /><Icon size={18} aria-hidden="true" /><span>{c}</span></label>
+      {/each}
+      {#if form.category === 'Other'}
+        <!-- svelte-ignore a11y_autofocus -->
+        <span class="cat on typed"><PencilLine size={18} aria-hidden="true" /><input bind:value={form.detail} maxlength="80" aria-label="Type the expense" placeholder="Type the expense" autocomplete="off" autofocus /></span>
+      {:else}
+        <label class="cat"><input type="radio" name="wh-exp-cat" value="Other" bind:group={form.category} /><PencilLine size={18} aria-hidden="true" /><span>Other</span></label>
+      {/if}
+    </fieldset>
+    <div class="grid">
+      <div class="field"><label class="label" for="wh-exp-amount">Amount</label>
+        <div class="money"><input id="wh-exp-amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" bind:value={form.amount} /><select aria-label="Currency" bind:value={form.currency}>{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select></div></div>
       <label class="field"><span>Warehouse</span><select class="select" bind:value={form.warehouseId}>{#each mine as x (x.id)}<option value={x.id}>{lookup.warehouse(x.id)?.name}</option>{/each}</select></label>
       <label class="field"><span>Date</span><input class="input" type="date" max={today} bind:value={form.date} /></label>
-      <label class="field"><span>Category</span><select class="select" bind:value={form.category}>{#each catList as c}<option value={c}>{c}</option>{/each}</select></label>
-      {#if form.category === 'Other'}<label class="field"><span>What was it?</span><input class="input" bind:value={form.detail} maxlength="80" placeholder="For example generator fuel" autocomplete="off" /></label>{/if}
-      <label class="field"><span>Amount</span><input class="input num" type="number" min="0" step="0.01" inputmode="decimal" bind:value={form.amount} /></label>
-      <label class="field"><span>Currency</span><select class="select" bind:value={form.currency}>{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select></label>
-      <label class="field"><span>Reference (invoice, receipt no.)</span><input class="input" bind:value={form.reference} maxlength="200" /></label>
-      <label class="field wide"><span>Note</span><input class="input" bind:value={form.note} maxlength="1000" placeholder="What it was for" /></label>
-      <label class="field"><span>Receipt photo (optional)</span><input class="input" type="file" accept="image/*,application/pdf" onchange={photo} />{#if form.receipt}<span class="caption">Attached: {form.receipt.name}</span>{/if}</label>
+      <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} maxlength="200" placeholder="Invoice or receipt no." autocomplete="off" /></label>
+      <label class="field wide"><span>Note</span><input class="input" bind:value={form.note} maxlength="1000" placeholder="Anything to remember" autocomplete="off" /></label>
+      <div class="field"><span class="label">Receipt</span>
+        {#if form.receipt}<div class="file has"><Paperclip size={16} aria-hidden="true" /><span class="fname">{form.receipt.name}</span><button type="button" class="btn btn-ghost btn-sm" aria-label="Remove the receipt" onclick={() => (form!.receipt = null)}><X size={16} aria-hidden="true" /></button></div>
+        {:else}<label class="file"><Paperclip size={16} aria-hidden="true" /><span>{busy ? 'Uploading' : 'Add a photo or PDF'}</span><input type="file" accept="image/*,application/pdf" onchange={photo} /></label>{/if}</div>
     </div>
     {#if err}<p class="error small" role="alert">{err}</p>{/if}
-    <div class="row"><button class="btn btn-primary" disabled={busy} onclick={save}>{form.id ? 'Save changes' : 'Record expense'}</button><button class="btn btn-ghost" onclick={() => (form = null)}>Cancel</button></div>
+    <footer class="ff"><button type="button" class="btn btn-ghost" onclick={() => (form = null)}>Cancel</button><button type="button" class="btn btn-primary" disabled={busy} onclick={save}>{form.id ? 'Save changes' : 'Record expense'}</button></footer>
   </section>
 {/if}
 
@@ -143,17 +164,42 @@
 
 {/if}
 
-{#snippet catCell(x: WarehouseExpense)}{x.category}{#if x.detail}<div class="caption">{x.detail}</div>{/if}{/snippet}
+{#snippet catCell(x: WarehouseExpense)}{#if x.detail}{x.detail}<div class="caption">{x.category}</div>{:else}{x.category}{/if}{/snippet}
 {#snippet dateCell(x: WarehouseExpense)}{fmtDate(x.date)}{/snippet}
 {#snippet refCell(x: WarehouseExpense)}{x.reference ?? ''}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
 {#snippet receiptCell(x: WarehouseExpense)}{#if x.receipt}{#if x.receipt.url}<a href={x.receipt.url} target="_blank" rel="noopener">{x.receipt.name}</a>{:else}{x.receipt.name}{/if}{:else}<span class="caption">-</span>{/if}{/snippet}
 {#snippet actCell(x: WarehouseExpense)}{#if canEditExpense(me, x)}<button class="btn btn-ghost btn-sm" onclick={() => edit(x)}>Edit</button><button class="btn btn-ghost btn-sm" onclick={() => remove(x)}>Remove</button>{/if}{/snippet}
 
 <style>
-  .form-card { margin-bottom: var(--space-4); display: grid; gap: var(--space-3); }
-  .wide { grid-column: span 2; }
+  .form-card { margin-bottom: var(--space-4); display: grid; gap: var(--space-5); }
+  .fh { display: flex; align-items: center; justify-content: space-between; } .fh h2 { font-size: var(--fs-h4); margin: 0; }
+  .cats { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-2); }
+  .cats legend { padding: 0; margin-bottom: var(--space-2); font-size: var(--fs-label); font-weight: 600; }
+  .cat { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); font-weight: 600; cursor: pointer; min-width: 0; position: relative; }
+  .cat :global(svg) { flex: none; color: var(--text-muted); }
+  .cat:hover { background: var(--surface-sunken); }
+  .cat.on { border-color: var(--primary); background: var(--primary-subtle); box-shadow: inset 0 0 0 1px var(--primary); } .cat.on :global(svg) { color: var(--link); }
+  .cat input[type='radio'] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .cat:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .cat:last-child { grid-column: span 2; }
+  .cat span { line-height: 1.2; }
+  .typed { cursor: text; } .typed input { flex: 1; min-width: 0; height: 46px; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
+  .typed input::placeholder { color: var(--text-muted); font-weight: 400; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+  .wide { grid-column: span 3; }
+  .money { display: flex; height: var(--control-md); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
+  .money:focus-within { outline: 2px solid var(--focus-ring); border-color: transparent; }
+  .money input { flex: 1; min-width: 0; border: 0; padding: 0 var(--space-3); background: none; color: var(--text); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; outline: none; }
+  .money select { flex: none; border: 0; border-left: 1px solid var(--border); padding: 0 var(--space-2); background: var(--surface-sunken); color: var(--text); font: inherit; font-weight: 600; outline: none; cursor: pointer; }
+  .file { display: flex; align-items: center; gap: var(--space-2); height: var(--control-md); padding: 0 var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); color: var(--text-muted); cursor: pointer; position: relative; min-width: 0; }
+  .file:hover { background: var(--surface-sunken); color: var(--text); } .file:has(input:focus-visible) { outline: 2px solid var(--focus-ring); }
+  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; } .file.has { border-style: solid; color: var(--text); cursor: default; }
+  .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ff { display: flex; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
   .error { color: var(--danger); }
   .dt-date { display: inline-flex; align-items: center; gap: 6px; }
   .dt-date .input { height: var(--control-sm); width: auto; border-radius: 999px; }
-  @media (max-width: 640px) { .wide { grid-column: auto; } }
+  @media (max-width: 1300px) { .cats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 1000px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wide { grid-column: auto; } }
+  @media (max-width: 640px) { .grid { grid-template-columns: minmax(0, 1fr); } .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ff > * { flex: 1; justify-content: center; } }
 </style>

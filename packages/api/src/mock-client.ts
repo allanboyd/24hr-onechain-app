@@ -657,6 +657,7 @@ export const sales = {
   async list(warehouseId?: ID) { ensure(); if (!current || !R.maySell(current.roles)) return wait([] as Sale[]); return wait(m.db.sales.filter((s) => inScope(s.entityId) && seesWh(s.warehouseId) && (!warehouseId || s.warehouseId === warehouseId)).slice(-200).reverse()); },
   async create(input: Omit<Sale, 'id' | 'ref' | 'status' | 'entityId'> & { entityId?: ID }, override = false) {
     ensure(); if (!A.canSell(me(), input.warehouseId)) throw forbid('You can sell from your own warehouses only');
+    { const bad = R.saleKindError(input.kind); if (bad) throw httpErr(bad, 422); }
     const entityId = writeEntity(input.entityId);
     if (current && R.sellsOwnOnly(current.roles)) {
       const { sellingPriceFor } = await import('./money');

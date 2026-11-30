@@ -8,10 +8,10 @@
   import { STATUS, statusInk } from './status';
   import { wrapLabel } from './labels';
   export interface GroupSeries { name: string; values: (number | null)[]; slot?: number; ink?: Ink }
-  let { categories, series, format = compact, tolerance = 0.005, unit = '', height = 300, label, filename = 'grouped', gaps = true, onselect }: {
+  let { categories, series, format = compact, tolerance = 0.005, unit = '', height = 300, label, filename = 'grouped', gaps = false, onselect }: {
     categories: string[]; series: GroupSeries[]; format?: (n: number) => string;
     /** gap within this share counts as on track (default 0.5 %) */ tolerance?: number; /** e.g. "cases" */ unit?: string;
-    height?: number; label: string; filename?: string; /** label the gap between the first and last series */ gaps?: boolean; onselect?: (category: string, series: string) => void;
+    height?: number; label: string; filename?: string; /** label the gap between the first and last series (off: the client found the labels noisy, FX-2) */ gaps?: boolean; onselect?: (category: string, series: string) => void;
   } = $props();
 
   function tick(c: string): string {
