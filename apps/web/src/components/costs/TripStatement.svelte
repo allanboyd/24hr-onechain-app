@@ -45,14 +45,18 @@
 
 <section class="sec" aria-label="Cost to bring the goods">
   <div class="overline">Cost to bring the goods to the warehouse (USD)</div>
-  <table class="table">
+  {#if trip.shipment.grn}<div class="small">GRN number <strong>{trip.shipment.grn}</strong></div>{/if}
+  <div class="scroll"><table class="table st">
+    {#if s.items.length}<thead><tr><th>Cost</th><th class="num">Quantity</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>{/if}
     <tbody>
-      <tr><td>Transport, agreed</td><td class="num">{s.recorded ? m(s.agreedUsd) : '-'}</td></tr>
-      {#each s.other as o (o.kind)}<tr><td>{o.kind}{#if o.paidUsd} <span class="caption">paid {m(o.paidUsd)}</span>{/if}</td><td class="num">{m(o.amountUsd)}</td></tr>{/each}
-      {#if !s.other.length}<tr><td class="caption">No other trip costs recorded</td><td class="num">-</td></tr>{/if}
+      {#each s.items as x (x.id)}<tr><td>{x.item}{#if x.currency !== 'USD'}<span class="caption ref">{x.currency} {m(x.amount)}</span>{/if}</td><td class="num">{fmtNum(x.qty, Number.isInteger(x.qty) ? 0 : 2)}</td><td class="num">{m(x.unitPrice)}</td><td class="num">{m(x.amountUsd)}</td></tr>{/each}
+      {#each s.other as o (o.kind)}<tr><td colspan="3">{o.kind}{#if o.paidUsd} <span class="caption">paid {m(o.paidUsd)}</span>{/if}</td><td class="num">{m(o.amountUsd)}</td></tr>{/each}
+      {#if !s.other.length && !s.items.length}<tr><td class="caption" colspan="3">No other trip costs recorded</td><td class="num">-</td></tr>{/if}
+      <tr><td colspan="3"><strong>Total costs</strong></td><td class="num"><strong>{m(s.otherUsd)}</strong></td></tr>
+      <tr><td colspan="3">Transport, agreed</td><td class="num">{s.recorded ? m(s.agreedUsd) : '-'}</td></tr>
     </tbody>
-    <tfoot><tr><td><strong>Total</strong></td><td class="num"><strong>{m(s.totalUsd)}</strong></td></tr></tfoot>
-  </table>
+    <tfoot><tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>{m(s.totalUsd)}</strong></td></tr></tfoot>
+  </table></div>
 </section>
 
 <style>

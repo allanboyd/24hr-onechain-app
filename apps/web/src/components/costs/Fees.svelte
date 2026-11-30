@@ -60,7 +60,7 @@
 {#snippet acts(r: TransportFeeRow)}
   {@const x = refOfFee(r)}
   {#if canExpense && canSetPrice(x)}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); onact('price', r.shipmentId); }}>{r.status === 'Not recorded' ? 'Agreed price' : 'Correct price'}</button>{/if}
-  {#if canExpense}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); onact('expense', r.shipmentId); }}>Expense</button>{/if}
+  {#if canExpense}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); onact('expense', r.shipmentId); }}>Costs</button>{/if}
   {#if canPay && canPayTrip(x)}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); onact('pay', r.shipmentId); }}>Pay</button>{/if}
 {/snippet}
 

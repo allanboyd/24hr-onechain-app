@@ -66,7 +66,6 @@
     err = await attempt(async () => {
       const r = await withUnusualConfirm(async (confirmUnusual) => {
         if (kind === 'price') return finance.setAgreedPrice(t.shipmentId, { amount: amt, currency, docRef: docRef.trim() || undefined, confirmUnusual });
-        if (kind === 'expense') return finance.addCost({ shipmentId: t.shipmentId, legId: legId || undefined, kind: cost, amount: amt, currency, docRef: docRef.trim() || undefined, entityId: t.entityId, confirmUnusual });
         return finance.pay(t.shipmentId, payCost!.id, amt, docRef.trim(), PAY_THRESHOLD, { confirmUnusual, kind: payKind, method, paidOn, clearedOn: clearedOn || undefined });
       });
       saved = !!r;
@@ -93,10 +92,6 @@
       <p class="muted small"><span class="mono">{trip.ref}</span> · {truckReg(trip.truckId)} · {companyLabel(trip.entityId)}
         {#if trip.agreed} · agreed {trip.agreed.currency} {fmtNum(trip.agreed.amount, 2)}{/if}{#if trip.balanceUsd !== null} · balance USD {fmtNum(trip.balanceUsd, 2)}{/if}</p>
       <div class="form-grid">
-        {#if kind === 'expense'}
-          <label class="field"><span>Expense</span><select class="select" bind:value={cost}>{#each EXPENSE_KINDS as x}<option value={x}>{x}</option>{/each}</select></label>
-          <label class="field"><span>Leg</span><select class="select" bind:value={legId}>{#each trip.legs as l (l.id)}<option value={l.id}>Leg {l.seq} · {routeName(l.routeId)}</option>{/each}</select></label>
-        {/if}
         {#if kind === 'pay'}
           <label class="field"><span>Against cost</span><select class="select" bind:value={costId}>{#each trip.costs as c (c.id)}<option value={c.id}>{c.kind} · {c.currency} {fmtNum(c.amount, 2)}</option>{/each}</select></label>
         {/if}

@@ -732,6 +732,7 @@ export const finance = {
   /** docs/12 A-04: the agreed transport price of a loaded truck, recorded after loading (Testfie, directors). Creates the
    *  Transport cost line of the trip, or corrects it while nothing has been paid against it. */
   async setAgreedPrice(shipmentId: ID, input: { amount: number; currency?: import('./types').Currency; docRef?: string; confirmUnusual?: boolean }) { ensure(); feat('truck-expenses'); const sh = m.db.shipments.find((x) => x.id === shipmentId); if (!sh || !seesSh(sh)) throw httpErr('Shipment not found', 404); return (await admin()).setAgreedPrice(adminCtx(), sh, input); },
+  async saveCostSheet(shipmentId: ID, input: import('./types').CostSheetInput) { ensure(); feat('truck-expenses'); const sh = m.db.shipments.find((x) => x.id === shipmentId); assertScope(sh?.entityId); return (await admin()).saveCostSheet(adminCtx(), sh!, input); },
   async addCost(input: Omit<TripCost, 'id' | 'entityId'> & { entityId?: ID; confirmUnusual?: boolean }) {
     ensure(); feat('truck-expenses'); const { confirmUnusual, ...c } = input; if (!(c.amount > 0)) throw httpErr('Amount must be above zero', 422);
     const sh = m.db.shipments.find((x) => x.id === c.shipmentId); assertScope(sh?.entityId);
