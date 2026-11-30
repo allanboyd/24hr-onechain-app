@@ -17,8 +17,8 @@
   let wq = $state(''), wf = $state({});
   const columns = $derived<Column<WarehouseRow>[]>([
     { key: 'dest', label: 'Destination', sticky: true, mobile: 'title', value: (w) => warehouseLabel(w), cell: destCell },
-    { key: 'name', label: 'Warehouse', value: (w) => w.name },
-    { key: 'rc', label: 'Receiving company', value: (w) => companyName(w.receivingCompanyId), filter: 'select' },
+    { key: 'name', label: 'Warehouse', value: (w) => w.name, hidden: true },
+    { key: 'rc', label: 'Received by', value: (w) => companyName(w.receivingCompanyId), filter: 'select' },
     { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (w) => (w.lat != null ? `${w.lat.toFixed(4)}, ${w.lng?.toFixed(4)}` : '-'), class: 'small', hideBelow: 1000 },
     { key: 'fence', label: 'Geofence', align: 'right', sortValue: (w) => w.radiusM ?? 0, value: (w) => (w.radiusM ? `${fmtNum(w.radiusM)} m` : '-'), hideBelow: 1000 },
     { key: 'status', label: 'Status', value: (w) => (w.active === false ? 'Inactive' : 'Active'), cell: statusCell, filter: 'select', mobile: 'aside' },
@@ -72,7 +72,7 @@
   {#if canEdit}<button class="btn btn-primary" onclick={() => open(null)}><Plus size={16} />Add warehouse</button>{/if}
 </div>
 <DataTable id="md-warehouses" label="Warehouses" noun="warehouses" {rows} {columns} rowKey={(w) => w.id} rowClass={(w) => (w.active === false ? 'off' : '')} initialSort={{ key: 'dest', dir: 'asc' }} filename="warehouses"
-  searchable searchPlaceholder="Destination, warehouse, company…" bind:search={wq} bind:filters={wf} />
+  searchable searchPlaceholder="Destination or who receives…" bind:search={wq} bind:filters={wf} />
 
 {#snippet destCell(w: WarehouseRow)}<strong>{warehouseLabel(w)}</strong>{/snippet}
 {#snippet statusCell(w: WarehouseRow)}{#if w.active === false}<Badge tone="neutral">Inactive</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
@@ -84,8 +84,8 @@
     <div class="form-grid">
       <label class="field"><span>Country</span><input class="input" bind:value={form.country} placeholder="e.g. Congo" list="wh-countries" /></label>
       <label class="field"><span>Town / city</span><input class="input" bind:value={form.town} placeholder="e.g. Bukavu" /></label>
-      <label class="field"><span>Warehouse name</span><input class="input" bind:value={form.name} placeholder="e.g. Asie Bukavu" /></label>
-      <label class="field"><span>Receiving company</span><select class="select" bind:value={form.receivingCompanyId}>{#each r.receivingCompanies as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
+      <label class="field"><span>Warehouse name</span><input class="input" bind:value={form.name} placeholder="e.g. Bukavu main" /></label>
+      <label class="field"><span>Received by</span><select class="select" bind:value={form.receivingCompanyId}>{#each r.receivingCompanies as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
       <label class="field"><span>Geofence radius (m)</span><input class="input num" type="number" min="100" step="50" bind:value={form.radiusM} oninput={drawPin} /></label>
       <label class="field check"><input type="checkbox" bind:checked={form.active} /><span>Active (offered as a destination)</span></label>
     </div>

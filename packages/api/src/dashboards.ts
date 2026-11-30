@@ -36,7 +36,7 @@ export const DASH_GROUPS: { key: DashGroup; label: string; blurb: string }[] = [
   { key: 'fees', label: 'Truck expenses & fees', blurb: 'Agreed price vs actual, fee payments, unpaid fees, expenses per truck' },
   { key: 'deliveries', label: 'Deliveries', blurb: 'Incoming trucks, received / damaged / short, delivery losses' },
   { key: 'warehouse', label: 'Warehouse', blurb: 'Stock on hand and cover, stock on the road, warehouse expenses, goods transfers' },
-  { key: 'sales', label: 'Sales', blurb: 'Cash / credit / batch sales, top products and customers, balances' },
+  { key: 'sales', label: 'Sales', blurb: 'Cash and credit sales, top products and customers, balances' },
   { key: 'admin', label: 'Admin & alerts', blurb: 'Alerts centre, users and logins, audit log' },
 ];
 /** Audiences: dir = Daniel, Michael · kab = Kabonge (planner) · tf = Testfie (truck follow-up) · ld = loaders · rcv = Asie, Yonas · rx = Asie (re-export). */
@@ -109,7 +109,7 @@ export const DASHBOARDS: DashDef[] = [
   d('warehouse-expenses', 'C-P1-23', 'Warehouse expenses', 'warehouse', ['rcv', 'dir'], 'What do the warehouses spend, by category and month?', 'Stacked monthly columns + category share', '#/warehouse-expenses'),
   d('reexports', 'B-03', 'Goods transfers', 'warehouse', ['rx', 'rcv', 'dir'], 'Where are the goods transfers between our warehouses?', 'Status list', '#/re-exports'),
   d('stock-movements', 'C-P2', 'Stock movements', 'warehouse', ['rcv', 'dir'], 'What came in and went out, and where is the balance heading?', 'Daily in and out columns with a running balance; movement log', '#/stock'),
-  d('sales-summary', 'C-P1-24', 'Sales summary', 'sales', ['dir'], 'How do cash, credit and batch sales move; who and what sells most?', 'Stacked columns by month + ranked bars', '#/sales'),
+  d('sales-summary', 'C-P1-24', 'Sales summary', 'sales', ['dir'], 'How do cash and credit sales move; who and what sells most?', 'Stacked columns by month + ranked bars', '#/sales'),
   d('customer-balances', 'C-P1-25', 'Customer balances', 'sales', ['dir'], 'Who owes what, and how old is it?', 'Ageing stacked bars per customer', '#/sales?show=owed'),
   d('cash-vs-credit', 'C-P2', 'Cash vs credit', 'sales', ['dir'], 'How much cash did we take against credit given?', 'Paired columns by month with cash share', '#/sales'),
   d('alerts', 'C-P1-28', 'Alerts centre', 'admin', ['dir', 'tf', 'kab'], 'Which alert do I handle first?', 'Triage matrix + prioritised list', '#/notifications'),
@@ -296,6 +296,8 @@ export function filterOptions(src: DashSource, v: Viewer): DashResponse['options
   for (const l of src.loadings) suppliers.add(l.loadingPointId);
   for (const s of src.shipments) { warehouses.add(s.warehouseId); for (const l of s.legs) { routes.add(l.routeId); for (const x of l.lines) products.add(x.productId); } }
   for (const m of src.moves) { warehouses.add(m.warehouseId); products.add(m.productId); }
+  // FX-12: every product on the list, not only those with records (a loader keeps those of their own loading point)
+  if (dir || !has(v, 'loader')) for (const p of src.products) if ((p as { active?: boolean }).active !== false) products.add(p.id);
   if (!dir && has(v, 'receiver')) for (const w of [...warehouses]) if (!v.warehouseIds.includes(w)) warehouses.delete(w);
   if (has(v, 'loader') && !dir) for (const s of [...suppliers]) if (!v.loadingPointIds.includes(s)) suppliers.delete(s);
   if (v.routeIds?.length) for (const r of [...routes]) if (!v.routeIds.includes(r)) routes.delete(r);

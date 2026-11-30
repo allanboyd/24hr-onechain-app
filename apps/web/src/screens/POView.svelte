@@ -14,6 +14,7 @@
   import Trash from '@lucide/svelte/icons/trash-2';
   import History from '@lucide/svelte/icons/history';
   import { watch, attempt } from '../lib/load.svelte';
+  import { destinationLabel, lineWarehouseId } from '../lib/planning';
   import { describe } from '../lib/errors';
   import { poServer, isNotAvailable } from '../lib/admin';
   import { companyBrand } from '../lib/companies';
@@ -200,9 +201,9 @@
             {#each cmpRows as r (r.id)}
               <tr class:added={!r.a} class:removed={!r.b}>
                 <td class="num">{r.truckNo}</td>
-                {#if r.a}<td class:chg={diff(r, 'productId')}>{pname(r.a.productId)}</td><td class="num" class:chg={diff(r, 'qty')}>{fmtNum(r.a.qty)}</td>{#if !noPrice}<td class="num" class:chg={diff(r, 'price')}>{fmtNum(r.a.price ?? 0, 2)}</td>{/if}<td class="small" class:chg={diff(r, 'routeId') || diff(r, 'deliveredToId')}>{lookup.route(r.a.routeId)?.code ?? '—'} → {lookup.company(r.a.deliveredToId)?.name}</td>
+                {#if r.a}<td class:chg={diff(r, 'productId')}>{pname(r.a.productId)}</td><td class="num" class:chg={diff(r, 'qty')}>{fmtNum(r.a.qty)}</td>{#if !noPrice}<td class="num" class:chg={diff(r, 'price')}>{fmtNum(r.a.price ?? 0, 2)}</td>{/if}<td class="small" class:chg={diff(r, 'routeId') || diff(r, 'deliveredToId')}>{lookup.route(r.a.routeId)?.code ?? '—'} → {destinationLabel(lineWarehouseId(r.a))}</td>
                 {:else}<td colspan={noPrice ? 3 : 4} class="caption">— not on this version</td>{/if}
-                {#if r.b}<td class:chg={diff(r, 'productId')}>{pname(r.b.productId)}</td><td class="num" class:chg={diff(r, 'qty')}>{fmtNum(r.b.qty)}</td>{#if !noPrice}<td class="num" class:chg={diff(r, 'price')}>{fmtNum(r.b.price ?? 0, 2)}</td>{/if}<td class="small" class:chg={diff(r, 'routeId') || diff(r, 'deliveredToId')}>{lookup.route(r.b.routeId)?.code ?? '—'} → {lookup.company(r.b.deliveredToId)?.name}</td>
+                {#if r.b}<td class:chg={diff(r, 'productId')}>{pname(r.b.productId)}</td><td class="num" class:chg={diff(r, 'qty')}>{fmtNum(r.b.qty)}</td>{#if !noPrice}<td class="num" class:chg={diff(r, 'price')}>{fmtNum(r.b.price ?? 0, 2)}</td>{/if}<td class="small" class:chg={diff(r, 'routeId') || diff(r, 'deliveredToId')}>{lookup.route(r.b.routeId)?.code ?? '—'} → {destinationLabel(lineWarehouseId(r.b))}</td>
                 {:else}<td colspan={noPrice ? 3 : 4} class="caption">— removed</td>{/if}
               </tr>
             {/each}

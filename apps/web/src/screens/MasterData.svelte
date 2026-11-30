@@ -14,6 +14,7 @@
   import ProvidersTab from '../components/ProvidersTab.svelte';
   import DriversTab from '../components/DriversTab.svelte';
   import { can } from '../lib/features';
+  import { destinationLabel } from '../lib/planning';
   import { qp } from '../lib/tab';
   import { untrack } from 'svelte';
   import { CATEGORIES, categoryOf, groupProducts, packToConfirm, priceToConfirm, sourceCode, type Category } from '../lib/products';
@@ -21,7 +22,7 @@
   let v = $state(0);
   $effect(() => onChange(() => v++));
   const r = $derived.by(() => { void v; return ref(); });
-  const ALL_TABS = ['Companies', 'Suppliers', 'Goods', 'Receiving companies', 'Providers & trucks', 'Drivers', 'Warehouses', 'Routes & checkpoints'] as const;
+  const ALL_TABS = ['Companies', 'Suppliers', 'Goods', 'Received by', 'Providers & trucks', 'Drivers', 'Warehouses', 'Routes & checkpoints'] as const;
   type Tab = (typeof ALL_TABS)[number];
   const TRANSPORT: Tab[] = ['Providers & trucks', 'Drivers'];
   // docs/12 §7: companies, suppliers, goods and receivers — Kabonge and the directors (edit); transport data — edited by
@@ -61,9 +62,9 @@
     ...(acts ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: entActs, mobile: 'actions' as const }] : []),
   ]);
   const rcCols = $derived<Column<Rc>[]>([
-    { key: 'name', label: 'Company', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
+    { key: 'name', label: 'Received by', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
     { key: 'countries', label: 'Countries', value: (x) => x.countries.join(', ') },
-    { key: 'whs', label: 'Warehouses', value: (x) => r.warehouses.filter((w) => w.receivingCompanyId === x.id).map((w) => lookup.warehouse(w.id)?.name).join(', ') || '-', class: 'small' },
+    { key: 'whs', label: 'Warehouses', value: (x) => r.warehouses.filter((w) => w.receivingCompanyId === x.id).map((w) => destinationLabel(w.id)).join(', ') || '-', class: 'small' },
     { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },
     ...(acts ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: rcActs, mobile: 'actions' as const }] : []),
   ]);
@@ -111,7 +112,7 @@
 <div class="page-head">
   <div><div class="overline crumb">Admin</div><h1>{full ? 'Master data' : 'Transport master data'}</h1>{#if !full}<p class="muted small">Transport providers, trucks, trailers and drivers. Read only for your role (Kabonge and the directors keep them up to date).</p>{/if}
     {#if can(user, 'integrations')}<p class="small" style="margin:var(--space-1) 0 0">Admin settings: <a href="#/integrations">Integrations (GPS, SMS, e-mail, accounting)</a></p>{/if}</div>
-  {#if staticEdit && (tab === 'Goods' || tab === 'Suppliers' || tab === 'Companies' || tab === 'Receiving companies')}<div class="row"><button class="btn btn-secondary" onclick={importXls}><Upload size={16} />Import from Excel</button><button class="btn btn-primary" onclick={() => sd?.open(tab === 'Goods' ? 'product' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'entity' : 'receiving-company', null)}><Plus size={16} />Add {tab === 'Goods' ? 'goods' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'company' : 'receiving company'}</button></div>{/if}
+  {#if staticEdit && (tab === 'Goods' || tab === 'Suppliers' || tab === 'Companies' || tab === 'Received by')}<div class="row"><button class="btn btn-secondary" onclick={importXls}><Upload size={16} />Import from Excel</button><button class="btn btn-primary" onclick={() => sd?.open(tab === 'Goods' ? 'product' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'entity' : 'receiving-company', null)}><Plus size={16} />Add {tab === 'Goods' ? 'goods' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'company' : 'receiving company'}</button></div>{/if}
 </div>
 <StaticDialog bind:this={sd} />
 
@@ -151,9 +152,9 @@
   <p class="caption room">{r.entities.length} of {MASTER_LIMITS.entities} companies (room for {Math.max(0, MASTER_LIMITS.entities - r.entities.length)} more)</p>
   <DataTable id="md-companies" label="Companies" noun="companies" rows={r.entities} columns={entCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'code', dir: 'asc' }} filename="companies"
     searchable searchPlaceholder="Code, name, address…" bind:search={eq} bind:filters={ef} />
-{:else if tab === 'Receiving companies'}
-  <DataTable id="md-receiving" label="Receiving companies" noun="companies" rows={r.receivingCompanies} columns={rcCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'name', dir: 'asc' }} filename="receiving-companies"
-    searchable searchPlaceholder="Company, country, warehouse…" bind:search={rq} bind:filters={rf} />
+{:else if tab === 'Received by'}
+  <DataTable id="md-receiving" label="Received by" noun="receivers" rows={r.receivingCompanies} columns={rcCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'name', dir: 'asc' }} filename="receiving-companies"
+    searchable searchPlaceholder="Name, country, warehouse…" bind:search={rq} bind:filters={rf} />
 {:else if tab === 'Providers & trucks'}
   <ProvidersTab {user} />
 {:else if tab === 'Drivers'}

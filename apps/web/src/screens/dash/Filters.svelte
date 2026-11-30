@@ -13,17 +13,19 @@
     options,
     money = false,
     embedded = false,
+    start = DEFAULT_PERIOD,
     active = $bindable(false),
     chip = $bindable(''),
   }: {
     filter: DashFilter;
     options: DashResponse['options'] | null;
     money?: boolean;
+    /** the period the page opens on */ start?: PeriodKey;
     /** plain field stack for FilterPanel (no filter bar card) */ embedded?: boolean;
     /** true when anything differs from defaults */ active?: boolean;
     /** short label for toolbar chips */ chip?: string;
   } = $props();
-  let preset = $state<PeriodKey>(DEFAULT_PERIOD);
+  let preset = $state<PeriodKey>(untrack(() => start));
   // WA-7: from and to picked by hand; starts on the range already shown
   let cFrom = $state(''), cTo = $state('');
   function setCustom() { filter = { ...filter, ...customDates(cFrom, cTo) }; }
@@ -49,7 +51,7 @@
     },
   };
   const BAR: { key: PeriodKey; label: string }[] = [
-    { key: 'today', label: 'Day' },
+    { key: 'today', label: 'Today' },
     { key: '7', label: 'Week' },
     { key: '30', label: '30 days' },
     { key: 'ytd', label: 'Year to date' },
@@ -66,7 +68,7 @@
   $effect(() => { const o = options; if (!o) return; untrack(() => { for (const k of Object.keys(seen) as (keyof Opts)[]) { const add = o[k].filter((id) => !seen[k].includes(id)); if (add.length) seen[k] = [...seen[k], ...add]; } }); });
   const sorted = (o: keyof Opts) => [...seen[o]].sort((a, b) => name[o](a).localeCompare(name[o](b)));
   const dim = $derived(!!(filter.supplierId || filter.routeId || filter.warehouseId || filter.productId));
-  const any = $derived(dim || preset !== DEFAULT_PERIOD);
+  const any = $derived(dim || preset !== start);
   $effect(() => {
     active = any;
     if (!any) chip = '';
@@ -79,10 +81,10 @@
   const mq = matchMedia('(max-width: 600px)');
   let phone = $state(mq.matches), open = $state(false);
   $effect(() => { const on = () => (phone = mq.matches); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on); });
-  const count = $derived([filter.supplierId, filter.routeId, filter.warehouseId, filter.productId].filter(Boolean).length + (preset !== DEFAULT_PERIOD ? 1 : 0));
+  const count = $derived([filter.supplierId, filter.routeId, filter.warehouseId, filter.productId].filter(Boolean).length + (preset !== start ? 1 : 0));
   export function reset() {
-    preset = DEFAULT_PERIOD;
-    filter = { ...datesOf(DEFAULT_PERIOD) };
+    preset = start;
+    filter = { ...datesOf(start) };
   }
 </script>
 

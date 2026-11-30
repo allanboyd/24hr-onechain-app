@@ -38,7 +38,7 @@ await search('KBL'); await p.waitForTimeout(400);
 ok(s0 > 1 && await p.locator('section.dt table tbody tr').count() >= 1 && await p.locator('section.dt table tbody tr').count() < s0, `Master data → Suppliers: search (${s0} → ${await p.locator('section.dt table tbody tr').count()})`);
 await p.goto(`${base}#/master?tab=companies`); await p.waitForTimeout(1500);
 ok(await p.locator('section.dt table tbody tr').count() >= 3 && await p.getByRole('button', { name: /CSV/ }).count() > 0, 'Master data → Companies: the shared table with CSV');
-for (const [tab, label] of [['Receiving companies', 'receiving'], ['Drivers', 'drivers'], ['Warehouses', 'warehouses']]) {
+for (const [tab, label] of [['Received by', 'receiving'], ['Drivers', 'drivers'], ['Warehouses', 'warehouses']]) {
   await p.getByRole('tab', { name: tab }).click(); await p.waitForTimeout(1200);
   ok(await p.locator('input[type=search]').count() >= 1 && await p.locator('section.dt table tbody tr').count() > 0, `Master data → ${tab}: search box and rows`);
 }

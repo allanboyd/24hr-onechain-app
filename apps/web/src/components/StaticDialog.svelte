@@ -21,7 +21,7 @@
     sku: '', brand: '', pack: '', unitsPerCase: 24 as number | '', sizeMl: 330 as number | '', supplierId: '', category: '', price: '' as number | '',
     countries: '', active: true });
 
-  const TITLE: Record<StaticKind, string> = { entity: 'company', supplier: 'supplier', product: 'goods item', 'receiving-company': 'receiving company' };
+  const TITLE: Record<StaticKind, string> = { entity: 'company', supplier: 'supplier', product: 'goods item', 'receiving-company': 'receiver' };
   const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
   const num = (v: number | '') => (v === '' || v === null || v === undefined ? undefined : Number(v));
 

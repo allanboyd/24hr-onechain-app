@@ -17,7 +17,7 @@
   import { company, GROUP } from '../lib/company.svelte';
   import { companyBrand } from '../lib/companies';
   import { poApprovals, prefillLeft, revTag, takePrefill } from '../lib/orders';
-  import { planContext, type LineContext } from '../lib/planning';
+  import { destinationLabel, lineWarehouseId, planContext, type LineContext } from '../lib/planning';
   import { describe } from '../lib/errors';
   let { params, user }: { params?: { id?: string }; user: User } = $props();
 
@@ -132,6 +132,14 @@
   }
   function remove(id: string) { form!.lines = form!.lines.filter((l) => l.id !== id); }
   function changeProduct(l: PlanLine) { const o = original.find((x) => x.id === l.id); l.price = o && o.productId === l.productId ? o.price : lookup.price(l.productId); }
+  /** FX-9: the warehouses this supplier's routes end at; picking one also picks a route that goes there */
+  const routeEnd = (id: string) => lookup.route(id)?.stops.at(-1)?.checkpointId;
+  const deliverTo = $derived(r.warehouses.filter((w) => routes.some((rt) => rt.stops.at(-1)?.checkpointId === w.checkpointId)));
+  function changeWarehouse(l: PlanLine, id: string) {
+    const w = lookup.warehouse(id); if (!w) return;
+    l.deliveredToId = w.receivingCompanyId;
+    if (routeEnd(l.routeId) !== w.checkpointId) l.routeId = routes.find((rt) => rt.stops.at(-1)?.checkpointId === w.checkpointId)?.id ?? l.routeId;
+  }
   function changeRoute(l: PlanLine) { l.deliveredToId = companyForRoute(l.routeId) ?? l.deliveredToId; }
   function changeSupplier() { if (form) form.lines = []; }
   const input = () => {
@@ -253,7 +261,7 @@
               <td class="num">{#if i === 0}<strong>{no}</strong>{#if truckLoaded}<div class="caption"><Lock size={11} /> loaded</div>{/if}{/if}</td>
               <td>{#if locked}{pname(l.productId)}{:else}<ProductPicker products={products} bind:value={l.productId} label="Brand and package, truck {no}" onchange={() => changeProduct(l)} />{/if}</td>
               <td>{#if locked}<span class="small">{lookup.route(l.routeId)?.name}</span>{:else}<select class="select" aria-label="Route, truck {no}" bind:value={l.routeId} onchange={() => changeRoute(l)}>{#each routes as rt}<option value={rt.id}>{rt.name}</option>{/each}</select>{/if}</td>
-              <td>{#if locked}<span class="small">{lookup.company(l.deliveredToId)?.name}</span>{:else}<select class="select" aria-label="Delivered to, truck {no}" bind:value={l.deliveredToId}>{#each r.receivingCompanies as c}<option value={c.id}>{c.name}</option>{/each}</select>{/if}</td>
+              <td>{#if locked}<span class="small">{destinationLabel(lineWarehouseId(l))}</span>{:else}<select class="select" style="min-width:190px" aria-label="Delivered to, truck {no}" value={lineWarehouseId(l) ?? ''} onchange={(e) => changeWarehouse(l, e.currentTarget.value)}>{#each deliverTo as w (w.id)}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select>{/if}</td>
               <td class="num"><input class="input num qty" type="number" min={loadedQty(l.id) ?? 0} step="1" aria-label="Quantity, truck {no}" bind:value={l.qty} aria-invalid={tried && (!(Number(l.qty) > 0) || (loadedQty(l.id) ?? 0) > Number(l.qty))} />
                 {#if was && editing && was.qty !== Number(l.qty)}<div class="caption">was {fmtNum(was.qty)}</div>{/if}
                 {#if loadedQty(l.id) !== undefined}<div class="caption">loaded {fmtNum(loadedQty(l.id) ?? 0)}</div>{/if}</td>

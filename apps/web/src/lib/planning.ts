@@ -59,6 +59,11 @@ export function destinationLabel(warehouseId?: ID | null): string {
   if (!w) return warehouseId;
   return w.country && w.town ? `${w.country} – ${w.town}` : w.name;
 }
+/** Where a PO line is delivered: the warehouse at the end of its route (FX-9). */
+export const lineWarehouseId = (l: { routeId: ID; deliveredToId?: ID }): ID | undefined => {
+  const end = lookup.route(l.routeId)?.stops.at(-1)?.checkpointId;
+  return (ref().warehouses.find((w) => w.checkpointId === end) ?? ref().warehouses.find((w) => w.receivingCompanyId === l.deliveredToId))?.id;
+};
 export const destinations = () => ref().warehouses.map((w) => ({ id: w.id, label: destinationLabel(w.id) })).sort((a, b) => a.label.localeCompare(b.label));
 
 export const flagTone = (f: PvFlag) => (f === 'On track' ? 'success' : f === 'Behind plan' ? 'warning' : f === 'Over plan' ? 'danger' : 'info');

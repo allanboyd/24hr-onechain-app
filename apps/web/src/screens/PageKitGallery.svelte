@@ -160,7 +160,7 @@
 <section class="card demo">
   <SummaryStrip tiles={money} sync={false} label="Transport fees summary" />
   <FilterBar active={chip ? 1 : 0} onclear={() => (chip = '')}>
-    <ChipGroup label="Payment" bind:value={chip} options={[{ value: 'cash', label: 'Cash', n: 41 }, { value: 'credit', label: 'Credit', n: 12 }, { value: 'batch', label: 'Batch', n: 3 }]} />
+    <ChipGroup label="Payment" bind:value={chip} options={[{ value: 'cash', label: 'Cash', n: 41 }, { value: 'credit', label: 'Credit', n: 12 }, { value: 'part', label: 'Part paid', n: 3 }]} />
   </FilterBar>
   <div class="row wrapgap"><NeedsActionBadge n={3} /><NeedsActionBadge n={1} urgent one="overdue" /><AnalysisLink group="purchasing" /><AnalysisLink group="fees" /></div>
 </section>

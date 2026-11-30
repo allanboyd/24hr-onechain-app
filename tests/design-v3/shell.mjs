@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 
 const [base, out = '.'] = process.argv.slice(2);
 let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
-const OPS = ['Home', 'Period plans', 'Purchase orders', 'Truck desk', 'Shipments', 'Goods transfers', 'Stock', 'Warehouse expenses', 'Sales', 'Reports & analytics', 'Master data', 'Settings & alerts'];
+const OPS = ['Home', 'Period plans', 'Purchase orders', 'Truck desk', 'Shipments', 'Goods transfers', 'Transport costs', 'Stock', 'Warehouse expenses', 'Sales', 'Reports & analytics', 'Master data', 'Settings & alerts'];
 const TOPICS = ['Business', 'Plans and orders', 'Trucks', 'Warehouses', 'Sales', 'Money', 'Records'];
 const b = await chromium.launch();
 async function signIn(name, width = 1440) {
@@ -27,7 +27,7 @@ ok(await p.locator('main .tabs').count() === 0 && /^Good /.test((await p.locator
 await p.getByText('Decisions', { exact: true }).first().waitFor({ timeout: 20_000 }).catch(() => {});
 ok(await p.getByText('Decisions', { exact: true }).count() > 0, 'OS-2 Home: the overview shows');
 ok(JSON.stringify(await items(p)) === JSON.stringify(OPS), `director: one menu in process order (${(await items(p)).join(', ')})`);
-ok(!(await items(p)).some((x) => ['Performance', 'Selling prices', 'Transport costs'].includes(x)), 'Performance, Selling prices, Transport costs are off the menu');
+ok(!(await items(p)).some((x) => ['Performance', 'Selling prices'].includes(x)), 'Performance, Selling prices are off the menu');
 await p.screenshot({ path: `${out}/shell-ops.png` });
 // OS-3: Reports & analytics: topic tabs, chips inside a topic, every report one or two clicks away
 await p.locator('aside nav a', { hasText: 'Reports & analytics' }).click(); await p.waitForTimeout(2500);

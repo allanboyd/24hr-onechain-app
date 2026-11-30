@@ -276,7 +276,7 @@ export const countryCode = (country: string) => COUNTRY_CODES[country.trim().toL
 export function validateWarehouse(w: Partial<WarehouseInput>, receivingCompanyIds: ID[]): string[] {
   const e: string[] = [];
   for (const k of ['name', 'country', 'town'] as const) if (typeof w[k] !== 'string' || !w[k]!.trim()) e.push(`Enter the ${k === 'town' ? 'town or city' : k}`);
-  if (!receivingCompanyIds.includes(w.receivingCompanyId as ID)) e.push('Pick the receiving company');
+  if (!receivingCompanyIds.includes(w.receivingCompanyId as ID)) e.push('Pick who receives the goods');
   if (!(typeof w.lat === 'number' && w.lat >= -90 && w.lat <= 90 && typeof w.lng === 'number' && w.lng >= -180 && w.lng <= 180)) e.push('Set the location (latitude and longitude)');
   if (w.radiusM !== undefined && !(Number.isInteger(w.radiusM) && w.radiusM >= 50 && w.radiusM <= 20000)) e.push('Geofence radius must be 50–20,000 m');
   return e;
@@ -710,10 +710,12 @@ export function paperState(expires: string | undefined, today: string): 'expired
 /** May record and see sales: everywhere (`sales`) or in their own warehouses only (`sales.own`, V3-24). */
 export const maySell = (roles: readonly Role[]) => hasFeature(roles as Role[], 'sales') || hasFeature(roles as Role[], 'sales.own');
 export const sellsOwnOnly = (roles: readonly Role[]) => !hasFeature(roles as Role[], 'sales') && hasFeature(roles as Role[], 'sales.own');
+/** A new sale is cash or credit (the client, 30 Nov). Earlier batch sales stay as they are. */
+export const saleKindError = (kind: unknown): string | null => (kind === 'Cash' || kind === 'Credit' ? null : 'Pick cash or credit');
 /** A sale by someone who sells from their own warehouse only: cash or credit, the directors' price, nothing between our
  *  companies, not more paid than it is worth. `priceOf` is the directors' selling price. Returns the error or null. */
 export function ownSaleError(input: { kind?: string; paid?: number; counterpartyEntityId?: unknown; lines?: { productId: ID; qty: number; price: number }[] }, priceOf: (productId: ID) => number | null, name: (productId: ID) => string): string | null {
-  if (input.kind !== 'Cash' && input.kind !== 'Credit') return 'Pick cash or credit';
+  const bad = saleKindError(input.kind); if (bad) return bad;
   if (input.counterpartyEntityId) return 'Sales between our companies are recorded by the directors';
   let total = 0;
   for (const l of input.lines ?? []) {

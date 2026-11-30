@@ -85,17 +85,17 @@
 {:else if key === 'cash-vs-credit'}
   <DashboardPanel span={span ?? 1} subtitle="last 6 months · cash share on the caption" decision="Chase credit when cash share falls; keep the cash customers supplied." {...fr} title={r.title} period="Last 6 months" rows={() => [['Month', `Cash (${C})`, `Credit (${C})`, 'Cash share'], ...(d.months ?? []).map((m: any) => [m.month, cvRow(m.cash), cvRow(m.credit), m.share == null ? '' : `${Math.round(m.share * 100)}%`])]} filename="cash-vs-credit" {drill}>
     <BarChart label="Cash received against credit given by month" categories={(d.months ?? []).map((m: any) => monthLabel(m.month))} series={[{ name: 'Cash', values: (d.months ?? []).map((m: any) => m.cash), ink: 'good' }, { name: 'Credit', values: (d.months ?? []).map((m: any) => m.credit), ink: 'warn' }]} format={money} labels={false} onselect={() => go('#/sales')} />
-    <p class="caption">This period: cash {money(d.cash)} · credit {money(d.credit)}{d.share == null ? '' : ` · cash share ${Math.round(d.share * 100)}%`}{d.batch ? ` · batch ${money(d.batch)}` : ''}.</p>
+    <p class="caption">This period: cash {money(d.cash)} · credit {money(d.credit)}{d.share == null ? '' : ` · cash share ${Math.round(d.share * 100)}%`}{d.batch ? ` · earlier batch ${money(d.batch)}` : ''}.</p>
   </DashboardPanel>
 {:else if key === 'sales-summary'}
   <StatRow label="Sales this period" items={[
     { label: `Sales (${C})`, value: compact(cv(d.total ?? 0)), sub: `${n0(d.count)} sales`, href: '#/sales' },
     { label: `Cash (${C})`, value: compact(cv((d.months ?? []).reduce((a: number, m: any) => a + (m.Cash ?? 0), 0))), sub: 'Last 6 months', href: '#/sales' },
     { label: `Credit (${C})`, value: compact(cv((d.months ?? []).reduce((a: number, m: any) => a + (m.Credit ?? 0), 0))), sub: 'Last 6 months', href: '#/sales' },
-    { label: `Batch (${C})`, value: compact(cv((d.months ?? []).reduce((a: number, m: any) => a + (m.Batch ?? 0), 0))), sub: 'Last 6 months', href: '#/sales' },
+    ...((d.months ?? []).some((m: any) => m.Batch) ? [{ label: `Earlier batch sales (${C})`, value: compact(cv((d.months ?? []).reduce((a: number, m: any) => a + (m.Batch ?? 0), 0))), sub: 'Last 6 months', href: '#/sales' }] : []),
   ]} />
   <DashboardPanel span={span ?? 1} subtitle="last 6 months" decision="Watch credit share and the customers who buy most." {...fr} title={r.title} period="Last 6 months" rows={() => [['Month', `Cash (${C})`, `Credit (${C})`, `Batch (${C})`], ...(d.months ?? []).map((m: any) => [m.month, cvRow(m.Cash), cvRow(m.Credit), cvRow(m.Batch)])]} filename="sales-by-month" {drill}>
-    <BarChart label="Sales by month and kind" stacked categories={(d.months ?? []).map((m: any) => monthLabel(m.month))} series={[{ name: 'Cash', values: (d.months ?? []).map((m: any) => m.Cash), ink: 'good' }, { name: 'Credit', values: (d.months ?? []).map((m: any) => m.Credit), ink: 'warn' }, { name: 'Batch', values: (d.months ?? []).map((m: any) => m.Batch), ink: 'teal' }]} format={money} height={220} onselect={() => go('#/sales')} />
+    <BarChart label="Sales by month and kind" stacked categories={(d.months ?? []).map((m: any) => monthLabel(m.month))} series={[{ name: 'Cash', values: (d.months ?? []).map((m: any) => m.Cash), ink: 'good' }, { name: 'Credit', values: (d.months ?? []).map((m: any) => m.Credit), ink: 'warn' }, ...((d.months ?? []).some((m: any) => m.Batch) ? [{ name: 'Earlier batch', values: (d.months ?? []).map((m: any) => m.Batch), ink: 'teal' as const }] : [])]} format={money} height={220} onselect={() => go('#/sales')} />
   </DashboardPanel>
   <DashboardPanel span={1} subtitle="sales value in the period" decision="Keep the top products in stock." {...fr} title="Top products" rows={() => [['Product', `Sales (${C})`], ...(d.topProducts ?? []).map((x: any) => [x.label, cvRow(x.value)])]} filename="top-products" empty={!d.topProducts?.length}>
     <BarChart label="Top products by sales value" horizontal categories={(d.topProducts ?? []).slice(0, 6).map((x: any) => x.label)} series={[{ name: 'Sales', values: (d.topProducts ?? []).slice(0, 6).map((x: any) => x.value), ink: 'navy' }]} format={money} height={220} />

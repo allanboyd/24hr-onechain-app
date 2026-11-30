@@ -232,7 +232,7 @@
     <StageBars label="Purchase orders by stage" {stages} formatValue={usd} countLabel="orders" onselect={(s) => drill(`${s.count} ${s.label.toLowerCase()} orders`)} />
   </DashboardPanel>
   <DashboardPanel span={2} title="Ordered vs loaded vs delivered" subtitle="per PO line, with the gap at each step" definition="Cases ordered on the PO, loaded at the supplier (after any loading revision) and received at the warehouse. Gaps within 0.5 % count as matching." unit="cases" period={PERIOD} updatedAt={min(8)} rows={gapRows} filename="ordered-loaded-delivered">
-    <GroupedBars label="Cases ordered, loaded and delivered per PO line" categories={poLines} series={qty} format={cases} unit="cases" onselect={(c) => drill(c)} />
+    <GroupedBars label="Cases ordered, loaded and delivered per PO line" categories={poLines} series={qty} format={cases} unit="cases" gaps onselect={(c) => drill(c)} />
     <GapTable categories={poLines} series={qty} itemLabel="PO line" unit="cases" onselect={(c) => drill(c)} />
   </DashboardPanel>
 </DashboardGrid>

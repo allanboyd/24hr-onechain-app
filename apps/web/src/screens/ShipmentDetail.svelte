@@ -152,7 +152,7 @@
     <div>
       <div class="overline crumb"><a href="#/shipments">Shipments</a> / Truck No. {sh.truckNo}</div>
       <h1 class="row"><span class="mono">{sh.ref}</span> <Badge status={sh.status} /></h1>
-      <div class="muted small">PO <a class="mono" href="#/pos/{sh.poId}">{poRef}</a> · Delivered to {lookup.company(sh.receivingCompanyId)?.name} · {destinationLabel(sh.warehouseId)} · {sh.legs.length} leg{sh.legs.length > 1 ? 's' : ''}</div>
+      <div class="muted small">PO <a class="mono" href="#/pos/{sh.poId}">{poRef}</a> · Delivered to {destinationLabel(sh.warehouseId)} · {sh.legs.length} leg{sh.legs.length > 1 ? 's' : ''}</div>
     </div>
     <div class="row">
       <a class="btn btn-secondary" href="#/transport-costs?tab=trips">Trip costs & landing cost</a>

@@ -7,7 +7,7 @@
   export type ReportF = ReturnType<typeof reportFilters>;
   /** the dashboards API filter for these choices */
   export const apiFilter = (f: ReportF) => ({ ...(f.values.p === 'custom' ? customDates(f.values.from, f.values.to) : datesOf(f.values.p)), warehouseId: f.values.wh || undefined });
-  export const CHOICES = [{ key: 'today', label: 'Day' }, { key: '7', label: 'Week' }, { key: '30', label: '30 days' }, { key: 'ytd', label: 'Year to date' }, { key: 'custom', label: 'Custom' }];
+  export const CHOICES = [{ key: 'today', label: 'Today' }, { key: '7', label: 'Week' }, { key: '30', label: '30 days' }, { key: 'ytd', label: 'Year to date' }, { key: 'custom', label: 'Custom' }];
 </script>
 
 <script lang="ts">

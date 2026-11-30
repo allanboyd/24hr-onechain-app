@@ -9,7 +9,7 @@ import FileText from '@lucide/svelte/icons/file-text';
 import Truck from '@lucide/svelte/icons/truck';
 import Boxes from '@lucide/svelte/icons/boxes';
 import ShoppingCart from '@lucide/svelte/icons/shopping-cart';
-// import Wallet from '@lucide/svelte/icons/wallet';
+import Wallet from '@lucide/svelte/icons/wallet';
 import Database from '@lucide/svelte/icons/database';
 // import ChartArea from '@lucide/svelte/icons/chart-area';
 import CalendarRange from '@lucide/svelte/icons/calendar-range';
@@ -91,6 +91,7 @@ export const nav: NavGroup[] = [
     { href: '#/shipments', label: 'Shipments', icon: Truck, feature: 'logistics' },
     // V3-15: the map lives on the Shipments page (Split / Map views); the separate entry is gone
     { href: '#/re-exports', label: 'Goods transfers', icon: ArrowRightLeft, feature: 're-export' },
+    { href: '#/transport-costs', label: 'Transport costs', icon: Wallet, feature: ['finance', 'transport-fees'] }, // back in the menu (FX-5)
   ] },
   { label: 'Stock & sales', items: [
     { href: '#/stock', label: 'Stock', icon: Boxes, feature: ['inventory', 'warehouse-stock'] },
@@ -102,7 +103,6 @@ export const nav: NavGroup[] = [
   // { label: 'Finance', items: [
   //   { href: '#/performance', label: 'Performance', icon: ChartArea, feature: 'performance' },
   //   { href: '#/selling-prices', label: 'Selling prices', icon: Tag, feature: 'selling-prices' },
-  //   { href: '#/transport-costs', label: 'Transport costs', icon: Wallet, feature: ['finance', 'transport-fees'] }, // via Truck desk → Costs
   // ] },
   // every report this person may open, as tabs on one page (screens/dash/reports.ts)
   { label: 'Analysis', items: [{ href: '#/dashboards', label: 'Reports & analytics', icon: ChartPie, match: (p) => REPORT_PATH.test(p) }] },
@@ -113,13 +113,12 @@ export const nav: NavGroup[] = [
   ] },
 ];
 /** Pages not in the sidebar, with the feature that opens them (Integrations lives under Admin settings → Master data, docs/17 §4;
- *  Performance, Selling prices and Transport costs left the menu in design v3 but keep their rule). */
+ *  Performance and Selling prices left the menu in design v3 but keep their rule). */
 const HIDDEN: Record<string, Feature | Feature[]> = {
   integrations: 'integrations',
   management: 'reports',
   performance: 'performance',
   'selling-prices': 'selling-prices',
-  'transport-costs': ['finance', 'transport-fees'],
   // V3-1g: reached through System settings & logs
   // the workspace checks each section's own rule; the screen itself is open to every web user
   users: 'users', audit: 'audit',
