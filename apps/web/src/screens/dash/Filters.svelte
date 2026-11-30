@@ -41,7 +41,7 @@
   const name = {
     suppliers: (id: string) => {
       const s = lookup.supplier(id);
-      return s ? `${s.code} ${s.city}` : id;
+      return s ? `${s.code} · ${s.city}` : id;
     },
     routes: (id: string) => lookup.route(id)?.name ?? id,
     warehouses: (id: string) => lookup.warehouse(id)?.name ?? id,

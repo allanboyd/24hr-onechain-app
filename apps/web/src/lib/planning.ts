@@ -59,6 +59,9 @@ export function destinationLabel(warehouseId?: ID | null): string {
   if (!w) return warehouseId;
   return w.country && w.town ? `${w.country} – ${w.town}` : w.name;
 }
+/** FX-20: one way to name a supplier, and one list to pick from: every active supplier (plus the one already chosen). */
+export const supplierName = (id?: ID | null) => { const s = id ? lookup.supplier(id) : undefined; return s ? `${s.code} · ${s.city}, ${s.country}` : '-'; };
+export const supplierChoices = (keep?: ID | null) => ref().suppliers.filter((s) => s.active !== false || s.id === keep).sort((a, b) => a.code.localeCompare(b.code));
 /** Where a PO line is delivered: the warehouse at the end of its route (FX-9). */
 export const lineWarehouseId = (l: { routeId: ID; deliveredToId?: ID }): ID | undefined => {
   const end = lookup.route(l.routeId)?.stops.at(-1)?.checkpointId;

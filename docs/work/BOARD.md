@@ -60,6 +60,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-35 | Fixes as we go: the human sends an issue, it is fixed, checked and deployed (asked directly 30 Nov) ([list](plans/V3-35.md)) | 🔄 in progress | claude | `v3/V3-35-fixes` | none | set per issue in the list | |
 | V3-36 | Company logo and details, a new company in the list at the top, every Master data tab on the shared table (FX-7, FX-8, FX-15, asked directly 30 Nov) ([plan](plans/V3-36.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-36-company` | V3-35 | set in the plan | 5266 |
 | V3-37 | One modern file upload, Drivers and Routes cleaned up, timings saved (FX-16 to FX-19, asked directly 30 Nov) ([plan](plans/V3-37.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-37-upload` | V3-36 | set in the plan | 5267 |
+| V3-38 | Every supplier shown: create PO, filters, period plans (FX-10, FX-20, asked directly 30 Nov) ([plan](plans/V3-38.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-38-suppliers` | V3-37 | set in the plan | 5268 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -240,3 +241,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 29 Nov 2026 | claude | V3-22 live (5449202). V3-23 and V3-32 merged, not deployed: the human says when. |
 | 29 Nov 2026 | claude | V3-33 merged (administrator records loadings and check-ins). Human said go: V3-23, V3-32 and V3-33 to live. |
 | 30 Nov 2026 | claude | V3-34 approved, merged and deployed: period plans as one line per company. |
+| 30 Nov 2026 | claude | Live data, human's yes: Kabonge's buyer-supplier pairs cleared (all suppliers, also Nihna-GBI) and GNC added to Kabonge's companies. Receivers Nasir and Ariwara deactivated. |

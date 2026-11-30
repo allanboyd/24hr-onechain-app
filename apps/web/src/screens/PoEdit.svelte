@@ -17,7 +17,7 @@
   import { company, GROUP } from '../lib/company.svelte';
   import { companyBrand } from '../lib/companies';
   import { poApprovals, prefillLeft, revTag, takePrefill } from '../lib/orders';
-  import { destinationLabel, lineWarehouseId, planContext, type LineContext } from '../lib/planning';
+  import { destinationLabel, lineWarehouseId, supplierChoices, supplierName, planContext, type LineContext } from '../lib/planning';
   import { describe } from '../lib/errors';
   let { params, user }: { params?: { id?: string }; user: User } = $props();
 
@@ -42,7 +42,9 @@
   const entityId = $derived(editing ? detail?.po.entityId ?? '' : company.active === GROUP ? '' : company.active);
   const co = $derived(entityId ? companyBrand(entityId) : null);
   const director = $derived(user.roles.some((x) => x === "director" || x === "admin"));
-  const choices = $derived(r.suppliers.filter((s) => s.active !== false && (director || !user.pairs?.length || user.pairs.some((p) => p.entityId === entityId && p.supplierId === s.id))));
+  // FX-20: every active supplier is shown; one the person may not order from (pairs in Users & access) cannot be picked
+  const allowedSup = (id: string) => director || !user.pairs?.length || user.pairs.some((p) => p.entityId === entityId && p.supplierId === id);
+  const choices = $derived(supplierChoices().filter((s) => allowedSup(s.id)));
   const canEdit = $derived(user.roles.some((x) => x === "planner" || x === "director" || x === "admin"));
 
   async function load() {
@@ -76,7 +78,10 @@
 
   const supplier = $derived(form ? lookup.supplier(form.supplierId) : undefined);
   const products = $derived(form ? r.products.filter((p) => p.supplierId === form!.supplierId && p.active !== false) : []);
-  const routes = $derived.by(() => { const own = r.routes.filter((rt) => rt.stops[0].checkpointId === supplier?.checkpointId); return own.length ? own : r.routes; });
+  const routes = $derived.by(() => { const own = r.routes.filter((rt) => rt.stops[0].checkpointId === supplier?.checkpointId); if (own.length) return own;
+    // a supplier without its own route yet: loading routes of its country, never a transfer between our warehouses
+    const from = (rt: (typeof r.routes)[number]) => lookup.checkpoint(rt.stops[0].checkpointId); const load = r.routes.filter((rt) => from(rt)?.kind === 'loading');
+    const near = load.filter((rt) => from(rt)?.country === lookup.checkpoint(supplier?.checkpointId ?? '')?.country); return near.length ? near : load; });
   const money = $derived(!detail?.po.pricesHidden && !detail?.plan.pricesHidden);
   const trucks = $derived(form ? [...new Set(form.lines.map((l) => l.truckNo))].sort((a, b) => a - b) : []);
   // ---- loaded trucks are locked (update): no line below what was loaded, no product / route / destination change ----
@@ -218,7 +223,7 @@
           {#if co}<div class="co"><CompanyMark entityId={entityId} size={28} /><strong>{co.name}</strong></div>{:else}<RecordFor what="a purchase order"><span></span></RecordFor>{/if}</div>
         <label class="field"><span>Supplier</span>
           {#if editing}<div class="ro">The Export Section – {supplier?.code}, {supplier?.city}, {supplier?.country}</div>
-          {:else}<select class="select" bind:value={form.supplierId} onchange={changeSupplier}>{#each choices as s}<option value={s.id}>{s.code} — {s.city}, {s.country}</option>{:else}<option value="" disabled>None of your buyer–supplier pairs is for this company</option>{/each}</select>{/if}</label>
+          {:else}<select class="select" bind:value={form.supplierId} onchange={changeSupplier}>{#if !choices.length}<option value="" disabled>No supplier on your profile for this company</option>{/if}{#each supplierChoices() as s (s.id)}<option value={s.id} disabled={!allowedSup(s.id)}>{supplierName(s.id)}{allowedSup(s.id) ? '' : ' (not on your profile)'}</option>{/each}</select>{/if}</label>
         </div></div></div>
       <div class="step"><span class="no" aria-hidden="true">2</span><div class="sb"><h3>Name and dates</h3><p class="caption">A name you will recognise later, and when you need the goods.</p>
         <div class="form-grid">

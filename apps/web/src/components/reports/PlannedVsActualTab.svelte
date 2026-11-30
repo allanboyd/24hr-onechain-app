@@ -11,7 +11,7 @@
   import { watch } from '../../lib/load.svelte';
   import { isGroup } from '../../lib/company.svelte';
   import { companyLabel } from '../../lib/companies';
-  import { destinationLabel, flagTone, monthLabel, onPlanningChange, periodFor, plannedVsActual, type PlannedVsActual, type PvFlag } from '../../lib/planning';
+  import { destinationLabel, flagTone, monthLabel, onPlanningChange, periodFor, plannedVsActual, supplierChoices, supplierName, type PlannedVsActual, type PvFlag } from '../../lib/planning';
   let { user, focus }: { user: User; /** one plan: same report, limited to that plan's company and dates */ focus?: { id: string; ref: string; title: string; from: string; to: string; entityId: string } } = $props();
 
   const r = ref();
@@ -77,7 +77,7 @@
     <label class="field"><span>To</span><input class="input" type="date" bind:value={to} /></label>
   {/if}
   {/if}
-  <label class="field"><span>Supplier</span><select class="select" bind:value={supplierId} onchange={() => (productId = '')}><option value="">All suppliers</option>{#each r.suppliers as s}<option value={s.id}>{s.code} — {s.city}</option>{/each}</select></label>
+  <label class="field"><span>Supplier</span><select class="select" bind:value={supplierId} onchange={() => (productId = '')}><option value="">All suppliers</option>{#each supplierChoices(supplierId) as s (s.id)}<option value={s.id}>{supplierName(s.id)}</option>{/each}</select></label>
   <label class="field"><span>Brand</span><select class="select" bind:value={productId}><option value="">All brands</option>{#each products as p}<option value={p.id}>{p.brand} · {p.pack}</option>{/each}</select></label>
   {#if supplierId || productId}<button class="btn btn-ghost btn-sm" onclick={() => { supplierId = ''; productId = ''; }}>Clear filters</button>{/if}
 </div>

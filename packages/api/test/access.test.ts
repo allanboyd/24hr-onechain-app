@@ -22,6 +22,7 @@ ok(['r-kla-goma', 'r-msa-goma', 'r-mwz-goma'].every((id) => api.ref().routes.fin
 
 // ---- pure access rules ---------------------------------------------------------------------------------------------
 const kab = api.auth.demoUsers().find((u) => u.id === 'u-kabonge')!;
+ok(seesPair({ pairs: [] }, 'e-nud', 's-gbi') && seesPair({ pairs: [] }, 'e-btw', 's-new') && orderAccess({ ...kab, pairs: [] }, { entityId: 'e-nud', supplierId: 's-gbi' }) === 'edit', 'FX-10: a planner without pairs orders from every supplier, new ones too');
 ok(seesPair(kab, 'e-btw', 's-kbl') && seesPair(kab, 'e-nud', 's-ubl') && seesPair(kab, 'e-kivu', 's-sbl') && !seesPair(kab, 'e-nud', 's-gbi'), 'Kabonge pairs: BTW–KBL, Nihna–UBL, Kivu–SBL — not Nihna–GBI');
 ok(orderAccess(kab, { entityId: 'e-nud', supplierId: 's-gbi' }) === null && orderAccess(kab, { entityId: 'e-btw', supplierId: 's-kbl' }) === 'edit', 'orders: edit his pairs, nothing of Nihna–GBI');
 ok(!seesPrices({ roles: ['loader'] }) && !seesPrices({ roles: ['receiver', 'reexport'] }) && !seesPrices({ roles: ['driver'] }) && seesPrices({ roles: ['truck_planner'] }), 'no prices for loaders, receivers, drivers');
