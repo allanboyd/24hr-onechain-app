@@ -4,11 +4,14 @@
   import { lookup, masterdata, onChange, ref, type Provider, type ProviderInput, type Truck, type TruckInput, type User } from '@btw/api';
   import { PROVIDER_KINDS, TRUCK_CASES, validateProvider, validateTruck } from '@btw/api/rules';
   import { Badge, fmtNum, say } from '@btw/ui';
+  import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import { DataTable, Tabs, type Column } from './page';
   import { can } from '../lib/features';
   import { describe } from '../lib/errors';
+  import { uploadPhoto } from '../lib/upload';
+  import FileDrop from './FileDrop.svelte';
   let { user }: { user: User } = $props();
 
   let v = $state(0);
@@ -88,10 +91,12 @@
   }
   const providerDrivers = $derived(r.drivers.filter((d) => d.providerId === tf.providerId && d.active !== false));
   const otherDrivers = $derived(r.drivers.filter((d) => d.providerId !== tf.providerId && d.active !== false));
-  function addDocs(e: Event) {
-    const files = [...((e.currentTarget as HTMLInputElement).files ?? [])];
-    tf.documents = [...(tf.documents ?? []), ...files.map((f) => ({ id: '', kind: 'photo' as const, name: f.name }))];
-    (e.currentTarget as HTMLInputElement).value = '';
+  let upBusy = $state(false);
+  /** The papers themselves are stored (before FX-17 only their names were). */
+  async function addDocs(e: Event) {
+    const list = [...((e.currentTarget as HTMLInputElement).files ?? [])]; upBusy = true; tErr = [];
+    for (const f of list) { try { const up = await uploadPhoto(f); tf.documents = [...(tf.documents ?? []), { id: up.id, kind: 'photo' as const, name: f.name }]; } catch (err) { tErr = [`${f.name}: ${describe(err).message}`]; } }
+    upBusy = false;
   }
   async function saveTruck(e: Event) {
     e.preventDefault();
@@ -124,7 +129,7 @@
 {#snippet statusCell(x: { active?: boolean })}{#if x.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
 {#snippet trucksCell(p: Provider)}<button class="btn btn-ghost btn-sm" onclick={() => showTrucks(p)} aria-label="Trucks of {p.name}">{trucksOf(p.id)}</button>{/snippet}
 {#snippet driverCell(t: Truck)}{@const d = driverOf(t)}{#if d}{d.name}{:else}<span class="tbc">To confirm</span>{/if}{/snippet}
-{#snippet capCell(t: Truck)}{fmtNum(t.capacityCases)}{#if t.note}<div class="caption tbc">{t.note}</div>{/if}{/snippet}
+{#snippet capCell(t: Truck)}<span class="cap">{#if t.note}<span class="q" role="img" aria-label={t.note} title={t.note}><CircleHelp size={14} aria-hidden="true" /></span>{/if}{fmtNum(t.capacityCases)}</span>{/snippet}
 {#snippet provActs(p: Provider)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(null, p.id)} disabled={p.active === false}><Plus size={14} />Truck</button><button class="btn btn-ghost btn-sm" onclick={() => openProvider(p)} aria-label="Edit {p.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleProvider(p)} aria-label="{p.active === false ? 'Reactivate' : 'Deactivate'} {p.name}">{p.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}
 {#snippet truckActs(t: Truck)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(t)} aria-label="Edit {t.reg}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleTruck(t)} aria-label="{t.active === false ? 'Reactivate' : 'Deactivate'} {t.reg}">{t.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}
 
@@ -155,20 +160,19 @@
       <label class="field"><span>Truck (prime) registration</span><input class="input" bind:value={tf.reg} required placeholder="KDC 123X" /></label>
       <label class="field"><span>Trailer</span><input class="input" bind:value={tf.trailer} placeholder="ZF 0000" /></label>
       <label class="field"><span>Default driver</span><select class="select" bind:value={tf.defaultDriverId}>
-        <option value={null}>— none yet</option>
+        <option value={null}>None yet</option>
         {#if providerDrivers.length}<optgroup label="This provider">{#each providerDrivers as d}<option value={d.id}>{d.name} · {d.phone}</option>{/each}</optgroup>{/if}
         <optgroup label="Other drivers">{#each otherDrivers as d}<option value={d.id}>{d.name} · {d.phone}</option>{/each}</optgroup>
       </select><span class="help">Add new drivers in the Drivers tab.</span></label>
       <label class="field"><span>Note (optional)</span><input class="input" value={tf.note ?? ''} oninput={(e) => (tf.note = (e.currentTarget as HTMLInputElement).value || null)} placeholder="e.g. capacity to confirm" /></label>
     </div>
     <div class="stack-xs">
-      <span class="label">Papers (optional) — insurance, inspection, transit licence …</span>
-      {#if tf.documents?.length}<div class="row wrap">{#each tf.documents as d, i}<span class="doc small">{d.name}<button type="button" class="btn btn-ghost btn-sm" aria-label="Remove {d.name}" onclick={() => tf.documents!.splice(i, 1)}>×</button></span>{/each}</div>{/if}
-      <input class="input" type="file" multiple accept="image/*,application/pdf" onchange={addDocs} aria-label="Attach truck papers" />
+      <span class="label">Papers (optional)</span>
+      <FileDrop multiple label="Attach truck papers" hint="Insurance, inspection, transit licence. Photos or PDF" names={(tf.documents ?? []).map((d) => d.name)} busy={upBusy} onchange={addDocs} onremove={(i) => (tf.documents = tf.documents!.filter((_, k) => k !== i))} />
     </div>
     {#if tId}<label class="small chk"><input type="checkbox" bind:checked={tf.active} />Active (deactivated trucks are not offered for queues)</label>{/if}
     {#if tErr.length}<ul class="errs" role="alert">{#each tErr as x}<li>{x}</li>{/each}</ul>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => tDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{tId ? 'Save' : 'Add truck'}</button></div>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => tDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy || upBusy}>{tId ? 'Save' : 'Add truck'}</button></div>
   </form>
 </dialog>
 
@@ -176,10 +180,9 @@
   .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
   .chk { display: inline-flex; align-items: center; gap: var(--space-2); }
   .chkfield .chk { min-height: 40px; }
+  .cap { display: inline-flex; align-items: center; gap: 6px; } .q { display: inline-flex; color: var(--warning); }
   .acts { display: flex; gap: 2px; justify-content: flex-end; flex-wrap: nowrap; }
   .tbc { color: var(--warning); }
   .errs { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6); background: var(--danger-subtle); color: var(--danger); border-radius: var(--radius-md); font-weight: 600; }
-  .doc { display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
-  .wrap { flex-wrap: wrap; }
   .stack-xs { display: flex; flex-direction: column; gap: 4px; }
 </style>

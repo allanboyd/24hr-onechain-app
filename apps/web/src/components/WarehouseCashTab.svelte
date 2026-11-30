@@ -12,6 +12,7 @@
   import Send from '@lucide/svelte/icons/send';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Landmark from '@lucide/svelte/icons/landmark';
+  import FileDrop from './FileDrop.svelte';
 
   let o = $state<CashOverview | null>(null);
   const w = watch(async () => { o = await cash.overview(); });
@@ -124,7 +125,7 @@
       <label class="field"><span>Amount</span><input class="input num" type="number" min="0.01" step="0.01" bind:value={sf.amount} required /></label>
       <label class="field"><span>Currency</span><select class="select" bind:value={sf.currency}>{#each CURRENCIES as c}<option>{c}</option>{/each}</select></label>
       <label class="field"><span>Bank slip number</span><input class="input" bind:value={sf.reference} autocomplete="off" /></label>
-      <label class="field"><span>Bank slip photo</span><input class="input" type="file" accept="image/*,application/pdf" onchange={pick} />{#if slip}<small class="caption">Attached: {slip.name}</small>{/if}</label>
+      <div class="field"><span class="label">Bank slip photo</span><FileDrop compact label="Bank slip photo" names={slip ? [slip.name] : []} {busy} onchange={pick} onremove={() => (slip = null)} /></div>
     </div>
     <label class="field"><span>Note</span><input class="input" bind:value={sf.note} autocomplete="off" /></label>
     {#if sErr}<div class="error" role="alert">{sErr}</div>{/if}

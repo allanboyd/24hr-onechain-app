@@ -10,22 +10,23 @@
   import { Badge, say } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
-  import Power from '@lucide/svelte/icons/power';
+  import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
   import { DataTable, type Column } from './page';
   import { can } from '../lib/features';
   import { describe } from '../lib/errors';
+  import FileDrop from './FileDrop.svelte';
   let { user }: { user: User } = $props();
 
   let v = $state(0);
   $effect(() => onChange(() => v++));
   const r = $derived.by(() => { void v; return ref(); });
   const canEdit = $derived(can(user, 'master-data.transport'));
-  let q = $state(''); let showInactive = $state(false);
-  // V3-8 batch 2: search and the Provider / Tracking filters sit in the table; deactivated drivers stay behind the checkbox
-  const rows = $derived(r.drivers.filter((d) => showInactive || d.active !== false));
-  let df = $state({});
+  let q = $state('');
+  // FX-18: status is a column like the other tabs; a phone number to confirm is a filter, not a line of text per row
+  const rows = $derived(r.drivers);
+  const toConfirm = $derived(r.drivers.filter((d) => d.active !== false && d.phoneNote).length);
+  let df = $state<Record<string, any>>({});
   const trucksOf = (id: string) => r.trucks.filter((t) => t.defaultDriverId === id).map((t) => t.reg);
-  const inactive = $derived(r.drivers.filter((d) => d.active === false).length);
 
   let dlg = $state<HTMLDialogElement>(); let pinDlg = $state<HTMLDialogElement>();
   let id = $state<string | null>(null);
@@ -65,9 +66,8 @@
   let ppDlg = $state<HTMLDialogElement>();
   let who = $state<Driver | null>(null);
   let pf = $state<{ kind: DriverPaperKind; number: string; expires: string }>({ kind: 'Licence', number: '', expires: '' });
-  let fileEl = $state<HTMLInputElement>();
   let file = $state<File | null>(null), ppErr = $state(''), ppBusy = $state(false);
-  function openPapers(d: Driver) { who = d; pf = { kind: 'Licence', number: '', expires: '' }; file = null; if (fileEl) fileEl.value = ''; ppErr = ''; ppDlg?.showModal(); }
+  function openPapers(d: Driver) { who = d; pf = { kind: 'Licence', number: '', expires: '' }; file = null; ppErr = ''; ppDlg?.showModal(); }
   async function addPaper(e: Event) {
     e.preventDefault(); if (!who) return;
     if (!file) { ppErr = 'Choose the file (a photo or a PDF).'; return; }
@@ -75,21 +75,23 @@
     try {
       const up = await uploadPhoto(file);
       await masterdata.driverPapers.add(who.id, { kind: pf.kind, number: pf.number.trim() || undefined, expires: pf.expires || undefined, fileId: up.id, fileName: file.name });
-      say(`${pf.kind} of ${who.name} added`); file = null; if (fileEl) fileEl.value = ''; pf = { kind: 'ID', number: '', expires: '' }; loadPapers();
+      say(`${pf.kind} of ${who.name} added`); file = null; pf = { kind: 'ID', number: '', expires: '' }; loadPapers();
     } catch (x) { ppErr = describe(x).message; } finally { ppBusy = false; }
   }
   async function openFile(p: DriverPaper) { try { const { url } = await masterdata.driverPapers.link(p.id); if (url) window.open(url, '_blank', 'noopener'); } catch (x) { ppErr = describe(x).message; } }
   async function removePaper(p: DriverPaper) { if (!window.confirm(`Remove ${p.kind} (${p.fileName})?`)) return; try { await masterdata.driverPapers.remove(p.id); loadPapers(); } catch (x) { ppErr = describe(x).message; } }
   const columns = $derived<Column<Driver>[]>([
     { key: 'name', label: 'Name', sticky: true, mobile: 'title', value: (d) => d.name, cell: nameCell },
-    { key: 'phone', label: 'Phone', value: (d) => d.localPhone ?? d.phone, cell: phoneCell, class: 'small' },
-    { key: 'licence', label: 'Licence', value: (d) => d.licence || '-', class: 'mono small', hideBelow: 900 },
+    { key: 'phone', label: 'Phone', value: (d) => d.localPhone ?? d.phone, cell: phoneCell, class: 'small nowrap', filter: 'select', filterValue: (d) => (d.phoneNote && d.active !== false ? 'To confirm' : 'Confirmed') },
+    { key: 'licence', label: 'Licence', value: (d) => d.licence || '-', class: 'mono small nowrap', hideBelow: 900 },
     { key: 'provider', label: 'Provider', value: (d) => lookup.provider(d.providerId)?.name ?? '-', filter: 'select' },
     { key: 'trucks', label: 'Trucks', value: (d) => trucksOf(d.id).join(', ') || '-', class: 'small', hideBelow: 1000 },
-    { key: 'channel', label: 'Tracking channel', value: (d) => (d.hasApp ? 'Driver app' : 'SMS / office updates'), cell: channelCell, filter: 'select', mobile: 'aside' },
+    { key: 'channel', label: 'Tracking', value: (d) => (d.hasApp ? 'Driver app' : 'SMS or office'), cell: channelCell, filter: 'select' },
     ...(seesPapers ? [{ key: 'papers', label: 'Papers', value: papersText, cell: papersCell, filter: 'select' as const }] : []),
+    { key: 'status', label: 'Status', value: (d) => (d.active === false ? 'Deactivated' : 'Active'), cell: statusCell, filter: 'select', mobile: 'aside' },
     ...(canEdit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: actsCell, mobile: 'actions' as const }] : []),
   ]);
+  const ask = (n: string) => `To confirm: ${n.replace(/\s*—\s*to confirm$/i, '')}`;
   async function toggle(d: Driver) {
     const off = d.active !== false;
     if (off && !window.confirm(`Deactivate ${d.name}? They are no longer offered for trucks; trips are kept.`)) return;
@@ -98,7 +100,7 @@
 </script>
 
 <div class="toolbar">
-  {#if inactive}<label class="small chk"><input type="checkbox" bind:checked={showInactive} />Show deactivated ({inactive})</label>{/if}
+  {#if toConfirm}<button type="button" class="note" aria-pressed={df.phone?.[0] === 'To confirm'} onclick={() => (df = df.phone?.length ? {} : { phone: ['To confirm'] })}><CircleHelp size={16} aria-hidden="true" />{toConfirm} phone {toConfirm === 1 ? 'number' : 'numbers'} to confirm</button>{/if}
   {#if late}<Badge tone="warning">{late} with papers expired or ending within 30 days</Badge>{/if}
   <span class="grow"></span>
   {#if canEdit}<button class="btn btn-primary" onclick={() => open(null)}><Plus size={16} />Add driver</button>{/if}
@@ -107,11 +109,12 @@
 <DataTable id="md-drivers" label="Drivers" noun="drivers" {rows} {columns} rowKey={(d) => d.id} rowClass={(d) => (d.active === false ? 'off' : '')} initialSort={{ key: 'name', dir: 'asc' }} filename="drivers"
   searchable searchPlaceholder="Name, phone, licence or truck…" bind:search={q} bind:filters={df} emptyTitle="No driver matches" />
 
-{#snippet nameCell(d: Driver)}{d.name}{#if d.active === false} <Badge tone="danger">off</Badge>{/if}{/snippet}
-{#snippet phoneCell(d: Driver)}{d.localPhone ?? d.phone}{#if d.phoneNote}<div class="caption tbc">{d.phoneNote}</div>{/if}{/snippet}
-{#snippet channelCell(d: Driver)}{#if d.hasApp}<Badge tone="success">Driver app</Badge>{#if !hasLogin(d.phone)}<div class="caption tbc">no login yet</div>{/if}{:else}<Badge tone="warning">SMS / office updates</Badge>{/if}{/snippet}
+{#snippet nameCell(d: Driver)}<strong>{d.name}</strong>{/snippet}
+{#snippet statusCell(d: Driver)}{#if d.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
+{#snippet phoneCell(d: Driver)}<span class="ph">{d.localPhone ?? d.phone}{#if d.phoneNote}<span class="q" role="img" aria-label={ask(d.phoneNote)} title={ask(d.phoneNote)}><CircleHelp size={14} aria-hidden="true" /></span>{/if}</span>{/snippet}
+{#snippet channelCell(d: Driver)}{#if d.hasApp && !hasLogin(d.phone)}<Badge tone="warning">App, no login yet</Badge>{:else if d.hasApp}<Badge tone="info">Driver app</Badge>{:else}<Badge tone="neutral">SMS or office</Badge>{/if}{/snippet}
 {#snippet papersCell(d: Driver)}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); openPapers(d); }} aria-label="Papers of {d.name}"><FileText size={14} />{#if !of(d.id).length}Add{:else if worst(d.id) === 'expired'}<Badge tone="danger">Expired</Badge>{:else if worst(d.id) === 'soon'}<Badge tone="warning">Expires soon</Badge>{:else}{of(d.id).length}{/if}</button>{/snippet}
-{#snippet actsCell(d: Driver)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => open(d)} aria-label="Edit {d.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggle(d)} aria-label="{d.active === false ? 'Reactivate' : 'Deactivate'} {d.name}" title={d.active === false ? 'Reactivate' : 'Deactivate'}><Power size={14} /></button></div>{/snippet}
+{#snippet actsCell(d: Driver)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => open(d)} aria-label="Edit {d.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggle(d)} aria-label="{d.active === false ? 'Reactivate' : 'Deactivate'} {d.name}">{d.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}
 
 <dialog class="sheet" bind:this={dlg} aria-labelledby="dr-title">
   <form class="body stack" onsubmit={save}>
@@ -146,7 +149,7 @@
       <label class="field"><span>Paper</span><select class="select" bind:value={pf.kind}>{#each DRIVER_PAPER_KINDS as k}<option>{k}</option>{/each}</select></label>
       <label class="field"><span>Number</span><input class="input" bind:value={pf.number} maxlength="60" autocomplete="off" /></label>
       <label class="field"><span>Valid to</span><input class="input" type="date" bind:value={pf.expires} /></label>
-      <label class="field"><span>File</span><input class="input" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onchange={(e) => (file = e.currentTarget.files?.[0] ?? null)} bind:this={fileEl} /></label>
+      <div class="field"><span class="label">File</span><FileDrop compact label="File" accept="image/jpeg,image/png,image/webp,application/pdf" names={file ? [file.name] : []} busy={ppBusy} onchange={(e) => (file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null)} onremove={() => (file = null)} /></div>
     </div>
     {#if ppErr}<div class="error" role="alert">{ppErr}</div>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => ppDlg?.close()}>Close</button><button class="btn btn-primary" disabled={ppBusy}>{ppBusy ? 'Saving…' : 'Add paper'}</button></div>
@@ -173,9 +176,10 @@
   .toolbar .grow { flex: 1; }
   .chk { display: inline-flex; align-items: center; gap: var(--space-2); }
   .indent { margin-left: var(--space-5); }
-  .acts { display: flex; gap: 2px; justify-content: flex-end; }
+  .ph { display: inline-flex; align-items: center; gap: 6px; } .q { display: inline-flex; color: var(--warning); }
+  .note { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-sm); padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); color: var(--text); font: 600 13px var(--ff-body); cursor: pointer; } .note :global(svg) { color: var(--warning); } .note[aria-pressed='true'] { background: var(--warning-subtle); border-color: var(--warning); }
+  .acts { display: flex; flex-wrap: nowrap; gap: 2px; justify-content: flex-end; }
   :global(tr.off) { opacity: 0.6; }
-  .tbc { color: var(--warning); }
   .errs { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6); background: var(--danger-subtle); color: var(--danger); border-radius: var(--radius-md); font-weight: 600; }
   .pin { display: flex; gap: var(--space-6); padding: var(--space-3) var(--space-4); background: var(--surface-sunken); border-radius: var(--radius-md); }
   .pin div { display: flex; flex-direction: column; }

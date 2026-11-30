@@ -59,6 +59,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-34 | Period plans: one line per company, what is planned and what to plan next (human asked 29 Nov) ([plan](plans/V3-34.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-34` | none | `PeriodPlans.svelte`, `PlanYear.svelte` | |
 | V3-35 | Fixes as we go: the human sends an issue, it is fixed, checked and deployed (asked directly 30 Nov) ([list](plans/V3-35.md)) | 🔄 in progress | claude | `v3/V3-35-fixes` | none | set per issue in the list | |
 | V3-36 | Company logo and details, a new company in the list at the top, every Master data tab on the shared table (FX-7, FX-8, FX-15, asked directly 30 Nov) ([plan](plans/V3-36.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-36-company` | V3-35 | set in the plan | 5266 |
+| V3-37 | One modern file upload, Drivers and Routes cleaned up, timings saved (FX-16 to FX-19, asked directly 30 Nov) ([plan](plans/V3-37.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-37-upload` | V3-36 | set in the plan | 5267 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -96,7 +97,8 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 - **BUG-9** · `pnpm --filter @btw/server test:qa`: `POST /pos/:id/send` answers 500 on junk input (fuzz suite). The PO code is unchanged since live 40d5f73. This machine has no `typst` on the path, so the PDF step may be the cause (not confirmed). Found by claude (V3-24).
 - **BUG-10** · QA integrations suite stops at `qa/integrations.ts:15`: the demo driver's trip has no next checkpoint (cause not confirmed, maybe date-driven like BUG-1), so the suites after it do not run. Unchanged code. Found by claude (V3-24).
 - **BUG-11** · QA dashboards suite: 2 stale checks (the dashboard lists of Kabonge and Testfie changed, probably when repeats were removed in WA-19 to WA-23). Found by claude (V3-24).
-- **BUG-12** · Master data → Routes → Save timings only keeps the hours in the open page (`MasterData.svelte` saveTimings), though live says nothing about it beyond the message. Found by claude (V3-36).
+- **BUG-12** · ✅ fixed in V3-37: Master data → Routes → Save timings only kept the hours in the open page.
+- **BUG-14** · Record loading keeps only the names of the supplier documents, the files are not uploaded (`trucks/RecordLoading.svelte` docs). Found by claude (V3-37).
 - **BUG-13** · Summary strips show an em dash for an empty figure (`SummaryStrip.svelte` fmt), the rule is `-`. Found by claude (V3-35).
 
 ## Requests

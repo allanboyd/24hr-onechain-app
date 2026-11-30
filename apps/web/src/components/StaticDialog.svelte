@@ -12,6 +12,7 @@
   import { logoDataUrl } from '../lib/upload';
   import { company } from '../lib/company.svelte';
   import { companyBrand } from '../lib/companies';
+  import FileDrop from './FileDrop.svelte';
   import ImagePlus from '@lucide/svelte/icons/image-plus';
 
   let dlg = $state<HTMLDialogElement>();
@@ -61,7 +62,7 @@
   }
   const known = (x?: string | null) => (x && !/confirm/i.test(x) ? x : '');
   async function pickLogo(e: Event) {
-    const el = e.target as HTMLInputElement; const file = el.files?.[0]; el.value = ''; if (!file) return;
+    const el = e.target as HTMLInputElement; const file = el.files?.[0]; if (!file) return;
     serverErr = ''; try { f.logo = await logoDataUrl(file); } catch (err) { serverErr = (err as Error).message; }
   }
   /** what shows now: the picture picked, or the one the company already has */
@@ -87,8 +88,7 @@
       {#if kind === 'entity'}
         <div class="logo full">
           <span class="pic">{#if shownLogo}<img src={shownLogo} alt="Company logo" />{:else}<ImagePlus size={24} aria-hidden="true" />{/if}</span>
-          <div><strong>Logo</strong><p class="caption">PNG, JPG or WebP. Shown in the app and printed on purchase orders.</p>
-            <div class="row"><label class="btn btn-secondary btn-sm up">{shownLogo ? 'Change logo' : 'Add logo'}<input type="file" accept="image/png,image/jpeg,image/webp" onchange={pickLogo} /></label>{#if f.logo}<button type="button" class="btn btn-ghost btn-sm" onclick={() => (f.logo = '')}>Remove</button>{/if}</div></div>
+          <div class="up"><strong>Logo</strong><FileDrop label="Logo" hint="PNG, JPG or WebP. Shown in the app and printed on purchase orders" accept="image/png,image/jpeg,image/webp" onchange={pickLogo} />{#if f.logo}<button type="button" class="btn btn-ghost btn-sm" onclick={() => (f.logo = '')}>Remove logo</button>{/if}</div>
         </div>
         <label class="field"><span>Code</span><input class="input mono" bind:value={f.code} placeholder="BTW" /></label>
         <label class="field"><span>Display name</span><input class="input" bind:value={f.shortName} placeholder="BTW" /></label>
@@ -140,10 +140,10 @@
 <style>
   .full { grid-column: 1 / -1; }
   h4 { margin: var(--space-2) 0 0; font-size: var(--fs-label); }
-  .logo { display: flex; gap: var(--space-4); align-items: center; } .logo p { margin: 2px 0 var(--space-2); }
+  .logo { display: flex; gap: var(--space-4); align-items: center; }
   .pic { flex: none; display: grid; place-items: center; width: 96px; height: 96px; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: #fff; color: var(--text-muted); overflow: hidden; }
   .pic img { max-width: 100%; max-height: 100%; object-fit: contain; }
-  .up { position: relative; cursor: pointer; } .up input { position: absolute; opacity: 0; width: 1px; height: 1px; } .up:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .up { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; } .up .btn { align-self: flex-start; }
   .color { padding: 4px; cursor: pointer; }
   .check { display: flex; align-items: center; gap: 6px; }
   .errs { margin: 0; padding-left: 18px; color: var(--danger); font-size: 14px; }

@@ -9,6 +9,7 @@
   import ErrorState from './ErrorState.svelte';
   import Wallet from '@lucide/svelte/icons/wallet';
   import Paperclip from '@lucide/svelte/icons/paperclip';
+  import FileDrop from './FileDrop.svelte';
 
   let { poId, issued }: { poId: string; issued: boolean } = $props();
   let m = $state<SupplierMoney | null>(null);
@@ -114,7 +115,7 @@
       <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} placeholder={kind === 'proforma' ? 'Pro-forma number' : kind === 'credit-note' ? 'Credit note number' : 'Transfer or slip number'} autocomplete="off" /></label>
     </div>
     <label class="field"><span>Note</span><input class="input" bind:value={form.note} autocomplete="off" /></label>
-    <label class="field"><span>Document</span><input class="input" type="file" accept="image/*,application/pdf" onchange={pick} />{#if doc}<small class="caption">Attached: {doc.name}</small>{/if}</label>
+    <div class="field"><span class="label">Document</span><FileDrop compact label="Document" names={doc ? [doc.name] : []} {busy} onchange={pick} onremove={() => (doc = null)} /></div>
     {#if error}<div class="error" role="alert">{error}</div>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{kind === 'proforma' ? 'Add pro-forma' : kind === 'credit-note' ? 'Record credit note' : 'Record advance'}</button></div>
   </form>
