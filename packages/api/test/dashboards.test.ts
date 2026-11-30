@@ -212,6 +212,7 @@ ok((fK.results['po-pipeline']!.data as typeof pipe).stages.flatMap((s) => s.item
 const old = await api.dashboards.get(['sales-summary', 'received-damaged-short'], { from: '2019-01-01', to: '2019-02-01' });
 ok(old.results['received-damaged-short']!.empty === true && (old.results['received-damaged-short']!.data as { rows: unknown[] }).rows.length === 0, 'a period with no records: empty marker, no rows (not zeros)');
 ok(dir.options.products.length >= api.ref().products.filter((x) => x.active !== false).length, 'FX-12: the product filter lists every product', dir.options.products.length);
+ok(api.ref().suppliers.filter((s) => s.active !== false).every((s) => dir.options.suppliers.includes(s.id)), 'FX-20: the supplier filter lists every active supplier', dir.options.suppliers);
 ok(dir.options.suppliers.length >= 3 && dir.options.warehouses.length >= 3, 'filter options for directors', dir.options);
 
 // Kabonge: his pairs only, values allowed

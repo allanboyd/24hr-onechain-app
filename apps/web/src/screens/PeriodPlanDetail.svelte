@@ -14,7 +14,7 @@
   import ReplaceDialog from '../components/ReplaceDialog.svelte';
   import { companyLabel } from '../lib/companies';
   import ProductPicker from '../components/ProductPicker.svelte';
-  import { canEditPeriodPlans, destinations, destinationLabel, evenSplit, withReplace, KIND_LABEL, lineValue, monthLabel, monthsOf, periodLabel, periodPlans, planTotals, splitSum, type PeriodPlan, type PeriodPlanLine } from '../lib/planning';
+  import { canEditPeriodPlans, destinations, destinationLabel, evenSplit, withReplace, KIND_LABEL, lineValue, monthLabel, monthsOf, periodLabel, periodPlans, planTotals, splitSum, type PeriodPlan, supplierChoices, supplierName, type PeriodPlanLine } from '../lib/planning';
   let { params, user }: { params: { id: string }; user: User } = $props();
 
   const r = ref();
@@ -49,7 +49,7 @@
 
   const productsFor = (supplierId: string) => r.products.filter((p) => p.supplierId === supplierId);
   function addLine() {
-    const sup = r.suppliers[0]; const prod = productsFor(sup.id)[0];
+    const sup = supplierChoices()[0]; const prod = productsFor(sup.id)[0];
     plan!.lines.push({ id: `ppl-${Date.now().toString(36)}`, supplierId: sup.id, productId: prod?.id ?? '', cases: 0, price: prod ? lookup.price(prod.id) : 0, destinationId: dests[0]?.id ?? '' });
     dirty = true;
   }
@@ -130,8 +130,8 @@
       <tbody>
         {#each plan.lines as l, i (l.id)}
           <tr>
-            <td>{#if editable}<select class="select" aria-label="Supplier, line {i + 1}" bind:value={l.supplierId} onchange={() => changeSupplier(l)}>{#each r.suppliers as s}<option value={s.id}>{s.code} — {s.city}</option>{/each}</select>
-              {:else}{lookup.supplier(l.supplierId)?.code} · {lookup.supplier(l.supplierId)?.city}{/if}</td>
+            <td>{#if editable}<select class="select" aria-label="Supplier, line {i + 1}" bind:value={l.supplierId} onchange={() => changeSupplier(l)}>{#each supplierChoices(l.supplierId) as s (s.id)}<option value={s.id}>{supplierName(s.id)}</option>{/each}</select>
+              {:else}{supplierName(l.supplierId)}{/if}</td>
             <td>{#if editable}<ProductPicker products={productsFor(l.supplierId)} bind:value={l.productId} label="Brand, line {i + 1}" invalid={tried && !l.productId} onchange={() => changeProduct(l)} />
               {:else}{lookup.product(l.productId)?.brand} · {lookup.product(l.productId)?.pack}{/if}</td>
             <td>{#if editable}<select class="select" aria-label="Destination, line {i + 1}" bind:value={l.destinationId} onchange={() => (dirty = true)} aria-invalid={tried && !l.destinationId}>{#each dests as d}<option value={d.id}>{d.label}</option>{/each}</select>

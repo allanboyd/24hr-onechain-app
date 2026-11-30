@@ -298,6 +298,8 @@ export function filterOptions(src: DashSource, v: Viewer): DashResponse['options
   for (const m of src.moves) { warehouses.add(m.warehouseId); products.add(m.productId); }
   // FX-12: every product on the list, not only those with records (a loader keeps those of their own loading point)
   if (dir || !has(v, 'loader')) for (const p of src.products) if ((p as { active?: boolean }).active !== false) products.add(p.id);
+  // FX-20: every active supplier for the directors and the planner (within the planner's pairs, when there are any)
+  if (dir || has(v, 'planner')) for (const s of src.suppliers) if (s.active !== false && (dir || !v.pairs?.length || v.pairs.some((p) => p.supplierId === s.id))) suppliers.add(s.id);
   if (!dir && has(v, 'receiver')) for (const w of [...warehouses]) if (!v.warehouseIds.includes(w)) warehouses.delete(w);
   if (has(v, 'loader') && !dir) for (const s of [...suppliers]) if (!v.loadingPointIds.includes(s)) suppliers.delete(s);
   if (v.routeIds?.length) for (const r of [...routes]) if (!v.routeIds.includes(r)) routes.delete(r);
@@ -391,7 +393,7 @@ function desk(c: Ctx): TruckRow[] {
 const legOf = (c: Ctx, r: TruckRow) => c.src.shipments.find((s) => s.id === r.shipmentId)?.legs.find((l) => l.id === r.legId);
 const followUp = (c: Ctx) => c.src.people?.find((p) => p.roles.includes('truck_planner'))?.name ?? 'Truck follow-up officer';
 const receiverOf = (c: Ctx, wh: ID) => c.src.people?.find((p) => p.roles.includes('receiver') && p.warehouseIds?.includes(wh))?.name ?? null;
-const plannerOf = (c: Ctx, e: ID, s: ID) => c.src.people?.find((p) => p.roles.includes('planner') && (p.pairs ?? []).some((x) => x.entityId === e && x.supplierId === s))?.name ?? null;
+const plannerOf = (c: Ctx, e: ID, s: ID) => (c.src.people?.find((p) => p.roles.includes('planner') && (p.pairs ?? []).some((x) => x.entityId === e && x.supplierId === s)) ?? c.src.people?.find((p) => p.roles.includes('planner') && !p.pairs?.length))?.name ?? null; // a planner without pairs buys from everyone
 const casesOn = (s: Shipment) => sum(s.legs[0]?.lines ?? [], (l) => l.loadedQty);
 const finalAck = (c: Ctx, s: Shipment): Acknowledgement | undefined => { const last = s.legs.at(-1); return last?.ackId ? c.src.acks.find((a) => a.id === last.ackId) : undefined; };
 

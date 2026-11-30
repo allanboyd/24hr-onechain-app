@@ -4,6 +4,7 @@
 <script lang="ts">
   // docs/12 A-05: add / edit / deactivate companies, suppliers, goods and receiving companies (Kabonge, directors).
   // Live validation with the same rules the API and the mock run (packages/api rules validate*); every save is in the audit log.
+  import { supplierChoices, supplierName } from '../lib/planning';
   import { masterdata, ref, type Entity, type Product, type ReceivingCompany, type Supplier } from '@btw/api';
   import { CURRENCIES, MASTER_LIMITS, PRODUCT_CATEGORIES, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
   import { say } from '@btw/ui';
@@ -118,7 +119,7 @@
         <label class="field"><span>Loading point longitude</span><input class="input num" type="number" step="0.0001" bind:value={f.lng} /></label>
       {:else if kind === 'product'}
         <label class="field"><span>SKU</span><input class="input mono" bind:value={f.sku} placeholder="KBL-132" /></label>
-        <label class="field"><span>Supplier</span><select class="select" bind:value={f.supplierId}>{#each ref().suppliers as s}<option value={s.id}>{s.code} · {s.city}</option>{/each}</select></label>
+        <label class="field"><span>Supplier</span><select class="select" bind:value={f.supplierId}>{#each supplierChoices(f.supplierId) as s (s.id)}<option value={s.id}>{supplierName(s.id)}</option>{/each}</select></label>
         <label class="field"><span>Brand</span><input class="input" bind:value={f.brand} /></label>
         <label class="field"><span>Pack</span><input class="input" bind:value={f.pack} placeholder="24 x 330 ml cans" /></label>
         <label class="field"><span>Units per case</span><input class="input num" type="number" min="1" bind:value={f.unitsPerCase} /></label>
