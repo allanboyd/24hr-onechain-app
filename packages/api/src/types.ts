@@ -63,6 +63,7 @@ export interface Entity {
   kraPin: string; registrationNo: string; registeredOffice: string;
   reportingCurrency: Currency;
   letterhead: { header: string; footer: string; watermark?: string };
+  /** FX-7: the company's own logo (small image as a data URL); wins over the brand kit */ logo?: string | null;
   /** false = deactivated: kept for history, no new orders (docs/12 A-05) */ active?: boolean;
 }
 /** Approved exchange rate for one month, in units of `currency` per 1 USD: average (P&L, costs, sales) and closing (stock and balances). */
@@ -74,7 +75,8 @@ export interface Warehouse { id: ID; name: string; receivingCompanyId: ID; check
 export interface WarehouseInput { name: string; country: string; town: string; receivingCompanyId: ID; lat: number; lng: number; radiusM?: number; active?: boolean }
 export interface Supplier { id: ID; code: string; name: string; city: string; country: string; checkpointId: ID; email: string; /** false = deactivated */ active?: boolean }
 // ---- Static data editing (docs/12 A-05): companies, suppliers, goods, receiving companies ---------------------
-export interface EntityInput { code: string; name: string; shortName?: string; poPrefix?: string; address?: string[]; phones?: string[]; email?: string; website?: string; tagline?: string; reportingCurrency?: Currency; active?: boolean }
+export interface EntityInput { code: string; name: string; shortName?: string; poPrefix?: string; address?: string[]; phones?: string[]; email?: string; website?: string; tagline?: string; reportingCurrency?: Currency; active?: boolean;
+  /** FX-7 */ logo?: string | null; footerLine?: string; colors?: { primary: string; accent: string }; kraPin?: string; registrationNo?: string; registeredOffice?: string }
 /** A supplier's loading point is a checkpoint at `lat`/`lng` (created with it). */
 export interface SupplierInput { code: string; name: string; city: string; country: string; email?: string; lat?: number; lng?: number; active?: boolean }
 export interface ProductInput { sku: string; brand: string; pack: string; unitsPerCase: number; sizeMl: number; supplierId: ID; category?: string | null; /** purchase price (USD) for the price list */ price?: number; active?: boolean }

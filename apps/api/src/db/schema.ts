@@ -53,6 +53,8 @@ export const entities = pgTable('entities', {
   letterhead: jsonb('letterhead').$type<{ header: string; footer: string; watermark?: string }>().notNull().default(sql`'{"header":"","footer":""}'`),
   /** docs/12 A-05: deactivated companies are kept for history. */
   active: boolean('active').notNull().default(true),
+  /** FX-7: the company's own logo, a small data URL. */
+  logo: text('logo'),
 });
 /** Director-approved exchange rates: units of `currency` per 1 USD. avg → P&L, closing → stock/balances. */
 export const fxRates = pgTable('fx_rates', {

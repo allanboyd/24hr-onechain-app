@@ -1,0 +1,16 @@
+// V3-36: company logo and details, and the new company in the list at the top. Run: node tests/design-v3/company.mjs http://localhost:5266/ <outDir> (demo build)
+import { chromium } from 'playwright';
+const [base, out = '.'] = process.argv.slice(2); let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
+const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 1000 } }); p.on('pageerror', (e) => ok(false, e.message));
+await p.goto(base); await p.waitForTimeout(1500); await p.getByRole('button', { name: 'Sign in to the web as Kabonge' }).first().click(); await p.locator('aside nav a').first().waitFor();
+const pic = { name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
+await p.goto(`${base}#/master`); await p.waitForTimeout(1800); await p.getByRole('button', { name: /Add compan/ }).click(); const d = p.locator('dialog[open]');
+await d.locator('input[type=file]').setInputFiles(pic); await p.waitForTimeout(700); ok(await d.locator('.pic img').count() === 1, 'the logo shows before saving');
+await d.getByLabel('Code').fill('GNC'); await d.getByLabel('Display name').fill('Golden'); await d.getByLabel('Legal name').fill('Golden New Company'); await d.getByLabel('KRA PIN').fill('P051'); await p.screenshot({ path: `${out}/company-add.png` });
+await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/company-dark.png` }); await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(600); ok(await p.evaluate(() => document.querySelector('dialog[open]').scrollWidth <= innerWidth), 'fits a phone'); await p.screenshot({ path: `${out}/company-phone.png` }); await p.setViewportSize({ width: 1440, height: 1000 });
+await d.getByRole('button', { name: 'Add', exact: true }).click(); await p.waitForTimeout(2000); ok(/Golden/.test(await p.locator('main').innerText()), 'the company is in the table');
+await p.locator('.cs button.face').first().click(); await p.waitForTimeout(500); ok(/Golden/.test(await p.getByRole('listbox').innerText()), 'and in the company list at the top'); await p.screenshot({ path: `${out}/company-list.png` });
+await p.getByRole('option', { name: /Golden/ }).click(); await p.waitForTimeout(1500); ok((await p.locator('aside .brand img').getAttribute('src'))?.startsWith('data:image/png'), 'its logo shows in the sidebar'); await p.screenshot({ path: `${out}/company-on.png` });
+await p.goto(`${base}#/master`); await p.waitForTimeout(1500); await p.locator('tr', { hasText: 'Golden' }).getByRole('button').first().click(); await p.waitForTimeout(500); ok(await d.locator('.pic img').count() === 1 && await d.getByLabel('KRA PIN').inputValue() === 'P051', 'editing shows the logo and details'); await d.getByRole('button', { name: 'Remove' }).click(); await d.getByRole('button', { name: 'Save changes' }).click(); await p.waitForTimeout(1500); ok(await p.locator('aside .brand img').count() === 0, 'the logo can be removed');
+console.log(fails ? `${fails} failed` : 'all passed'); await b.close(); process.exit(fails ? 1 : 0);

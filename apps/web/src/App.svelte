@@ -33,7 +33,7 @@
   let unread = $state(0);
   // Active company: chosen once per signed-in user (link ?co=, saved choice, or the default for the role).
   $effect(() => { if (user && company.user !== user.id) initCompany(user); });
-  const co = $derived(company.active && company.active !== GROUP ? companyBrand(company.active) : null);
+  const co = $derived(company.rev >= 0 && company.active && company.active !== GROUP ? companyBrand(company.active) : null);
   // Tab icon follows the company (group → BTW icons as the default set).
   $effect(() => {
     const b = co ?? null; const ico = b?.favicon32 ?? brand.favicon32, any = b?.favicon ?? brand.favicon;
@@ -141,7 +141,7 @@
     <div class="side-col"><aside class="side" id="side">
       <!-- SB-1: the company logo at the top; Group = the three marks -->
       <!-- in the rail the company button below is the logo, so the header is not repeated -->
-      {#if !rail}<div class="brand">
+      {#key company.rev}{#if !rail}<div class="brand">
         {#if co}
           {#if co.logo}<span class="tile"><img src={co.logo} alt={co.name} /></span>
           {:else if co.logoOnDark}<img class="bare" src={co.logoOnDark} alt={co.name} />
@@ -149,9 +149,9 @@
         {:else}
           <div class="groupmark"><div class="marks">{#each allCompanies() as c (c.id)}<CompanyMark entityId={c.id} size={24} />{/each}</div><strong>Group</strong></div>
         {/if}
-      </div>{:else}<div class="rail-top"></div>{/if}
+      </div>{:else}<div class="rail-top"></div>{/if}{/key}
       <!-- SB-3: the company select under the logo -->
-      <CompanySwitcher {user} compact={rail} />
+      {#key company.rev}<CompanySwitcher {user} compact={rail} />{/key}
       <!-- SB-2: no group titles; the groups keep their order and stay named for screen readers -->
       <nav aria-label="Main menu">
         {#each visibleNav as g}

@@ -34,7 +34,6 @@
   let tab = $state<Tab>(untrack(() => linked ?? (can(user, 'master-data.static') || can(user, 'master-data.transport') ? 'Companies' : 'Providers & trucks')));
   let sd = $state<StaticDialog>();
   const audit = $derived(can(user, 'audit'));
-  let showInactive = $state(false);
   // V3-8 batch 2: Suppliers, Companies and Receiving companies on the shared table (search, filters, CSV, phone cards)
   type Sup = (typeof r.suppliers)[number]; type Ent = (typeof r.entities)[number]; type Rc = (typeof r.receivingCompanies)[number];
   const statusOf = (x: { active?: boolean }) => (x.active === false ? 'Deactivated' : 'Active');
@@ -82,15 +81,41 @@
   const canEdit = $derived(can(user, 'master-data.transport'));
   const kindTone = { border: 'warning', weighbridge: 'info', warehouse: 'success', loading: 'accent', town: 'neutral' } as const;
   const importXls = () => say('Excel import with a dry-run validation report comes with the backend');
-  let q = $state('');
-  let src = $state('');
-  let cat = $state<Category | ''>('');
-  const products = $derived(r.products.filter((p) => (showInactive || p.active !== false) && (!q || `${p.sku} ${p.brand} ${p.pack}`.toLowerCase().includes(q.toLowerCase())) && (!src || sourceCode(p) === src) && (!cat || categoryOf(p) === cat)));
-  const grouped = $derived(groupProducts(products));
-  const sources = $derived([...new Set(r.products.map(sourceCode))].sort());
+  type Prod = (typeof r.products)[number];
+  let gq = $state(''), gf = $state({}), cq = $state(''), cf = $state({}), oq = $state(''), of = $state({});
+  const packText = (x: Prod) => (packToConfirm(x) ? (sizeKnown(x) ? x.pack.replace(/\s*—.*$/, '') : 'To confirm') : x.pack);
+  const goodsCols = $derived<Column<Prod>[]>([
+    { key: 'brand', label: 'Brand', sticky: true, mobile: 'title', value: (x) => x.brand, class: 'strong' },
+    { key: 'pack', label: 'Package', value: packText, cell: packCell },
+    { key: 'supplier', label: 'Supplier', value: (x) => sourceCode(x), filter: 'select' },
+    { key: 'category', label: 'Category', value: (x) => categoryOf(x), filter: 'select' },
+    { key: 'units', label: 'Units / case', align: 'right', sortValue: (x) => (packToConfirm(x) ? -1 : x.unitsPerCase), value: (x) => (packToConfirm(x) ? '-' : fmtNum(x.unitsPerCase)), hideBelow: 1000 },
+    { key: 'size', label: 'Size (ml)', align: 'right', sortValue: (x) => x.sizeMl ?? -1, value: (x) => ((packToConfirm(x) && !sizeKnown(x)) || !x.sizeMl ? '-' : fmtNum(x.sizeMl)), hideBelow: 1000 },
+    { key: 'sku', label: 'SKU', value: (x) => x.sku, class: 'mono small nowrap' },
+    { key: 'price', label: 'Price / case', align: 'right', sortValue: (x) => priceOf(x.id)?.price ?? -1, value: (x) => { const pl = priceOf(x.id); return pl ? `${pl.currency} ${fmtNum(pl.price, 2)}` : '-'; }, csv: (x) => priceOf(x.id)?.price ?? '', cell: priceCell },
+    { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },
+    ...(acts ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: goodsActs, mobile: 'actions' as const }] : []),
+  ]);
   const tbcPacks = $derived(r.products.filter(packToConfirm).length);
   const priceOf = (id: string) => r.priceList.find((x) => x.productId === id);
 
+  type Rt = (typeof r.routes)[number]; type Cp = (typeof r.checkpoints)[number];
+  let rtab = $state<'routes' | 'checkpoints'>('routes');
+  const routeCols: Column<Rt>[] = [
+    { key: 'name', label: 'Route', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
+    { key: 'code', label: 'Code', value: (x) => x.code, class: 'mono small' },
+    { key: 'from', label: 'From', value: (x) => lookup.checkpoint(x.stops[0]?.checkpointId)?.name ?? '-', filter: 'select', hideBelow: 1000 },
+    { key: 'km', label: 'Distance (km)', align: 'right', sortValue: (x) => x.distanceKm, value: (x) => fmtNum(x.distanceKm) },
+    { key: 'stops', label: 'Checkpoints', align: 'right', sortValue: (x) => x.stops.length, value: (x) => String(x.stops.length) },
+    { key: 'time', label: 'Planned time', align: 'right', sortValue: (x) => x.stops.at(-1)?.plannedHours ?? 0, value: (x) => fmtH(x.stops.at(-1)?.plannedHours ?? 0) },
+  ];
+  const cpCols: Column<Cp>[] = [
+    { key: 'name', label: 'Name', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
+    { key: 'kind', label: 'Type', value: (x) => x.kind, cell: kindCell, filter: 'select' },
+    { key: 'country', label: 'Country', value: (x) => x.country, filter: 'select' },
+    { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (x) => `${x.lat.toFixed(4)}, ${x.lng.toFixed(4)}`, class: 'small', hideBelow: 1000 },
+    { key: 'fence', label: 'Geofence', align: 'right', sortValue: (x) => x.radiusM, value: (x) => `${fmtNum(x.radiusM)} m` },
+  ];
   // Route timings — Kabonge and Testfie review these seed values (plan §9 item 7). Edits are local to the prototype.
   const original = Object.fromEntries(untrack(() => ref()).routes.map((x) => [x.id, x.stops.map((st) => ({ ...st }))]));
   let timings = $state(structuredClone(original));
@@ -98,7 +123,7 @@
   const changed = $derived(JSON.stringify(timings[route]) !== JSON.stringify(original[route]));
   const totalDwell = $derived(stops.reduce((a, st) => a + (st.plannedDwellHours || 0), 0));
   const borderDwell = $derived(stops.filter((st) => lookup.checkpoint(st.checkpointId)?.kind === 'border').reduce((a, st) => a + (st.plannedDwellHours || 0), 0));
-  const fmtH = (h: number) => (h >= 24 ? `${Math.floor(h / 24)} d ${Math.round(h % 24)} h` : `${h} h`);
+  const fmtH = (h: number) => { const x = Math.round(h); return h >= 24 ? `${Math.floor(x / 24)} d ${x % 24} h` : `${h} h`; };
   function saveTimings() {
     const bad = stops.findIndex((st, i) => i > 0 && st.plannedHours < stops[i - 1].plannedHours + (stops[i - 1].plannedDwellHours || 0));
     if (bad > 0) return say(`Stop ${bad + 1} is planned before the truck can leave stop ${bad} — check the hours`);
@@ -119,31 +144,9 @@
 <Tabs label="Master data" tabs={tabs.map((t) => ({ key: t, label: t }))} value={tab} onselect={(k) => (tab = k)} />
 
 {#if tab === 'Goods'}
-  <div class="filters">
-    <label class="field"><span>Search</span><input class="input" type="search" bind:value={q} placeholder="Brand, pack or SKU" /></label>
-    <label class="field"><span>Source</span><select class="select" bind:value={src}><option value="">All sources</option>{#each sources as s}<option>{s}</option>{/each}</select></label>
-    <label class="field"><span>Category</span><select class="select" bind:value={cat}><option value="">All categories</option>{#each CATEGORIES as c}<option>{c}</option>{/each}</select></label>
-    <label class="check"><input type="checkbox" bind:checked={showInactive} /> Show deactivated</label>
-  </div>
-  <p class="caption" style="margin:0 0 var(--space-3)">{fmtNum(r.products.length)} products from the client's price list (Source.xlsx) · SKU = brand + package per source · <Badge tone="warning">pack to confirm</Badge> {tbcPacks} without a pack size · <Badge tone="warning">demo price — to confirm</Badge> the sheet has no prices yet.</p>
-  <div class="stack">
-    {#each grouped as g (g.source)}
-      <section class="card flush">
-        <header><div class="row"><h3>{g.source}</h3><span class="caption">{lookup.supplier(r.suppliers.find((s) => s.code === g.source)?.id ?? '')?.city ?? ''} · {g.categories.reduce((a, c) => a + c.products.length, 0)} products</span></div></header>
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Category</th><th>Brand</th><th>Package</th><th class="num">Units / case</th><th class="num">Size (ml)</th><th>SKU code</th><th class="num">Price / case</th>{#if staticEdit || audit}<th><span class="sr-only">Actions</span></th>{/if}</tr></thead>
-          <tbody>{#each g.categories as c}{#each c.products as p, i}{@const pl = priceOf(p.id)}
-            <tr class:off={p.active === false}><td class="small muted">{i === 0 ? c.category : ''}</td><td>{p.brand}{#if p.active === false} <Badge tone="neutral">Deactivated</Badge>{/if}</td>
-              <td>{#if packToConfirm(p) && sizeKnown(p)}{p.pack.replace(/\s*—.*$/, '')} <Badge tone="warning">case size to confirm</Badge>{:else if packToConfirm(p)}<Badge tone="warning">pack to confirm</Badge>{:else}{p.pack}{/if}</td>
-              <td class="num">{packToConfirm(p) ? '—' : p.unitsPerCase}</td><td class="num">{(packToConfirm(p) && !sizeKnown(p)) || !p.sizeMl ? '—' : fmtNum(p.sizeMl)}</td>
-              <td class="mono small">{p.sku}</td>
-              <td class="num">{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{#if priceToConfirm(p)}<div class="caption tbc">demo price — to confirm</div>{/if}{:else}—{/if}</td>
-              {#if staticEdit || audit}<td><div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {p.pack}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${p.pack}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div></td>{/if}</tr>
-          {/each}{/each}</tbody>
-        </table></div>
-      </section>
-    {:else}<div class="card empty">No product matches these filters.</div>{/each}
-  </div>
+  <p class="caption room">{fmtNum(r.products.length)} products{tbcPacks ? ` · ${fmtNum(tbcPacks)} without a pack size` : ''}</p>
+  <DataTable id="md-goods" label="Goods" noun="products" rows={r.products} columns={goodsCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'brand', dir: 'asc' }} filename="goods"
+    searchable searchPlaceholder="Brand, package, SKU…" bind:search={gq} bind:filters={gf} emptyTitle="No product matches these filters" />
 {:else if tab === 'Suppliers'}
   <p class="caption room">{r.suppliers.length} of {MASTER_LIMITS.suppliers} suppliers (room for {Math.max(0, MASTER_LIMITS.suppliers - r.suppliers.length)} more)</p>
   <DataTable id="md-suppliers" label="Suppliers" noun="suppliers" rows={r.suppliers} columns={supCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'code', dir: 'asc' }} filename="suppliers"
@@ -162,12 +165,11 @@
 {:else if tab === 'Warehouses'}
   <WarehousesTab {user} />
 {:else if tab === 'Routes & checkpoints'}
-  <div class="layout">
-    <section class="card flush">
-      <header><h3>Routes</h3></header>
-      <ul class="list">{#each r.routes as rt}<li><button type="button" class:on={route === rt.id} aria-current={route === rt.id ? 'true' : undefined} onclick={() => (route = rt.id)}><strong>{rt.name}</strong><span class="caption">{rt.code} · {fmtNum(rt.distanceKm)} km · {rt.stops.length} checkpoints</span></button></li>{/each}</ul>
-    </section>
-    <div class="stack">
+  <Tabs label="Routes and checkpoints" tabs={[{ key: 'routes', label: 'Routes', n: r.routes.length }, { key: 'checkpoints', label: 'Checkpoints', n: r.checkpoints.length }]} value={rtab} onselect={(k) => (rtab = k as typeof rtab)} />
+  {#if rtab === 'routes'}
+    <DataTable id="md-routes" label="Routes" noun="routes" rows={r.routes} columns={routeCols} rowKey={(x) => x.id} selected={route} onrowclick={(x) => (route = x.id)} initialSort={{ key: 'name', dir: 'asc' }} filename="routes"
+      searchable searchPlaceholder="Route or code…" bind:search={oq} bind:filters={of} maxHeight="360px" />
+    <div class="stack timings">
       <section class="card flush">
         <header>
           <div><h3>{sel.name}</h3><div class="caption">{sel.code} · {fmtNum(sel.distanceKm)} km · planned transit {fmtH(stops.at(-1)!.plannedHours)} incl. {fmtH(borderDwell)} at borders</div></div>
@@ -186,36 +188,29 @@
           </tbody>
         </table></div>
       </section>
-      <section class="card flush">
-        <header><h3>All checkpoints (geofences)</h3></header>
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Name</th><th>Type</th><th>Country</th><th class="num">Lat, Lng</th><th class="num">Geofence radius</th></tr></thead>
-          <tbody>{#each r.checkpoints as c}<tr><td>{c.name}</td><td><Badge tone={kindTone[c.kind]}>{c.kind}</Badge></td><td>{c.country}</td><td class="num small">{c.lat.toFixed(4)}, {c.lng.toFixed(4)}</td><td class="num">{fmtNum(c.radiusM)} m</td></tr>{/each}</tbody>
-        </table></div>
-      </section>
     </div>
-  </div>
+  {:else}
+    <DataTable id="md-checkpoints" label="Checkpoints" noun="checkpoints" rows={r.checkpoints} columns={cpCols} rowKey={(x) => x.id} initialSort={{ key: 'name', dir: 'asc' }} filename="checkpoints"
+      searchable searchPlaceholder="Name, type, country…" bind:search={cq} bind:filters={cf} />
+  {/if}
 {/if}
 
 {#snippet statusCell(x: { active?: boolean })}{#if x.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
+{#snippet packCell(x: Prod)}{packText(x)}{#if packToConfirm(x) && sizeKnown(x)}<div class="caption tbc">case size to confirm</div>{/if}{/snippet}
+{#snippet priceCell(x: Prod)}{@const pl = priceOf(x.id)}{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{#if priceToConfirm(x)}<div class="caption tbc">to confirm</div>{/if}{:else}-{/if}{/snippet}
+{#snippet kindCell(x: Cp)}<Badge tone={kindTone[x.kind]}>{x.kind}</Badge>{/snippet}
+{#snippet goodsActs(p: Prod)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {p.pack}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${p.pack}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet supActs(s: Sup)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('supplier', s)} aria-label="Edit {s.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('supplier', s.id, s.active === false, s.code)}>{s.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={s.id}" aria-label="History of {s.code}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet entActs(e: Ent)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('entity', e)} aria-label="Edit {e.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('entity', e.id, e.active === false, e.shortName || e.code)}>{e.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={e.id}" aria-label="History of {e.code}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet rcActs(c: Rc)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('receiving-company', c)} aria-label="Edit {c.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('receiving-company', c.id, c.active === false, c.name)}>{c.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={c.id}" aria-label="History of {c.name}"><History size={14} /></a>{/if}</div>{/snippet}
 
 <style>
-  .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-  @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .timings { margin-top: var(--space-4); }
   .note { margin: var(--space-3) var(--space-5) 0; padding: var(--space-2) var(--space-3); background: var(--info-subtle); color: var(--info); border-radius: var(--radius-md); }
   .tbc { color: var(--warning); }
   td .input { width: 88px; height: 32px; margin-left: auto; }
-  .list { list-style: none; margin: 0; padding: var(--space-2); }
-  .list button { width: 100%; text-align: left; background: none; border: 0; border-left: 3px solid transparent; border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: 2px; cursor: pointer; color: var(--text); font: inherit; }
-  .list button:hover { background: var(--surface-sunken); }
-  .list button.on { background: var(--sel-bg); border-left-color: var(--sel-line); }
-  .list button.on strong { color: var(--sel-ink); font-weight: 800; }
   /* rows drawn by DataTable get the class too (V3-8 batch 2) */
   :global(tr.off) { opacity: .55; }
-  .acts { display: flex; gap: 2px; justify-content: flex-end; }
+  .acts { display: flex; flex-wrap: nowrap; gap: 2px; justify-content: flex-end; }
   .room { margin: 0 0 var(--space-3); }
-  .check { display: flex; align-items: center; gap: 6px; align-self: end; }
 </style>

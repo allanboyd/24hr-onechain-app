@@ -4,8 +4,8 @@ import { and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, isNull, lte, or
 import { db, schema as t } from '../db/client';
 import { randomInt } from 'node:crypto';
 import type { AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
-import { profileError, canEditTransport, checkpointCodes, countryCode, hasFeature, normPhone as toE164, normReg, TRUCK_CASES, validateDriver, validateProvider, validateRoute, validateTruck, validateWarehouse } from '@btw/api/rules';
-import { validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
+import { fullAccess, profileError, canEditTransport, checkpointCodes, countryCode, hasFeature, normPhone as toE164, normReg, TRUCK_CASES, validateDriver, validateProvider, validateRoute, validateTruck, validateWarehouse } from '@btw/api/rules';
+import { entityExtras, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
 import { auditNote } from '../common/audit-context';
 import { invalidateEntities } from '../auth/entity-scope';
 import { fail, forbidden, notFound } from '../common/errors';
@@ -18,6 +18,8 @@ import { RefService } from './ref.service';
 
 const ROLES: Role[] = ['director', 'planner', 'operations', 'loader', 'fleet', 'truck_planner', 'receiver', 'reexport', 'sales', 'accounts', 'driver', 'admin'];
 /** Changed fields only (audit before / after). */
+/** The audit log says that a logo was set or changed, it does not keep the picture. */
+const withoutLogo = (o: Record<string, unknown> | null) => (o && 'logo' in o ? { ...o, logo: o.logo ? 'picture' : null } : o);
 const pick = (o: object | null | undefined, keys: string[]) => (o ? Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, (o as Record<string, unknown>)[k]])) : null);
 const conflictOr422 = (errs: string[]) => fail(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422, errs.some((e) => /already/.test(e)) ? 'duplicate' : 'rule');
 
@@ -302,15 +304,18 @@ export class PlatformService {
     const input = this.input<EntityInput>(body);
     const all = await db.select().from(t.entities);
     const cur = id ? all.find((x) => x.id === id) ?? notFound('Company') : null;
-    const v = { code: cur?.code, name: cur?.name, shortName: cur?.shortName, poPrefix: cur?.poPrefix, address: cur?.address, phones: cur?.phones, email: cur?.email, website: cur?.website ?? undefined, tagline: cur?.tagline, reportingCurrency: cur?.reportingCurrency, active: cur?.active ?? true, ...input } as Partial<EntityInput>;
+    const v = { code: cur?.code, name: cur?.name, shortName: cur?.shortName, poPrefix: cur?.poPrefix, address: cur?.address, phones: cur?.phones, email: cur?.email, website: cur?.website ?? undefined, tagline: cur?.tagline, reportingCurrency: cur?.reportingCurrency, active: cur?.active ?? true,
+      logo: cur?.logo, footerLine: cur?.footerLine, kraPin: cur?.kraPin, registrationNo: cur?.registrationNo, registeredOffice: cur?.registeredOffice, colors: cur?.colors, ...input } as Partial<EntityInput>;
     const errs = validateEntity(v, all, id); if (errs.length) conflictOr422(errs);
     const code = text(v.code).toUpperCase();
     const newId = cur?.id ?? (all.some((x) => x.id === `e-${code.toLowerCase()}`) ? uid('e') : `e-${code.toLowerCase()}`);
-    const row = { code, name: text(v.name), shortName: text(v.shortName) || code, poPrefix: (text(v.poPrefix) || `${code}-PO`).toUpperCase(), address: v.address ?? [], phones: v.phones ?? [], email: text(v.email), website: text(v.website) || null, tagline: text(v.tagline), reportingCurrency: v.reportingCurrency ?? 'USD', active: v.active !== false };
+    const row = { code, name: text(v.name), shortName: text(v.shortName) || code, poPrefix: (text(v.poPrefix) || `${code}-PO`).toUpperCase(), address: v.address ?? [], phones: v.phones ?? [], email: text(v.email), website: text(v.website) || null, tagline: text(v.tagline), reportingCurrency: v.reportingCurrency ?? 'USD', active: v.active !== false, ...entityExtras(v, cur) };
     if (cur) await db.update(t.entities).set(row).where(eq(t.entities.id, cur.id));
     else await db.insert(t.entities).values({ id: newId, ...row, logoKey: code.toLowerCase(), letterhead: { header: '', footer: '' } });
+    // FX-8: whoever adds a company works in it at once (directors and the administrator already reach every company)
+    if (!cur && !fullAccess(p.roles)) await db.update(t.users).set({ entityIds: sql`array_append(${t.users.entityIds}, ${newId})` }).where(and(eq(t.users.id, p.id), sql`not (${newId} = any(${t.users.entityIds}))`));
     invalidateEntities(); this.ref.invalidate();
-    auditNote({ recordType: 'entity', recordId: newId, summary: row.name, before: pick(cur, Object.keys(input)), after: pick(row, Object.keys(input)) });
+    auditNote({ recordType: 'entity', recordId: newId, summary: row.name, before: withoutLogo(pick(cur, Object.keys(input))), after: withoutLogo(pick(row, Object.keys(input))) });
     const [out] = await db.select().from(t.entities).where(eq(t.entities.id, newId));
     return (await import('./companies')).toEntity(out);
   }

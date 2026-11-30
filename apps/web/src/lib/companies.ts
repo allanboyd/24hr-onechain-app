@@ -62,24 +62,27 @@ export function companyBrand(entityId: string | undefined | null): CompanyBrand 
   const e = (entityId ? lookup.entity(entityId) : undefined) as EntityPlus | undefined;
   const code = (e?.code ?? (entityId ? ID_CODE[entityId] : undefined) ?? 'BTW').toUpperCase();
   const dir = code.toLowerCase();
-  const base = FALLBACK[code] ?? { ...FALLBACK.BTW, code, name: e?.name ?? code, shortName: e?.name ?? code };
+  // a company outside the brand kit keeps only its own details, never BTW's
+  const base = FALLBACK[code] ?? { ...FALLBACK.BTW, code, name: e?.name ?? code, shortName: e?.name ?? code, tagline: '', footerLine: '', address: [], phones: [], email: '' };
   const addr = e?.address ? (Array.isArray(e.address) ? e.address : [e.address]) : undefined;
   const info: BrandInfo = {
     ...base,
     ...(e?.name ? { name: e.name } : {}), ...(e?.shortName ? { shortName: e.shortName } : {}),
     ...(e?.colors ? { colors: e.colors } : {}), ...(e?.tagline ? { tagline: e.tagline } : {}), ...(e?.footerLine ? { footerLine: e.footerLine } : {}),
     legal: { kraPin: e?.kraPin && !/confirm/i.test(e.kraPin) ? e.kraPin : null, registrationNo: e?.registrationNo && !/confirm/i.test(e.registrationNo) ? e.registrationNo : null, registeredOffice: e?.registeredOffice ?? null, legalName: e?.legalName ?? null },
-    ...(addr && addr.length > 1 ? { address: addr } : {}), ...(e?.phones?.length ? { phones: e.phones } : {}), ...(e?.email ? { email: e.email } : {}),
+    ...(addr && addr.length > (FALLBACK[code] ? 1 : 0) ? { address: addr } : {}), ...(e?.phones?.length ? { phones: e.phones } : {}), ...(e?.email ? { email: e.email } : {}),
   };
   const isBtw = code === 'BTW';
   return {
     ...info, id: e?.id ?? entityId ?? '',
+    // FX-7: the company's own logo wins over the brand kit, everywhere
+    ...(e?.logo ? { logo: e.logo, mark: e.logo, logoOnDark: undefined, favicon: undefined, favicon32: e.logo, letterhead: {} } : {
     logo: asset(dir, 'logo-480w.png', 'logo.png') ?? (isBtw ? btw.logoFull : undefined),
     logoOnDark: asset(dir, 'logo-on-dark-480w.png', 'logo-reversed-480w.png') ?? (isBtw ? btw.logoOnDark ?? undefined : undefined),
     mark: asset(dir, 'mark-128.png', 'mark.png'),
     favicon: asset(dir, 'favicon.ico') ?? (isBtw ? btw.favicon : undefined),
     favicon32: asset(dir, 'favicon-32.png') ?? (isBtw ? btw.favicon32 : undefined),
-    letterhead: { header: asset(dir, 'letterhead-header.png'), footer: asset(dir, 'letterhead-footer.png'), watermark: asset(dir, 'letterhead-watermark.png', 'watermark.png') },
+    letterhead: { header: asset(dir, 'letterhead-header.png'), footer: asset(dir, 'letterhead-footer.png'), watermark: asset(dir, 'letterhead-watermark.png', 'watermark.png') } }),
   };
 }
 
@@ -89,9 +92,10 @@ export const groupBrand = () => ({ mark: asset('group', 'mark-128.png'), markOnD
 /** All companies in display order (BTW, NUD, Kivu). */
 export function allCompanies(): CompanyBrand[] {
   const order = ['BTW', 'NUD', 'KVD'];
+  const rank = (c: string) => (order.indexOf(c) + order.length + 1) % (order.length + 1); // companies added later come last
   const list = ref().entities;
   if (!list.length) return Object.keys(ID_CODE).map((id) => companyBrand(id));
-  return [...list].sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code)).map((e) => companyBrand(e.id));
+  return [...list].sort((a, b) => rank(a.code) - rank(b.code)).map((e) => companyBrand(e.id));
 }
 
 /** Short label used everywhere a company is named in running text: "NUD", "Kivu", "BTW". */

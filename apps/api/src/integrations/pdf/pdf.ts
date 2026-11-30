@@ -38,6 +38,7 @@ export function brandFor(code: string | undefined, root = repoRoot()): any | nul
   }
   return brandCache.get(key);
 }
+const legalOf = (e: Legal) => { const v = (x?: string | null) => (x && !/confirm/i.test(x) ? x : null); return { kraPin: v(e.kraPin), registrationNo: v(e.registrationNo), registeredOffice: v(e.registeredOffice) }; };
 type Legal = { kraPin?: string | null; registrationNo?: string | null; registeredOffice?: string | null };
 /** Letterhead for the issuing company: its own header / footer / watermark artwork + colours + legal identifiers.
  *  Values on the entity record (agent C's data) win over the brand kit; missing identifiers render as "to confirm". */
@@ -120,7 +121,9 @@ export class TypstPdf implements PdfPort {
     const total = { qty: lines.reduce((a, l) => a + l.qty, 0), amt: lines.reduce((a, l) => a + Math.round(l.qty * l.price * 100) / 100, 0) };
     const logo = d.entity.logo ?? (d.entity.code === 'BTW' ? brandLogo() : null);
     return {
-      lh: letterhead(d.entity.code, d.entity as Legal & { name: string }),
+      // FX-7: a company with its own logo prints that logo, not the traced letterhead artwork
+      lh: d.entity.logo ? null : letterhead(d.entity.code, d.entity as Legal & { name: string }),
+      plain: d.entity.logo ? { primary: d.entity.primary, accent: d.entity.accent, legal: legalOf(d.entity) } : null,
       entity: { name: d.entity.name, address: d.entity.address ?? null, phone: d.entity.phone ?? null, email: d.entity.email ?? null },
       logo: await this.img(c, 'logo', logo),
       date: fmtDate(d.date), ref: d.ref, title: d.title, version: d.version && d.version > 1 ? d.version : null,
@@ -146,10 +149,10 @@ export class TypstPdf implements PdfPort {
     const photos: string[] = [];
     for (const [i, p] of (d.photos ?? []).slice(0, 6).entries()) { const x = await this.img(c, `photo-${i}`, p); if (x) photos.push(x); }
     // The shipment's company (agent C adds `entity` to AckPdfData); BTW until it is provided.
-    const ent = ((d as unknown as { entity?: Legal & { code?: string; name?: string } }).entity) ?? {};
+    const ent = ((d as unknown as { entity?: Legal & { code?: string; name?: string; logo?: string } }).entity) ?? {};
     return {
-      lh: letterhead(ent.code ?? (d as unknown as { entityCode?: string }).entityCode ?? 'BTW', ent),
-      ...d, receivedAt: fmtDateTime(d.receivedAt), driverName: d.driverName ?? null, logo: await this.img(c, 'logo', brandLogo()),
+      lh: ent.logo ? null : letterhead(ent.code ?? (d as unknown as { entityCode?: string }).entityCode ?? 'BTW', ent),
+      ...d, receivedAt: fmtDateTime(d.receivedAt), driverName: d.driverName ?? null, logo: await this.img(c, 'logo', ent.logo ?? brandLogo()),
       rows, totals: { expected: num(t.e), received: num(t.r), damaged: num(t.d), diff: t.r - t.e === 0 ? '0' : (t.r - t.e > 0 ? '+' : '−') + num(Math.abs(t.r - t.e)) },
       discrepancy: d.lines.some((l) => l.received !== l.expected || l.damaged > 0),
       signature: await this.img(c, 'signature', d.signature), photos,

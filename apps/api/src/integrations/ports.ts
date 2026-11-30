@@ -41,6 +41,7 @@ export interface PdfPort {
 export interface PdfEntity {
   name: string; code: string; shortName?: string;
   address?: string; addressLines?: string[]; phone?: string; phones?: string[]; email?: string; website?: string;
+  /** FX-7: colours of a company with its own logo */ primary?: string; accent?: string;
   logo?: string /* data URL/file id; BTW logo used when omitted and code==='BTW' */;
   kraPin?: string | null; registrationNo?: string | null; registeredOffice?: string | null; tagline?: string; footerLine?: string;
 }

@@ -9,6 +9,17 @@ export const CURRENCIES = ['USD', 'KES', 'UGX', 'TZS', 'RWF'] as const;
 export const PRODUCT_CATEGORIES = ['spirits', 'beer', 'wine', 'rtd'] as const;
 const CODE_RE = /^[A-Z][A-Z0-9]{1,5}$/;
 const txt = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+/** A company logo is a small picture kept with the record (pictures only: an SVG can carry scripts). */
+const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+export const LOGO_MAX = 160_000;
+const ENTITY_LABEL = { website: 'Website', tagline: 'Tagline', footerLine: 'Footer line', kraPin: 'KRA PIN', registrationNo: 'Registration number', registeredOffice: 'Registered office' };
+/** The record's new optional details: empty identifiers go back to "to confirm" (docs/06: never invented). */
+export function entityExtras(v: Partial<import('./types').EntityInput>, cur: { colors: { primary: string; accent: string; ink: string } } | null | undefined) {
+  const id = (x: unknown) => txt(x) || 'to confirm';
+  const c = v.colors; const base = cur?.colors ?? { primary: '#062953', accent: '#FE7514', ink: '#0B1B33' };
+  return { logo: v.logo || null, footerLine: txt(v.footerLine), kraPin: id(v.kraPin), registrationNo: id(v.registrationNo), registeredOffice: id(v.registeredOffice),
+    colors: c && (c.primary !== base.primary || c.accent !== base.accent) ? { primary: c.primary, accent: c.accent, ink: c.primary } : base };
+}
 /** Problems with a company form. `others` = the other companies (unique code, name and PO prefix). */
 export function validateEntity(e: Partial<import('./types').EntityInput>, others: { id: ID; code: string; name: string; poPrefix: string }[], id?: ID | null): string[] {
   const out: string[] = [];
@@ -23,6 +34,12 @@ export function validateEntity(e: Partial<import('./types').EntityInput>, others
   if (e.email !== undefined && txt(e.email) && !EMAIL_RE.test(txt(e.email))) out.push('Email does not look right');
   if (e.reportingCurrency !== undefined && !(CURRENCIES as readonly string[]).includes(e.reportingCurrency)) out.push('Pick a reporting currency');
   for (const k of ['address', 'phones'] as const) if (e[k] !== undefined && !(Array.isArray(e[k]) && e[k]!.every((x) => typeof x === 'string'))) out.push(`${k} must be a list of text lines`);
+  if (e.logo !== undefined && e.logo !== null && e.logo !== '') {
+    if (typeof e.logo !== 'string' || !LOGO_RE.test(e.logo)) out.push('The logo must be a PNG, JPG or WebP picture');
+    else if (e.logo.length > LOGO_MAX) out.push('The logo is too large: use a smaller picture');
+  }
+  if (e.colors !== undefined && !(e.colors && [e.colors.primary, e.colors.accent].every((x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)))) out.push('Pick both company colours');
+  for (const k of ['website', 'tagline', 'footerLine', 'kraPin', 'registrationNo', 'registeredOffice'] as const) if (e[k] !== undefined && e[k] !== null && (typeof e[k] !== 'string' || e[k]!.length > 200)) out.push(`${ENTITY_LABEL[k]}: text, 200 characters at most`);
   if (e.active !== undefined && typeof e.active !== 'boolean') out.push('active must be true or false');
   if (!id && others.length >= MASTER_LIMITS.entities) out.push(`There is room for ${MASTER_LIMITS.entities} companies — deactivate or edit one instead`);
   return out;

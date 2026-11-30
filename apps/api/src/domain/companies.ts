@@ -7,11 +7,12 @@ import { fail } from '../common/errors';
 import type { PdfEntity } from '../integrations/ports';
 
 type Q = typeof db | Tx;
-export const toEntity = (r: typeof t.entities.$inferSelect): Entity => ({ ...r, website: r.website ?? undefined, reportingCurrency: r.reportingCurrency as Currency, letterhead: { ...r.letterhead } });
+export const toEntity = (r: typeof t.entities.$inferSelect): Entity => ({ ...r, logo: r.logo ?? undefined, website: r.website ?? undefined, reportingCurrency: r.reportingCurrency as Currency, letterhead: { ...r.letterhead } });
 export async function loadEntities(q: Q = db) { return (await q.select().from(t.entities)).map(toEntity).sort((a, b) => a.id.localeCompare(b.id)); }
 export async function entityById(q: Q, id: string) { return (await loadEntities(q)).find((e) => e.id === id); }
 /** Letterhead data for the PDF adapter (brand kit chosen by code; legal/contact from the record). */
 export const pdfEntity = (e: Entity): PdfEntity => ({
+  ...(e.logo ? { logo: e.logo, accent: e.colors.accent, primary: e.colors.primary } : {}),
   name: e.name, code: e.code, shortName: e.shortName, address: e.address.join(', '), addressLines: e.address, phone: e.phones.join(' / '), phones: e.phones,
   email: e.email, website: e.website, kraPin: e.kraPin, registrationNo: e.registrationNo, registeredOffice: e.registeredOffice, tagline: e.tagline, footerLine: e.footerLine,
 });
