@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema as t } from '../db/client';
-import { paidDay, payInfoError } from '@btw/api/money';
-import type { Currency, TripCost, TripPayInfo } from '@btw/api/types';
+import { costKindOf, costSheetError, paidDay, payInfoError, sheetAmount } from '@btw/api/money';
+import type { CostSheetInput, Currency, TripCost, TripPayInfo } from '@btw/api/types';
 import { canRecordPayment, seesShipment } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { fail, forbidden, notFound } from '../common/errors';
@@ -93,6 +93,40 @@ export class FinanceService {
     await db.insert(t.tripCosts).values(x);
     auditNote({ recordType: 'cost', recordId: x.id, entityId: s.entityId, summary: `${s.ref}: ${x.kind} ${currency} ${x.amount}${unusualNote(check)}`, after: { kind: x.kind, amount: x.amount, currency, ...(check.level === 'unusual' ? { confirmUnusual: true } : {}) } });
     return map.cost(x as typeof t.tripCosts.$inferSelect);
+  }
+  /** FX-4: the cost sheet of a truck, saved as one: new lines, changed lines, removed lines and the GRN number. A line with
+   *  a payment stays as it is. Lines recorded by someone else meanwhile are not touched. */
+  async saveCostSheet(p: Principal, shipmentId: string, input: CostSheetInput) {
+    this.assertExpenses(p);
+    const bad = costSheetError(input); if (bad) fail(bad, 422);
+    const s = await this.shipmentScope(p, shipmentId);
+    const grn = input.grn === undefined ? undefined : input.grn?.trim() || null;
+    const currency = input.currency as Currency;
+    const notes: string[] = [];
+    for (const l of input.lines) { const c = await saneAmount(db, 'trip-expense', sheetAmount(l), currency, Date.now(), input.confirmUnusual); const n = unusualNote(c); if (n) notes.push(`${l.item.trim()}${n}`); }
+    return db.transaction(async (tx) => {
+      await tx.select({ id: t.shipments.id }).from(t.shipments).where(eq(t.shipments.id, s.id)).for('update');
+      if (grn) { const [other] = await tx.select({ ref: t.shipments.ref }).from(t.shipments).where(and(eq(t.shipments.entityId, s.entityId), eq(t.shipments.grn, grn), ne(t.shipments.id, s.id))); if (other) fail(`GRN ${grn} is already on ${other.ref}`, 409, 'conflict'); }
+      const cur = await tx.select().from(t.tripCosts).where(eq(t.tripCosts.shipmentId, s.id));
+      const paid = new Set((await tx.select({ costId: t.tripPayments.costId }).from(t.tripPayments).where(eq(t.tripPayments.shipmentId, s.id))).map((x) => x.costId));
+      const line = (id: string) => { const c = cur.find((x) => x.id === id); if (!c || !c.item || c.kind === 'Transport') fail('That line is not on this cost sheet any more. Close it and open it again.', 409, 'conflict'); return c!; };
+      for (const id of input.removed ?? []) { const c = line(id); if (paid.has(id)) fail(`${c.item}: a payment was made, it cannot be removed`, 409, 'state'); await tx.delete(t.tripCosts).where(eq(t.tripCosts.id, id)); }
+      let added = 0, changed = 0;
+      for (const l of input.lines) {
+        const item = l.item.trim(), amount = sheetAmount(l);
+        if (l.id) {
+          const c = line(l.id);
+          if (c.item === item && c.qty === l.qty && c.unitPrice === l.unitPrice && c.currency === currency) continue;
+          if (paid.has(l.id)) fail(`${c.item}: a payment was made, it cannot be changed`, 409, 'state');
+          await tx.update(t.tripCosts).set({ item, qty: l.qty, unitPrice: l.unitPrice, kind: costKindOf(item), amount, currency, ...(await usdOf(tx, amount, currency)) }).where(eq(t.tripCosts.id, l.id)); changed++;
+        } else { await tx.insert(t.tripCosts).values({ id: uid('cost'), entityId: s.entityId, shipmentId: s.id, legId: null, kind: costKindOf(item), amount, currency, docRef: null, item, qty: l.qty, unitPrice: l.unitPrice, ...(await usdOf(tx, amount, currency)) }); added++; }
+      }
+      if (grn !== undefined) await tx.update(t.shipments).set({ grn }).where(eq(t.shipments.id, s.id));
+      const now = await tx.select().from(t.tripCosts).where(eq(t.tripCosts.shipmentId, s.id));
+      const brief = (xs: typeof cur) => xs.filter((x) => x.item).map((x) => ({ item: x.item, qty: x.qty, price: x.unitPrice, currency: x.currency }));
+      auditNote({ recordType: 'shipment', recordId: s.id, entityId: s.entityId, summary: `${s.ref}: cost sheet, ${added} added, ${changed} changed, ${input.removed?.length ?? 0} removed${notes.length ? ` · ${notes.join(' · ')}` : ''}`, before: { grn: s.grn ?? null, lines: brief(cur) }, after: { grn: grn === undefined ? s.grn ?? null : grn, lines: brief(now) } });
+      return { grn: grn === undefined ? s.grn ?? null : grn, costs: now.map(map.cost) };
+    });
   }
   /** FN-02/03: payments above the director-set threshold wait for approval. */
   async pay(p: Principal, input: { shipmentId: string; costId: string; amount: number; reference: string; receiptFileId?: string; confirmUnusual?: boolean } & TripPayInfo) {

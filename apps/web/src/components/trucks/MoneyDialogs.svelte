@@ -8,15 +8,15 @@
   // expense. Both go through the unusual-amount confirmation; payments are recorded and approved by the directors in
   // Transport costs. Open them with `openAgreed(shipmentId?)` / `openCost(truckId?)` (bind:this).
   import { withUnusualConfirm } from '@btw/api/amounts';
-  import { finance as fin, lookup, type CostKind } from '@btw/api';
+  import { finance as fin, lookup } from '@btw/api';
   import { tripTruck } from '@btw/api/trucks';
   import { fmtMoney, say } from '@btw/ui';
+  import CostSheet from '../costs/CostSheet.svelte';
   import { describe } from '../../lib/errors';
   let { trips }: { trips: Trip[] | null } = $props();
 
   type Cur = 'USD' | 'KES' | 'UGX' | 'TZS' | 'RWF';
   const CURS: Cur[] = ['USD', 'KES', 'UGX', 'TZS', 'RWF'];
-  const KINDS: CostKind[] = ['Clearing & forwarding', 'Taxes & duties', 'Loading & offloading', 'Storage', 'Other'];
   const tripLabel = (t: Trip) => `${t.shipment.ref} · ${lookup.truck(tripTruck(t))?.reg ?? ''} · ${lookup.route(t.shipment.legs[0]?.routeId ?? '')?.name ?? ''}`;
   let busy = $state(false);
 
@@ -37,25 +37,9 @@
     catch (err) { aErr = describe(err).message; } finally { busy = false; }
   }
 
-  // ---- trip expense ----
-  let cDlg = $state<HTMLDialogElement>();
-  let forTruck = $state('');
-  let cTrip = $state(''); let cKind = $state<CostKind>('Other'); let cAmount = $state(0); let cCur = $state<Cur>('USD'); let cDoc = $state(''); let cErr = $state('');
-  const tripChoices = $derived((trips ?? []).filter((t) => !forTruck || tripTruck(t) === forTruck).slice(0, 60));
-  export function openCost(truckId?: string) {
-    forTruck = truckId ?? '';
-    const first = (trips ?? []).find((t) => !truckId || tripTruck(t) === truckId);
-    cTrip = first?.shipment.id ?? ''; cKind = 'Other'; cAmount = 0; cCur = 'USD'; cDoc = ''; cErr = '';
-    cDlg?.showModal();
-  }
-  async function saveCost(e: Event) {
-    e.preventDefault(); cErr = '';
-    if (!cTrip) { cErr = 'Pick the trip'; return; }
-    if (!(cAmount > 0)) { cErr = 'Enter an amount above zero'; return; }
-    busy = true;
-    try { if (await withUnusualConfirm((confirmUnusual) => fin.addCost({ shipmentId: cTrip, kind: cKind, amount: Number(cAmount), currency: cCur, docRef: cDoc.trim() || undefined, confirmUnusual } as never))) { cDlg?.close(); say('Expense added to the trip — payments are recorded and approved by the directors'); } }
-    catch (err) { cErr = describe(err).message; } finally { busy = false; }
-  }
+  // ---- costs (FX-4: the truck's cost sheet) ----
+  let sheet = $state<CostSheet>();
+  export function openCost(truckId?: string) { sheet?.openSheet('', truckId); }
 </script>
 
 <dialog class="sheet" bind:this={aDlg} aria-labelledby="ap-title">
@@ -72,19 +56,7 @@
   </form>
 </dialog>
 
-<dialog class="sheet" bind:this={cDlg} aria-labelledby="cost-title">
-  <form class="body stack" onsubmit={saveCost}>
-    <div><h3 id="cost-title">Add a trip expense</h3><div class="caption">Goes into the trip's landing cost. The directors record and approve payments.</div></div>
-    <label class="field"><span>Trip</span><select class="select" bind:value={cTrip}>{#each tripChoices as t (t.shipment.id)}<option value={t.shipment.id}>{tripLabel(t)}</option>{/each}</select></label>
-    <div class="form-grid">
-      <label class="field"><span>Kind</span><select class="select" bind:value={cKind}>{#each KINDS as kd}<option>{kd}</option>{/each}</select></label>
-      <label class="field"><span>Amount</span><span class="row"><select class="select cur" bind:value={cCur} aria-label="Currency">{#each CURS as c}<option>{c}</option>{/each}</select><input class="input num" type="number" min="0" step="0.01" bind:value={cAmount} aria-label="Amount" /></span></label>
-    </div>
-    <label class="field"><span>Receipt / reference</span><input class="input" bind:value={cDoc} placeholder="e.g. border clearing receipt CF-1234" /></label>
-    {#if cErr}<p class="error" role="alert">{cErr}</p>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => cDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Add expense</button></div>
-  </form>
-</dialog>
+<CostSheet bind:this={sheet} {trips} />
 
 <style>
   .select.cur { width: 90px; }

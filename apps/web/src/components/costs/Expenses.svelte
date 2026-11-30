@@ -13,12 +13,12 @@
 
   let search = $state(untrack(() => f.values.q));
   $effect(() => { if (search !== f.values.q) f.set('q', search); });
-  type Line = { id: string; trip: Trip; kind: CostKind; amount: number; currency: string; usd: number; docRef: string; leg: number; routeId: string; providerId: string | null; at: string | null; month: string };
+  type Line = { id: string; trip: Trip; kind: CostKind; item: string; amount: number; currency: string; usd: number; docRef: string; leg: number; routeId: string; providerId: string | null; at: string | null; month: string };
   const lines = $derived.by<Line[]>(() => (trips ?? []).flatMap((t) => {
     const at = tripLoadedAt(t);
     return t.costs.map((c) => {
       const leg = (c.legId && t.shipment.legs.find((l) => l.id === c.legId)) || t.shipment.legs[0];
-      return { id: c.id, trip: t, kind: c.kind, amount: c.amount, currency: c.currency, usd: c.amountUsd ?? c.amount, docRef: c.docRef ?? '', leg: c.legId ? leg?.seq ?? 1 : 0,
+      return { id: c.id, trip: t, kind: c.kind, item: c.item ?? '', amount: c.amount, currency: c.currency, usd: c.amountUsd ?? c.amount, docRef: c.docRef ?? '', leg: c.legId ? leg?.seq ?? 1 : 0,
         routeId: leg?.routeId ?? '', providerId: providerOfTruck(leg?.truckId), at, month: at ? at.slice(0, 7) : '' };
     });
   }));
@@ -30,7 +30,7 @@
   const base = $derived.by(() => {
     const v = f.values; const q = (v.q ?? '').toLowerCase();
     return lines.filter((l) => (!v.provider || l.providerId === v.provider) && (!v.route || l.routeId === v.route) && (!v.period || l.month === v.period)
-      && (!q || [l.trip.shipment.ref, truckReg(l.trip.shipment.legs[0]?.truckId), providerName(l.providerId), l.docRef, l.kind].join(' ').toLowerCase().includes(q)));
+      && (!q || [l.trip.shipment.ref, truckReg(l.trip.shipment.legs[0]?.truckId), providerName(l.providerId), l.docRef, l.kind, l.item, l.trip.shipment.grn].join(' ').toLowerCase().includes(q)));
   });
   const shown = $derived(f.values.kind ? base.filter((l) => l.kind === f.values.kind) : base);
   const total = $derived(Math.round(shown.reduce((a, l) => a + l.usd, 0) * 100) / 100);
@@ -68,7 +68,7 @@
           <td><button type="button" class="linkbtn mono nowrap" onclick={(e) => { e.stopPropagation(); onopen(l.trip.shipment.id); }}>{l.trip.shipment.ref}</button><div class="caption">{companyLabel(l.trip.shipment.entityId)}</div></td>
           <td class="small">{truckReg(l.trip.shipment.legs[0]?.truckId)}<div class="caption">{providerName(l.providerId)}</div></td>
           <td class="small">{routeName(l.routeId)}{#if l.leg}<div class="caption">leg {l.leg}</div>{/if}</td>
-          <td>{l.kind}</td>
+          <td>{l.item || l.kind}{#if l.item}<div class="caption">{l.kind}</div>{/if}</td>
           <td class="small">{l.docRef || '—'}</td>
           <td class="num nowrap">{l.currency} {fmtNum(l.amount, 2)}</td>
           <td class="num">{fmtNum(l.usd, 2)}</td>
@@ -81,7 +81,7 @@
 <ul class="cards narrow" aria-label="Trip expenses">
   {#each shown.slice(0, 500) as l (l.id)}
     <li><button type="button" class="card rowcard" onclick={() => onopen(l.trip.shipment.id)}>
-      <span class="row between"><strong>{l.kind}</strong><strong class="num">{l.currency} {fmtNum(l.amount, 2)}</strong></span>
+      <span class="row between"><strong>{l.item || l.kind}{#if l.item}<div class="caption">{l.kind}</div>{/if}</strong><strong class="num">{l.currency} {fmtNum(l.amount, 2)}</strong></span>
       <span class="caption"><span class="mono">{l.trip.shipment.ref}</span> · {truckReg(l.trip.shipment.legs[0]?.truckId)} · {providerName(l.providerId)}</span>
       <span class="caption">{routeName(l.routeId)}{l.leg ? ` · leg ${l.leg}` : ''} · {l.at ? fmtDate(l.at) : '—'}{l.docRef ? ` · ${l.docRef}` : ''}</span>
     </button></li>

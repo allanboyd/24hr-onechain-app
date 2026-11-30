@@ -360,6 +360,7 @@ export interface Shipment {
   fromWarehouseId?: ID | null;
   /** original destination when the goods were received at an intermediate warehouse instead */
   plannedWarehouseId?: ID | null;
+  /** FX-4: goods received note number, typed on the cost sheet */ grn?: string | null;
 }
 export interface TruckIssue { id: ID; at: ISODate; checkpointId?: ID; place: string; reason: string; fixedAt?: ISODate; newDueDate?: ISODate }
 export interface EtaInfo { state: 'Early' | 'On time' | 'Late'; hours: number; eta: ISODate; nextCheckpointId?: ID }
@@ -456,7 +457,10 @@ export type ClientInput = { entityId?: ID; name: string; phone?: string; warehou
 
 // ---- Trip financials & landing cost (FN-*, §17.6) -------------------------
 export type CostKind = 'Transport' | 'Taxes & duties' | 'Clearing & forwarding' | 'Loading & offloading' | 'Storage' | 'Other';
-export interface TripCost { id: ID; entityId: ID; shipmentId: ID; legId?: ID; kind: CostKind; amount: number; currency: Currency; docRef?: string; /** units of `currency` per 1 USD (approved month average); amountUsd = amount ÷ fxRate */ fxRate?: number; amountUsd?: number }
+export interface TripCost { id: ID; entityId: ID; shipmentId: ID; legId?: ID; kind: CostKind; amount: number; currency: Currency; docRef?: string; /** FX-4: a line of the cost sheet: what it was, quantity and price (amount = qty × unitPrice) */ item?: string | null; qty?: number | null; unitPrice?: number | null; /** units of `currency` per 1 USD (approved month average); amountUsd = amount ÷ fxRate */ fxRate?: number; amountUsd?: number }
+/** FX-4: the cost sheet of one truck. `lines` without an id are new; `removed` are taken off (never one with a payment). */
+export interface CostSheetLine { id?: ID; item: string; qty: number; unitPrice: number }
+export interface CostSheetInput { currency: Currency; lines: CostSheetLine[]; removed?: ID[]; grn?: string | null; confirmUnusual?: boolean }
 /** V3-22: how a trip payment was made. Older payments have none of it. */
 export type TripPayKind = 'Deposit' | 'Payment';
 export type TripPayMethod = 'Cheque' | 'Bank transfer' | 'Cash' | 'Mobile money';

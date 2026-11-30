@@ -4,7 +4,7 @@ import * as m from './db';
 import * as seed from './seed';
 import * as R from '../rules';
 import * as SD from '../static-data';
-import type { Currency, Driver, DriverInput, Provider, ProviderInput, RouteStop, SavedDriver, Shipment, TripCost, Truck, TruckInput, Warehouse, WarehouseInput, AuditFilter, AuditPage, Checkpoint, Entity, EntityInput, ID, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Role, Supplier, SupplierInput, User, UserAdmin, UserPair } from '../types';
+import type { CostSheetInput, Currency, Driver, DriverInput, Provider, ProviderInput, RouteStop, SavedDriver, Shipment, TripCost, Truck, TruckInput, Warehouse, WarehouseInput, AuditFilter, AuditPage, Checkpoint, Entity, EntityInput, ID, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Role, Supplier, SupplierInput, User, UserAdmin, UserPair } from '../types';
 import type { Subject } from '../access';
 
 export interface Ctx {
@@ -128,6 +128,29 @@ export async function auditList(c: Ctx, f: AuditFilter = {}): Promise<AuditPage>
   }
 
 /** docs/12 A-04: the agreed transport price of a loaded truck, recorded after loading (Testfie, directors). */
+/** FX-4: the cost sheet of a truck (same rules as the server). */
+export async function saveCostSheet(c: Ctx, sh: Shipment, input: CostSheetInput) {
+    const MO = await import('../money'); const { mockSane } = await import('./sanity');
+    const bad = MO.costSheetError(input); if (bad) throw c.httpErr(bad, 422);
+    for (const l of input.lines) mockSane('trip-expense', MO.sheetAmount(l), input.currency, Date.now(), input.confirmUnusual);
+    const grn = input.grn === undefined ? sh.grn ?? null : input.grn?.trim() || null;
+    const other = grn ? m.db.shipments.find((x) => x.id !== sh.id && x.entityId === sh.entityId && x.grn === grn) : null; if (other) throw c.httpErr(`GRN ${grn} is already on ${other.ref}`, 409);
+    const paid = (id: string) => m.db.payments.some((p) => p.costId === id);
+    const line = (id: string) => { const x = m.db.costs.find((y) => y.id === id && y.shipmentId === sh.id && y.item); if (!x) throw c.httpErr('That line is not on this cost sheet any more. Close it and open it again.', 409); return x; };
+    const same = (x: TripCost, l: CostSheetInput['lines'][number]) => x.item === l.item.trim() && x.qty === l.qty && x.unitPrice === l.unitPrice && x.currency === input.currency;
+    for (const id of input.removed ?? []) if (paid(line(id).id)) throw c.httpErr(`${line(id).item}: a payment was made, it cannot be removed`, 409);
+    for (const l of input.lines) if (l.id && !same(line(l.id), l) && paid(l.id)) throw c.httpErr(`${line(l.id).item}: a payment was made, it cannot be changed`, 409);
+    m.db.costs = m.db.costs.filter((x) => !(input.removed ?? []).includes(x.id));
+    const rate = R.fxFor(m.db.fxRates ?? seed.seedFxRates(), input.currency, Date.now());
+    for (const l of input.lines) {
+      const amount = MO.sheetAmount(l), item = l.item.trim();
+      const v = { item, qty: l.qty, unitPrice: l.unitPrice, kind: MO.costKindOf(item), amount, currency: input.currency, fxRate: rate, amountUsd: Math.round((amount / rate) * 100) / 100 };
+      if (l.id) { const x = line(l.id); if (!same(x, l)) Object.assign(x, v); } else m.db.costs.push({ id: m.uid('cost'), entityId: sh.entityId, shipmentId: sh.id, ...v });
+    }
+    sh.grn = grn;
+    c.log('PUT', `/finance/trips/${sh.id}/cost-sheet`, { recordType: 'shipment', recordId: sh.id, entityId: sh.entityId, summary: `${sh.ref}: cost sheet` });
+    return c.commit({ grn, costs: m.db.costs.filter((x) => x.shipmentId === sh.id) });
+}
 export async function setAgreedPrice(c: Ctx, sh: Shipment, input: { amount: number; currency?: Currency; docRef?: string; confirmUnusual?: boolean }) {
     const shipmentId = sh.id;
     if (!(Number(input?.amount) > 0)) throw c.httpErr('Enter the agreed transport price (above zero)', 422);

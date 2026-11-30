@@ -7,7 +7,7 @@ import { placedWarehouse } from './names';
 import type {
   AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
   ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
-  PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, TripCost, TripPayment,
+  PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, CostSheetInput, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
   DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
   AuditFilter, AuditPage, Currency, EntityInput, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair,
@@ -283,6 +283,8 @@ export const finance = {
   trips: () => get<Trip[]>('/finance/trips'),
   /** docs/12 A-04: record (or correct, while unpaid) the agreed transport price of a loaded truck. */
   setAgreedPrice: (shipmentId: ID, input: { amount: number; currency?: Currency; docRef?: string; confirmUnusual?: boolean }) => mutate(post<TripCost>(`/shipments/${shipmentId}/agreed-price`, input)),
+  /** FX-4: the cost sheet of a truck. */
+  saveCostSheet: (shipmentId: ID, input: CostSheetInput) => mutate(call<{ grn: string | null; costs: TripCost[] }>('PUT', `/finance/trips/${shipmentId}/cost-sheet`, input)),
   addCost: (c: Omit<TripCost, 'id'> & { confirmUnusual?: boolean }) => mutate(post<TripCost>('/finance/costs', c)),
   pay: (shipmentId: ID, costId: ID, amount: number, reference: string, _threshold?: number, opts: { confirmUnusual?: boolean } & TripPayInfo = {}) => mutate(post<TripPayment>('/finance/payments', { shipmentId, costId, amount, reference, kind: opts.kind, method: opts.method, paidOn: opts.paidOn, clearedOn: opts.clearedOn, ...(opts.confirmUnusual ? { confirmUnusual: true } : {}) })),
   /** V3-22: the day the bank cleared a payment (null takes it back). */

@@ -162,6 +162,13 @@
       "when": 1796050082388,
       "tag": "0022_company_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796072648780,
+      "tag": "0023_cost_sheet",
+      "breakpoints": true
     }
   ]
 }

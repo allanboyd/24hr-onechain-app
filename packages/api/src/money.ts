@@ -4,7 +4,7 @@
 import { warehouseName } from './names';
 import type {
   AckLine, Acknowledgement, AppConfig, Currency, FeeFlag, FeeStatus, ID, ReexportOrder, Role, SellingPrice, Shipment, StockAdjustKind,
-  StockAdjustment, TransportFeeRow, TripCost, TripPayment, WarehouseExpense, WarehouseExpenseCategory, WarehouseExpenseInput, WarehouseStockRow,
+  StockAdjustment, CostSheetInput, TransportFeeRow, TripCost, TripPayment, WarehouseExpense, WarehouseExpenseCategory, WarehouseExpenseInput, WarehouseStockRow,
 } from './types';
 import type { StockMove } from './rules';
 import { fxFor } from './rules';
@@ -400,15 +400,49 @@ export function tripStatement(costs: TripCost[], payments: TripPayment[]) {
     if (!waiting) { balance = r2(balance - amount); balanceUsd = r2(balanceUsd - usdOfPay(p)); }
     return { payment: p, day: paidDay(p), amount, waiting, balance, balanceUsd };
   });
-  const kinds = [...new Set(costs.filter((c) => c.kind !== 'Transport').map((c) => c.kind))];
+  // FX-4: the cost sheet's lines, one by one; older costs stay grouped by type
+  const items = costs.filter((c) => c.kind !== 'Transport' && c.item).map((c) => ({ id: c.id, item: c.item!, qty: c.qty ?? 1, unitPrice: c.unitPrice ?? c.amount, currency: c.currency, amount: c.amount, amountUsd: usdOfCost(c) }));
+  const plain = costs.filter((c) => c.kind !== 'Transport' && !c.item);
+  const kinds = [...new Set(plain.map((c) => c.kind))];
   const other = kinds.map((kind) => {
-    const cs = costs.filter((c) => c.kind === kind), set = new Set(cs.map((c) => c.id));
+    const cs = plain.filter((c) => c.kind === kind), set = new Set(cs.map((c) => c.id));
     return { kind, amountUsd: r2(cs.reduce((a, c) => a + usdOfCost(c), 0)), paidUsd: r2(payments.filter((p) => set.has(p.costId) && p.status !== 'Pending approval').reduce((a, p) => a + usdOfPay(p), 0)) };
   }).sort((a, b) => b.amountUsd - a.amountUsd);
   const paid = lines.filter((l) => !l.waiting);
-  return { recorded: transport.length > 0, currency, agreed, agreedUsd, lines, balance, balanceUsd, other, otherUsd: r2(other.reduce((a, x) => a + x.amountUsd, 0)),
+  return { recorded: transport.length > 0, currency, agreed, agreedUsd, lines, balance, balanceUsd, items, other, otherUsd: r2(other.reduce((a, x) => a + x.amountUsd, 0) + items.reduce((a, x) => a + x.amountUsd, 0)),
     totalUsd: r2(costs.reduce((a, c) => a + usdOfCost(c), 0)), deposit: r2(paid.filter((l) => l.payment.kind === 'Deposit').reduce((a, l) => a + l.amount, 0)),
     /** paid but the bank has not cleared it (cheques and transfers) */ notCleared: r2(paid.filter((l) => (l.payment.method === 'Cheque' || l.payment.method === 'Bank transfer') && !l.payment.clearedOn).reduce((a, l) => a + l.amount, 0)) };
+}
+// ---- FX-4: the cost sheet of a truck (the client's paper, 30 Nov) ---------------------------------------------------
+/** The client's list. `on`: 'congo' lines are for goods that go on to Congo; `cases`: charged per case. */
+export const COST_ITEMS: { item: string; kind: TripCost['kind']; on?: 'congo'; cases?: true }[] = [
+  { item: 'Entry cards Uganda to Rwanda', kind: 'Taxes & duties' }, { item: 'Parking money Rwanda side', kind: 'Other' }, { item: 'Clearing fees Rwanda side', kind: 'Clearing & forwarding' },
+  { item: 'Tax clearance Congo side', kind: 'Taxes & duties', on: 'congo', cases: true }, { item: 'O.C.C', kind: 'Taxes & duties', on: 'congo' }, { item: 'Parking money Congo side', kind: 'Other', on: 'congo' },
+  { item: 'Clearing fees Congo side', kind: 'Clearing & forwarding', on: 'congo' }, { item: 'Manpower Congo side', kind: 'Loading & offloading', on: 'congo' }, { item: 'Road user Rwanda to Congo', kind: 'Taxes & duties', on: 'congo' },
+  { item: 'Entry cards Rwanda to Congo', kind: 'Taxes & duties', on: 'congo' }, { item: 'Road user Congo to Rwanda', kind: 'Taxes & duties', on: 'congo' }, { item: 'Entry cards Congo to Rwanda', kind: 'Taxes & duties', on: 'congo' },
+];
+export const costItemsFor = (destination: { country?: string } | null | undefined) => {
+  const c = (destination?.country ?? '').toLowerCase();
+  return /congo/.test(c) ? COST_ITEMS : /rwanda/.test(c) ? COST_ITEMS.filter((x) => !x.on) : [];
+};
+/** The group a typed line counts under in the reports: the list's own, else by its words, else Other. */
+export function costKindOf(item: string): TripCost['kind'] {
+  const t = item.trim().toLowerCase();
+  return COST_ITEMS.find((x) => x.item.toLowerCase() === t)?.kind ?? (/\btax|\bdut(y|ies)\b|entry card|road user|permit/.test(t) ? 'Taxes & duties' : /clearing|forwarding/.test(t) ? 'Clearing & forwarding' : /loading|manpower/.test(t) ? 'Loading & offloading' : /storage/.test(t) ? 'Storage' : 'Other');
+}
+export const sheetAmount = (l: { qty: number; unitPrice: number }) => r2(Number(l.qty) * Number(l.unitPrice));
+export function costSheetError(x: Partial<CostSheetInput> | null | undefined): string | null {
+  if (!x || !Array.isArray(x.lines) || x.lines.length > 60) return 'Send the lines of the cost sheet (60 at most)';
+  if (!CURRENCIES.includes(x.currency as Currency)) return 'Choose the currency';
+  if (x.removed !== undefined && !(Array.isArray(x.removed) && x.removed.every((i) => typeof i === 'string'))) return 'Unknown lines to remove';
+  if (x.grn !== undefined && x.grn !== null && (typeof x.grn !== 'string' || x.grn.trim().length > 40)) return 'GRN number: text, 40 characters at most';
+  for (const l of x.lines) {
+    if (!l || typeof l.item !== 'string' || !l.item.trim()) return 'Say what each cost was';
+    if (l.item.trim().length > 80) return 'What it was: 80 characters at most';
+    if (!(typeof l.qty === 'number' && Number.isFinite(l.qty) && l.qty > 0 && l.qty < 1e7)) return `${l.item.trim()}: enter the quantity`;
+    if (!(typeof l.unitPrice === 'number' && Number.isFinite(l.unitPrice) && l.unitPrice > 0 && l.unitPrice < 1e9)) return `${l.item.trim()}: enter the price`;
+  }
+  return null;
 }
 /** What each receiving company and warehouse has as cash at start, and the part of the company amount not split by warehouse. */
 export function cashCompanies(entries: CashEntry[], warehouses: { id: ID; name: string; receivingCompanyId: ID }[], companies: { id: ID; name: string }[]) {

@@ -36,6 +36,7 @@
   {#if r}
     <dl class="facts">
       <dt>Route</dt><dd>{#if legs.length}{#each legs as l, i (l.id)}{i ? ' · ' : ''}{routeName(l.routeId)}{/each}{:else}{#each fee?.legs ?? [] as l, i (l.id)}{i ? ' · ' : ''}{routeName(l.routeId)}{/each}{/if}</dd>
+      {#if trip?.shipment.grn}<dt>GRN number</dt><dd>{trip.shipment.grn}</dd>{/if}
       <dt>Loaded</dt><dd>{loaded ? fmtDate(loaded) : '—'}</dd>
       <dt>Agreed price</dt><dd>{#if r.agreed}{r.agreed.currency} {fmtNum(r.agreed.amount, 2)}{#if fee?.agreedUsd != null && r.agreed.currency !== 'USD'} <span class="caption">(USD {fmtNum(fee.agreedUsd, 2)})</span>{/if}{:else}<span class="nr">not recorded yet</span>{/if}</dd>
       {#if fee}
@@ -51,7 +52,7 @@
       <div class="overline">Costs</div>
       <table class="table">
         <tbody>
-          {#each costs as c (c.id)}<tr><td>{c.kind}{#if c.legId}<span class="caption"> · leg {legs.find((l) => l.id === c.legId)?.seq ?? ''}</span>{/if}</td><td class="caption">{c.docRef ?? ''}</td><td class="num nowrap">{c.currency} {fmtNum(c.amount, 2)}</td></tr>
+          {#each costs as c (c.id)}<tr><td>{'item' in c && c.item ? c.item : c.kind}{#if c.legId}<span class="caption"> · leg {legs.find((l) => l.id === c.legId)?.seq ?? ''}</span>{/if}</td><td class="caption">{c.docRef ?? ''}</td><td class="num nowrap">{c.currency} {fmtNum(c.amount, 2)}</td></tr>
           {:else}<tr><td class="empty small">No costs yet</td></tr>{/each}
         </tbody>
       </table>
@@ -74,7 +75,7 @@
     {#if r}
       <a class="btn btn-ghost" href="#/shipments/{r.shipmentId}">Open shipment</a>
       {#if canExpense && canSetPrice(r)}<button class="btn btn-secondary" onclick={() => onact('price', r.shipmentId)}>{r.status === 'Not recorded' ? 'Record agreed price' : 'Correct agreed price'}</button>{/if}
-      {#if canExpense}<button class="btn btn-secondary" onclick={() => onact('expense', r.shipmentId)}>Add expense</button>{/if}
+      {#if canExpense}<button class="btn btn-secondary" onclick={() => onact('expense', r.shipmentId)}>Record costs</button>{/if}
       {#if canPay && canPayTrip(r)}<button class="btn btn-primary" onclick={() => onact('pay', r.shipmentId)}>Record payment</button>{/if}
     {/if}
   {/snippet}

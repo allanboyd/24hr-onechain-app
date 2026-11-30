@@ -159,6 +159,8 @@ export const shipments = pgTable('shipments', {
   receivingCompanyId: text('receiving_company_id').notNull(), warehouseId: text('warehouse_id').notNull(), status: text('status').notNull(),
   entityId: text('entity_id').notNull(), loadingPointId: text('loading_point_id').notNull(), createdAt: ts('created_at').notNull().default(now()),
   parentShipmentId: text('parent_shipment_id'), originShipmentId: text('origin_shipment_id'), fromWarehouseId: text('from_warehouse_id'), plannedWarehouseId: text('planned_warehouse_id'),
+  /** FX-4: goods received note number. */
+  grn: text('grn'),
 }, (t) => [index('shipments_entity_idx').on(t.entityId, t.createdAt)]);
 export const legs = pgTable('legs', {
   id: text('id').primaryKey(), shipmentId: text('shipment_id').notNull(), seq: integer('seq').notNull(), routeId: text('route_id').notNull(),
@@ -238,6 +240,8 @@ export const tripCosts = pgTable('trip_costs', {
   amount: doublePrecision('amount').notNull(), currency: text('currency').notNull(), docRef: text('doc_ref'),
   /** Approved month-average rate at entry (units per USD) and the USD amount reports use. */
   fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd'),
+  /** FX-4: a line of the cost sheet (amount = qty × unit_price). */
+  item: text('item'), qty: doublePrecision('qty'), unitPrice: doublePrecision('unit_price'),
 }, (t) => [index('trip_costs_entity_idx').on(t.entityId, t.shipmentId)]);
 export const tripPayments = pgTable('trip_payments', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), shipmentId: text('shipment_id').notNull(), costId: text('cost_id').notNull(), amount: doublePrecision('amount').notNull(),

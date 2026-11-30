@@ -21,6 +21,7 @@
   import Expenses from '../components/costs/Expenses.svelte';
   import TripDrawer from '../components/costs/TripDrawer.svelte';
   import CostDialog from '../components/costs/CostDialog.svelte';
+  import CostSheet from '../components/costs/CostSheet.svelte';
   import { FILTER_KEYS, canPayTrip, canSetPrice, providerName, providerOfTruck, refOfFee, refOfTrip, routeName, tripFee, tripLoadedAt, truckReg, type CostAct, type Trip, type TripRef } from '../components/costs/costs';
   import { can } from '../lib/features';
   import { watch } from '../lib/load.svelte';
@@ -39,7 +40,7 @@
 
   // ---- tabs (?tab=fees|trips|expenses; default = the first one this person may open) ----
   type Tab = 'fees' | 'trips' | 'expenses';
-  const tabs = $derived(([['fees', 'Fees', canFees], ['trips', 'Trips', canTrips], ['expenses', 'Expenses', canExpTab]] as const).filter((t) => t[2]).map((t) => ({ key: t[0] as Tab, label: t[1] })));
+  const tabs = $derived(([['fees', 'Fees', canFees], ['trips', 'Trips', canTrips], ['expenses', 'Costs', canExpTab]] as const).filter((t) => t[2]).map((t) => ({ key: t[0] as Tab, label: t[1] })));
   const pickTab = (k: string): Tab => (tabs.find((t) => t.key === k)?.key ?? tabs[0]?.key ?? 'fees');
   let tab = $state<Tab>('fees');
   tab = pickTab(readQuery('tab'));
@@ -113,13 +114,15 @@
   let dlgOpen = $state(false);
   let dlgKind = $state<CostAct>('pay');
   let dlgShip = $state('');
-  function act(kind: CostAct, shipmentId: string) { dlgKind = kind; dlgShip = shipmentId; dlgOpen = true; }
+  let sheet = $state<CostSheet>();
+  // FX-4: costs are recorded on the truck's cost sheet
+  function act(kind: CostAct, shipmentId: string) { if (kind === 'expense') { sheet?.openSheet(shipmentId); return; } dlgKind = kind; dlgShip = shipmentId; dlgOpen = true; }
 
   // header action: in Group view ActionInCompany switches company and comes back with ?do=<intent>; reopen it here
   const INTENTS: [string, CostAct][] = [['record-payment', 'pay'], ['agreed-price', 'price'], ['trip-expense', 'expense']];
   let intentDone = false;
   $effect(() => {
-    if (intentDone || !(fees || trips)) return;
+    if (intentDone || !(fees || trips) || (canExpTab && !trips)) return;
     intentDone = true;
     for (const [name, k] of INTENTS) if (takeIntent(name)) { act(k, ''); break; }
   });
@@ -146,14 +149,14 @@
 
 <PageHeader overline="Finance" title="Transport costs" description="What each trip costs and what is still owed to the transporters." analysis="fees"
   info="The truck follow-up officer records the agreed transport price after loading, and the trip expenses per trip and leg. The directors record the payments with their references; a payment above USD 500 waits for a director's approval before it counts as paid. Unpaid fees turn amber after {cfg.amberDays} days and red after {cfg.redDays} days from loading.">
-  {#snippet secondary()}<ExportMenu name={EXPORT[tab].name} rows={EXPORT[tab].rows} />{/snippet}
+  {#snippet secondary()}<ExportMenu name={EXPORT[tab].name} rows={EXPORT[tab].rows} />{#if tab === 'fees' && canExpense}<ActionInCompany label="Record costs" what="truck" intent="trip-expense" variant="secondary" onclick={() => act('expense', '')} />{/if}{/snippet}
   {#snippet primary()}
     {#if tab === 'fees' && canPay}
       <ActionInCompany label="Record payment" what="payment" intent="record-payment" onclick={() => act('pay', '')} />
     {:else if tab === 'fees'}
       <ActionInCompany label="Record agreed price" what="agreed price" intent="agreed-price" when={canExpense} onclick={() => act('price', '')} />
     {:else if canExpense}
-      <ActionInCompany label="Trip expense" what="trip expense" intent="trip-expense" onclick={() => act('expense', '')} />
+      <ActionInCompany label="Record costs" what="truck" intent="trip-expense" onclick={() => act('expense', '')} />
     {:else}
       <ActionInCompany label="Record payment" what="payment" intent="record-payment" when={canPay} onclick={() => act('pay', '')} />
     {/if}
@@ -177,5 +180,6 @@
 {/if}
 
 <TripDrawer bind:open={drawer} fee={feeMap.get(sel) ?? null} trip={tripMap.get(sel) ?? null} {flagLabel} {canApprove} {canPay} {canExpense} onact={act} />
+<CostSheet bind:this={sheet} {trips} />
 <CostDialog bind:open={dlgOpen} kind={dlgKind} shipmentId={dlgShip} trips={dlgShip ? refs.filter((r) => r.shipmentId === dlgShip) : forAct(dlgKind)} />
 

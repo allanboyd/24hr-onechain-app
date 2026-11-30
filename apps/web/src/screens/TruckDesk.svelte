@@ -129,7 +129,7 @@
   {/snippet}
   {#snippet primary()}
     {#if tab === 'queues' && canQueue}<ActionInCompany label="Add truck to queue" what="truck" feature="loading" href={inGroup ? intentHref('add-truck', { tab: 'queues', lp: qlp }) : undefined} onclick={() => queues?.openAdd()} />
-    {:else if tab === 'costs' && canMoney}<ActionInCompany label="Trip expense" what="trip expense" feature="truck-expenses" href={inGroup ? intentHref('trip-expense', { tab: 'costs' }) : undefined} onclick={() => money?.openCost()} />{/if}
+    {:else if tab === 'costs' && canMoney}<ActionInCompany label="Record costs" what="truck" feature="truck-expenses" href={inGroup ? intentHref('trip-expense', { tab: 'costs' }) : undefined} onclick={() => money?.openCost()} />{/if}
   {/snippet}
 </PageHeader>
 
@@ -157,7 +157,7 @@
   {#snippet actions()}
     {#if canMoney && sel && (trips ?? []).some((t) => t.shipment.legs[0]?.truckId === sel!.truck.id)}
       {@const truckId = sel.truck.id}
-      <ActionInCompany label="Trip expense" what="trip expense" variant="secondary" feature="truck-expenses" href={inGroup ? intentHref('trip-expense', { tab, truck: truckId }) : undefined} onclick={() => money?.openCost(truckId)} />
+      <ActionInCompany label="Record costs" what="truck" variant="secondary" feature="truck-expenses" href={inGroup ? intentHref('trip-expense', { tab, truck: truckId }) : undefined} onclick={() => money?.openCost(truckId)} />
     {/if}
   {/snippet}
 </TruckDrawer>
