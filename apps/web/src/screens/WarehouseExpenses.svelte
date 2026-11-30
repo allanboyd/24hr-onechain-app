@@ -15,7 +15,6 @@
   import Boxes from '@lucide/svelte/icons/boxes';
   import House from '@lucide/svelte/icons/house';
   import PackageX from '@lucide/svelte/icons/package-x';
-  import Paperclip from '@lucide/svelte/icons/paperclip';
   import PencilLine from '@lucide/svelte/icons/pencil-line';
   import Truck from '@lucide/svelte/icons/truck';
   import Users from '@lucide/svelte/icons/users';
@@ -25,6 +24,7 @@
   import SearchX from '@lucide/svelte/icons/search-x';
   import { attempt, watch } from '../lib/load.svelte';
   import { uploadPhoto } from '../lib/upload';
+  import FileDrop from '../components/FileDrop.svelte';
   import ErrorState from '../components/ErrorState.svelte';
   let { user }: { params?: any; user: User } = $props();
 
@@ -141,8 +141,7 @@
       <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} maxlength="200" placeholder="Invoice or receipt no." autocomplete="off" /></label>
       <label class="field wide"><span>Note</span><input class="input" bind:value={form.note} maxlength="1000" placeholder="Anything to remember" autocomplete="off" /></label>
       <div class="field"><span class="label">Receipt</span>
-        {#if form.receipt}<div class="file has"><Paperclip size={16} aria-hidden="true" /><span class="fname">{form.receipt.name}</span><button type="button" class="btn btn-ghost btn-sm" aria-label="Remove the receipt" onclick={() => (form!.receipt = null)}><X size={16} aria-hidden="true" /></button></div>
-        {:else}<label class="file"><Paperclip size={16} aria-hidden="true" /><span>{busy ? 'Uploading' : 'Add a photo or PDF'}</span><input type="file" accept="image/*,application/pdf" onchange={photo} /></label>{/if}</div>
+        <FileDrop compact label="Receipt" names={form.receipt ? [form.receipt.name] : []} {busy} onchange={photo} onremove={() => (form!.receipt = null)} /></div>
     </div>
     {#if err}<p class="error small" role="alert">{err}</p>{/if}
     <footer class="ff"><button type="button" class="btn btn-ghost" onclick={() => (form = null)}>Cancel</button><button type="button" class="btn btn-primary" disabled={busy} onclick={save}>{form.id ? 'Save changes' : 'Record expense'}</button></footer>
@@ -191,10 +190,6 @@
   .money:focus-within { outline: 2px solid var(--focus-ring); border-color: transparent; }
   .money input { flex: 1; min-width: 0; border: 0; padding: 0 var(--space-3); background: none; color: var(--text); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; outline: none; }
   .money select { flex: none; border: 0; border-left: 1px solid var(--border); padding: 0 var(--space-2); background: var(--surface-sunken); color: var(--text); font: inherit; font-weight: 600; outline: none; cursor: pointer; }
-  .file { display: flex; align-items: center; gap: var(--space-2); height: var(--control-md); padding: 0 var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); color: var(--text-muted); cursor: pointer; position: relative; min-width: 0; }
-  .file:hover { background: var(--surface-sunken); color: var(--text); } .file:has(input:focus-visible) { outline: 2px solid var(--focus-ring); }
-  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; } .file.has { border-style: solid; color: var(--text); cursor: default; }
-  .fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ff { display: flex; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
   .error { color: var(--danger); }
   .dt-date { display: inline-flex; align-items: center; gap: 6px; }

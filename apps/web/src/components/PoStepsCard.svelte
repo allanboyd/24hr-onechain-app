@@ -9,6 +9,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Lock from '@lucide/svelte/icons/lock';
   import ListChecks from '@lucide/svelte/icons/list-checks';
+  import FileDrop from './FileDrop.svelte';
   let { poId }: { poId: string } = $props();
   let v = $state<PoStepsView | null>(null);
   const w = watch(async () => { v = await pos.steps(poId); }, () => poId);
@@ -54,7 +55,7 @@
     <p class="caption">The supplier has the stock and agrees the prices. If quantities or prices changed, also update the order: it becomes a revision.</p>
     <label class="field"><span>Day the supplier confirmed</span><input class="input" type="date" bind:value={cf.date} max={today()} required /></label>
     <label class="field"><span>What changed (if anything)</span><textarea class="input" rows="3" maxlength="500" bind:value={cf.changes}></textarea></label>
-    <label class="field"><span>The supplier's document</span><input class="input" type="file" accept="image/*,application/pdf" onchange={pick} />{#if doc}<small class="caption">Attached: {doc.name}</small>{/if}</label>
+    <div class="field"><span class="label">The supplier's document</span><FileDrop compact label="The supplier's document" names={doc ? [doc.name] : []} {busy} onchange={pick} onremove={() => (doc = null)} /></div>
     {#if err}<div class="error" role="alert">{err}</div>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => cDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Save</button></div>
   </form>

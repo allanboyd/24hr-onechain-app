@@ -8,6 +8,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Minus from '@lucide/svelte/icons/minus';
   import X from '@lucide/svelte/icons/x';
+  import FileDrop from '../FileDrop.svelte';
   let { lp, poRef, priceAtLoading }: {
     lp: string;
     poRef: (poId: string) => string;
@@ -133,7 +134,7 @@
       <div class="stack-sm">
         <span class="label">Supplier documents</span>
         {#each Object.keys(docs) as k}
-          <label class="row small"><span style="width:110px">{k}</span><input class="input grow" type="file" accept="image/*,application/pdf" onchange={(e) => (docs[k] = (e.currentTarget as HTMLInputElement).files?.[0]?.name ?? '')} /></label>
+          <div class="row small docrow"><span>{k}</span><div class="grow"><FileDrop compact label={k} names={docs[k] ? [docs[k]] : []} onchange={(e) => (docs[k] = (e.currentTarget as HTMLInputElement).files?.[0]?.name ?? '')} onremove={() => (docs[k] = '')} /></div></div>
         {/each}
       </div>
       {#if recErr}<p class="alert-err" role="alert">{recErr}</p>{/if}
@@ -143,6 +144,7 @@
 </dialog>
 
 <style>
+  .docrow { flex-wrap: nowrap; } .docrow > span { flex: none; width: 110px; } .docrow > .grow { min-width: 0; }
   .alert-err { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
   .mono { white-space: nowrap; }
   dialog.wide { width: min(720px, calc(100vw - 32px)); }

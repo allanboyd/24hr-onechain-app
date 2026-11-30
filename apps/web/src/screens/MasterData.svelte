@@ -79,7 +79,8 @@
   let route = $state(untrack(() => ref().routes[0].id));
   const sel = $derived(r.routes.find((x) => x.id === route)!);
   const canEdit = $derived(can(user, 'master-data.transport'));
-  const kindTone = { border: 'warning', weighbridge: 'info', warehouse: 'success', loading: 'accent', town: 'neutral' } as const;
+  // FX-19: the type is not a state, so it has no state colour
+  const kindName = (k?: string) => (k ? k[0].toUpperCase() + k.slice(1) : '-');
   const importXls = () => say('Excel import with a dry-run validation report comes with the backend');
   type Prod = (typeof r.products)[number];
   let gq = $state(''), gf = $state({}), cq = $state(''), cf = $state({}), oq = $state(''), of = $state({});
@@ -111,12 +112,12 @@
   ];
   const cpCols: Column<Cp>[] = [
     { key: 'name', label: 'Name', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
-    { key: 'kind', label: 'Type', value: (x) => x.kind, cell: kindCell, filter: 'select' },
+    { key: 'kind', label: 'Type', value: (x) => kindName(x.kind), cell: kindCell, filter: 'select' },
     { key: 'country', label: 'Country', value: (x) => x.country, filter: 'select' },
     { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (x) => `${x.lat.toFixed(4)}, ${x.lng.toFixed(4)}`, class: 'small', hideBelow: 1000 },
     { key: 'fence', label: 'Geofence', align: 'right', sortValue: (x) => x.radiusM, value: (x) => `${fmtNum(x.radiusM)} m` },
   ];
-  // Route timings — Kabonge and Testfie review these seed values (plan §9 item 7). Edits are local to the prototype.
+  // Route timings (plan §9 item 7)
   const original = Object.fromEntries(untrack(() => ref()).routes.map((x) => [x.id, x.stops.map((st) => ({ ...st }))]));
   let timings = $state(structuredClone(original));
   const stops = $derived(timings[route]);
@@ -124,19 +125,22 @@
   const totalDwell = $derived(stops.reduce((a, st) => a + (st.plannedDwellHours || 0), 0));
   const borderDwell = $derived(stops.filter((st) => lookup.checkpoint(st.checkpointId)?.kind === 'border').reduce((a, st) => a + (st.plannedDwellHours || 0), 0));
   const fmtH = (h: number) => { const x = Math.round(h); return h >= 24 ? `${Math.floor(x / 24)} d ${x % 24} h` : `${h} h`; };
-  function saveTimings() {
-    const bad = stops.findIndex((st, i) => i > 0 && st.plannedHours < stops[i - 1].plannedHours + (stops[i - 1].plannedDwellHours || 0));
-    if (bad > 0) return say(`Stop ${bad + 1} is planned before the truck can leave stop ${bad} — check the hours`);
-    original[route] = stops.map((st) => ({ ...st })); timings[route] = stops.map((st) => ({ ...st }));
-    say('Timings saved in this prototype — the real build versions them and recalculates ETAs');
+  let savingT = $state(false), tErr = $state('');
+  /** FX-19: the hours are saved with the route (before, they only stayed in the open page). */
+  async function saveTimings() {
+    const next = stops.map((st) => ({ ...st, plannedHours: Number(st.plannedHours) || 0, plannedDwellHours: Number(st.plannedDwellHours) || 0 }));
+    const bad = next.findIndex((st, i) => i > 0 && st.plannedHours < next[i - 1].plannedHours + next[i - 1].plannedDwellHours);
+    if (bad > 0) { tErr = `${lookup.checkpoint(next[bad].checkpointId)?.name ?? `Stop ${bad + 1}`}: the truck arrives before it can leave ${lookup.checkpoint(next[bad - 1].checkpointId)?.name ?? `stop ${bad}`}. Check the hours.`; return; }
+    savingT = true; tErr = ''; const id = route;
+    try { await masterdata.updateRouteStops(id, next); original[id] = next; timings[id] = next.map((st) => ({ ...st })); say('Timings saved'); }
+    catch (err) { tErr = describe(err).message; } finally { savingT = false; }
   }
   // The sheet gave a bottle size (e.g. "Chivas 1 L") but no bottles per case: show the size, flag only the case size.
   const sizeKnown = (p: { pack: string }) => !!p.pack && !/^to confirm$/i.test(p.pack.trim()) && /\d\s*(ml|cl|l)\b/i.test(p.pack);
 </script>
 
 <div class="page-head">
-  <div><div class="overline crumb">Admin</div><h1>{full ? 'Master data' : 'Transport master data'}</h1>{#if !full}<p class="muted small">Transport providers, trucks, trailers and drivers. Read only for your role (Kabonge and the directors keep them up to date).</p>{/if}
-    {#if can(user, 'integrations')}<p class="small" style="margin:var(--space-1) 0 0">Admin settings: <a href="#/integrations">Integrations (GPS, SMS, e-mail, accounting)</a></p>{/if}</div>
+  <div><div class="overline crumb">Admin</div><h1>{full ? 'Master data' : 'Transport master data'}</h1>{#if !full}<p class="muted small">Transport providers, trucks, trailers and drivers. Read only for your role (Kabonge and the directors keep them up to date).</p>{/if}</div>
   {#if staticEdit && (tab === 'Goods' || tab === 'Suppliers' || tab === 'Companies' || tab === 'Received by')}<div class="row"><button class="btn btn-secondary" onclick={importXls}><Upload size={16} />Import from Excel</button><button class="btn btn-primary" onclick={() => sd?.open(tab === 'Goods' ? 'product' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'entity' : 'receiving-company', null)}><Plus size={16} />Add {tab === 'Goods' ? 'goods' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'company' : 'receiving company'}</button></div>{/if}
 </div>
 <StaticDialog bind:this={sd} />
@@ -167,21 +171,21 @@
 {:else if tab === 'Routes & checkpoints'}
   <Tabs label="Routes and checkpoints" tabs={[{ key: 'routes', label: 'Routes', n: r.routes.length }, { key: 'checkpoints', label: 'Checkpoints', n: r.checkpoints.length }]} value={rtab} onselect={(k) => (rtab = k as typeof rtab)} />
   {#if rtab === 'routes'}
-    <DataTable id="md-routes" label="Routes" noun="routes" rows={r.routes} columns={routeCols} rowKey={(x) => x.id} selected={route} onrowclick={(x) => (route = x.id)} initialSort={{ key: 'name', dir: 'asc' }} filename="routes"
+    <DataTable id="md-routes" label="Routes" noun="routes" rows={r.routes} columns={routeCols} rowKey={(x) => x.id} selected={route} onrowclick={(x) => { route = x.id; tErr = ''; }} initialSort={{ key: 'name', dir: 'asc' }} filename="routes"
       searchable searchPlaceholder="Route or code…" bind:search={oq} bind:filters={of} maxHeight="360px" />
     <div class="stack timings">
       <section class="card flush">
         <header>
-          <div><h3>{sel.name}</h3><div class="caption">{sel.code} · {fmtNum(sel.distanceKm)} km · planned transit {fmtH(stops.at(-1)!.plannedHours)} incl. {fmtH(borderDwell)} at borders</div></div>
-          {#if canEdit}<div class="row"><button class="btn btn-ghost btn-sm" disabled={!changed} onclick={() => (timings[route] = original[route].map((st) => ({ ...st })))}>Reset</button><button class="btn btn-primary btn-sm" disabled={!changed} onclick={saveTimings}>Save timings</button></div>{/if}
+          <div><h3>{sel.name}</h3><div class="caption">{sel.code} · {fmtNum(sel.distanceKm)} km · {fmtH(stops.at(-1)!.plannedHours)} in all{borderDwell ? `, ${fmtH(borderDwell)} of it at borders` : ''}</div></div>
+          {#if canEdit}<div class="row"><button class="btn btn-ghost btn-sm" disabled={!changed} onclick={() => { timings[route] = original[route].map((st) => ({ ...st })); tErr = ''; }}>Reset</button><button class="btn btn-primary btn-sm" disabled={!changed || savingT} onclick={saveTimings}>Save timings</button></div>{/if}
         </header>
-        <div class="note small">These hours are <strong>seed estimates for review</strong> by Kabonge and Testfie. ETA = planned arrival + delay carried from the last checkpoint. After go-live they are replaced by historical medians per lane.</div>
+        {#if tErr}<p class="terr" role="alert">{tErr}</p>{/if}
         <div class="table-wrap"><table class="table">
-          <thead><tr><th class="num">#</th><th>Checkpoint</th><th>Type</th><th class="num">Planned arrival (h after departure)</th><th class="num">Expected dwell (h)</th><th class="num">Geofence</th></tr></thead>
+          <thead><tr><th class="num">#</th><th>Checkpoint</th><th>Type</th><th class="num">Arrives after (hours)</th><th class="num">Stays (hours)</th><th class="num">Geofence</th></tr></thead>
           <tbody>{#each stops as st, i (st.checkpointId)}{@const cp = lookup.checkpoint(st.checkpointId)}
-            <tr><td class="num">{i + 1}</td><td>{cp?.name}</td><td><Badge tone={kindTone[cp?.kind ?? 'town']}>{cp?.kind}</Badge></td>
-              <td class="num">{#if canEdit && i > 0}<input class="input num" type="number" min="0" step="0.5" bind:value={st.plannedHours} aria-label="Planned hours to {cp?.name}" />{:else}{st.plannedHours}{/if}</td>
-              <td class="num">{#if canEdit && i < stops.length - 1}<input class="input num" type="number" min="0" step="0.5" bind:value={st.plannedDwellHours} aria-label="Dwell at {cp?.name}" />{:else}{st.plannedDwellHours || '—'}{/if}</td>
+            <tr><td class="num">{i + 1}</td><td>{cp?.name}</td><td><Badge tone="neutral">{kindName(cp?.kind)}</Badge></td>
+              <td class="num">{#if canEdit && i > 0}<input class="input num" type="number" min="0" step="0.5" bind:value={st.plannedHours} aria-label="Hours to {cp?.name}" />{:else}{st.plannedHours}{/if}</td>
+              <td class="num">{#if canEdit && i < stops.length - 1}<input class="input num" type="number" min="0" step="0.5" bind:value={st.plannedDwellHours} aria-label="Hours at {cp?.name}" />{:else}{st.plannedDwellHours || '-'}{/if}</td>
               <td class="num small">{fmtNum(cp?.radiusM ?? 0)} m</td></tr>
           {/each}
             <tr class="subtotal"><td colspan="3">Total</td><td class="num">{stops.at(-1)!.plannedHours} h</td><td class="num">{totalDwell} h</td><td></td></tr>
@@ -198,7 +202,7 @@
 {#snippet statusCell(x: { active?: boolean })}{#if x.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
 {#snippet packCell(x: Prod)}{packText(x)}{#if packToConfirm(x) && sizeKnown(x)}<div class="caption tbc">case size to confirm</div>{/if}{/snippet}
 {#snippet priceCell(x: Prod)}{@const pl = priceOf(x.id)}{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{#if priceToConfirm(x)}<div class="caption tbc">to confirm</div>{/if}{:else}-{/if}{/snippet}
-{#snippet kindCell(x: Cp)}<Badge tone={kindTone[x.kind]}>{x.kind}</Badge>{/snippet}
+{#snippet kindCell(x: Cp)}<Badge tone="neutral">{kindName(x.kind)}</Badge>{/snippet}
 {#snippet goodsActs(p: Prod)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {p.pack}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${p.pack}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet supActs(s: Sup)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('supplier', s)} aria-label="Edit {s.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('supplier', s.id, s.active === false, s.code)}>{s.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={s.id}" aria-label="History of {s.code}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet entActs(e: Ent)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('entity', e)} aria-label="Edit {e.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('entity', e.id, e.active === false, e.shortName || e.code)}>{e.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={e.id}" aria-label="History of {e.code}"><History size={14} /></a>{/if}</div>{/snippet}
@@ -206,7 +210,7 @@
 
 <style>
   .timings { margin-top: var(--space-4); }
-  .note { margin: var(--space-3) var(--space-5) 0; padding: var(--space-2) var(--space-3); background: var(--info-subtle); color: var(--info); border-radius: var(--radius-md); }
+  .terr { margin: var(--space-3) var(--space-5); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
   .tbc { color: var(--warning); }
   td .input { width: 88px; height: 32px; margin-left: auto; }
   /* rows drawn by DataTable get the class too (V3-8 batch 2) */

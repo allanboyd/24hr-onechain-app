@@ -68,7 +68,7 @@
 </script>
 
 <div class="row between head">
-  <p class="caption">Final destinations are warehouses, e.g. Congo – Goma, Rwanda – Gisenyi, South Sudan – Juba. Add another warehouse in any country or town; it becomes a destination in plans, POs and routes.{#if !serverBacked()} <Badge tone="warning">prototype: saved in this session</Badge>{/if}</p>
+  <span>{#if !serverBacked()}<Badge tone="warning">prototype: saved in this session</Badge>{/if}</span>
   {#if canEdit}<button class="btn btn-primary" onclick={() => open(null)}><Plus size={16} />Add warehouse</button>{/if}
 </div>
 <DataTable id="md-warehouses" label="Warehouses" noun="warehouses" {rows} {columns} rowKey={(w) => w.id} rowClass={(w) => (w.active === false ? 'off' : '')} initialSort={{ key: 'dest', dir: 'asc' }} filename="warehouses"
@@ -100,7 +100,6 @@
 
 <style>
   .head { margin-bottom: var(--space-3); align-items: flex-start; }
-  .head p { max-width: 80ch; margin: 0; }
   :global(tr.off td) { color: var(--text-subtle); }
   dialog.wide { width: min(720px, calc(100vw - 32px)); }
   .map { height: 300px; border-radius: var(--radius-md); border: 1px solid var(--border); }

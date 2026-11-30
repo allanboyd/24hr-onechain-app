@@ -13,7 +13,7 @@ const b = await chromium.launch();
   const btn = p.getByRole('button', { name: /New sale|Record sale/ }).first(); ok(await btn.count() === 1, 'New sale is offered'); await btn.click(); await p.waitForTimeout(500);
   const menu = p.getByRole('menuitem'); if (await menu.count()) { await menu.first().click(); await p.waitForTimeout(1500); }
   await p.screenshot({ path: `${out}/own-sales-form.png` });
-  const form = await p.locator('main').innerText(); ok(/price is set by the directors/.test(form), 'the form says who sets the price'); ok(!/Batch/.test(await p.locator('select').allInnerTexts().then((x) => x.join(' '))), 'no batch sale');
+  const form = await p.locator('main').innerText(); ok(!/SKUs|price list/.test(form) && await p.locator('dialog[open] input[step="0.01"]').first().isDisabled(), 'the price is fixed (FX-1: no text under the form)'); ok(!/Batch/.test(await p.locator('select').allInnerTexts().then((x) => x.join(' '))), 'no batch sale');
   await p.goto(`${base}#/master?tab=drivers`); await p.waitForTimeout(2500);
   const pb = p.getByRole('button', { name: /^Papers of / }).first(); ok(await pb.count() === 1, 'Papers column on Drivers'); ok(await p.getByRole('button', { name: 'Add driver' }).count() === 0, 'but no driver editing');
   await pb.click(); const d = p.locator('dialog[open]'); await d.locator('input[type=file]').setInputFiles({ name: 'licence.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
