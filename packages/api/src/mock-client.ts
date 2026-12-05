@@ -84,6 +84,9 @@ const auth0 = {
 const mockConfig: AppConfig = structuredClone(R.defaultConfig);
 try { const raw = localStorage.getItem('btw-config'); if (raw) { const c = JSON.parse(raw); for (const k of ['approvals', 'loading', 'fees', 'costs'] as const) Object.assign(mockConfig[k]!, c[k] ?? {}); } } catch { /* ignore */ }
 
+/** V3-41: the maximum cases per truck (0 = no limit). */
+const maxTruck = () => Number(m.db.moneySettings?.maxTruckCases) || 0;
+
 // ---- Reference / master data (MD-*) ---------------------------------------
 export function ref() {
   ensure();
@@ -259,6 +262,7 @@ const pos0 = {
     ensure(); canEditPO(); feat('purchase-orders');
     const entityId = writeEntity(input.entityId);
     if (!A.seesPair(me(), entityId, input.supplierId) && !A.isDirector(me())) throw forbid(`${seed.entities.find((e) => e.id === entityId)?.shortName}–${seed.suppliers.find((x) => x.id === input.supplierId)?.code} is not one of your buyer–supplier pairs`);
+    { const e = R.truckCasesError(input.lines, maxTruck()); if (e) throw httpErr(e, 422); }
     const po = PO.createPo(poCtx(), entityId, input);
     log('POST', '/pos', { recordType: 'po', recordId: po.id, entityId, summary: `${po.ref} created${po.status === 'Awaiting approval' ? ' · awaiting approval' : ` · ${R.approvalText(po, current?.name ?? '')}`}` });
     return commit({ ...po, stage: R.poStage(po, [], []) });
@@ -268,6 +272,7 @@ const pos0 = {
     ensure(); canEditPO();
     const c = PO.chainOf(m.db, id); if (!c) throw httpErr('Purchase order not found', 404);
     assertScope(c.effective.entityId); canEditPlan(c.plan);
+    { const e = R.truckCasesError(input.lines, maxTruck(), c.plan.lines); if (e) throw httpErr(e, 422); }
     const next = PO.updatePo(poCtx(), id, input);
     log('PUT', `/pos/${id}`, { recordType: 'po', recordId: next.id, entityId: next.entityId, summary: `${c.effective.ref} updated → ${next.ref}: ${input.reason.trim()}` });
     return commit(next);
@@ -373,7 +378,7 @@ export const loading = {
     if (price !== null) ld.transportCurrency = input.transportCurrency as typeof ld.transportCurrency;
     const po = m.db.pos.find((p) => p.id === ld.poId)!;
     const alternatives = (input.alternatives ?? []).slice(0, 20);
-    const check = R.loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, mockConfig.loading, { supplierId: po.supplierId, products: seed.products });
+    const check = R.loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, mockConfig.loading, { supplierId: po.supplierId, products: seed.products, maxCases: maxTruck() });
     if (check.error) throw Object.assign(new Error(check.error), { status: 422 });
     for (const l of ld.lines) { const v = input.loadedQty?.[l.planLineId]; l.loadedQty = v === undefined || v === null || !Number.isFinite(Number(v)) ? l.orderedQty : Math.max(0, Math.round(Number(v))); }
     if (po.status === 'Deleted' || po.status === 'Awaiting approval') throw httpErr(po.status === 'Deleted' ? 'This purchase order was deleted — nothing to load' : 'This purchase order is awaiting approval — load it once a director has approved it', 409);
@@ -1286,10 +1291,11 @@ export const settings = {
     ensure();
     if (!R.canChangeSettings(current?.roles ?? [])) throw Object.assign(new Error('Only directors and the system administrator change these settings'), { status: 403 });
     if (s.advanceApproval !== undefined && typeof s.advanceApproval !== 'boolean') throw Object.assign(new Error('Choose on or off'), { status: 422 });
+    if (s.maxTruckCases !== undefined) { const e = R.maxTruckCasesError(s.maxTruckCases); if (e) throw Object.assign(new Error(e), { status: 422 }); }
     const before = { ...R.defaultMoneySettings, ...m.db.moneySettings };
-    const next = { ...before, ...s };
+    const next = { ...before, ...(s.advanceApproval !== undefined ? { advanceApproval: s.advanceApproval } : {}), ...(s.maxTruckCases !== undefined ? { maxTruckCases: Number(s.maxTruckCases) } : {}) };
     m.db.moneySettings = next;
-    log('PUT', '/settings/money', { recordType: 'settings', recordId: 'money', summary: `Advance payments need director approval: ${next.advanceApproval ? 'on' : 'off'}`, before, after: next });
+    log('PUT', '/settings/money', { recordType: 'settings', recordId: 'money', summary: s.maxTruckCases !== undefined ? `Maximum cases per truck: ${next.maxTruckCases || 'no limit'}` : `Advance payments need director approval: ${next.advanceApproval ? 'on' : 'off'}`, before, after: next });
     return commit(next);
   },
   /** V3-12: my email / SMS choices for money notifications (in-app is always on). */

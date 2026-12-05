@@ -1,10 +1,10 @@
 import { confirmationError, expectedDates, expectedFor, hasSteps, poSteps } from '@btw/api/money';
 import type { PoConfirmation, PoConfirmationInput, PoStepsView } from '@btw/api/types';
-import { expectedDays, loadState } from './po-steps';
+import { expectedDays, loadState, maxTruckCases } from './po-steps';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPlanLinks, approvalText, diffPoLines, fullAccess, hasFeature, lineChangeText, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef } from '@btw/api/rules';
+import { applyPlanLinks, approvalText, diffPoLines, fullAccess, hasFeature, lineChangeText, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef, truckCasesError } from '@btw/api/rules';
 import type { Loading, PeriodPlan, Plan, PlanLine, PoActions, PoDetail, PoInput, PoUpdateInput, PoVersion, PurchaseOrder } from '@btw/api/types';
 import { fail, forbidden, notFound } from '../common/errors';
 import { isUsableImage } from '../common/images';
@@ -152,6 +152,7 @@ export class PlanningService implements OnModuleInit {
     const head = this.header(input);
     const date = typeof input.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : iso().slice(0, 10);
     const raw = await this.cleanLines(p, sup.id, input.lines);
+    { const e = truckCasesError(raw, await maxTruckCases()); if (e) fail(e, 422); }
     const awaiting = appConfig.approvals.purchaseOrders;
     const result = await db.transaction(async (tx) => {
       const refs = (await tx.select({ ref: t.plans.ref }).from(t.plans)).map((r) => r.ref);
@@ -231,6 +232,7 @@ export class PlanningService implements OnModuleInit {
       const [planRow] = await tx.select().from(t.plans).where(eq(t.plans.id, cur.planId));
       const prev = map.plan(planRow);
       const lines0 = await this.cleanLines(p, cur.supplierId, input.lines, prev.lines);
+      { const e = truckCasesError(lines0, await maxTruckCases(), prev.lines); if (e) fail(e, 422); }
       const head = this.header(input, { title: prev.title, requiredBy: prev.requiredBy, currency: prev.currency, instruction: cur.instruction });
       const lds = (await tx.select().from(t.loadings).where(eq(t.loadings.poId, cur.id))).map(map.loading);
       const { loadedTrucks, loaded } = loadedOf(lds);

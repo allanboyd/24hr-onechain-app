@@ -30,3 +30,9 @@ export async function expectedDays(q: Q = db): Promise<ExpectedDays> {
   const [r] = await q.select().from(t.settings).where(eq(t.settings.key, 'expectedDays'));
   return { rows: ((r?.value as ExpectedDays | undefined)?.rows ?? []) };
 }
+
+/** V3-41: the maximum cases per truck (Settings & alerts → Thresholds); 0 = no limit. */
+export async function maxTruckCases(): Promise<number> {
+  const [r] = await db.select().from(t.settings).where(eq(t.settings.key, 'money'));
+  return Number((r?.value as { maxTruckCases?: number } | undefined)?.maxTruckCases) || 0;
+}

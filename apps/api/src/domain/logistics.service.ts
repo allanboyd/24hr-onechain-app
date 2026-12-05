@@ -1,5 +1,5 @@
 import { expectedFor, stopsForDays } from '@btw/api/money';
-import { expectedDays, loadBlocks, loadState } from './po-steps';
+import { expectedDays, loadBlocks, loadState, maxTruckCases } from './po-steps';
 import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -234,7 +234,7 @@ export class LogisticsService implements InboundHandler {
       if (input.alternatives !== undefined && !Array.isArray(input.alternatives)) fail('alternatives must be a list', 400, 'bad-request');
       const alternatives = (input.alternatives ?? []).slice(0, 20);
       // Loading against the PO: within ±allowance of the ordered total, never over capacity; any difference → PO revision.
-      const check = loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, appConfig.loading, { supplierId: po.supplierId, products: bundle.products });
+      const check = loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, appConfig.loading, { supplierId: po.supplierId, products: bundle.products, maxCases: await maxTruckCases() });
       if (check.error) fail(check.error);
       const total = check.loaded;
       const at = input.loadedAt ? Date.parse(input.loadedAt) : Date.now();

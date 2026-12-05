@@ -7,8 +7,8 @@
   import ErrorState from './ErrorState.svelte';
   import CompanyMark from './CompanyMark.svelte';
   import ProductPicker from './ProductPicker.svelte';
-  import { amount, lookup, plans, pos, ref, type Currency, type PlanLine, type PoDetail, type User } from '@btw/api';
-  import { diffPoLines, lineChangeText } from '@btw/api/rules';
+  import { amount, lookup, plans, pos, ref, settings, type Currency, type PlanLine, type PoDetail, type User } from '@btw/api';
+  import { diffPoLines, lineChangeText, truckCasesError } from '@btw/api/rules';
   import { Badge, fmtDate, fmtNum, router, say } from '@btw/ui';
   import Trash from '@lucide/svelte/icons/trash-2';
   import Plus from '@lucide/svelte/icons/plus';
@@ -50,8 +50,10 @@
   const choices = $derived(supplierChoices().filter((s) => allowedSup(s.id)));
   const canEdit = $derived(user.roles.some((x) => x === "planner" || x === "director" || x === "admin"));
 
+  let maxCases = $state(0); // V3-41: the most cases a truck may carry (0 = no limit)
   async function load() {
     try {
+      settings.money().then((x) => (maxCases = x.maxTruckCases || 0)).catch(() => {});
       if (editing) {
         const d = await pos.get(poId!);
         const eff = d && d.effectiveId !== d.po.id ? await pos.get(d.effectiveId) : d; // always edit the version in force
@@ -102,6 +104,7 @@
     if (!form.title.trim()) out.push('Add a title, e.g. “October ’26 Order”.');
     if (!form.lines.length) out.push('Add at least one truck.');
     if (form.lines.some((l) => !(Number(l.qty) > 0))) out.push('Every line needs a quantity above zero.');
+    { const e = truckCasesError(form.lines, maxCases, editing ? original : undefined); if (e) out.push(`${e}.`); }
     for (const l of form.lines) { const got = loadedQty(l.id); if (got !== undefined && Number(l.qty) < got) out.push(`Truck ${l.truckNo} already loaded ${fmtNum(got)} cases on ${lookup.product(l.productId)?.brand} — the quantity can't go below that.`); }
     if (editing && !changes.length && !headerChanged) out.push('Nothing changed yet.');
     return out;
@@ -176,6 +179,7 @@
     } catch (e) { error = describe(e).message; }
     busy = false;
   }
+  const truckCases = (no: number) => (form?.lines ?? []).filter((l) => l.truckNo === no).reduce((a, l) => a + (Number(l.qty) || 0), 0);
   const pname = (id: string) => { const p = lookup.product(id); return p ? `${p.brand} ${p.pack}` : id; };
 </script>
 
@@ -246,7 +250,7 @@
                 {@const locked = lockedLine(l)}
                 {@const was = original.find((o) => o.id === l.id)}
                 <tr class:first={i === 0} class:changed={editing && !linesRO && (!was || was.qty !== Number(l.qty) || was.productId !== l.productId || was.routeId !== l.routeId || was.deliveredToId !== l.deliveredToId)}>
-                  <td class="num">{#if i === 0}<strong>{no}</strong>{#if truckLoaded}<div class="caption"><Lock size={11} /> loaded</div>{/if}{/if}</td>
+                  <td class="num">{#if i === 0}<strong>{no}</strong>{#if truckLoaded}<div class="caption"><Lock size={11} /> loaded</div>{/if}{#if maxCases && truckCases(no) > maxCases}<div class="caption over">above {fmtNum(maxCases)}</div>{/if}{/if}</td>
                   <td>{#if locked}{pname(l.productId)}{:else}<ProductPicker products={products} bind:value={l.productId} label="Brand and package, truck {no}" onchange={() => changeProduct(l)} />{/if}</td>
                   <td>{#if locked}<span class="small">{lookup.route(l.routeId)?.name}</span>{:else}<select class="select" aria-label="Route, truck {no}" bind:value={l.routeId} onchange={() => changeRoute(l)}>{#each routes as rt}<option value={rt.id}>{rt.name}</option>{/each}</select>{/if}</td>
                   <td>{#if locked}<span class="small">{destinationLabel(lineWarehouseId(l))}</span>{:else}<select class="select" style="min-width:170px" aria-label="Delivered to, truck {no}" value={lineWarehouseId(l) ?? ''} onchange={(e) => changeWarehouse(l, e.currentTarget.value)}>{#each deliverTo as w (w.id)}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select>{/if}</td>
@@ -265,7 +269,7 @@
             {#if form.lines.length}<tr class="grand"><td></td><td colspan="3">Total · {trucks.length} truck{trucks.length === 1 ? '' : 's'}</td><td class="num">{fmtNum(totalQty)}</td>{#if money}<td></td><td class="num">{fmtNum(totalAmt, 2)}</td>{/if}<td></td></tr>{/if}
           </tbody>
         </table></div>
-        {#if !linesRO}<p class="caption">One row per brand on a truck. To put two brands on one truck, press <Layers size={12} /> on its row. Prices come from the supplier's price list.</p>{/if}
+        {#if !linesRO}<p class="caption">{#if maxCases}A truck carries at most {fmtNum(maxCases)} cases.{' '}{/if}One row per brand on a truck. To put two brands on one truck, press <Layers size={12} /> on its row. Prices come from the supplier's price list.</p>{/if}
 
         {#if editing && vsPlan.length}
           <h3 class="vs">Against the period plan</h3>
@@ -299,7 +303,7 @@
   .tt { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); } .tt h2 { margin: 0; font-size: 20px; } .tt .ref { font-size: 13px; color: var(--text-muted); }
   .top .row { gap: var(--space-2); } .x { width: 36px; padding: 0; justify-content: center; }
   .pad { padding: var(--space-4) var(--space-5) 0; margin: 0; }
-  .probs { margin: var(--space-4) var(--space-5) 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); } .probs ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+  .probs { margin: var(--space-4) var(--space-5); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); flex-direction: column; align-items: flex-start; } .probs ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
   .note { padding: var(--space-3) var(--space-4); display: flex; gap: var(--space-2); align-items: center; border-radius: var(--radius-md); }
   /* 3 | 9 */
   .cols { display: grid; grid-template-columns: minmax(260px, 3fr) minmax(0, 9fr); gap: 0; flex: 1; min-height: 0; }
@@ -312,8 +316,8 @@
   .sum div { display: flex; justify-content: space-between; } .sum dt { color: var(--text-muted); font-size: 13px; } .sum dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
   .lines-col { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); min-width: 0; overflow: auto; }
   .lh { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); } .vs { margin-top: var(--space-4); }
-  .neg { color: var(--danger); font-weight: 600; }
-  .lines .select { min-width: 120px; } .lines td:nth-child(2) :global(.pp) { min-width: 210px; } .lines td:nth-child(3) .select { min-width: 210px; }
+  .neg, .over { color: var(--danger); font-weight: 600; }
+  .lines .select { min-width: 120px; } .lines td:nth-child(2) :global(.pp) { min-width: 210px; } .lines td:nth-child(3) .select { min-width: 190px; }
   .lines td { padding-left: var(--space-2); padding-right: var(--space-2); } .lines .qty { width: 90px; }
   .lines tr.first:not(:first-child) td { border-top: 2px solid var(--border); }
   .lines tr.changed td { background: var(--warning-subtle); }
