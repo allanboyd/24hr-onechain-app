@@ -1,0 +1,23 @@
+import { chromium } from 'playwright';
+const [out] = process.argv.slice(2); const b = await chromium.launch(); const base = 'http://localhost:5272/';
+const p = await b.newPage({ viewport: { width: 1440, height: 950 } }); p.on('pageerror', (e) => console.log('ERR', e.message));
+await p.goto(base); await p.waitForTimeout(1500); await p.locator('input:not([type=password])').first().fill('kabonge'); await p.locator('input[type=password]').first().fill('demo1234'); await p.locator('input[type=password]').first().press('Enter'); await p.locator('aside nav a').first().waitFor({ timeout: 20000 });
+await p.goto(`${base}#/pos?co=BTW`); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'Create purchase order' }).first().click(); await p.waitForTimeout(800);
+const opts = p.locator('button.opt').filter({ hasText: 'BTW' }); if (await opts.count()) { await opts.first().click(); await p.waitForTimeout(2500); }
+const m = p.locator('dialog.pofm[open]'); await m.waitFor({ timeout: 10000 });
+const w = await m.evaluate((d) => { const a = d.querySelector('.details').getBoundingClientRect().width, b2 = d.querySelector('.lines-col').getBoundingClientRect().width; return Math.round((a / (a + b2)) * 12); });
+console.log('modal open, url still the list:', p.url().split('#')[1], '| left share of 12:', w);
+await m.getByLabel('Order name').fill('Modal test'); await m.getByRole('button', { name: /Add (the first )?truck/ }).first().click(); await p.waitForTimeout(500); await m.locator('input.qty').first().fill('1500'); await p.waitForTimeout(300);
+await p.screenshot({ path: `${out}/pof-create.png` });
+await m.getByRole('button', { name: 'Create purchase order' }).click(); await p.waitForTimeout(2500); console.log('created, now on:', p.url().split('#')[1], '| modal closed:', await p.locator('dialog.pofm[open]').count() === 0);
+const btns = await p.locator('main .btn').allTextContents(); console.log('order page buttons:', btns.map((x) => x.trim()).filter(Boolean).join(' | '));
+await p.getByRole('button', { name: 'Edit order details' }).click(); await p.waitForTimeout(1500); const d1 = p.locator('dialog.pofm[open]');
+console.log('details mode: title', await d1.locator('#pof-h').innerText(), '| name editable', await d1.getByLabel('Order name').count(), '| qty inputs', await d1.locator('input.qty').count(), '| add truck', await d1.getByRole('button', { name: 'Add truck' }).count());
+await p.screenshot({ path: `${out}/pof-details.png` }); await d1.getByRole('button', { name: 'Cancel' }).first().click(); await p.waitForTimeout(500);
+await p.getByRole('button', { name: 'Edit trucks and goods' }).click(); await p.waitForTimeout(1500); const d2 = p.locator('dialog.pofm[open]');
+console.log('lines mode: title', await d2.locator('#pof-h').innerText(), '| name editable', await d2.getByLabel('Order name').count(), '| qty inputs', await d2.locator('input.qty').count());
+await d2.locator('input.qty').first().fill('1800'); await d2.getByRole('button', { name: 'Save update' }).click(); await p.waitForTimeout(600); const rd = p.locator('dialog.sheet[open]'); await rd.getByLabel('Reason for the update').fill('More cases'); await rd.getByRole('button', { name: /Save as rev/ }).click(); await p.waitForTimeout(2500);
+console.log('saved revision, now on:', p.url().split('#')[1]);
+await p.goto(`${base}#/pos/new`); await p.waitForTimeout(2500); console.log('old link /pos/new opens the modal over the list:', await p.locator('dialog.pofm[open]').count(), await p.locator('main h1').first().innerText().catch(() => ''));
+await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(600); console.log('phone: modal fits', await p.locator('dialog.pofm[open]').evaluate((d) => d.scrollWidth <= innerWidth + 1).catch(() => 'n/a')); await b.close();

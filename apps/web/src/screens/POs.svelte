@@ -13,6 +13,8 @@
   import Download from '@lucide/svelte/icons/download';
   import Eye from '@lucide/svelte/icons/eye';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import Truck from '@lucide/svelte/icons/truck';
+  import PoFormModal from '../components/PoFormModal.svelte';
   import Send from '@lucide/svelte/icons/send';
   import Trash from '@lucide/svelte/icons/trash-2';
   import { say } from '@btw/ui';
@@ -21,7 +23,7 @@
   import { poServer, isNotAvailable } from '../lib/admin';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import { PageHeader, SummaryStrip, Tabs, ActionInCompany, EmptyState, DataTable, queryFilters, readQuery, ts, type Column, type SummaryTile, tableQuery } from '../components/page';
+  import { PageHeader, SummaryStrip, Tabs, ActionInCompany, EmptyState, DataTable, queryFilters, readQuery, takeIntent, ts, type Column, type SummaryTile, tableQuery } from '../components/page';
   import { labelTone, poApprovals, revTag, STAGES, stageLabel } from '../lib/orders';
   import { poStageTiles, infoOf } from '../lib/tiles';
   import { seesPrices } from '@btw/api/access';
@@ -78,6 +80,10 @@
   }
   const shortDate = (d?: string) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
   function clearAll() { f.clear(); }
+  // V3-41: the purchase order form opens in a modal here (create, or one part of an update)
+  let formOpen = $state(false), formPo = $state<string | undefined>(undefined), formMode = $state<'all' | 'details' | 'lines'>('all');
+  function openForm(id?: string, mode: 'all' | 'details' | 'lines' = 'all') { formPo = id; formMode = mode; formOpen = true; }
+  $effect(() => { if (list && takeIntent('create-po')) openForm(); });
   // V3-41: actions on the list (the same rules and calls as the order page)
   let busy = $state(''), err = $state('');
   async function send(po: PurchaseOrder) {
@@ -117,7 +123,7 @@
 
 <PageHeader overline="Procurement" title="Purchase orders">
   {#snippet secondary()}<a class="btn btn-secondary" href="#/dashboards/purchasing"><ChartColumn size={16} aria-hidden="true" />See the analysis</a>{/snippet}
-  {#snippet primary()}<ActionInCompany label="Create purchase order" what="purchase order" href="#/pos/new" when={canCreate} />{/snippet}
+  {#snippet primary()}<ActionInCompany label="Create purchase order" what="purchase order" intent="create-po" when={canCreate} onclick={() => openForm()} />{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 <SummaryStrip tiles={tiles.map((t) => ({ ...t, filter: false }))} sync={false} label="Purchase orders by stage" />
@@ -138,7 +144,8 @@
     {#if approvals && po.status === 'Awaiting approval' && fullAccess(user.roles)}<a class="btn btn-accent btn-sm" href="#/pos/{po.id}" onclick={(e) => e.stopPropagation()}>Approve</a>
     {:else if canCreate && po.stage === 'Created' && po.status !== 'Awaiting approval'}<button class="btn btn-primary btn-sm" disabled={busy === po.id} onclick={(e) => { e.stopPropagation(); send(po); }}><Send size={14} aria-hidden="true" />Send</button>{/if}
     <a class="btn btn-ghost btn-sm icon" href="#/pos/{po.id}" title="Open" aria-label="Open {po.ref}" onclick={(e) => e.stopPropagation()}><Eye size={16} aria-hidden="true" /></a>
-    {#if canCreate && open && po.status !== 'Awaiting approval'}<a class="btn btn-ghost btn-sm icon" href="#/pos/{po.id}/edit" title="Update" aria-label="Update {po.ref}" onclick={(e) => e.stopPropagation()}><Pencil size={16} aria-hidden="true" /></a>{/if}
+    {#if canCreate && open && po.status !== 'Awaiting approval'}<button class="btn btn-ghost btn-sm icon" title="Edit order details" aria-label="Edit the order details of {po.ref}" onclick={(e) => { e.stopPropagation(); openForm(po.id, 'details'); }}><Pencil size={16} aria-hidden="true" /></button>
+      <button class="btn btn-ghost btn-sm icon" title="Edit trucks and goods" aria-label="Edit the trucks and goods of {po.ref}" onclick={(e) => { e.stopPropagation(); openForm(po.id, 'lines'); }}><Truck size={16} aria-hidden="true" /></button>{/if}
     {#if money && po.status !== 'Deleted'}<button class="btn btn-ghost btn-sm icon" title="Download PDF" aria-label="Download the PDF of {po.ref}" disabled={busy === `pdf${po.id}`} onclick={(e) => { e.stopPropagation(); pdf(po); }}><Download size={16} aria-hidden="true" /></button>{/if}
     {#if canCreate && open && pr.loaded === 0}<button class="btn btn-ghost btn-sm icon danger" title="Delete" aria-label="Delete {po.ref}" onclick={(e) => { e.stopPropagation(); askDelete(po); }}><Trash size={16} aria-hidden="true" /></button>{/if}
   </div>
@@ -155,6 +162,8 @@
   <div>{po.title || '—'} · <span class="muted">{lookup.supplier(po.supplierId)?.code} {lookup.supplier(po.supplierId)?.city}</span></div>
   <div class="row between"><span class="small">{po.trucks} trucks · {fmtNum(po.cases ?? 0)} cases</span>{#if money && po.amount !== undefined}<strong class="num">{fmtMoney(po.amount, po.currency)}</strong>{/if}</div>
 {/snippet}
+
+{#key formPo + formMode}<PoFormModal bind:open={formOpen} poId={formPo} mode={formMode} {user} />{/key}
 
 <dialog class="sheet" bind:this={delDlg} aria-labelledby="del-h">
   <form class="body stack" onsubmit={(e) => { e.preventDefault(); remove(); }}>
