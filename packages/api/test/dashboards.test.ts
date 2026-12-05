@@ -49,6 +49,13 @@ ok(exFull.bullets?.length === 3 && ['margin', 'onTime', 'cover'].every((k) => ex
 const cp = dir.results['combined-performance']!.data as { revenue: number; profit: number; targetMargin: number; costs: number };
 ok(cp.targetMargin > 0 && Math.abs(cp.costs - (cp.revenue - cp.profit)) < 1, 'combined performance: target margin and costs = sales − profit', cp);
 // ---- directors' Today view (director-today) ----
+{
+  const r = await api.dashboards.get(['director-today'], { from: '2026-01-01', to: '2027-01-01' });
+  const td = r.results['director-today']!.data as import('../src/dashboards').TodayData;
+  const ex = (await api.warehouse.expenses({ from: '2026-01-01' })).filter((e) => e.date < '2027-01-01').reduce((a, e) => a + e.amountUsd, 0);
+  ok(td.spend.warehouse !== null && Math.abs(td.spend.warehouse - ex) < 1, 'V3-40: Home warehouse expenses = the expenses of the period', [td.spend.warehouse, ex]);
+  ok(td.spend.transport !== null && td.spend.transport > 0, 'V3-40: Home transport expenses of trucks loaded in the period', td.spend.transport);
+}
 type TD = import('../src/dashboards').TodayData;
 const td = dir.results['director-today']!.data as TD;
 ok(td.sales.value! > 0 && td.sales.prev !== undefined && (td.sales.spark?.length ?? 0) >= 2, 'Today: sales month to date with the same days of last month and a sparkline', [td.sales.value, td.sales.prev]);
