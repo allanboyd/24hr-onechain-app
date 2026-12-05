@@ -687,7 +687,8 @@ export const validTermsDays = (n: unknown): n is number => Number.isInteger(n) &
 export const canSetCreditDays = (roles: Role[]) => roles.includes('director') || roles.includes('accounts') || roles.includes('admin');
 
 // ---- V3-12 step 0: Management settings and money notifications -------------------------------------------------------
-export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 0 };
+// V3-42 (the human, 5 Dec): 5,000 cases per truck until a director or the administrator changes it
+export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 5000 };
 /** V3-41: the maximum cases per truck (Settings & alerts → Thresholds): a whole number, 0 = no limit. */
 export function maxTruckCasesError(v: unknown): string | undefined {
   const n = Number(v);

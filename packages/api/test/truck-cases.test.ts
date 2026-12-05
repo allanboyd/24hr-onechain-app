@@ -1,5 +1,5 @@
 // V3-41: the maximum cases per truck (Settings & alerts → Thresholds).
-import { defaultConfig, loadingCheck, maxTruckCasesError, truckCasesError } from '../src/rules';
+import { defaultConfig, defaultMoneySettings, loadingCheck, maxTruckCasesError, truckCasesError } from '../src/rules';
 let failed = 0; const ok = (c: unknown, m: string) => { if (!c) { failed++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const lines = [{ truckNo: 1, qty: 1500 }, { truckNo: 1, qty: 600 }, { truckNo: 2, qty: 1800 }];
 ok(truckCasesError(lines, 0) === undefined, 'no limit when the setting is 0');
@@ -12,4 +12,5 @@ const cfg = { ...defaultConfig.loading, allowancePct: 5 };
 ok(loadingCheck(ld, { a: 2000 }, [], 0, cfg, { maxCases: 2000 }).error === undefined, 'a loading at the limit passes');
 ok(loadingCheck(ld, { a: 2010 }, [], 0, cfg, { maxCases: 2000 }).error === 'Truck: above 2,000 cases, the most a truck may carry', 'a loading above it is refused');
 ok(loadingCheck(ld, { a: 2010 }, [], 0, cfg).error === undefined, 'no limit set: the allowance alone decides');
+ok(defaultMoneySettings.maxTruckCases === 5000, 'a truck carries at most 5,000 cases until it is changed');
 console.log(failed ? `${failed} failed` : 'truck cases ok'); process.exit(failed ? 1 : 0);

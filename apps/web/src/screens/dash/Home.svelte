@@ -18,6 +18,10 @@
   const home = $derived(homeFor(user));
   // V3-41: the purchase planner's own Home (plan in force, orders, decisions, map by order)
   const planner = $derived(!director && user.roles.includes('planner') && home.includes('po-pipeline'));
+  // V3-42: the other roles' own Homes, in the same layout (stats and map left, decisions and lanes right)
+  const followUp = $derived(!director && !planner && home.includes('fleet-board'));
+  const warehouse = $derived(!director && !planner && !followUp && home.includes('warehouse-today'));
+  const loader = $derived(!director && !planner && !followUp && !warehouse && home.includes('loading-list'));
   const analysisKeys = $derived(home.filter((k) => dashDef(k)?.analysis));
   const panelKeys = $derived(home.filter((k) => !dashDef(k)?.analysis));
   const topics = $derived(home.length ? [] : topicsFor(user, groupView));
@@ -50,6 +54,15 @@
 {:else if planner}
   <Filters bind:filter {options} start={HOME_PERIOD} selects />
   {#await import('./today/PlannerToday.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
+{:else if followUp}
+  <Filters bind:filter {options} start={HOME_PERIOD} selects />
+  {#await import('./today/FollowUpToday.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
+{:else if warehouse}
+  <Filters bind:filter {options} start={HOME_PERIOD} selects />
+  {#await import('./today/WarehouseHome.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
+{:else if loader}
+  <Filters bind:filter {options} start={HOME_PERIOD} selects />
+  {#await import('./today/LoaderHome.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
 {:else if home.length}
   <Filters bind:filter {options} start={HOME_PERIOD} selects money={director} />
   {#if panelKeys.length}<Board keys={panelKeys} {filter} onload={(r) => (options = r.options)} />{/if}
