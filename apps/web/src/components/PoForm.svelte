@@ -9,13 +9,13 @@
   import ProductPicker from './ProductPicker.svelte';
   import { amount, lookup, plans, pos, ref, settings, type Currency, type PlanLine, type PoDetail, type User } from '@btw/api';
   import { diffPoLines, lineChangeText, truckCasesError } from '@btw/api/rules';
-  import { Badge, fmtDate, fmtNum, router, say } from '@btw/ui';
+  import { Badge, fmtDate, fmtNum, router } from '@btw/ui';
   import Trash from '@lucide/svelte/icons/trash-2';
   import Plus from '@lucide/svelte/icons/plus';
   import Layers from '@lucide/svelte/icons/layers';
   import Lock from '@lucide/svelte/icons/lock';
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import X from '@lucide/svelte/icons/x';
+  import { tell } from '../lib/ask.svelte';
   import { untrack } from 'svelte';
   import { company, GROUP } from '../lib/company.svelte';
   import { companyBrand } from '../lib/companies';
@@ -158,23 +158,25 @@
 
   async function create() {
     tried = true; error = '';
-    if (problems.length) return say('Fix the highlighted items first');
+    if (problems.length) { tell({ tone: 'error', title: 'Before saving', items: problems }); return; }
     busy = true;
     try {
       const po = await pos.create({ ...input(), entityId, supplierId: form!.supplierId, date: form!.date });
-      say(po.status === 'Awaiting approval' ? `${po.ref} created, waiting for a director's approval` : `Purchase order ${po.ref} created`);
-      if (prefillLeft()) { form = null; tried = false; await load(); } else { onclose(); router.go(`/pos/${po.id}`); }
-    } catch (e) { error = describe(e).message; }
+      busy = false;
+      const more = prefillLeft();
+      await tell({ tone: 'success', title: `Purchase order ${po.ref} created`, message: po.status === 'Awaiting approval' ? 'It waits for a director before it goes to the supplier.' : more ? 'The next prefilled order opens now.' : `${trucks.length} ${trucks.length === 1 ? 'truck' : 'trucks'} · ${fmtNum(totalQty)} cases.`, ok: more ? 'Next order' : 'Open the order' });
+      if (more) { form = null; tried = false; await load(); } else { onclose(); router.go(`/pos/${po.id}`); }
+    } catch (e) { tell({ tone: 'error', title: 'The order was not created', message: describe(e).message }); }
     busy = false;
   }
-  function askReason() { tried = true; error = ''; if (problems.length) return say('Fix the highlighted items first'); reason = ''; dialog?.showModal(); }
+  function askReason() { tried = true; error = ''; if (problems.length) { tell({ tone: 'error', title: 'Before saving', items: problems }); return; } reason = ''; dialog?.showModal(); }
   async function update() {
     if (!reason.trim()) { error = 'Give a reason for the update. It is kept with the revision'; return; }
     busy = true; error = '';
     try {
       const next = await pos.update(detail!.effectiveId, { ...input(), reason: reason.trim() });
-      dialog?.close();
-      say(`Saved as ${next.ref}, the earlier version is kept`);
+      dialog?.close(); busy = false;
+      await tell({ tone: 'success', title: `Saved as ${next.ref}`, message: 'The earlier version is kept in the history.', ok: 'Open the order' });
       onclose(); router.go(`/pos/${next.id}`);
     } catch (e) { error = describe(e).message; }
     busy = false;
@@ -186,7 +188,7 @@
 <div class="pof">
   <header class="top">
     <div class="tt"><h2 id="pof-h">{editing ? (mode === 'details' ? 'Edit order details' : mode === 'lines' ? 'Edit trucks and goods' : 'Update purchase order') : 'Create purchase order'}</h2>
-      {#if editing && detail}<span class="mono ref">{detail.po.ref}</span><Badge tone="accent">saves as {revTag(nextRev)}</Badge>{:else if !editing}<span class="caption">{approvals ? 'It waits for a director before it goes to the supplier.' : 'It is approved at once.'}</span>{/if}</div>
+      {#if editing && detail}<span class="mono ref">{detail.po.ref}</span><Badge tone="accent">saves as {revTag(nextRev)}</Badge>{:else if !editing && approvals}<span class="caption">It waits for a director before it goes to the supplier.</span>{/if}</div>
     <div class="row">
       <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
       {#if canEdit && form && !(editing && detail && !detail.actions.update)}
@@ -208,10 +210,6 @@
   {:else}
     {#if !canEdit}<p class="error pad" role="alert">Only planners and directors {editing ? 'update' : 'create'} purchase orders.</p>{/if}
     {#if queued}<div class="flag-info note small pad">{queued} more prefilled order{queued === 1 ? '' : 's'} after this one.</div>{/if}
-    {#if error}<p class="error pad" role="alert">{error}</p>{/if}
-    {#if tried && problems.length}
-      <div class="flag-danger note probs" role="alert"><div class="row" style="gap:var(--space-2)"><CircleAlert size={18} /><strong>Before saving</strong></div><ul>{#each problems as p}<li>{p}</li>{/each}</ul></div>
-    {/if}
 
     <div class="cols">
       <aside class="details" aria-label="Order details" class:ro={detailsRO}>
@@ -253,7 +251,7 @@
                   <td class="num">{#if i === 0}<strong>{no}</strong>{#if truckLoaded}<div class="caption"><Lock size={11} /> loaded</div>{/if}{#if maxCases && truckCases(no) > maxCases}<div class="caption over">above {fmtNum(maxCases)}</div>{/if}{/if}</td>
                   <td>{#if locked}{pname(l.productId)}{:else}<ProductPicker products={products} bind:value={l.productId} label="Brand and package, truck {no}" onchange={() => changeProduct(l)} />{/if}</td>
                   <td>{#if locked}<span class="small">{lookup.route(l.routeId)?.name}</span>{:else}<select class="select" aria-label="Route, truck {no}" bind:value={l.routeId} onchange={() => changeRoute(l)}>{#each routes as rt}<option value={rt.id}>{rt.name}</option>{/each}</select>{/if}</td>
-                  <td>{#if locked}<span class="small">{destinationLabel(lineWarehouseId(l))}</span>{:else}<select class="select" style="min-width:170px" aria-label="Delivered to, truck {no}" value={lineWarehouseId(l) ?? ''} onchange={(e) => changeWarehouse(l, e.currentTarget.value)}>{#each deliverTo as w (w.id)}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select>{/if}</td>
+                  <td>{#if locked}<span class="small">{destinationLabel(lineWarehouseId(l))}</span>{:else}<select class="select" style="min-width:150px" aria-label="Delivered to, truck {no}" value={lineWarehouseId(l) ?? ''} onchange={(e) => changeWarehouse(l, e.currentTarget.value)}>{#each deliverTo as w (w.id)}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select>{/if}</td>
                   <td class="num">{#if linesRO}{fmtNum(Number(l.qty) || 0)}{:else}<input class="input num qty" type="number" min={loadedQty(l.id) ?? 0} step="1" aria-label="Quantity, truck {no}" bind:value={l.qty} aria-invalid={tried && (!(Number(l.qty) > 0) || (loadedQty(l.id) ?? 0) > Number(l.qty))} />{/if}
                     {#if was && editing && was.qty !== Number(l.qty)}<div class="caption">was {fmtNum(was.qty)}</div>{/if}
                     {#if loadedQty(l.id) !== undefined}<div class="caption">loaded {fmtNum(loadedQty(l.id) ?? 0)}</div>{/if}</td>
@@ -269,7 +267,6 @@
             {#if form.lines.length}<tr class="grand"><td></td><td colspan="3">Total · {trucks.length} truck{trucks.length === 1 ? '' : 's'}</td><td class="num">{fmtNum(totalQty)}</td>{#if money}<td></td><td class="num">{fmtNum(totalAmt, 2)}</td>{/if}<td></td></tr>{/if}
           </tbody>
         </table></div>
-        {#if !linesRO}<p class="caption">{#if maxCases}A truck carries at most {fmtNum(maxCases)} cases.{' '}{/if}One row per brand on a truck. To put two brands on one truck, press <Layers size={12} /> on its row. Prices come from the supplier's price list.</p>{/if}
 
         {#if editing && vsPlan.length}
           <h3 class="vs">Against the period plan</h3>
@@ -303,7 +300,6 @@
   .tt { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); } .tt h2 { margin: 0; font-size: 20px; } .tt .ref { font-size: 13px; color: var(--text-muted); }
   .top .row { gap: var(--space-2); } .x { width: 36px; padding: 0; justify-content: center; }
   .pad { padding: var(--space-4) var(--space-5) 0; margin: 0; }
-  .probs { margin: var(--space-4) var(--space-5); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); flex-direction: column; align-items: flex-start; } .probs ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
   .note { padding: var(--space-3) var(--space-4); display: flex; gap: var(--space-2); align-items: center; border-radius: var(--radius-md); }
   /* 3 | 9 */
   .cols { display: grid; grid-template-columns: minmax(260px, 3fr) minmax(0, 9fr); gap: 0; flex: 1; min-height: 0; }
@@ -317,7 +313,7 @@
   .lines-col { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); min-width: 0; overflow: auto; }
   .lh { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); } .vs { margin-top: var(--space-4); }
   .neg, .over { color: var(--danger); font-weight: 600; }
-  .lines .select { min-width: 120px; } .lines td:nth-child(2) :global(.pp) { min-width: 210px; } .lines td:nth-child(3) .select { min-width: 190px; }
+  .lines .select { min-width: 120px; } .lines td:nth-child(2) :global(.pp) { min-width: 210px; } .lines td:nth-child(3) .select { min-width: 165px; }
   .lines td { padding-left: var(--space-2); padding-right: var(--space-2); } .lines .qty { width: 90px; }
   .lines tr.first:not(:first-child) td { border-top: 2px solid var(--border); }
   .lines tr.changed td { background: var(--warning-subtle); }
