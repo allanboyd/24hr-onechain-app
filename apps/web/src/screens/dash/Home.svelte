@@ -16,17 +16,24 @@
   const groupView = company.active === GROUP; // the shell remounts screens on a company switch
   const director = $derived(user.roles.includes('director') || user.roles.includes('admin'));
   const home = $derived(homeFor(user));
+  // V3-41: the purchase planner's own Home (plan in force, orders, decisions, map by order)
+  const planner = $derived(!director && user.roles.includes('planner') && home.includes('po-pipeline'));
   const analysisKeys = $derived(home.filter((k) => dashDef(k)?.analysis));
   const panelKeys = $derived(home.filter((k) => !dashDef(k)?.analysis));
   const topics = $derived(home.length ? [] : topicsFor(user, groupView));
   let filter = $state<DashFilter>(datesOf(HOME_PERIOD));
   let options = $state<DashResponse['options'] | null>(null);
-  const hour = new Date().getHours();
+  // V3-41: today's date under the greeting, for everyone; it turns over at midnight while the page stays open
+  let now = $state(new Date());
+  $effect(() => { const t = setInterval(() => (now = new Date()), 60_000); return () => clearInterval(t); });
+  const hour = $derived(now.getHours());
+  const dateLine = $derived(now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/^(\w+) /, '$1, '));
 </script>
 
 <div class="page-head">
   <div><div class="overline crumb">{roleText(user.roles)}{groupView ? ' · Group view' : ''}</div>
     <h1>Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, {user.name.split(' ')[0]}</h1>
+    <p class="today"><time datetime={now.toISOString().slice(0, 10)}>{dateLine}</time></p>
     </div>
     <div class="head-actions">
     <!-- V3-11a: My dashboards puts its filter toolbar here, at the right of the greeting (lib/portal.ts) -->
@@ -40,6 +47,9 @@
 {#if home.includes('director-today')}
   <Filters bind:filter {options} start={HOME_PERIOD} selects money={director} />
   {#await import('./today/Today.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
+{:else if planner}
+  <Filters bind:filter {options} start={HOME_PERIOD} selects />
+  {#await import('./today/PlannerToday.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
 {:else if home.length}
   <Filters bind:filter {options} start={HOME_PERIOD} selects money={director} />
   {#if panelKeys.length}<Board keys={panelKeys} {filter} onload={(r) => (options = r.options)} />{/if}
@@ -59,6 +69,7 @@
 {/if}
 
 <style>
+  .today { margin: 4px 0 0; font-size: 15px; color: var(--text-muted); } .today time { font-weight: 600; color: var(--text); }
   .head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .head-tools { display: contents; }
   .sub { margin: 0 0 var(--space-3); }

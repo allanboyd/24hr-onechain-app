@@ -574,13 +574,13 @@ export interface LoadingCheck {
 }
 /**
  * What the loader is about to record against the PO truck: the loaded total may differ from the ordered total by at most
- * ±allowancePct and never exceed the truck's capacity. Any difference (a quantity, a missing item, an alternative) is a
+ * ±allowancePct (more than the truck's usual capacity is allowed, and shown as a note). Any difference (a quantity, a missing item, an alternative) is a
  * deviation → the server writes a PO revision in the same transaction. `error` is the refusal text (nothing recorded).
  */
 export function loadingCheck(
   lines: Pick<LoadingLine, 'planLineId' | 'productId' | 'orderedQty'>[], loadedQty: Record<ID, number> | undefined, alternatives: LoadingAlternative[] | undefined,
   capacity: number, cfg: AppConfig['loading'] = defaultConfig.loading,
-  opts: { supplierId?: ID; products?: Pick<Product, 'id' | 'supplierId' | 'brand' | 'pack'>[] } = {},
+  opts: { supplierId?: ID; products?: Pick<Product, 'id' | 'supplierId' | 'brand' | 'pack'>[]; maxCases?: number } = {},
 ): LoadingCheck {
   const alts = (alternatives ?? []).filter((a) => a && Number(a.qty) > 0);
   let error: string | undefined;
@@ -604,8 +604,9 @@ export function loadingCheck(
   const diff = loaded - ordered; const diffPct = ordered ? Math.round((diff / ordered) * 1000) / 10 : 0;
   const overCapacity = capacity > 0 && loaded > capacity;
   const within = loaded >= min && loaded <= max;
-  if (!error && overCapacity) error = `Over truck capacity: ${loaded} > ${capacity} cases`;
+  // V3-41 (client, 5 Dec): a truck's capacity no longer stops a loading (small packs fit many more cases); it is a note
   if (!error && loaded <= 0) error = 'Loaded quantity must be above zero';
+  if (!error && opts.maxCases! > 0 && loaded > opts.maxCases!) error = `Truck: above ${fmtN(opts.maxCases!)} cases, the most a truck may carry`;
   if (!error && loaded > max) error = `Over the ${pct}% loading allowance — ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at most ${fmtN(max)})`;
   if (!error && loaded < min) error = `Below the ${pct}% loading allowance — ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at least ${fmtN(min)})`;
   return { ordered, loaded, diff, diffPct, allowancePct: pct, min, max, capacity, within, overCapacity, deviates: changes.length > 0, changes, ...(error ? { error } : {}) };
@@ -686,7 +687,19 @@ export const validTermsDays = (n: unknown): n is number => Number.isInteger(n) &
 export const canSetCreditDays = (roles: Role[]) => roles.includes('director') || roles.includes('accounts') || roles.includes('admin');
 
 // ---- V3-12 step 0: Management settings and money notifications -------------------------------------------------------
-export const defaultMoneySettings: MoneySettings = { advanceApproval: false };
+export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 0 };
+/** V3-41: the maximum cases per truck (Settings & alerts → Thresholds): a whole number, 0 = no limit. */
+export function maxTruckCasesError(v: unknown): string | undefined {
+  const n = Number(v);
+  if (v === null || v === '' || !Number.isInteger(n) || n < 0 || n > 1e5) return 'Enter whole cases, 0 for no limit';
+}
+/** V3-41: trucks of an order above the maximum cases per truck. On an update, a truck whose total did not change is
+ *  left alone, so an older order can still be edited. */
+export function truckCasesError(lines: { truckNo: number; qty: number | string }[], max: number, prev: { truckNo: number; qty: number }[] = []): string | undefined {
+  const sum = (ls: typeof lines, no: number) => ls.reduce((a, l) => a + (+l.truckNo === no ? +l.qty || 0 : 0), 0);
+  const over = [...new Set(lines.map((l) => +l.truckNo))].filter((no) => sum(lines, no) > max && sum(prev, no) !== sum(lines, no));
+  if (max > 0 && over.length) return `Truck ${over.join(', ')}: above ${fmtN(max)} cases, the most a truck may carry`;
+}
 export const defaultNotifyPrefs: NotifyPrefs = { email: false, sms: false };
 /** Directors and the system administrator change the Management settings. */
 export const DRIVER_PAPER_KINDS = ['ID', 'Licence', 'Passport', 'Other'] as const;

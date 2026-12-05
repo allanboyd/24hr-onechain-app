@@ -9,6 +9,10 @@
   import ExpectedDays from './ExpectedDays.svelte';
   import { watch } from '../../lib/load.svelte';
   let { user }: { user: User; params?: unknown; section?: boolean } = $props();
+  // V3-41: the most cases one truck may carry (purchase orders and loadings); 0 = no limit
+  let truckMax = $state<number | null>(null), truckF = $state<number | ''>(0);
+  const tw = watch(async () => { truckMax = (await settings.money()).maxTruckCases || 0; truckF = truckMax || ''; });
+  const truckDirty = $derived(truckMax !== null && (Number(truckF) || 0) !== truckMax);
   const canEdit = $derived(fullAccess(user.roles));
 
   let pv = $state<PvThresholds | null>(null), st = $state<Thresholds | null>(null);
@@ -21,13 +25,14 @@
   let busy = $state(''), err = $state<Record<string, string>>({});
 
   let confirmDlg = $state<HTMLDialogElement>();
-  let pending = $state<'pv' | 'st' | null>(null);
-  function ask(which: 'pv' | 'st') { pending = which; confirmDlg?.showModal(); }
+  let pending = $state<'pv' | 'st' | 'truck' | null>(null);
+  function ask(which: 'pv' | 'st' | 'truck') { pending = which; confirmDlg?.showModal(); }
   async function save() {
     const which = pending; if (!which) return;
     busy = which; err = {};
     try {
-      if (which === 'pv') { pv = await settings.setPvThresholds({ behind: pvf.behind / 100, over: pvf.over / 100 }); pvf = fromPv(pv); say('Plan thresholds saved: flags recalculated'); }
+      if (which === 'truck') { truckMax = (await settings.setMoney({ maxTruckCases: Number(truckF) || 0 })).maxTruckCases || 0; truckF = truckMax || ''; say(truckMax ? `A truck now carries at most ${truckMax.toLocaleString('en')} cases` : 'No limit on cases per truck'); }
+      else if (which === 'pv') { pv = await settings.setPvThresholds({ behind: pvf.behind / 100, over: pvf.over / 100 }); pvf = fromPv(pv); say('Plan thresholds saved: flags recalculated'); }
       else { st = { ...(await analytics.setThresholds(Object.fromEntries(Object.entries(stf).map(([k, v]) => [k, Number(v)])) as Partial<Thresholds>)) } as Thresholds; stf = { ...st }; say('Stock thresholds saved'); }
       confirmDlg?.close();
     } catch (e) { err = { [which]: (e as Error).message }; confirmDlg?.close(); } finally { busy = ''; }
@@ -42,8 +47,22 @@
   ];
 </script>
 
-<div class="page-head"><div><h1>Thresholds</h1><p class="muted small">When plans are flagged behind or over, and how stock is classed.{canEdit ? '' : ' Directors change them.'}</p></div></div>
+<div class="page-head"><div><h1>Thresholds</h1><p class="muted small">How much a truck carries, when plans are flagged behind or over, and how stock is classed.{canEdit ? '' : ' Directors change them.'}</p></div></div>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
+
+{#if truckMax !== null}
+  <section class="card blk" aria-labelledby="th-truck">
+    <header><h3 id="th-truck">Trucks</h3><p class="caption">Checked on every purchase order and at loading. Leave empty for no limit.</p></header>
+    <div class="grid">
+      <label class="field"><span>Maximum cases per truck</span><span class="unit"><input class="input num" type="number" min="0" step="1" placeholder="No limit" bind:value={truckF} disabled={!canEdit} /><i>cases</i></span></label>
+    </div>
+    {#if err.truck}<p class="error" role="alert">{err.truck}</p>{/if}
+    {#if canEdit}<div class="acts">
+      <button class="btn btn-ghost btn-sm" onclick={() => (truckF = '')}>No limit</button><span class="grow"></span>
+      <button class="btn btn-ghost btn-sm" disabled={!truckDirty} onclick={() => (truckF = truckMax || '')}>Cancel</button>
+      <button class="btn btn-primary btn-sm" disabled={!truckDirty || busy === 'truck'} onclick={() => ask('truck')}>Save</button></div>{/if}
+  </section>
+{:else if tw.error}<ErrorState error={tw.error} onretry={tw.retry} compact />{/if}
 
 {#if pv && st}
   <section class="card blk" aria-labelledby="th-pv">
@@ -78,8 +97,8 @@
 
 <dialog class="sheet" bind:this={confirmDlg} style="width:min(440px,calc(100vw - 32px))" aria-labelledby="thc-h">
   <div class="body stack">
-    <h3 id="thc-h">Save the {pending === 'pv' ? 'planned vs actual' : 'stock'} thresholds?</h3>
-    <p class="small">Flags are worked out again with the new values for everyone. The change is kept in the audit log.</p>
+    <h3 id="thc-h">{pending === 'truck' ? 'Save the maximum cases per truck?' : `Save the ${pending === 'pv' ? 'planned vs actual' : 'stock'} thresholds?`}</h3>
+    <p class="small">{pending === 'truck' ? 'New purchase orders, changed trucks and loadings above it are refused. Orders already saved are not changed.' : 'Flags are worked out again with the new values for everyone.'} The change is kept in the audit log.</p>
     <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => confirmDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={!!busy} onclick={save}>Save</button></div>
   </div>
 </dialog>

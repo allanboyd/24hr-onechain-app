@@ -21,6 +21,8 @@
   import ErrorState from '../components/ErrorState.svelte';
   import { labelTone, revTag, stageLabel, versionKind } from '../lib/orders';
   import { orderAccess, seesPrices } from '@btw/api/access';
+  import PoFormModal from '../components/PoFormModal.svelte';
+  import TruckIcon from '@lucide/svelte/icons/truck';
   let { params, user }: { params: { id: string }; user: User } = $props();
   let data = $state<PoDetail | null | undefined>(undefined);
   const w = watch(async () => { data = await pos.get(params.id); }, () => params.id);
@@ -113,6 +115,9 @@
     busy = '';
     if (!actionError) { decDialog?.close(); say(decision === 'approved' ? 'Approved — the supplier can now be sent the PO' : 'Rejected — the planner was notified'); w.retry(); }
   }
+  // V3-41: one part of an update in the purchase order modal
+  let formOpen = $state(false), formMode = $state<'details' | 'lines'>('details');
+  function openForm(m: 'details' | 'lines') { formMode = m; formOpen = true; }
 </script>
 
 {#if data === undefined && w.error}
@@ -136,7 +141,7 @@
       <button class="btn btn-secondary" onclick={() => window.print()}><Printer size={16} />Print</button>
       {#if editor && !deleted}
         <RecordFor entityId={data.po.entityId} cue={false}>
-          {#if data.actions.update}<a class="btn btn-secondary" href="#/pos/{data.effectiveId}/edit"><Pencil size={16} />Update</a>{/if}
+          {#if data.actions.update}<button class="btn btn-secondary" onclick={() => openForm('details')}><Pencil size={16} />Edit order details</button><button class="btn btn-secondary" onclick={() => openForm('lines')}><TruckIcon size={16} />Edit trucks and goods</button>{/if}
           <button class="btn btn-ghost danger" onclick={() => { actionError = ''; delReason = ''; delDialog?.showModal(); }}><Trash size={16} />Delete</button>
           {#if isLatest && !data.po.sentAt && !awaiting}<button class="btn btn-primary" onclick={send} disabled={busy === 'send'}><Send size={16} />{poServer.available ? (data.po.revision ? 'Email revised PO to supplier' : 'Email to supplier') : (data.po.revision ? 'Mark revised PO as sent' : 'Mark as sent to supplier')}</button>{/if}
         </RecordFor>
@@ -298,7 +303,7 @@
       {:else}
         <h3 id="del-title">This purchase order can't be deleted</h3>
         <div class="card flag-danger refused" role="alert">{data.actions.deleteBlocked ?? 'Not allowed.'}</div>
-        <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => delDialog?.close()}>Close</button>{#if data.actions.update}<a class="btn btn-primary" href="#/pos/{data.effectiveId}/edit" onclick={() => delDialog?.close()}><Pencil size={16} />Update instead</a>{/if}</div>
+        <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => delDialog?.close()}>Close</button>{#if data.actions.update}<a class="btn btn-primary" href="#/pos/{data.effectiveId}/edit?part=lines" onclick={() => delDialog?.close()}><Pencil size={16} />Update instead</a>{/if}</div>
       {/if}
     </div>
   </dialog>
@@ -313,6 +318,8 @@
     </div>
   </dialog>
 {/if}
+
+{#if data}{#key formMode}<PoFormModal bind:open={formOpen} poId={data.effectiveId} mode={formMode} {user} onclosed={() => w.retry()} />{/key}{/if}
 
 <style>
   /* A letter is paper: always a white A4-proportioned sheet with dark ink, in light and dark mode. */

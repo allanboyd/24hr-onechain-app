@@ -82,7 +82,10 @@ export const unusualNote = (check: AmountCheck) => check.level === 'unusual' ? `
 
 /** Screens: run a save; when the server (or mock) answers "unusual amount", ask the person and, if they confirm, run it
  *  again with `confirmUnusual: true`. Returns undefined when the person says no. */
-export async function withUnusualConfirm<T>(save: (confirmUnusual: boolean) => Promise<T>, ask: (message: string) => boolean | Promise<boolean> = (m) => (globalThis as { confirm?: (m: string) => boolean }).confirm?.(m) ?? false): Promise<T | undefined> {
+/** V3-41: the office app puts its own modal here (setUnusualAsk); the phone app keeps the browser's question. */
+let unusualAsk: (message: string) => boolean | Promise<boolean> = (m) => (globalThis as { confirm?: (m: string) => boolean }).confirm?.(m) ?? false;
+export const setUnusualAsk = (fn: (message: string) => boolean | Promise<boolean>) => { unusualAsk = fn; };
+export async function withUnusualConfirm<T>(save: (confirmUnusual: boolean) => Promise<T>, ask: (message: string) => boolean | Promise<boolean> = (m) => unusualAsk(m)): Promise<T | undefined> {
   try { return await save(false); } catch (e) {
     const err = e as { code?: string; message?: string };
     if (err?.code !== 'unusual-amount') throw e;

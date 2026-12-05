@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../lib/ask.svelte';
   import { lookup, masterdata, onChange, ref, type User } from '@btw/api';
   import { MASTER_LIMITS } from '@btw/api/static-data';
   import Tabs from '../components/page/Tabs.svelte';
@@ -68,7 +69,7 @@
     ...(acts ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: rcActs, mobile: 'actions' as const }] : []),
   ]);
   async function toggleActive(kind: 'entity' | 'supplier' | 'product' | 'receiving-company', id: string, active: boolean, label: string) {
-    if (!active && !window.confirm(`Deactivate ${label}? It stays in history but is no longer offered on new orders.`)) return;
+    if (!active && !(await ask({ title: `Deactivate ${label}`, message: 'It stays in the history but is no longer offered on new orders.', ok: 'Deactivate', danger: true }))) return;
     try {
       const x = { active };
       if (kind === 'entity') await masterdata.saveEntity(id, x); else if (kind === 'supplier') await masterdata.saveSupplier(id, x);

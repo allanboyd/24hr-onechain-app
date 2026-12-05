@@ -65,7 +65,7 @@
       <div class="row acts">
         <button class="btn btn-ghost btn-sm" onclick={() => open('proforma')}>Add pro-forma</button>
         <button class="btn btn-ghost btn-sm" onclick={() => open('credit-note')}>Record credit note</button>
-        <button class="btn btn-primary btn-sm" onclick={() => open('advance')} disabled={!m.po.open}>Record advance</button>
+        <button class="btn btn-primary btn-sm" onclick={() => open('advance')} disabled={!m.po.proforma}>Record advance</button>
       </div>
     {/if}
   </header>
@@ -114,6 +114,7 @@
       <label class="field"><span>Date</span><input class="input" type="date" bind:value={form.date} max={today()} /></label>
       <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} placeholder={kind === 'proforma' ? 'Pro-forma number' : kind === 'credit-note' ? 'Credit note number' : 'Transfer or slip number'} autocomplete="off" /></label>
     </div>
+    {#if kind === 'advance' && (Number(form.amount) || 0) + (Number(form.useHeld) || 0) > m.po.open + 0.005}<p class="note small">{money((Number(form.amount) || 0) + (Number(form.useHeld) || 0) - m.po.open)} above the open pro-forma: it stays with the supplier for {company} and can be used on a later order.</p>{/if}
     <label class="field"><span>Note</span><input class="input" bind:value={form.note} autocomplete="off" /></label>
     <div class="field"><span class="label">Document</span><FileDrop compact label="Document" names={doc ? [doc.name] : []} {busy} onchange={pick} onremove={() => (doc = null)} /></div>
     {#if error}<div class="error" role="alert">{error}</div>{/if}
@@ -123,6 +124,7 @@
 </dialog>
 
 <style>
+  .note { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--info-subtle); color: var(--info); font-weight: 600; }
   .supplier-money { display: flex; flex-direction: column; gap: var(--space-3); }
   .acts { gap: 6px; flex-wrap: wrap; }
   .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }

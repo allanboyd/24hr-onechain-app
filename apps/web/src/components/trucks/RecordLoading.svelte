@@ -2,7 +2,7 @@
   // Truck desk · Queues: record a loading against a PO truck line (quantities within the ± allowance, optional
   // alternatives, automatic PO revision when it differs). Open with `open(loading, queue)` (bind:this).
   import { withUnusualConfirm } from '@btw/api/amounts';
-  import { loading, lookup, ref, type Loading, type LoadingAlternative, type WaitingEntry } from '@btw/api';
+  import { loading, lookup, ref, settings, type Loading, type LoadingAlternative, type WaitingEntry } from '@btw/api';
   import { defaultConfig, loadingCheck } from '@btw/api/rules';
   import { Badge, fmtNum, say, router } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
@@ -23,11 +23,13 @@
   let qty = $state<Record<string, number>>({});
   // Loading against the PO (config.toml [loading]): ± allowance on the truck total, optional alternatives, auto PO revision.
   const cfg = r.config?.loading ?? defaultConfig.loading;
+  let maxCases = $state(0); // V3-41: Settings & alerts → Thresholds (0 = no limit)
+  $effect(() => { settings.money().then((x) => (maxCases = x.maxTruckCases || 0)).catch(() => {}); });
   let alts = $state<LoadingAlternative[]>([]);
   let altOpen = $state(false);
   let altProduct = $state(''); let altQty = $state(0); let altFor = $state('');
   const supplierProducts = $derived(cur ? r.products.filter((p) => p.supplierId === cur!.loadingPointId) : []);
-  const check = $derived(cur ? loadingCheck(cur.lines, qty, alts, lookup.truck(truckId)?.capacityCases ?? 0, cfg, { supplierId: cur.loadingPointId, products: r.products }) : null);
+  const check = $derived(cur ? loadingCheck(cur.lines, qty, alts, lookup.truck(truckId)?.capacityCases ?? 0, cfg, { supplierId: cur.loadingPointId, products: r.products, maxCases }) : null);
   const step = (id: string, d: number) => { qty[id] = Math.max(0, (+qty[id] || 0) + d); };
   function addAlt() {
     if (!altProduct || !(altQty > 0)) return;
@@ -95,7 +97,7 @@
               <td class="num">—</td><td class="num"><input class="input num" type="number" min="1" aria-label="Alternative cases" bind:value={a.qty} style="width:96px" /></td>
               <td class="num"><button class="btn btn-ghost btn-sm" aria-label="Remove alternative" onclick={() => alts.splice(i, 1)}><X size={14} /></button></td></tr>
           {/each}
-          <tr class="subtotal"><td>Total {#if total > cap}<Badge tone="danger">Over capacity {fmtNum(cap)}</Badge>{/if}</td><td class="num">{fmtNum(cur.lines.reduce((a, x) => a + x.orderedQty, 0))}</td><td class="num">{fmtNum(total)}</td><td></td></tr>
+          <tr class="subtotal"><td>Total {#if cap && total > cap}<Badge tone="warning">Above the usual {fmtNum(cap)} cases</Badge>{/if}</td><td class="num">{fmtNum(cur.lines.reduce((a, x) => a + x.orderedQty, 0))}</td><td class="num">{fmtNum(total)}</td><td></td></tr>
         </tbody>
       </table></div>
       {#if cfg.allowAlternatives}

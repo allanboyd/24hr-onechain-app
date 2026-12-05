@@ -16,6 +16,8 @@
   const cur = $derived(+today.slice(0, 4) === year ? +today.slice(5, 7) - 1 : -1);
   const ym = (m: number) => `${year}-${String(m + 1).padStart(2, '0')}`;
   const ink = (id: string) => companyBrand(id).colors.accent;
+  // V3-41: the bar shows the plan's cases; a click opens the plan
+  const planned = (p: PeriodPlan) => figures.get(p.id)?.planned ?? planTotals(p).cases;
   const pct = (p: PeriodPlan) => { const f = figures.get(p.id); return f && f.planned ? Math.round((f.ordered / f.planned) * 100) : null; };
   const words = (p: PeriodPlan) => { const f = figures.get(p.id); return f ? `${fmtNum(f.ordered)} of ${fmtNum(f.planned)} cases ordered` : `${fmtNum(planTotals(p).cases)} cases planned`; };
   // the year and the line say the rest
@@ -38,8 +40,8 @@
         </div>
         {#each r.bars as b (b.plan.id)}
           <button type="button" class="bar {b.state}" class:on={selected === b.plan.id} class:cutl={b.fromBefore} class:cutr={b.toAfter} style:left="{(b.left / 12) * 100}%" style:width="{(b.width / 12) * 100}%" aria-label={name(b)} aria-pressed={selected === b.plan.id} title={name(b)} onclick={() => onpick(b.plan)}>
-            <span class="in"><span class="t">{short(b.plan)[0]}<span class="to">{short(b.plan)[1]}</span></span>{#if pct(b.plan) !== null}<span class="s">{pct(b.plan)}%<span class="wd">&nbsp;ordered</span></span>{/if}</span>
-            {#if pct(b.plan) !== null}<span class="pg"><i style:width="{Math.min(100, pct(b.plan)!)}%"></i></span>{/if}
+            <span class="in"><span class="t">{short(b.plan)[0]}<span class="to">{short(b.plan)[1]}</span></span><span class="c">{fmtNum(planned(b.plan))}<span class="wd">&nbsp;cases</span></span></span>
+            {#if pct(b.plan) !== null}<span class="prog"><span class="pg"><i style:width="{Math.min(100, pct(b.plan)!)}%"></i></span><span class="s">{pct(b.plan)}%<span class="wd">&nbsp;ordered</span></span></span>{/if}
           </button>
         {/each}
       </div>
@@ -85,12 +87,14 @@
   .bar:hover { border-color: var(--co); } .bar.on { box-shadow: inset 0 0 0 2px var(--primary); }
   .in { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
   .t { font: 600 13px/1.2 var(--ff-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .s { font-size: 12px; white-space: nowrap; flex: none; }
+  .s { font-size: 11.5px; white-space: nowrap; flex: none; color: var(--text-muted); }
+  .c { font: 800 14px/1.2 var(--ff-display); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; } .c .wd { font: 600 11px var(--ff-body); color: var(--text-muted); }
+  .prog { display: flex; align-items: center; gap: 8px; min-width: 0; } .prog .pg { flex: 1; }
   .to { white-space: pre; }
   .pg { display: block; height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
   .pg i { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
   @container (max-width: 170px) { .wd { display: none; } }
-  @container (max-width: 100px) { .in { flex-direction: column; gap: 1px; align-items: flex-start; } .t { font-size: 11px; max-width: 100%; } .to { display: none; } .s { font-size: 11px; } }
+  @container (max-width: 100px) { .in { flex-direction: column; gap: 1px; align-items: flex-start; } .t { font-size: 11px; max-width: 100%; } .to { display: none; } .s { display: none; } .c { font-size: 12px; } }
   .phone { display: none; }
   .pc { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
   .pc h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }

@@ -1,4 +1,4 @@
-import { fullAccess } from '@btw/api/rules';
+import { fullAccess, maxTruckCasesError } from '@btw/api/rules';
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Inject } from '@nestjs/common';
@@ -130,10 +130,11 @@ export class CompaniesController {
   @Put('settings/money') async setMoney(@Me() p: Principal, @Body() b: Partial<MoneySettings>): Promise<MoneySettings> {
     if (!canChangeSettings(p.roles)) forbidden('Only directors and the system administrator change these settings');
     if (b?.advanceApproval !== undefined && typeof b.advanceApproval !== 'boolean') fail('Choose on or off', 422);
+    if (b?.maxTruckCases !== undefined) { const e = maxTruckCasesError(b.maxTruckCases); if (e) fail(e, 422); }
     const before = await this.money();
-    const value = { ...before, ...(b?.advanceApproval !== undefined ? { advanceApproval: b.advanceApproval } : {}) };
+    const value = { ...before, ...(b?.advanceApproval !== undefined ? { advanceApproval: b.advanceApproval } : {}), ...(b?.maxTruckCases !== undefined ? { maxTruckCases: Number(b.maxTruckCases) } : {}) };
     await db.insert(schema.settings).values({ key: 'money', value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
-    auditNote({ recordType: 'settings', recordId: 'money', summary: `Advance payments need director approval: ${value.advanceApproval ? 'on' : 'off'}`, before, after: value });
+    auditNote({ recordType: 'settings', recordId: 'money', summary: b?.maxTruckCases !== undefined ? `Maximum cases per truck: ${value.maxTruckCases || 'no limit'}` : `Advance payments need director approval: ${value.advanceApproval ? 'on' : 'off'}`, before, after: value });
     return value;
   }
   /** Directors approve a month's rate: units of currency per 1 USD (avg → P&L, closing → stock/balances). */

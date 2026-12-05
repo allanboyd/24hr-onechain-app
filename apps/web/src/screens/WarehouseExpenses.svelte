@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../lib/ask.svelte';
   // docs/14 B-01: warehouse expenses (roles document §9) — offloading, storage, salary, rent, utilities, damaged goods.
   // Receivers record their own warehouses' (Asie: Gisenyi + Goma, Yonas: Juba); directors see and correct all. Monthly
   // totals by category (USD at the approved month rate); the expenses feed landed cost v2 (docs/14 §4).
@@ -102,7 +103,7 @@
     if (!err && saved) { say(form.id ? 'Expense updated' : 'Expense recorded'); form = null; }
   }
   async function remove(x: WarehouseExpense) {
-    if (!confirm(`Remove ${x.category} ${x.currency} ${fmtNum(x.amount)} of ${fmtDate(x.date)}?`)) return;
+    if (!(await ask({ title: 'Remove the expense', message: `${x.category} ${x.currency} ${fmtNum(x.amount)} of ${fmtDate(x.date)}.`, ok: 'Remove', danger: true }))) return;
     const e = await attempt(() => warehouse.deleteExpense(x.id)); if (e) say(e); else say('Expense removed');
   }
   const me = $derived({ ...user, id: auth.me()?.id ?? user.id });

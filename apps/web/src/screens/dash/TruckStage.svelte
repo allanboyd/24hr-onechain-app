@@ -40,7 +40,7 @@
         {@const standing = truckStanding(sh)}
         <li>
           <a href="#/shipments/{sh.id}">
-            <span class="mark" class:late={standing === 'Delayed'} class:over={standing === 'Over the limit'}><Truck size={22} aria-hidden="true" /></span>
+            <span class="mark" class:late={standing === 'Delayed'}><Truck size={22} aria-hidden="true" /></span>
             <span class="tx"><b>{lookup.truck(legOf(sh)?.truckId ?? '')?.reg ?? 'Truck'}</b><span>{standing} · {placeOf(sh)}</span></span>
           </a>
         </li>
@@ -65,7 +65,6 @@
   li a:hover b { text-decoration: underline; }
   .mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; flex: none; background: var(--success); color: var(--nav-strong); }
   .mark.late { background: var(--warning-solid); color: var(--primary); }
-  .mark.over { background: var(--danger); color: var(--nav-strong); }
   .tx { display: flex; flex-direction: column; min-width: 0; }
   .tx b { font-size: 14px; }
   .tx span { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

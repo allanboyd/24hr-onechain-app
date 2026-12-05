@@ -294,6 +294,22 @@ export function shortLoadRows(d: { loadings: Loading[]; pos: PurchaseOrder[]; pl
 }
 /** What a supplier holds for one company (USD): short loads + credit notes − money used on advances. Pending uses are
  *  set aside, so the same money can't be used twice while a director decides. */
+/** V3-41 (client, 5 Dec): an advance may be more than the pro-forma. What is paid above a PO's pro-forma stays with the
+ *  supplier, like a short load: one held move per entry that crosses it, on that entry's date (USD). */
+export function overPaidMoves(entries: SupplierEntry[]) {
+  const out: { id: ID; poId: ID; entityId: ID; supplierId: ID; date: string; amountUsd: number }[] = [];
+  const pos = [...new Set(entries.filter((e) => e.poId).map((e) => e.poId as ID))];
+  for (const poId of pos) {
+    const es = entries.filter((e) => e.poId === poId && e.status === 'Recorded');
+    const proforma = es.filter((e) => e.kind === 'proforma').reduce((a, e) => a + e.amountUsd, 0);
+    let paid = 0;
+    for (const e of es.filter((x) => x.kind === 'advance' || x.kind === 'use').sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1))) {
+      const before = Math.max(0, paid - proforma); paid += e.amountUsd; const over = r2(Math.max(0, paid - proforma) - before);
+      if (over > 0.005) out.push({ id: e.id, poId, entityId: e.entityId, supplierId: e.supplierId, date: e.date, amountUsd: over });
+    }
+  }
+  return out;
+}
 export function supplierHeld(shorts: ShortLoadRow[], entries: SupplierEntry[], entityId: ID, supplierId: ID) {
   const mine = (x: { entityId: ID; supplierId: ID }) => x.entityId === entityId && x.supplierId === supplierId;
   const es = entries.filter(mine);
@@ -301,8 +317,9 @@ export function supplierHeld(shorts: ShortLoadRow[], entries: SupplierEntry[], e
   const creditNotes = r2(es.filter((e) => e.kind === 'credit-note' && e.status === 'Recorded').reduce((a, e) => a + e.amountUsd, 0));
   const used = r2(es.filter((e) => e.kind === 'use' && e.status === 'Recorded').reduce((a, e) => a + e.amountUsd, 0));
   const pendingUse = r2(es.filter((e) => e.kind === 'use' && e.status === 'Pending approval').reduce((a, e) => a + e.amountUsd, 0));
-  const balance = r2(shortLoads + creditNotes - used);
-  return { shortLoads, creditNotes, used, pendingUse, balance, available: r2(balance - pendingUse) };
+  const overPaid = r2(overPaidMoves(es).reduce((a, x) => a + x.amountUsd, 0));
+  const balance = r2(shortLoads + creditNotes + overPaid - used);
+  return { shortLoads, creditNotes, overPaid, used, pendingUse, balance, available: r2(balance - pendingUse) };
 }
 /** One PO's pro-forma and what is paid against it (PO currency): advances + uses, recorded or waiting for a director. */
 export function poMoney(entries: SupplierEntry[], poId: ID) {
@@ -326,7 +343,8 @@ export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { pro
   if (!(amt + use > 0)) return 'Enter the amount paid';
   if (!(po.proforma > 0)) return 'Add the supplier\'s pro-forma first: an advance is paid against it';
   if (use > 0 && usd(use) > available + 0.005) return `The supplier holds USD ${available.toFixed(2)} for this company`;
-  if (amt + use > po.open + 0.005) return `That is more than the open pro-forma (${po.open.toFixed(2)})`;
+  // V3-41: money paid now may go above the pro-forma (the rest stays with the supplier); held money only covers what is open
+  if (use > po.open + 0.005) return `Money the supplier holds can cover only what is open on the pro-forma (${po.open.toFixed(2)})`;
   return null;
 }
 

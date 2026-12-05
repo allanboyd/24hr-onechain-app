@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../lib/ask.svelte';
   // Transport onboarding (docs/10): providers — transport companies, saccos, individual owners, market trucks — and
   // their trucks. Truck planners, fleet, planners, directors and admins add / edit / deactivate; everyone else reads.
   import { lookup, masterdata, onChange, ref, type Provider, type ProviderInput, type Truck, type TruckInput, type User } from '@btw/api';
@@ -74,7 +75,7 @@
   }
   async function toggleProvider(p: Provider) {
     const off = p.active !== false;
-    if (off && !window.confirm(`Deactivate ${p.name}? Its trucks can no longer be queued; history is kept.`)) return;
+    if (off && !(await ask({ title: `Deactivate ${p.name}`, message: 'Its trucks can no longer be queued. The history is kept.', ok: 'Deactivate', danger: true }))) return;
     try { await masterdata.saveProvider(p.id, { active: !off }); say(`${p.name} ${off ? 'deactivated' : 'reactivated'}`); } catch (err) { say(describe(err).message); }
   }
 
@@ -109,7 +110,7 @@
   }
   async function toggleTruck(t: Truck) {
     const off = t.active !== false;
-    if (off && !window.confirm(`Deactivate ${t.reg}? It will not be offered for loading queues; its trips are kept.`)) return;
+    if (off && !(await ask({ title: `Deactivate ${t.reg}`, message: 'It is no longer offered for loading queues. Its trips are kept.', ok: 'Deactivate', danger: true }))) return;
     try { await masterdata.saveTruck(t.id, { active: !off }); say(`${t.reg} ${off ? 'deactivated' : 'reactivated'}`); } catch (err) { say(describe(err).message); }
   }
 </script>
