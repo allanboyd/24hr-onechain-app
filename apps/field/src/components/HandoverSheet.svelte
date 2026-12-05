@@ -33,7 +33,6 @@
   function pickTruck(t: TruckOpt) { truckId = t.truckId; driverId = t.driverId; }
   async function go() {
     tried = true; error = '';
-    if (over) { error = `Too many cases for ${truck?.reg}: ${total} of ${truck?.capacityCases}`; return; }
     busy = true;
     try { await onsubmit({ truckId, driverId, qty: $state.snapshot(qty), photos: $state.snapshot(photos) }); }
     catch (e) { error = (e as Error).message; }
@@ -72,7 +71,7 @@
         {#if editable}<Stepper bind:value={qty[l.key]} label="{p?.brand} cases" step={10} invalid={over} />{:else}<strong class="num">{l.qty}</strong>{/if}
       </div>
     {/each}
-    {#if truck}<p class="caption" class:err={over}>Truck holds {cases(truck.capacityCases)}</p>{/if}
+    {#if truck}<p class="caption" class:err={over}>{over ? `More than the ${cases(truck.capacityCases)} cases this truck usually carries` : `Truck holds ${cases(truck.capacityCases)}`}</p>{/if}
   </section>
 
   <section class="group">

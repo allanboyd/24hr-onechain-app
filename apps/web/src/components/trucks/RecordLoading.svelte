@@ -95,7 +95,7 @@
               <td class="num">—</td><td class="num"><input class="input num" type="number" min="1" aria-label="Alternative cases" bind:value={a.qty} style="width:96px" /></td>
               <td class="num"><button class="btn btn-ghost btn-sm" aria-label="Remove alternative" onclick={() => alts.splice(i, 1)}><X size={14} /></button></td></tr>
           {/each}
-          <tr class="subtotal"><td>Total {#if total > cap}<Badge tone="danger">Over capacity {fmtNum(cap)}</Badge>{/if}</td><td class="num">{fmtNum(cur.lines.reduce((a, x) => a + x.orderedQty, 0))}</td><td class="num">{fmtNum(total)}</td><td></td></tr>
+          <tr class="subtotal"><td>Total {#if cap && total > cap}<Badge tone="warning">Above the usual {fmtNum(cap)} cases</Badge>{/if}</td><td class="num">{fmtNum(cur.lines.reduce((a, x) => a + x.orderedQty, 0))}</td><td class="num">{fmtNum(total)}</td><td></td></tr>
         </tbody>
       </table></div>
       {#if cfg.allowAlternatives}

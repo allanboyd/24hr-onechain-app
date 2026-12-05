@@ -574,7 +574,7 @@ export interface LoadingCheck {
 }
 /**
  * What the loader is about to record against the PO truck: the loaded total may differ from the ordered total by at most
- * ±allowancePct and never exceed the truck's capacity. Any difference (a quantity, a missing item, an alternative) is a
+ * ±allowancePct (more than the truck's usual capacity is allowed, and shown as a note). Any difference (a quantity, a missing item, an alternative) is a
  * deviation → the server writes a PO revision in the same transaction. `error` is the refusal text (nothing recorded).
  */
 export function loadingCheck(
@@ -604,7 +604,7 @@ export function loadingCheck(
   const diff = loaded - ordered; const diffPct = ordered ? Math.round((diff / ordered) * 1000) / 10 : 0;
   const overCapacity = capacity > 0 && loaded > capacity;
   const within = loaded >= min && loaded <= max;
-  if (!error && overCapacity) error = `Over truck capacity: ${loaded} > ${capacity} cases`;
+  // V3-41 (client, 5 Dec): a truck's capacity no longer stops a loading (small packs fit many more cases); it is a note
   if (!error && loaded <= 0) error = 'Loaded quantity must be above zero';
   if (!error && loaded > max) error = `Over the ${pct}% loading allowance — ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at most ${fmtN(max)})`;
   if (!error && loaded < min) error = `Below the ${pct}% loading allowance — ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at least ${fmtN(min)})`;

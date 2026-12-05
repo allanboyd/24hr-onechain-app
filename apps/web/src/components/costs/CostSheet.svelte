@@ -31,8 +31,15 @@
     const own = t.costs.filter((c) => c.kind !== 'Transport' && c.item);
     currency = own[0]?.currency ?? 'USD';
     rows = own.length ? own.map((c) => row({ id: c.id, item: c.item!, qty: c.qty ?? 1, unitPrice: c.unitPrice ?? c.amount, paid: t.payments.some((p) => p.costId === c.id) }))
-      : costItemsFor(lookup.warehouse(t.shipment.warehouseId)).map((x) => row({ item: x.item, qty: x.cases ? t.cases || 1 : 1 }));
+      : costItemsFor(lookup.warehouse(t.shipment.warehouseId)).flatMap((x) => (x.cases ? perProduct(t, x.item) : [row({ item: x.item, qty: 1 })]));
     if (!rows.length) rows = [row(), row(), row()];
+  }
+  // V3-41 (client, 5 Dec): a tax charged per case differs by item, so a mixed truck gets one line per product with its cases
+  function perProduct(t: Trip, item: string) {
+    const by = new Map<string, number>();
+    for (const l of t.shipment.legs[0]?.lines ?? []) if (l.loadedQty > 0) by.set(l.productId, (by.get(l.productId) ?? 0) + l.loadedQty);
+    if (by.size === 0) return [row({ item, qty: t.cases || 1 })];
+    return [...by].map(([pid, cases]) => { const p = lookup.product(pid); return row({ item: `${item} · ${p ? `${p.brand} ${p.pack}` : 'item'}`.slice(0, 80), qty: cases }); });
   }
   export function openSheet(shipmentId = '', truckId = '') {
     forTruck = truckId;

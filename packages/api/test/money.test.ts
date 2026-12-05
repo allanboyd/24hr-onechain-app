@@ -377,7 +377,6 @@ for (const [who, whs] of [['u-asie', ['w-kgl', 'w-goma']], ['u-yonas', ['w-juba'
   const m1 = await api.supplierMoney.forPo(po.id);
   ok(m1.po.proforma === 10000 && m1.po.advances === 4000 && m1.po.open === 6000, 'pro-forma 10,000, advance 4,000 counted at once (approval off): 6,000 open', m1.po);
   ok(mdb.notifications.length === n0 + 1 && /Advance payment recorded/.test(mdb.notifications[0].title) && mdb.notifications[0].forRoles.includes('director'), 'the advance tells the directors (who recorded it is in the message)');
-  await rejects(api.supplierMoney.record(po.id, { kind: 'advance', amount: 6000.5 }), /more than the open pro-forma/, 'an advance cannot be more than the open pro-forma');
 
   const held0 = m1.held.balance;
   await api.supplierMoney.record(po.id, { kind: 'credit-note', amount: 500, reference: 'CN-9', note: 'Promotion' });
@@ -411,6 +410,21 @@ for (const [who, whs] of [['u-asie', ['w-kgl', 'w-goma']], ['u-yonas', ['w-juba'
   const sup1 = (await api.dashboards.get(['mgmt-suppliers'], per)).results['mgmt-suppliers']!.data as import('../src/dashboards').MgmtSuppliers;
   ok(Math.abs(sup1.kpis.held - (sup0.kpis.held + 500 - 300)) < 0.05 && Math.abs(sup1.kpis.creditNotes - 500) < 0.01 && Math.abs(sup1.kpis.advancesPaid - 5500) < 0.01, 'Supplier balances: held + 500 credit note − 300 used; advances paid 5,500 in the period', sup1.kpis);
   ok(Math.abs(sup1.bySupplier.reduce((a, x) => a + x.held, 0) - sup1.kpis.held) < 0.05 && sup1.statement.some((x) => x.kind === 'credit-note') && sup1.statement.some((x) => x.kind === 'use' && x.added === -300), 'by supplier adds up; the statement shows the credit note and the money used');
+  // V3-41 (client, 5 Dec): an advance may go above the pro-forma; the rest stays with the supplier (on another order)
+  {
+    const po2 = mdb.pos.find((x) => x.id !== po.id && x.entityId === po.entityId && x.supplierId === po.supplierId && x.currency === 'USD' && x.status === 'Issued' && !x.revisionOf && !x.supersededById)!;
+    const h0 = (await api.supplierMoney.forPo(po2.id)).held.balance;
+    await api.supplierMoney.record(po2.id, { kind: 'proforma', amount: 1000, reference: 'PF-X' });
+    await api.supplierMoney.record(po2.id, { kind: 'advance', amount: 1500, reference: 'TT-X' });
+    const a = await api.supplierMoney.forPo(po2.id);
+    ok(a.po.open === 0 && Math.abs(a.held.balance - h0 - 500) < 0.01 && (a.held as { overPaid?: number }).overPaid! >= 500, 'an advance 500 above the pro-forma: nothing open, the supplier holds 500 more', [a.po, h0, a.held]);
+    await rejects(api.supplierMoney.record(po2.id, { kind: 'advance', amount: 0, useHeld: 10 }), /cover only what is open/, 'money the supplier holds covers only what is open on the pro-forma');
+    await api.supplierMoney.record(po2.id, { kind: 'proforma', amount: 800, reference: 'PF-Y' });
+    const b2 = await api.supplierMoney.forPo(po2.id);
+    ok(b2.po.open === 300 && Math.abs(b2.held.balance - h0) < 0.01, 'a second pro-forma of 800 takes the 500 back: 300 open, the supplier holds what it held before', [b2.po, b2.held.balance]);
+    const sup2 = (await api.dashboards.get(['mgmt-suppliers'], per)).results['mgmt-suppliers']!.data as import('../src/dashboards').MgmtSuppliers;
+    ok(Math.abs(sup2.bySupplier.reduce((x, y) => x + y.held, 0) - sup2.kpis.held) < 0.05, 'Supplier balances still add up');
+  }
   await as('u-yonas');
   await rejects(api.supplierMoney.forPo(po.id), /not found|404/, 'a warehouse user does not see supplier money');
   await as('u-daniel');

@@ -756,7 +756,9 @@ function mgmtSuppliers(c: Ctx): Out {
   const sup = new Map<ID, MgmtSuppliers['bySupplier'][number]>();
   const bump = (supplierId: ID, v: number, at: string, load = false) => { const x = sup.get(supplierId) ?? { supplierId, label: n.supplier(supplierId), held: 0, inPeriod: 0, loads: 0 }; x.held += v; if (load) x.loads++; if (inPeriod(c, at)) x.inPeriod += v; sup.set(supplierId, x); };
   for (const r of rows) bump(r.supplierId, r.value, r.at, true);
-  const heldMoves = rec.filter((e) => e.kind === 'credit-note' || e.kind === 'use').map((e) => ({ at: `${e.date}T12:00:00.000Z`, supplierId: e.supplierId, value: e.kind === 'use' ? -e.amountUsd : e.amountUsd }));
+  const heldMoves = [...rec.filter((e) => e.kind === 'credit-note' || e.kind === 'use').map((e) => ({ at: `${e.date}T12:00:00.000Z`, supplierId: e.supplierId, value: e.kind === 'use' ? -e.amountUsd : e.amountUsd })),
+    // V3-41: paid above a pro-forma stays with the supplier
+    ...M.overPaidMoves(rec).map((x) => ({ at: `${x.date}T12:00:00.000Z`, supplierId: x.supplierId, value: x.amountUsd }))];
   for (const m of heldMoves) bump(m.supplierId, m.value, m.at);
   const brand = new Map<ID, MgmtSuppliers['byBrand'][number]>();
   for (const r of inP) { const x = brand.get(r.productId) ?? { productId: r.productId, label: r.brand, cases: 0, value: 0 }; x.cases += r.short; x.value += r.value; brand.set(r.productId, x); }

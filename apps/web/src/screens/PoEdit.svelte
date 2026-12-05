@@ -6,7 +6,7 @@
   import CompanyMark from '../components/CompanyMark.svelte';
   import ProductPicker from '../components/ProductPicker.svelte';
   import { amount, lookup, plans, pos, ref, type Currency, type PlanLine, type PoDetail, type User } from '@btw/api';
-  import { diffPoLines, lineChangeText, TRUCK_CASES } from '@btw/api/rules';
+  import { diffPoLines, lineChangeText } from '@btw/api/rules';
   import { Badge, fmtDate, fmtNum, router, say } from '@btw/ui';
   import Trash from '@lucide/svelte/icons/trash-2';
   import Plus from '@lucide/svelte/icons/plus';
@@ -22,7 +22,6 @@
   let { params, user }: { params?: { id?: string }; user: User } = $props();
 
   const r = ref();
-  const TRUCK_CAP = TRUCK_CASES; // until a truck is assigned at loading (§7.3 #3)
   const INSTRUCTION = 'Kindly process and avail stock for loading.';
   const editing = untrack(() => !!params?.id);
   const approvals = poApprovals();
@@ -91,7 +90,6 @@
   const lockedLine = (l: PlanLine) => editing && original.some((o) => o.id === l.id && loadedTrucks.has(o.truckNo));
   const totalQty = $derived((form?.lines ?? []).reduce((a, l) => a + (Number(l.qty) || 0), 0));
   const totalAmt = $derived((form?.lines ?? []).reduce((a, l) => a + amount(Number(l.qty) || 0, l.price ?? 0), 0));
-  const overCap = $derived(trucks.filter((no) => (form?.lines ?? []).filter((l) => l.truckNo === no).reduce((a, l) => a + (Number(l.qty) || 0), 0) > TRUCK_CAP));
   const changes = $derived(editing && form ? diffPoLines(original, form.lines.map((l) => ({ ...l, qty: Math.round(Number(l.qty) || 0) })), 'updated') : []);
   const headerChanged = $derived(editing && !!form && !!detail && (form.title !== detail.plan.title || form.requiredBy !== detail.plan.requiredBy || form.currency !== detail.plan.currency || form.instruction !== detail.po.instruction));
   const problems = $derived.by(() => {
@@ -101,7 +99,6 @@
     if (!form.lines.length) out.push('Add at least one truck.');
     if (form.lines.some((l) => !(Number(l.qty) > 0))) out.push('Every line needs a quantity above zero.');
     for (const l of form.lines) { const got = loadedQty(l.id); if (got !== undefined && Number(l.qty) < got) out.push(`Truck ${l.truckNo} already loaded ${fmtNum(got)} cases on ${lookup.product(l.productId)?.brand} — the quantity can't go below that.`); }
-    if (overCap.length) out.push(`Truck ${overCap.join(', ')} is over the ${fmtNum(TRUCK_CAP)}-case capacity.`);
     if (editing && !changes.length && !headerChanged) out.push('Nothing changed yet.');
     return out;
   });

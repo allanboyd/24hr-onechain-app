@@ -14,7 +14,7 @@
   import ReplaceDialog from '../components/ReplaceDialog.svelte';
   import { companyLabel } from '../lib/companies';
   import ProductPicker from '../components/ProductPicker.svelte';
-  import { canEditPeriodPlans, destinations, destinationLabel, evenSplit, withReplace, KIND_LABEL, lineValue, monthLabel, monthsOf, periodLabel, periodPlans, planTotals, splitSum, type PeriodPlan, supplierChoices, supplierName, type PeriodPlanLine } from '../lib/planning';
+  import { canEditPeriodPlans, destinations, destinationLabel, evenSplit, withReplace, lineValue, monthLabel, monthsOf, periodLabel, periodPlans, planTotals, splitSum, type PeriodPlan, supplierChoices, supplierName, type PeriodPlanLine } from '../lib/planning';
   let { params, user }: { params: { id: string }; user: User } = $props();
 
   const r = ref();
@@ -86,7 +86,6 @@
     <div>
       <div class="overline crumb"><a href="#/period-plans">Period plans</a> / {companyLabel(plan.entityId)}</div>
       <h1 class="row"><span class="mono">{plan.ref}</span> <Badge status={plan.status} />{#if plan.version > 1}<Badge tone="neutral">v{plan.version}</Badge>{/if}</h1>
-      <p class="muted small row" style="gap:6px"><CompanyMark entityId={plan.entityId} size={18} />{plan.title || 'Untitled'} · {periodLabel(plan)} · {fmtDate(plan.from)} to {fmtDate(plan.to)}</p>
     </div>
     <div class="row">
       {#if editable}
@@ -100,8 +99,6 @@
       <strong>Replaced.</strong> Kept for history. It no longer counts.
       {#if plan.replacedById}Replaced by <a class="mono" href="#/period-plans/{plan.replacedById}">{replacedBy?.ref ?? 'the newer plan'}</a>{#if replacedBy} ({periodLabel(replacedBy)}){/if}.{/if}
     </div>
-  {:else}
-    <p class="note info">A period plan is a suggestion. Saving applies at once, with no approval. Orders can show it, and it never blocks an order.</p>
   {/if}
   {#if tried && problems.length}
     <div class="note warn" role="alert"><div class="row" style="gap:var(--space-2)"><span class="ico"><CircleAlert size={16} /></span><strong>Lines to check</strong></div><ul>{#each problems as p}<li>{p}</li>{/each}</ul></div>
@@ -110,31 +107,29 @@
   <section class="card sheet">
     <label class="field title"><span>Title</span>{#if editable}<input class="input" bind:value={plan.title} oninput={() => (dirty = true)} />{:else}<div class="ro">{plan.title || '-'}</div>{/if}</label>
     <dl class="facts">
-      <div><dt>Period</dt><dd>{KIND_LABEL[plan.periodKind]} · {periodLabel(plan)}</dd></div>
       <div><dt>From</dt><dd>{fmtDate(plan.from)}</dd></div>
       <div><dt>To</dt><dd>{fmtDate(plan.to)}</dd></div>
       <div><dt>Lines</dt><dd>{plan.lines.length}</dd></div>
       <div><dt>Cases</dt><dd>{fmtNum(totals.cases)}</dd></div>
       <div><dt>Value</dt><dd>{fmtMoney(totals.value, 'USD')}</dd></div>
     </dl>
-    {#if plan.copiedFromId}<p class="caption">Started from a copy of an earlier plan.</p>{/if}
   </section>
 
   <section class="card flush" style="margin-top:var(--space-4)">
     <header>
-      <div><h3>Plan lines</h3><div class="caption">One line per supplier, brand · package and destination. Use “Split by month” to spread the cases over the period.</div></div>
+      <h3>Plan lines</h3>
       {#if editable}<button class="btn btn-secondary btn-sm" onclick={addLine}><Plus size={16} />Add line</button>{/if}
     </header>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>Supplier</th><th>Brand · Package</th><th>Delivered to</th><th class="num">Planned cases</th><th class="num">Price (USD)</th><th class="num">Amount (USD)</th><th>Monthly split</th>{#if editable}<th><span class="sr">Actions</span></th>{/if}</tr></thead>
+      <thead><tr><th>Supplier</th><th>Brand · Package</th><th>Delivered to</th><th class="num">Planned cases</th><th class="num">Price (USD)</th><th class="num">Amount (USD)</th><th>Split</th>{#if editable}<th><span class="sr">Actions</span></th>{/if}</tr></thead>
       <tbody>
         {#each plan.lines as l, i (l.id)}
           <tr>
-            <td>{#if editable}<select class="select" aria-label="Supplier, line {i + 1}" bind:value={l.supplierId} onchange={() => changeSupplier(l)}>{#each supplierChoices(l.supplierId) as s (s.id)}<option value={s.id}>{supplierName(s.id)}</option>{/each}</select>
+            <td>{#if editable}<select class="select sup" aria-label="Supplier, line {i + 1}" bind:value={l.supplierId} onchange={() => changeSupplier(l)}>{#each supplierChoices(l.supplierId) as s (s.id)}<option value={s.id} title={supplierName(s.id)}>{s.code} · {s.city}</option>{/each}</select>
               {:else}{supplierName(l.supplierId)}{/if}</td>
             <td>{#if editable}<ProductPicker products={productsFor(l.supplierId)} bind:value={l.productId} label="Brand, line {i + 1}" invalid={tried && !l.productId} onchange={() => changeProduct(l)} />
               {:else}{lookup.product(l.productId)?.brand} · {lookup.product(l.productId)?.pack}{/if}</td>
-            <td>{#if editable}<select class="select" aria-label="Destination, line {i + 1}" bind:value={l.destinationId} onchange={() => (dirty = true)} aria-invalid={tried && !l.destinationId}>{#each dests as d}<option value={d.id}>{d.label}</option>{/each}</select>
+            <td>{#if editable}<select class="select dest" aria-label="Destination, line {i + 1}" bind:value={l.destinationId} onchange={() => (dirty = true)} aria-invalid={tried && !l.destinationId}>{#each dests as d}<option value={d.id}>{d.label}</option>{/each}</select>
               {:else}{destinationLabel(l.destinationId)}{/if}</td>
             <td class="num">{#if editable}<input class="input num qty" type="number" min="0" step="100" aria-label="Planned cases, line {i + 1}" bind:value={l.cases} oninput={() => changeCases(l)} aria-invalid={tried && !(l.cases > 0)} />{:else}{fmtNum(l.cases)}{/if}</td>
             <td class="num">{fmtNum(l.price, 2)}</td>
@@ -184,8 +179,9 @@
 {/if}
 
 <style>
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .dest { min-width: 188px; } .sup { min-width: 146px; } td :global(.pp) { min-width: 236px; } .table :global(th), .table :global(td) { padding-inline: 8px; }
   .note { margin: 0 0 var(--space-4); padding: 8px 12px; border-radius: var(--radius-md); font-size: 13px; }
-  .note.info { background: color-mix(in srgb, var(--info) 10%, var(--surface)); }
   .note.warn { background: color-mix(in srgb, var(--warning-solid) 12%, var(--surface)); }
   .note ul { margin: 6px 0 0; padding-left: 18px; }
   .ico { display: flex; color: var(--warning); }
@@ -197,7 +193,7 @@
   .facts dd { margin: 2px 0 0; font-weight: 650; }
   @media (max-width: 900px) { .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .ro { min-height: var(--control-md); display: flex; align-items: center; }
-  .qty { width: 110px; }
+  .qty { width: 92px; }
   .split td { background: var(--surface-sunken); }
   .months { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .m { display: flex; flex-direction: column; gap: 2px; min-width: 96px; }

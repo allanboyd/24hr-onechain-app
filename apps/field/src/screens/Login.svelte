@@ -18,7 +18,7 @@
   const rank = (u: User) => Math.min(...u.roles.map((r) => RANK.indexOf(r) + 1 || 99));
   const office = auth.demoUsers().filter((u) => !fieldRole(u)).sort((a, b) => rank(a) - rank(b));
   const field = auth.demoUsers().filter((u) => fieldRole(u));
-  const LABEL: Record<string, string> = { director: 'Director', planner: 'Purchase planner · static data', truck_planner: 'Truck follow-up officer' };
+  const LABEL: Record<string, string> = { director: 'Director', planner: 'Purchase planner', truck_planner: 'Truck follow-up officer' };
   const cap = (r: string) => LABEL[r] ?? ROLE_LABEL[r as keyof typeof ROLE_LABEL] ?? r;
   const officeLine = (u: User) => `${u.roles.map(cap).join(' · ')}${u.roles.includes('truck_planner') && u.loadingPointIds.length ? ' · loads at GBI Mombasa' : ''}`;
   const uname = (u: User) => u.id.replace(/^u-/, '');
