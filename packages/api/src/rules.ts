@@ -606,9 +606,9 @@ export function loadingCheck(
   const within = loaded >= min && loaded <= max;
   // V3-41 (client, 5 Dec): a truck's capacity no longer stops a loading (small packs fit many more cases); it is a note
   if (!error && loaded <= 0) error = 'Loaded quantity must be above zero';
-  if (!error && opts.maxCases! > 0 && loaded > opts.maxCases!) error = `Truck: above ${fmtN(opts.maxCases!)} cases, the most a truck may carry`;
-  if (!error && loaded > max) error = `Over the ${pct}% loading allowance — ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at most ${fmtN(max)})`;
-  if (!error && loaded < min) error = `Below the ${pct}% loading allowance — ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at least ${fmtN(min)})`;
+  if (!error && opts.maxCases! > 0 && loaded > opts.maxCases!) error = `Above the ${fmtN(opts.maxCases!)}-case limit`;
+  if (!error && loaded > max) error = `Over the ${pct}% loading allowance. Ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at most ${fmtN(max)})`;
+  if (!error && loaded < min) error = `Below the ${pct}% loading allowance. Ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at least ${fmtN(min)})`;
   return { ordered, loaded, diff, diffPct, allowancePct: pct, min, max, capacity, within, overCapacity, deviates: changes.length > 0, changes, ...(error ? { error } : {}) };
 }
 /** "Tusker −200, Tusker Lite +200": net change per product of a revision. */
@@ -699,7 +699,7 @@ export function maxTruckCasesError(v: unknown): string | undefined {
 export function truckCasesError(lines: { truckNo: number; qty: number | string }[], max: number, prev: { truckNo: number; qty: number }[] = []): string | undefined {
   const sum = (ls: typeof lines, no: number) => ls.reduce((a, l) => a + (+l.truckNo === no ? +l.qty || 0 : 0), 0);
   const over = [...new Set(lines.map((l) => +l.truckNo))].filter((no) => sum(lines, no) > max && sum(prev, no) !== sum(lines, no));
-  if (max > 0 && over.length) return `Truck ${over.join(', ')}: above ${fmtN(max)} cases, the most a truck may carry`;
+  if (max > 0 && over.length) return `Truck ${over.join(', ')}: over the ${fmtN(max)}-case limit`;
 }
 export const defaultNotifyPrefs: NotifyPrefs = { email: false, sms: false };
 /** Directors and the system administrator change the Management settings. */

@@ -23,7 +23,7 @@ await api.settings.setMoney({ maxTruckCases: 1800 }); // V3-41: the most cases a
 await api.auth.login('u-sbl-loader', '');
 const ld = (await api.loading.list('s-sbl')).find((l) => l.poId === p.poId)!;
 ok(ld && !('agreedTransport' in ld), 'loader sees the truck to load without the agreed transport price');
-let cap = false; try { await api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 1900 }, agreedTransport: 900, documents: [] }); } catch (e) { cap = /most a truck may carry/.test((e as Error).message); }
+let cap = false; try { await api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 1900 }, agreedTransport: 900, documents: [] }); } catch (e) { cap = /case limit/.test((e as Error).message); }
 ok(cap, 'the maximum cases per truck is enforced at loading (1,800 set)');
 const sh = await api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 1780 }, agreedTransport: 900, documents: ['dn.jpg'] });
 ok(sh.legs[0].lines[0].loadedQty === 1780, 'shipment created with loaded qty');
