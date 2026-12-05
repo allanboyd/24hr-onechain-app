@@ -552,6 +552,8 @@ export interface TodayData {
     companies: { entityId: ID; label: string; week: number | null; month: number | null }[];
     warehouses: { warehouseId: ID; label: string; week: number | null; month: number | null }[];
   };
+  /** V3-40: money spent in the period, USD: costs of trucks loaded in it, and warehouse expenses dated in it (null = not for this person) */
+  spend: { transport: number | null; warehouse: number | null };
   top: { productId: ID; brand: string; pack: string; warehouses: string[]; perWeek: number; cases: number; revenue: number; margin: number | null; cover: number | null }[];
   targetMargin: number; cover: typeof COVER; terms: number;
   owed: {
@@ -579,7 +581,7 @@ function mgmtOverview(c: Ctx): Out {
   // names as the report shows them: "Brand pack" and "Country – Town" (performance rows carry ids as labels)
   const whLabel = (id: ID) => { const w = c.src.warehouses.find((x) => x.id === id) as { country?: string; town?: string } | undefined; return w?.country && w?.town ? `${w.country} – ${w.town}` : n.warehouse(id); };
   const ms = months(c.now, 12);
-  const byM = ms.map((m) => { const r = perf(c, m.from, m.to); return { month: m.key, sales: r2(r?.totals.revenue ?? 0), profit: r2(r?.totals.profit ?? 0), margin: r?.totals.margin ?? null, cases: r?.totals.qtySold ?? 0 }; });
+  const byM = ms.map((m) => { const r = perf(c, m.from, m.to); return { month: m.key, sales: r2(r?.totals.revenue ?? 0), profit: r2(MX.profitOf(r) ?? 0), margin: MX.marginOf(r), cases: r?.totals.qtySold ?? 0 }; });
   const spark = (k: 'sales' | 'profit' | 'margin' | 'cases') => (byM.some((x) => x.sales) ? byM.slice(-6).map((x) => x[k]) : null);
   const T = cur?.totals, P = old?.totals;
   const topRow = (cur?.rows ?? []).filter((r) => r.qtySold > 0).sort((a, b) => b.qtySold - a.qtySold)[0];
@@ -593,8 +595,9 @@ function mgmtOverview(c: Ctx): Out {
     period: c.period, prev: c.prev, targetMargin: cur?.targetMargin ?? 0.2,
     kpis: {
       revenue: { value: T ? r2(T.revenue) : null, prev: P ? r2(P.revenue) : null, spark: spark('sales') },
-      profit: { value: T ? r2(T.profit) : null, prev: P ? r2(P.profit) : null, spark: spark('profit') },
-      margin: { value: T?.margin ?? null, prev: P?.margin ?? null, spark: spark('margin') },
+      // BUG-16: the registry's profit (after other costs), as on Home and in the breakdown below
+      profit: { value: MX.profitOf(cur), prev: MX.profitOf(old), spark: spark('profit') },
+      margin: { value: MX.marginOf(cur), prev: MX.marginOf(old), spark: spark('margin') },
       cases: { value: T?.qtySold ?? null, prev: P?.qtySold ?? null, spark: spark('cases'), top: topRow?.productId ? n.product(topRow.productId) : topRow?.label ?? null },
       landed: { value: T ? r2(T.landedCost) : null, warehouse: T ? r2(T.warehouseCost) : null },
       flagged: { count: today.decisions.reduce((a, d) => a + (d.count ?? 0), 0), urgent: today.decisions.filter((d) => d.severity === 'critical' || d.severity === 'high').reduce((a, d) => a + (d.count ?? 0), 0) },
@@ -705,11 +708,12 @@ function mgmtPerf(c: Ctx): Out {
     { from: iso(c.from), to: iso(c.to), entityId: c.f.entityId, warehouseId: c.f.warehouseId } as Parameters<typeof plannedVsActual>[1]);
   const data: MgmtPerf = {
     targetMargin: cur?.targetMargin ?? 0.2,
-    headline: { revenue: T ? r2(T.revenue) : null, profit: T ? r2(T.profit) : null, margin: T?.margin ?? null, cases: T?.qtySold ?? null, profitPerCase: T ? ppc(T.profit, T.qtySold) : null, landedPerCase: T?.landedPerUnit ?? null },
+    // BUG-16: after other costs (warehouse expenses of months that received no goods), as on Home and in the waterfall
+    headline: { revenue: T ? r2(T.revenue) : null, profit: MX.profitOf(cur), margin: MX.marginOf(cur), cases: T?.qtySold ?? null, profitPerCase: T && cur ? ppc(cur.netProfit, T.qtySold) : null, landedPerCase: T?.landedPerUnit ?? null },
     warehouses: (wh?.rows ?? []).filter((r) => r.warehouseId).map((r) => ({ warehouseId: r.warehouseId!, label: whLabel(r.warehouseId!), revenue: r2(r.revenue), profit: r2(r.profit), margin: r.margin, cases: r.qtySold, profitPerCase: ppc(r.profit, r.qtySold) })).sort((a, b) => b.profit - a.profit),
     waterfall: cur?.waterfall ?? [],
     plan: { planned: pv.measures.planned, ordered: pv.measures.ordered, months: pv.months.map((m) => ({ month: m.month, planned: Math.round(m.planned), ordered: Math.round(m.ordered) })) },
-    months: months(c.now, 12).map((m) => { const r = perf(c, m.from, m.to)?.totals; return { month: m.key, profit: r2(r?.profit ?? 0), margin: r?.margin ?? null, profitPerCase: r ? ppc(r.profit, r.qtySold) : null }; }),
+    months: months(c.now, 12).map((m) => { const q = perf(c, m.from, m.to), r = q?.totals; return { month: m.key, profit: r2(MX.profitOf(q) ?? 0), margin: MX.marginOf(q), profitPerCase: r && q ? ppc(q.netProfit, r.qtySold) : null }; }),
     floor: (cur?.rows ?? []).filter((r) => r.productId && (r.qtySold > 0 || r.stockOnHand > 0)).map((r) => ({
       productId: r.productId!, label: n.product(r.productId!), landedPerCase: r.landedPerUnit, floor: r.priceForTarget, avgPrice: r.avgSalePrice, sellingPrice: r.sellingPrice,
       below: r.priceForTarget !== null && (r.sellingPrice ?? r.avgSalePrice) !== null && (r.sellingPrice ?? r.avgSalePrice)! < r.priceForTarget,
@@ -1094,7 +1098,12 @@ function directorToday(c: Ctx): Out {
     top: [...new Set(openBal.map((x) => x.customer))].map((cu) => ({ customer: cu, value: r2(sum(openBal.filter((x) => x.customer === cu), (x) => x.balance)) })).sort((a, b) => b.value - a.value).slice(0, 5),
   };
 
-  const data: TodayData = { period, prev, mtd, sales: salesK, profit: profitK, cash: cashK, trucks: trucksK, daily, decisions, stock, distribution, top, targetMargin: target, cover: COVER, terms: TERMS_DAYS, owed };
+  const spend: TodayData['spend'] = {
+    // a trip counts in the period it left the loading point, as on Transport costs (first leg: departed, else arrived)
+    transport: c.src.fees ? r2(sum(c.src.costs.filter((q) => { const l = c.src.shipments.find((x) => x.id === q.shipmentId)?.legs[0]; const at = l?.passes[0]?.departedAt ?? l?.departedAt ?? l?.passes[0]?.arrivedAt; return !!at && inR(at, from, to); }), (q) => q.amountUsd ?? q.amount)) : null,
+    warehouse: c.src.expenses ? r2(sum(c.src.expenses.filter((e) => inR(`${e.date}T12:00:00Z`, from, to)), (e) => e.amountUsd)) : null,
+  };
+  const data: TodayData = { period, prev, mtd, sales: salesK, profit: profitK, cash: cashK, trucks: trucksK, spend, daily, decisions, stock, distribution, top, targetMargin: target, cover: COVER, terms: TERMS_DAYS, owed };
   return out(data, {
     definition: `Sales = cases × price (USD at the approved month rate; sales between our own companies removed in the Group view), ${mtd ? 'month to date against the same days of last month' : 'the chosen period against the one before'}. Profit = sales − cost of units sold at landed cost v2 (goods + truck + warehouse share) − other warehouse costs; margin = profit ÷ sales. Daily profit uses each product's landed cost per case since ${fmtDay(start)}. Cash to collect = unpaid and part-paid sales; overdue after ${TERMS_DAYS} days, shown as ageing bands (within terms, 1–30 days overdue, over 30 days). ${METRICS.onRoad.label}: ${METRICS.onRoad.definition} ${METRICS.onTime.label}: ${METRICS.onTime.definition} ${METRICS.stockValue.label}: ${METRICS.stockValue.definition}`,
     currency: 'USD', unit: 'USD · trucks · cases', period,

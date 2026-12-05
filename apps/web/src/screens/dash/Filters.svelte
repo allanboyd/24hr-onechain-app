@@ -14,6 +14,7 @@
     money = false,
     embedded = false,
     start = DEFAULT_PERIOD,
+    selects = false,
     active = $bindable(false),
     chip = $bindable(''),
   }: {
@@ -21,6 +22,7 @@
     options: DashResponse['options'] | null;
     money?: boolean;
     /** the period the page opens on */ start?: PeriodKey;
+    /** V3-40: warehouse and period as drop-down lists (Home) instead of buttons */ selects?: boolean;
     /** plain field stack for FilterPanel (no filter bar card) */ embedded?: boolean;
     /** true when anything differs from defaults */ active?: boolean;
     /** short label for toolbar chips */ chip?: string;
@@ -124,7 +126,15 @@
   <Sheet bind:open label="Filters"><div class="embed sheet">{@render fields()}</div></Sheet>
 {:else}
   <div class="fbar card" role="group" aria-label="Dashboard filters">
-    <div class="fbar-row">
+    <div class="fbar-row" class:even={selects}>
+      {#if selects}
+        <label>Warehouse
+          <select class="select" value={filter.warehouseId ?? ''} onchange={(e) => set('warehouseId', e.currentTarget.value)}><option value="">All warehouses</option>{#each sorted('warehouses') as id (id)}<option value={id}>{name.warehouses(id)}</option>{/each}</select>
+        </label>
+        <label>Period
+          <select class="select" value={preset} onchange={(e) => setPreset(e.currentTarget.value as PeriodKey)}>{#each BAR as c (c.key)}<option value={c.key}>{c.key === 'custom' ? 'Custom dates' : c.label}</option>{/each}</select>
+        </label>
+      {:else}
       <div class="pick">
         <span>Warehouse</span>
         <div class="sel-seg" role="group" aria-label="Warehouse">
@@ -138,6 +148,7 @@
           {#each BAR as c (c.key)}<button type="button" aria-pressed={preset === c.key} onclick={() => setPreset(c.key)}>{c.label}</button>{/each}
         </div>
       </div>
+      {/if}
       {#if preset === 'custom'}{@render dates()}{/if}
       {#each extra as f (f.k)}
         {#if seen[f.o].length > 1 || filter[f.k]}
@@ -169,7 +180,13 @@
   }
   .pick { display: flex; flex-direction: column; justify-content: space-between; gap: 2px; flex: none; min-width: 0; height: 48px; }
   .pick > span, .fbar label { font-size: 11px; font-weight: 600; color: var(--text-muted); line-height: 1.2; }
-  .fbar label { flex: 0 1 148px; min-width: 112px; max-width: 160px; height: 48px; justify-content: space-between; }
+  /* V3-40: the fields share the whole bar and wrap onto a second line when it gets narrow, never past its edge */
+  .fbar label { flex: 1 1 150px; min-width: 128px; height: 48px; justify-content: space-between; }
+  /* drop-down lists (Home): an even grid, same width per field on every line */
+  .fbar-row.even { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-items: end; }
+  .fbar-row.even label { min-width: 0; }
+  .fbar-row.even .btn { justify-self: start; }
+  .fbar .pick { flex: 0 1 auto; max-width: 100%; } .fbar .pick .sel-seg { overflow-x: auto; scrollbar-width: none; }
   .fbar .select { width: 100%; min-width: 0; max-width: none; height: 32px; }
   .fbar .sel-seg { flex-wrap: nowrap; max-width: none; }
   .fbar .sel-seg > button { padding: 5px 8px; font-size: 12px; }

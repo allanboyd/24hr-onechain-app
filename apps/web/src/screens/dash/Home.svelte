@@ -38,10 +38,10 @@
 </div>
 
 {#if home.includes('director-today')}
-  <Filters bind:filter {options} start={HOME_PERIOD} money={director} />
+  <Filters bind:filter {options} start={HOME_PERIOD} selects money={director} />
   {#await import('./today/Today.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
 {:else if home.length}
-  <Filters bind:filter {options} start={HOME_PERIOD} money={director} />
+  <Filters bind:filter {options} start={HOME_PERIOD} selects money={director} />
   {#if panelKeys.length}<Board keys={panelKeys} {filter} onload={(r) => (options = r.options)} />{/if}
   {#if analysisKeys.length}{#await import('./Analysis.svelte') then An}<An.default keys={analysisKeys} {filter} {user} />{/await}{/if}
 {:else if topics.length}
