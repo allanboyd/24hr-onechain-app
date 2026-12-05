@@ -53,8 +53,10 @@
     ...(rx ? [{ key: 'rx', icon: ArrowLeftRight, label: 'Goods transfers without a follow-up', detail: rx.noOwner ? `${rx.noOwner} of ${rx.open} open transfers` : rx.open ? `${rx.open} open, all followed` : 'No open transfers', count: rx.noOwner, severity: sev(rx.noOwner, 'medium'), href: '#/re-exports' }] : []),
   ].sort((a, b) => ['critical', 'high', 'medium', 'low'].indexOf(a.severity) - ['critical', 'high', 'medium', 'low'].indexOf(b.severity)));
   const decRows = () => [['Decision', 'Count', 'Detail', 'Link'], ...decisions.map((x) => [x.label, x.count ?? '-', x.detail, x.href])];
+  /** 6 h, 36 h, then days (QA: "882 h late" was hard to read) */
+  const lateBy = (h: number) => (h < 48 ? `${count(h)} h` : `${Math.floor(h / 24)} days`);
   const when = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  const item = (r: Row) => ({ id: r.shipmentId, title: r.truck, sub: `${r.warehouse}${r.cases ? ` · ${count(r.cases)} cases` : ''}${r.toAcknowledge ? '' : ` · ${r.late > 0 ? `${count(r.late)} h late` : `due ${when(r.eta)}`}`}`, href: `#/shipments/${r.shipmentId}` });
+  const item = (r: Row) => ({ id: r.shipmentId, title: r.truck, sub: `${r.warehouse}${r.cases ? ` · ${count(r.cases)} cases` : ''}${r.toAcknowledge ? '' : ` · ${r.late > 0 ? `${lateBy(r.late)} late` : `due ${when(r.eta)}`}`}`, href: `#/shipments/${r.shipmentId}` });
   const lanes = $derived<Lane[]>([
     { key: 'sign', label: 'Arrived, to sign', tone: 'warning', items: toSign.map(item) },
     { key: 'way', label: 'On the way, on time', tone: 'info', items: onTime.map(item) },
