@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../lib/ask.svelte';
   // docs/14 B-03: re-export orders Asie → Yonas (Rwanda → Juba). Asie raises an order from her Gisenyi stock, loads it herself
   // (a truck from the list or a market truck — no prices) and it ships as a new shipment with the order's ref; Yonas
   // acknowledges it into Juba stock. Yonas sees what is coming, Testfie follows the trucks up (owner to confirm, Q3), the
@@ -97,7 +98,7 @@
     busy = true; err = await attempt(() => reexports.load(l.o.id, input)); busy = false;
     if (!err) { say(`${l.o.ref} loaded — hand it over to the driver`); loading = null; }
   }
-  async function cancel(o: ReexportOrder) { if (!confirm(`Cancel ${o.ref}?`)) return; const e = await attempt(() => reexports.cancel(o.id, 'Cancelled from the web')); say(e || `${o.ref} cancelled`); }
+  async function cancel(o: ReexportOrder) { if (!(await ask({ title: `Cancel ${o.ref}`, message: 'The goods transfer is cancelled. It stays in the history.', ok: 'Cancel the transfer', cancel: 'Keep it', danger: true }))) return; const e = await attempt(() => reexports.cancel(o.id, 'Cancelled from the web')); say(e || `${o.ref} cancelled`); }
 </script>
 
 <PageHeader overline="Logistics" title="Goods transfers" description="Goods sent from one of our warehouses to another." analysis="warehouse"

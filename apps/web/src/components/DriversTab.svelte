@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../lib/ask.svelte';
   // Drivers (docs/10): name, phone (unique — it is how they sign in and get SMS), licence, provider, app or SMS.
   // A new driver with the app gets a field-app login with a PIN, shown once to pass on (like a PIN reset).
   import { lookup, masterdata, onChange, ref, type Driver, type DriverInput, type SavedDriver, type User } from '@btw/api';
@@ -79,7 +80,7 @@
     } catch (x) { ppErr = describe(x).message; } finally { ppBusy = false; }
   }
   async function openFile(p: DriverPaper) { try { const { url } = await masterdata.driverPapers.link(p.id); if (url) window.open(url, '_blank', 'noopener'); } catch (x) { ppErr = describe(x).message; } }
-  async function removePaper(p: DriverPaper) { if (!window.confirm(`Remove ${p.kind} (${p.fileName})?`)) return; try { await masterdata.driverPapers.remove(p.id); loadPapers(); } catch (x) { ppErr = describe(x).message; } }
+  async function removePaper(p: DriverPaper) { if (!(await ask({ title: `Remove the ${p.kind.toLowerCase()}`, message: p.fileName, ok: 'Remove', danger: true }))) return; try { await masterdata.driverPapers.remove(p.id); loadPapers(); } catch (x) { ppErr = describe(x).message; } }
   const columns = $derived<Column<Driver>[]>([
     { key: 'name', label: 'Name', sticky: true, mobile: 'title', value: (d) => d.name, cell: nameCell },
     { key: 'phone', label: 'Phone', value: (d) => d.localPhone ?? d.phone, cell: phoneCell, class: 'small nowrap', filter: 'select', filterValue: (d) => (d.phoneNote && d.active !== false ? 'To confirm' : 'Confirmed') },
@@ -91,10 +92,10 @@
     { key: 'status', label: 'Status', value: (d) => (d.active === false ? 'Deactivated' : 'Active'), cell: statusCell, filter: 'select', mobile: 'aside' },
     ...(canEdit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: actsCell, mobile: 'actions' as const }] : []),
   ]);
-  const ask = (n: string) => `To confirm: ${n.replace(/\s*—\s*to confirm$/i, '')}`;
+  const toConfirmText = (n: string) => `To confirm: ${n.replace(/\s*—\s*to confirm$/i, '')}`;
   async function toggle(d: Driver) {
     const off = d.active !== false;
-    if (off && !window.confirm(`Deactivate ${d.name}? They are no longer offered for trucks; trips are kept.`)) return;
+    if (off && !(await ask({ title: `Deactivate ${d.name}`, message: 'No longer offered for trucks. Their trips are kept.', ok: 'Deactivate', danger: true }))) return;
     try { await masterdata.saveDriver(d.id, { active: !off }); say(`${d.name} ${off ? 'deactivated' : 'reactivated'}`); } catch (err) { say(describe(err).message); }
   }
 </script>
@@ -111,7 +112,7 @@
 
 {#snippet nameCell(d: Driver)}<strong>{d.name}</strong>{/snippet}
 {#snippet statusCell(d: Driver)}{#if d.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
-{#snippet phoneCell(d: Driver)}<span class="ph">{d.localPhone ?? d.phone}{#if d.phoneNote}<span class="q" role="img" aria-label={ask(d.phoneNote)} title={ask(d.phoneNote)}><CircleHelp size={14} aria-hidden="true" /></span>{/if}</span>{/snippet}
+{#snippet phoneCell(d: Driver)}<span class="ph">{d.localPhone ?? d.phone}{#if d.phoneNote}<span class="q" role="img" aria-label={toConfirmText(d.phoneNote)} title={toConfirmText(d.phoneNote)}><CircleHelp size={14} aria-hidden="true" /></span>{/if}</span>{/snippet}
 {#snippet channelCell(d: Driver)}{#if d.hasApp && !hasLogin(d.phone)}<Badge tone="warning">App, no login yet</Badge>{:else if d.hasApp}<Badge tone="info">Driver app</Badge>{:else}<Badge tone="neutral">SMS or office</Badge>{/if}{/snippet}
 {#snippet papersCell(d: Driver)}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); openPapers(d); }} aria-label="Papers of {d.name}"><FileText size={14} />{#if !of(d.id).length}Add{:else if worst(d.id) === 'expired'}<Badge tone="danger">Expired</Badge>{:else if worst(d.id) === 'soon'}<Badge tone="warning">Expires soon</Badge>{:else}{of(d.id).length}{/if}</button>{/snippet}
 {#snippet actsCell(d: Driver)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => open(d)} aria-label="Edit {d.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggle(d)} aria-label="{d.active === false ? 'Reactivate' : 'Deactivate'} {d.name}">{d.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}

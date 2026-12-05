@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../lib/ask.svelte';
   import { fullAccess } from '@btw/api/rules';
   // docs/09 §4 + docs/17 Phase 1: the Purchase orders work page — opens on the order list with a summary strip (orders by
   // stage, from the metric registry), filters in the address, and one "Create purchase order" action. Charts: Home · Purchasing.
@@ -81,7 +82,7 @@
   let busy = $state(''), err = $state('');
   async function send(po: PurchaseOrder) {
     const sup = lookup.supplier(po.supplierId);
-    if (!confirm(`${poServer.available ? 'Email' : 'Mark as sent'} ${po.ref} ${poServer.available ? 'to' : 'for'} ${sup?.code ?? 'the supplier'}${sup?.email ? ` (${sup.email})` : ''}?`)) return;
+    if (!(await ask({ title: `${poServer.available ? 'Email' : 'Send'} ${po.ref}`, message: poServer.available ? `It goes to ${sup?.code ?? 'the supplier'}${sup?.email ? ` at ${sup.email}` : ''}.` : `It is marked as sent to ${sup?.code ?? 'the supplier'}.`, ok: poServer.available ? 'Email it' : 'Mark as sent' }))) return;
     busy = po.id; const e = await attempt(() => poServer.send(po.id)); busy = '';
     say(e || (poServer.available ? `${po.ref} emailed to ${sup?.email}` : `${po.ref} recorded as sent`)); if (!e) w.retry();
   }

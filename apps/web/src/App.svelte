@@ -1,4 +1,8 @@
 <script lang="ts">
+  import AskDialog from './components/AskDialog.svelte';
+  import { ask } from './lib/ask.svelte';
+  import { setUnusualAsk } from '@btw/api/amounts';
+  setUnusualAsk((message) => ask({ title: 'Check the amount', message, ok: 'Yes, save it' }));
   import { auth, notifications, onChange } from '@btw/api';
   import { router, Toast, say } from '@btw/ui';
   import { session, restore, signOut, expire } from './lib/session.svelte';
@@ -229,6 +233,7 @@
   </div>
 {/if}
 <Toast />
+<AskDialog />
 
 <style>
   .teststrip { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px var(--space-3); padding: 4px var(--space-3); background: var(--warning-subtle); color: var(--text); font-size: 13px; }
