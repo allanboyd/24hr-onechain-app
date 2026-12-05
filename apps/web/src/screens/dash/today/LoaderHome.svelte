@@ -28,6 +28,8 @@
   const of = (s: Row['status']) => rows.filter((r) => r.status === s);
   const ready = $derived(of('Ready to load')), noTruck = $derived(of('Waiting for a truck')), done = $derived(of('Loaded'));
   const count = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
+  /** 1 truck, 2 trucks (QA: the unit followed the number) */
+  const per = (n: number | null | undefined, one: string, many: string) => (n === 1 ? one : many);
   const cases = (xs: Row[]) => xs.reduce((a, r) => a + (r.loaded ?? r.ordered), 0);
   const hoursSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 36e5));
   const waited = (iso: string) => { const h = hoursSince(iso); return h < 48 ? `${h} h` : `${Math.floor(h / 24)} days`; };
@@ -54,13 +56,19 @@
     <div class="hb-side">
       <h3 class="hb-h">Your loading point today</h3>
       <div class="hb-stats">
-        <StatCard href="#/trucks?tab=queues" tone="info" icon={PackageCheck} label="Ready to load" value={count(ready.length)} unit="trucks" sub={`${count(cases(ready))} cases`} />
-        <StatCard href="#/trucks?tab=queues" tone="warning" icon={Hourglass} label="Waiting for a truck" value={count(noTruck.length)} unit="orders" sub={`${count(cases(noTruck))} cases`} />
-        <StatCard href="#/trucks?tab=queues" tone="warning" icon={ListOrdered} label="In the queue" value={count(queue.length)} unit="trucks" sub={queue.length ? `First waiting ${waited(queue[0].since)}` : 'No truck waiting'} />
+        <StatCard href="#/trucks?tab=queues" tone="info" icon={PackageCheck} label="Ready to load" value={count(ready.length)} unit={per(ready.length, 'truck', 'trucks')} sub={`${count(cases(ready))} cases`} />
+        <StatCard href="#/trucks?tab=queues" tone="warning" icon={Hourglass} label="Waiting for a truck" value={count(noTruck.length)} unit={per(noTruck.length, 'order', 'orders')} sub={`${count(cases(noTruck))} cases`} />
+        <StatCard href="#/trucks?tab=queues" tone="warning" icon={ListOrdered} label="In the queue" value={count(queue.length)} unit={per(queue.length, 'truck', 'trucks')} sub={queue.length ? `First waiting ${waited(queue[0].since)}` : 'No truck waiting'} />
       </div>
       <div class="hb-stats two">
-        <StatCard href="#/trucks?tab=queues" tone="success" icon={Truck} label="Loaded today" value={count(done.length)} unit="trucks" sub={`${count(cases(done))} cases`} />
-        <StatCard href="#/shipments" tone="success" icon={Send} label="Left in 24 hours" value={count(left.length)} unit="trucks" sub={`${count(left.reduce((a, r) => a + r.cases, 0))} cases`} />
+        <StatCard href="#/trucks?tab=queues" tone="success" icon={Truck} label="Loaded today" value={count(done.length)} unit={per(done.length, 'truck', 'trucks')} sub={`${count(cases(done))} cases`} />
+        <StatCard href="#/shipments" tone="success" icon={Send} label="Left in 24 hours" value={count(left.length)} unit={per(left.length, 'truck', 'trucks')} sub={`${count(left.reduce((a, r) => a + r.cases, 0))} cases`} />
+      </div>
+      <!-- QA: the queue fills the left column, so the stats do not sit over an empty band -->
+      <div class="hb-map">
+        <TodayCard title="The queue" caption="First in line at the top" empty={!queue.length} emptyText="No truck waiting" drill={{ label: 'Open the queues', href: '#/trucks?tab=queues' }} fill>
+          <ol class="q">{#each [...queue].sort((a, b) => a.position - b.position).slice(0, 8) as x (x.id)}<li><span class="pos">{x.position}</span><span class="who"><b>{x.truck}</b><small>{[x.driver, x.loadingPoint].filter(Boolean).join(' · ') || '-'}</small></span><span class="wait">{waited(x.since)}</span></li>{/each}</ol>
+        </TodayCard>
       </div>
     </div>
     <div class="hb-right">
@@ -69,3 +77,12 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .q { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .q li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+  .q li:last-child { border-bottom: 0; }
+  .pos { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--radius-full); background: var(--warning-subtle); color: var(--warning); font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .who { display: flex; flex-direction: column; min-width: 0; flex: 1; } .who b { font-size: 14px; } .who small { font-size: 12.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wait { flex: none; font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+</style>

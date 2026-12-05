@@ -40,6 +40,8 @@
   const rx = $derived(wt?.reexports ?? null);
 
   const count = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
+  /** 1 truck, 2 trucks (QA: the unit followed the number) */
+  const per = (n: number | null | undefined, one: string, many: string) => (n === 1 ? one : many);
   const sev = (n: number, high: DecisionItem['severity']): DecisionItem['severity'] => (n > 0 ? high : 'low');
   const list = (xs: string[]) => xs.slice(0, 3).join(', ') + (xs.length > 3 ? ` and ${xs.length - 3} more` : '');
   const decisions = $derived<DecisionItem[]>([
@@ -48,7 +50,7 @@
     { key: 'late', icon: Clock, label: 'Trucks running late', detail: late.length ? list(late.map((r) => r.truck)) : 'All on time', count: late.length, severity: sev(late.length, 'medium'), href: '#/shipments' },
     { key: 'count', icon: ClipboardList, label: 'Stock to count', detail: wt?.stock.nosales ? 'No sales in 30 days: check what is on the shelf' : 'Nothing to count', count: wt?.stock.nosales ?? null, severity: sev(wt?.stock.nosales ?? 0, 'medium'), href: '#/stock' },
     { key: 'loss', icon: PackageMinus, label: 'Damaged or short, 30 days', detail: wt ? `${count(wt.losses.damaged)} damaged · ${count(wt.losses.short)} short${wt.losses.topCause ? ` · mostly ${wt.losses.topCause.toLowerCase()}` : ''}` : '-', count: wt ? wt.losses.damaged + wt.losses.short : null, severity: sev(wt ? wt.losses.damaged + wt.losses.short : 0, 'medium'), href: '#/dashboards/deliveries' },
-    ...(rx ? [{ key: 'rx', icon: ArrowLeftRight, label: 'Goods transfers without a follow-up', detail: rx.noOwner ? `${rx.noOwner} of ${rx.open} open transfers` : `${rx.open} open, all followed`, count: rx.noOwner, severity: sev(rx.noOwner, 'medium'), href: '#/re-exports' }] : []),
+    ...(rx ? [{ key: 'rx', icon: ArrowLeftRight, label: 'Goods transfers without a follow-up', detail: rx.noOwner ? `${rx.noOwner} of ${rx.open} open transfers` : rx.open ? `${rx.open} open, all followed` : 'No open transfers', count: rx.noOwner, severity: sev(rx.noOwner, 'medium'), href: '#/re-exports' }] : []),
   ].sort((a, b) => ['critical', 'high', 'medium', 'low'].indexOf(a.severity) - ['critical', 'high', 'medium', 'low'].indexOf(b.severity)));
   const decRows = () => [['Decision', 'Count', 'Detail', 'Link'], ...decisions.map((x) => [x.label, x.count ?? '-', x.detail, x.href])];
   const when = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -69,18 +71,18 @@
     <div class="hb-side">
       <h3 class="hb-h">Your warehouse</h3>
       <div class="hb-stats">
-        <StatCard href="#/shipments" tone={toSign.length ? 'warning' : 'success'} icon={PenLine} label="To sign" value={count(toSign.length)} unit="trucks" sub={toSign.length ? `${count(wt?.sign.cases)} cases waiting` : 'Nothing waiting'} />
-        <StatCard href="#/shipments" tone="info" icon={Truck} label="Arriving this week" value={count(wt?.arriving.trucks)} unit="trucks" sub={`${count(wt?.arriving.cases)} cases`} />
-        <StatCard href="#/shipments" tone={late.length ? 'danger' : 'success'} icon={Clock} label="Running late" value={count(late.length)} unit="trucks" sub={late.length ? 'Behind the expected time' : 'All on time'} />
+        <StatCard href="#/shipments" tone={toSign.length ? 'warning' : 'success'} icon={PenLine} label="To sign" value={count(toSign.length)} unit={per(toSign.length, 'truck', 'trucks')} sub={toSign.length ? `${count(wt?.sign.cases)} cases waiting` : 'Nothing waiting'} />
+        <StatCard href="#/shipments" tone="info" icon={Truck} label="Arriving this week" value={count(wt?.arriving.trucks)} unit={per(wt?.arriving.trucks, 'truck', 'trucks')} sub={`${count(wt?.arriving.cases)} cases`} />
+        <StatCard href="#/shipments" tone={late.length ? 'danger' : 'success'} icon={Clock} label="Running late" value={count(late.length)} unit={per(late.length, 'truck', 'trucks')} sub={late.length ? 'Behind the expected time' : 'All on time'} />
       </div>
       <div class="hb-stats">
-        <StatCard href="#/stock" tone={wt?.stock.risk ? 'danger' : 'success'} icon={PackageX} label="Running out" value={count(wt?.stock.risk)} unit="products" sub={wt?.stock.low ? `${wt.stock.low} more getting low` : 'Within 7 days of cover'} />
-        <StatCard href="#/stock" tone="warning" icon={Boxes} label="Not selling" value={count(wt?.stock.nosales)} unit="products" sub={wt?.stock.over ? `${wt.stock.over} overstocked` : 'No sales in 30 days'} />
-        {#if rx}<StatCard href="#/re-exports" tone="info" icon={ArrowLeftRight} label="Goods transfers" value={count(rx.open)} unit="open" sub={rx.noOwner ? `${rx.noOwner} without a follow-up` : 'All followed'} />
-        {:else}<StatCard href="#/dashboards/deliveries" tone={wt && wt.losses.damaged + wt.losses.short ? 'danger' : 'success'} icon={PackageMinus} label="Damaged or short" value={count(wt ? wt.losses.damaged + wt.losses.short : null)} unit="cases" sub="Last 30 days" />{/if}
+        <StatCard href="#/stock" tone={wt?.stock.risk ? 'danger' : 'success'} icon={PackageX} label="Running out" value={count(wt?.stock.risk)} unit={per(wt?.stock.risk, 'product', 'products')} sub={wt?.stock.low ? `${wt.stock.low} more getting low` : 'Within 7 days of cover'} />
+        <StatCard href="#/stock" tone="warning" icon={Boxes} label="Not selling" value={count(wt?.stock.nosales)} unit={per(wt?.stock.nosales, 'product', 'products')} sub={wt?.stock.over ? `${wt.stock.over} overstocked` : 'No sales in 30 days'} />
+        {#if rx}<StatCard href="#/re-exports" tone="info" icon={ArrowLeftRight} label="Goods transfers" value={count(rx.open)} unit="open" sub={rx.noOwner ? `${rx.noOwner} without a follow-up` : rx.open ? 'All followed' : 'None open'} />
+        {:else}<StatCard href="#/dashboards/deliveries" tone={wt && wt.losses.damaged + wt.losses.short ? 'danger' : 'success'} icon={PackageMinus} label="Damaged or short" value={count(wt ? wt.losses.damaged + wt.losses.short : null)} unit={per(wt ? wt.losses.damaged + wt.losses.short : null, 'case', 'cases')} sub="Last 30 days" />{/if}
       </div>
       <div class="hb-map">
-        <TodayCard title="Trucks coming in" caption="Press a truck to see its order" empty={!coming.length} emptyText="No truck on the way to you" drill={{ label: 'Open shipments', href: '#/shipments' }}>
+        <TodayCard title="Trucks coming in" caption="Press a truck to see its order" empty={!coming.length} emptyText="No truck on the way to you" drill={{ label: 'Open shipments', href: '#/shipments' }} fill>
           <TruckMap items={coming} />
         </TodayCard>
       </div>

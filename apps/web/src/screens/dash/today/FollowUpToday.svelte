@@ -42,6 +42,8 @@
 
   const count = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   const usd = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
+  /** 1 truck, 2 trucks (QA: the unit followed the number) */
+  const per = (n: number | null | undefined, one: string, many: string) => (n === 1 ? one : many);
   const sev = (n: number, high: DecisionItem['severity']): DecisionItem['severity'] => (n > 0 ? high : 'low');
   const names = (xs: { title?: string; truck?: string }[]) => xs.slice(0, 3).map((x) => x.title ?? x.truck).join(', ') + (xs.length > 3 ? ` and ${xs.length - 3} more` : '');
   const decisions = $derived<DecisionItem[]>([
@@ -70,17 +72,17 @@
     <div class="hb-side">
       <h3 class="hb-h">The trucks</h3>
       <div class="hb-stats">
-        <StatCard href="#/trucks" tone="warning" icon={PackageCheck} label="Loaded, not left" value={count(loaded.length)} unit="trucks" sub="Waiting to start" />
-        <StatCard href="#/trucks" tone="info" icon={Truck} label="On the road" value={count(transit.length + border.length)} unit="trucks" sub={border.length ? `${border.length} at a border` : 'None at a border'} />
-        <StatCard href="#/trucks" tone={delayed.length ? 'danger' : 'success'} icon={TriangleAlert} label="Delayed" value={count(delayed.length)} unit="trucks" sub={quiet.length ? `${quiet.length} with no recent update` : 'All checking in'} />
+        <StatCard href="#/trucks" tone="warning" icon={PackageCheck} label="Loaded, not left" value={count(loaded.length)} unit={per(loaded.length, 'truck', 'trucks')} sub="Waiting to start" />
+        <StatCard href="#/trucks" tone="info" icon={Truck} label="On the road" value={count(transit.length + border.length)} unit={per(transit.length + border.length, 'truck', 'trucks')} sub={border.length ? `${border.length} at a border` : 'None at a border'} />
+        <StatCard href="#/trucks" tone={delayed.length ? 'danger' : 'success'} icon={TriangleAlert} label="Delayed" value={count(delayed.length)} unit={per(delayed.length, 'truck', 'trucks')} sub={quiet.length ? `${quiet.length} with no recent update` : 'All checking in'} />
       </div>
       <div class="hb-stats">
-        <StatCard href="#/shipments" tone="success" icon={Flag} label="Arrived" value={count(arrived.length)} unit="trucks" sub="Waiting for the warehouse" />
+        <StatCard href="#/shipments" tone="success" icon={Flag} label="Arrived" value={count(arrived.length)} unit={per(arrived.length, 'truck', 'trucks')} sub="Waiting for the warehouse" />
         <StatCard href="#/transport-costs" tone={unpaid.length ? 'danger' : 'success'} icon={Banknote} label="Fees open" value={usd(fees?.balance ?? 0)} unit="USD" sub={unpaid.length ? `${unpaid.length} trip${unpaid.length === 1 ? '' : 's'} not fully paid` : 'All paid'} />
-        <StatCard href="#/trucks" tone="info" icon={Truck} label="On the board" value={count(cards.length)} unit="trucks" sub="Every unfinished trip" />
+        <StatCard href="#/trucks" tone="info" icon={Truck} label="On the board" value={count(cards.length)} unit={per(cards.length, 'truck', 'trucks')} sub="Every unfinished trip" />
       </div>
       <div class="hb-map">
-        <TodayCard title="Where the trucks are" caption="Press a truck to see its order" empty={!moving.length} emptyText="No truck on the road" drill={{ label: 'Open the truck desk', href: '#/trucks' }}>
+        <TodayCard title="Where the trucks are" caption="Press a truck to see its order" empty={!moving.length} emptyText="No truck on the road" drill={{ label: 'Open the truck desk', href: '#/trucks' }} fill>
           <TruckMap items={moving} />
         </TodayCard>
       </div>

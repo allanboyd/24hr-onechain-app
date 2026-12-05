@@ -23,7 +23,7 @@
 
 <style>
   .lanes { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; padding: var(--space-5); }
-  .lanes header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); } .lanes h3 { margin: 0; font-size: 17px; } .lanes header a { font-size: 13px; font-weight: 600; color: var(--link); }
+  .lanes header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); } .lanes h3 { margin: 0; font-size: 17px; } .lanes header a { flex: none; font-size: 13px; font-weight: 600; color: var(--link); white-space: nowrap; }
   .lane { --t: var(--info); --ts: var(--info-subtle); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid color-mix(in srgb, var(--t) 28%, transparent); border-radius: var(--radius-lg); background: linear-gradient(135deg, color-mix(in srgb, var(--ts) 45%, var(--surface)), var(--ts)); }
   .lane .lh { display: flex; justify-content: space-between; align-items: center; } .lane .lh b { color: var(--t); font-size: 14px; } .lane .n { min-width: 24px; padding: 1px 8px; border-radius: var(--radius-full); background: var(--surface); color: var(--t); font-weight: 700; font-size: 12.5px; text-align: center; }
   .po { display: flex; flex-direction: column; padding: 8px var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--text); text-decoration: none; } .po:hover { background: var(--surface); }

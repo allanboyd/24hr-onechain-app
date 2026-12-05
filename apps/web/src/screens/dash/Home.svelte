@@ -61,7 +61,7 @@
   <Filters bind:filter {options} start={HOME_PERIOD} selects />
   {#await import('./today/WarehouseHome.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
 {:else if loader}
-  <Filters bind:filter {options} start={HOME_PERIOD} selects />
+  <!-- QA: no filter bar here; the loading list is always today and the loading point is the loader's own -->
   {#await import('./today/LoaderHome.svelte') then m}<m.default {filter} onload={(o) => (options = o)} />{/await}
 {:else if home.length}
   <Filters bind:filter {options} start={HOME_PERIOD} selects money={director} />

@@ -7,4 +7,4 @@
 .hb-map { display: flex; flex: 1; min-width: 0; min-height: 300px; } .hb-map > .tc { flex: 1; width: 100%; }
 .hb-sk { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--space-4); } .hb-sk > div { height: 118px; }
 @media (max-width: 1100px) { .hb-band { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .hb-stats, .hb-stats.two, .hb-sk { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .hb-stats, .hb-stats.two, .hb-sk { grid-template-columns: 1fr 1fr; } .hb-stats > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
