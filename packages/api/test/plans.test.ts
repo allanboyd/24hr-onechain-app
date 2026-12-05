@@ -73,7 +73,9 @@ const alt = R.loadingCheck(ldl, { a: 800 }, [{ productId: 'p2', qty: 200, replac
 ok(!alt.error && alt.deviates && alt.loaded === 2000 && alt.changes.map((c) => c.kind).join() === 'qty,alternative', 'qty change + alternative: deviation within allowance');
 ok(/Over the 10% loading allowance — ask the planner to change the PO/.test(R.loadingCheck(ldl, { a: 1300 }, [], 3000, cfg).error ?? ''), 'over the allowance refused');
 ok(/Below the 10% loading allowance/.test(R.loadingCheck(ldl, { a: 0, b: 500 }, [], 3000, cfg).error ?? ''), 'under the allowance refused');
-ok(/capacity/.test(R.loadingCheck(ldl, { a: 1100 }, [], 2000, cfg).error ?? ''), 'capacity still caps the truck');
+// V3-41 (client, 5 Dec): a truck's capacity is a note; the limit is the maximum cases per truck setting
+ok(!R.loadingCheck(ldl, { a: 1100 }, [], 2000, cfg).error && R.loadingCheck(ldl, { a: 1100 }, [], 2000, cfg).overCapacity, 'capacity alone no longer stops a loading');
+ok(/most a truck may carry/.test(R.loadingCheck(ldl, { a: 1100 }, [], 2000, cfg, { maxCases: 2000 }).error ?? ''), 'the maximum cases per truck setting caps the truck');
 ok(/not on this supplier/.test(R.loadingCheck(ldl, {}, [{ productId: 'p3', qty: 10 }], 3000, cfg, { supplierId: 's1', products: products as never }).error ?? ''), 'alternative from another supplier refused');
 ok(/switched off/.test(R.loadingCheck(ldl, { a: 990 }, [{ productId: 'p2', qty: 10 }], 3000, { ...cfg, allowAlternatives: false }).error ?? ''), 'alternatives can be switched off');
 ok(R.revisionRef('BTW-PO-2026-0002', '-rev', 1) === 'BTW-PO-2026-0002-rev001' && R.revisionRef('X', '-r', 12) === 'X-r012', 'revision refs from the base ref');

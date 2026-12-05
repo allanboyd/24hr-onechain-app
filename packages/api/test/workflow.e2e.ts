@@ -18,12 +18,13 @@ await api.auth.login('u-daniel', '');
 let unpaid = ''; await api.auth.login('u-sbl-loader', ''); try { const l0 = (await api.loading.list('s-sbl')).find((l) => l.poId === p.poId)!; ok(/pro-forma is not recorded/.test(l0.blocked ?? ''), 'a new unpaid order says why it may not load'); await api.loading.confirm(l0.id, { truckId: 't6', driverId: 'd6', loadedQty: {}, documents: [] }); } catch (e) { unpaid = (e as Error).message; } ok(/cannot be loaded yet/.test(unpaid), 'and it is refused');
 await api.auth.login('u-daniel', '');
 await api.supplierMoney.record(p.poId, { kind: 'proforma', amount: 1000 }); await api.supplierMoney.record(p.poId, { kind: 'advance', amount: 1000 }); // V3-23: new orders load once paid
+await api.settings.setMoney({ maxTruckCases: 1800 }); // V3-41: the most cases a truck may carry is a setting (Settings & alerts → Thresholds)
 // the loader at SBL records the loading (directors only view loadings, §7)
 await api.auth.login('u-sbl-loader', '');
 const ld = (await api.loading.list('s-sbl')).find((l) => l.poId === p.poId)!;
 ok(ld && !('agreedTransport' in ld), 'loader sees the truck to load without the agreed transport price');
-let cap = false; try { await api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 1900 }, agreedTransport: 900, documents: [] }); } catch (e) { cap = /capacity/.test((e as Error).message); }
-ok(cap, 'truck capacity enforced (1800 max)');
+let cap = false; try { await api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 1900 }, agreedTransport: 900, documents: [] }); } catch (e) { cap = /most a truck may carry/.test((e as Error).message); }
+ok(cap, 'the maximum cases per truck is enforced at loading (1,800 set)');
 const sh = await api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 1780 }, agreedTransport: 900, documents: ['dn.jpg'] });
 ok(sh.legs[0].lines[0].loadedQty === 1780, 'shipment created with loaded qty');
 ok(api.lookup.poRef(sh.poId) === `${p.ref}-rev001`, 'loaded 1,780 of 1,800 → PO revised automatically to ' + api.lookup.poRef(sh.poId));

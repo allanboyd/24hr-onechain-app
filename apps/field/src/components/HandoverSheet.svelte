@@ -29,7 +29,6 @@
   const truck = $derived(lookup.truck(truckId));
   const total = $derived(Object.values(qty).reduce((a, b) => a + (b || 0), 0));
   const ordered = $derived(lines.reduce((a, l) => a + l.qty, 0));
-  const over = $derived(!!truck && total > truck.capacityCases);
   function pickTruck(t: TruckOpt) { truckId = t.truckId; driverId = t.driverId; }
   async function go() {
     tried = true; error = '';
@@ -68,10 +67,10 @@
       {@const p = lookup.product(l.productId)}
       <div class="line">
         <div class="line-name"><strong>{p?.brand}</strong><span class="caption">{p?.pack} · {qtyLabel} {l.qty}</span></div>
-        {#if editable}<Stepper bind:value={qty[l.key]} label="{p?.brand} cases" step={10} invalid={over} />{:else}<strong class="num">{l.qty}</strong>{/if}
+        {#if editable}<Stepper bind:value={qty[l.key]} label="{p?.brand} cases" step={10} />{:else}<strong class="num">{l.qty}</strong>{/if}
       </div>
     {/each}
-    {#if truck}<p class="caption" class:err={over}>{over ? `More than the ${cases(truck.capacityCases)} cases this truck usually carries` : `Truck holds ${cases(truck.capacityCases)}`}</p>{/if}
+    {#if truck}<p class="caption">Truck holds {cases(truck.capacityCases)}</p>{/if}
   </section>
 
   <section class="group">
@@ -98,7 +97,6 @@
   .line-name { display: flex; flex-direction: column; min-width: 0; }
   .num { font-size: 20px; text-align: right; font-variant-numeric: tabular-nums; }
   .diff { color: var(--accent-text); text-transform: none; letter-spacing: 0; }
-  .err { color: var(--danger); font-weight: 600; }
   .error-box { margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
   @media (max-width: 380px) { .line { grid-template-columns: 1fr; } }
 </style>
