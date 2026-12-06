@@ -19,7 +19,7 @@ function pwa(): Plugin {
     generateBundle(_opts, bundle) {
       const shell = Object.values(bundle)
         // the app shell only: the install page (install.html) is its own entry and is not precached
-        .filter((f) => (f.type === 'chunk' && f.isEntry && f.name !== 'install') || (f.type === 'asset' && f.fileName.endsWith('.css')))
+        .filter((f) => (f.type === 'chunk' && f.isEntry && f.name !== 'install') || (f.type === 'asset' && (f.fileName.endsWith('.css') || (/\.(png|svg)$/.test(f.fileName) && f.source.length < 4096))))
         .map((f) => f.fileName);
       const precache = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', ...shell];
       const version = createHash('sha1').update(shell.join('|')).digest('hex').slice(0, 10);
@@ -40,5 +40,6 @@ export default defineConfig(({ mode }) => ({
   base: './',
   server: { port: 5174, host: true, allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app', '.ngrok.dev'], proxy: { '/v1': { target: process.env.API_URL ?? 'http://localhost:3101', changeOrigin: true } } },
   // two pages: the app (index.html) and the install page (install.html, QR + steps; docs/23 §6)
-  build: { target: 'es2020', cssCodeSplit: false, rollupOptions: { input: { index: 'index.html', install: 'install.html' } } },
+  // images as their own files (precached above), not base64 inside the entry: keeps the phone entry under budget
+  build: { target: 'es2020', cssCodeSplit: false, assetsInlineLimit: 0, rollupOptions: { input: { index: 'index.html', install: 'install.html' } } },
 }));

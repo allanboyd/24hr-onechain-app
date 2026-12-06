@@ -1,4 +1,4 @@
-// docs/12 (A-05, A-07, A-08) — the mock's admin-only operations: static data, user admin and the audit search.
+// docs/12 (A-05, A-07, A-08), the mock's admin-only operations: static data, user admin and the audit search.
 // Lazily imported by mock-client.ts so they stay out of the apps' entry chunks (web budget).
 import * as m from './db';
 import * as seed from './seed';
@@ -19,7 +19,7 @@ const upsert = <T extends { id: ID }>(list: T[] | undefined, x: T) => [...(list 
 /** The changed fields only (audit before/after). */
 export const pick = (o: object, keys: string[]) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, (o as Record<string, unknown>)[k]]));
 
-// ---- Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — Kabonge and the directors ----
+// ---- Static data (docs/12 A-05): companies, suppliers, goods, receiving companies, Kabonge and the directors ----
   /** Add (id null) or edit a company; `active: false` deactivates it (kept for history). Room for 5 companies. */
 export async function saveEntity(c: Ctx, id: ID | null, input: Partial<EntityInput>): Promise<Entity> {
     c.ensure(); canStatic(c);
@@ -113,7 +113,7 @@ export async function updateUser(c: Ctx, id: ID, input: Partial<Pick<UserAdmin, 
     c.log('PATCH', `/users/${id}`, { recordType: 'user', recordId: id, summary: u.name, before, after: pick(u, keys) });
     return c.commit(u);
 }
-/** docs/12 A-07: the audit log — search by user, feature, date and text; newest first, paged (directors). */
+/** docs/12 A-07: the audit log, search by user, feature, date and text; newest first, paged (directors). */
 export async function auditList(c: Ctx, f: AuditFilter = {}): Promise<AuditPage> {
     c.ensure(); if (!c.current || !R.hasFeature(c.current.roles, 'audit')) throw c.httpErr('The audit log is for the directors', 403);
     const q = (f.q ?? '').trim().toLowerCase();
@@ -160,7 +160,7 @@ export async function setAgreedPrice(c: Ctx, sh: Shipment, input: { amount: numb
     const rate = R.fxFor(m.db.fxRates ?? seed.seedFxRates(), currency, Date.now());
     const cur = m.db.costs.find((c) => c.shipmentId === sh.id && c.kind === 'Transport');
     const before = cur ? { amount: cur.amount, currency: cur.currency } : null;
-    if (cur && m.db.payments.some((p) => p.costId === cur.id)) throw c.httpErr('Payments were made against this price — record a correction as another cost instead', 409);
+    if (cur && m.db.payments.some((p) => p.costId === cur.id)) throw c.httpErr('Payments were made against this price, record a correction as another cost instead', 409);
     const x: TripCost = { id: cur?.id ?? m.uid('cost'), entityId: sh.entityId, shipmentId: sh.id, legId: sh.legs[0]?.id, kind: 'Transport', amount: Number(input.amount), currency, docRef: input.docRef?.trim() || `Agreed after loading ${new Date().toISOString().slice(0, 10)}`, fxRate: rate, amountUsd: Math.round((Number(input.amount) / rate) * 100) / 100 };
     if (cur) Object.assign(cur, x); else m.db.costs.push(x);
     const ld = m.db.loadings.find((l) => (l.poId === sh.poId || m.db.pos.find((p) => p.id === l.poId)?.revisionOf === m.db.pos.find((p) => p.id === sh.poId)?.revisionOf) && l.truckNo === sh.truckNo && l.status === 'Loaded');
@@ -221,7 +221,7 @@ export async function saveTruck(c: Ctx, id: ID | null, input: Partial<TruckInput
     if (id && !cur) throw c.httpErr('Truck not found', 404);
     const v = { providerId: cur?.providerId, reg: cur?.reg, trailer: cur?.trailer ?? '', capacityCases: cur?.capacityCases, defaultDriverId: cur?.defaultDriverId ?? null, active: cur?.active ?? true, note: cur?.note ?? null, documents: cur?.documents ?? [], ...input } as Partial<TruckInput>;
     const errs = R.validateTruck(v, { providers: m.db.providers, trucks: m.db.trucks, drivers: m.db.drivers }, id); if (errs.length) throw c.httpErr(errs.join('; '), 422);
-    if (cur && v.active === false && cur.active !== false && m.db.waiting.some((w) => w.truckId === cur.id && w.status === 'Waiting')) throw c.httpErr(`${cur.reg} is in a loading queue — remove it from the queue first`, 409);
+    if (cur && v.active === false && cur.active !== false && m.db.waiting.some((w) => w.truckId === cur.id && w.status === 'Waiting')) throw c.httpErr(`${cur.reg} is in a loading queue, remove it from the queue first`, 409);
     const x: Truck = { ...(cur ?? {}), id: cur?.id ?? m.uid('t'), providerId: v.providerId!, reg: R.normReg(v.reg), trailer: (v.trailer ?? '').trim().toUpperCase(), capacityCases: v.capacityCases!, active: v.active !== false, note: v.note ?? null, documents: (v.documents ?? []).map((d) => ({ id: d.id || m.uid('doc'), kind: d.kind ?? 'photo', name: d.name })) };
     if (v.defaultDriverId) x.defaultDriverId = v.defaultDriverId; else delete x.defaultDriverId;
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/trucks${cur ? `/${cur.id}` : ''}`, { recordType: 'truck', recordId: x.id, summary: x.reg, before: cur ? { ...cur } : null, after: x });
@@ -241,7 +241,7 @@ export async function saveDriver(c: Ctx, id: ID | null, input: Partial<DriverInp
     let login: SavedDriver['login'];
     if (input.appLogin && x.hasApp) {
       const owner = c.allUsers().find((u) => R.normPhone(u.phone) === phone);
-      if (owner && !owner.roles.includes('driver')) throw c.httpErr('This phone number belongs to an office user — use another number for the driver', 409);
+      if (owner && !owner.roles.includes('driver')) throw c.httpErr('This phone number belongs to an office user, use another number for the driver', 409);
       if (owner) login = { userId: owner.id, username: owner.id.replace(/^u-/, '') };
       else {
         const u: User = { id: m.uid('u'), name: x.name, phone, roles: ['driver'], entityIds: [], loadingPointIds: [], warehouseIds: [], ...R.entityAccess({ roles: ['driver'], entityIds: [] }, c.ALL_ENTITIES), features: [] };

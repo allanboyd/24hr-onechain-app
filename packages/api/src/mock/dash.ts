@@ -15,7 +15,7 @@ export interface DashCtx {
   /** V3-12 step 2: client payments (built from the sales the first time) */ clientPayments: () => import('../types').ClientPayment[];
 }
 
-/** Company-wide data of the active company scope (no role filtering — `buildDashboards` applies the person's scope). */
+/** Company-wide data of the active company scope (no role filtering, `buildDashboards` applies the person's scope). */
 async function source(c: DashCtx): Promise<DashSource> {
   const sc = c.scopeIds(); const inS = (e?: ID | null) => !!e && sc.includes(e);
   const u = c.current!;
@@ -47,7 +47,7 @@ export async function dashboards(c: DashCtx, keys: DashKey[], f: DashFilter = {}
   c.ensure(); fill();
   const u = c.current;
   if (!u) throw c.httpErr('Sign in first', 401);
-  if (!dashboardsFor(u).length) throw c.httpErr('Dashboards are not part of your work — use the field app', 403);
+  if (!dashboardsFor(u).length) throw c.httpErr('Dashboards are not part of your work, use the field app', 403);
   const bad = invalidKeys(u, keys);
   if (bad.length) throw c.httpErr(`Not available for your role: ${bad.join(', ')}`, 403);
   if (f.entityId && !c.scopeIds().includes(f.entityId)) throw c.httpErr('That belongs to another company', 403);

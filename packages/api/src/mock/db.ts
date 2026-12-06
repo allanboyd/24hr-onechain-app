@@ -13,7 +13,7 @@ import type {
   PoVersion, PurchaseOrder, PvThresholds, Role, Sale, Shipment, StockRow, TripCost, TripPayment, TruckIssue, User, VelocityRow, Warehouse, WaitingEntry,
 } from '../types';
 
-const KEY = 'btw-mock-v8'; // v8: routes between every two warehouses (V3-21); v7: POs never drafted — created / updated (revisions with version snapshots) / deleted (docs/09 §4); v6: warehouse money (expenses, selling prices, re-exports, ack reasons — docs/14); v5: client roster + access matrix, editable static data, audit log (docs/12); v4: editable providers / drivers (truck planner, docs/10); v3: client master data (doc 08) + shipment chains; v2: rows carry entityId
+const KEY = 'btw-mock-v8'; // v8: routes between every two warehouses (V3-21); v7: POs never drafted, created / updated (revisions with version snapshots) / deleted (docs/09 §4); v6: warehouse money (expenses, selling prices, re-exports, ack reasons, docs/14); v5: client roster + access matrix, editable static data, audit log (docs/12); v4: editable providers / drivers (truck planner, docs/10); v3: client master data (doc 08) + shipment chains; v2: rows carry entityId
 // Browser storage when present (the server imports this module only for the demo snapshot).
 const ls = () => (globalThis as { localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
 const H = 36e5;
@@ -184,7 +184,7 @@ function initial(): DB {
   const legN = d.shipments.at(-1)!.legs[0];
   legN.status = 'In transit'; legN.departedAt = iso(now - 18 * H); legN.passes = makePasses(legN.routeId, now - 18 * H);
   [[0, 0], [6.2, 6.6]].forEach(([a0, b0], i) => Object.assign(legN.passes[i], { arrivedAt: iso(now - 18 * H + a0 * H), departedAt: iso(now - 18 * H + b0 * H), source: i ? 'sms' : 'office' }));
-  // docs/12 A-04: loaded by the loader without a price — Testfie records the agreed transport price afterwards
+  // docs/12 A-04: loaded by the loader without a price, Testfie records the agreed transport price afterwards
   const ldK = d.loadings.find((l) => l.poId === 'po-3')!; ldK.transportCurrency = 'TZS';
   completeLoading(ldK, 't10', 'd7', null, now - 16 * H);
   const legK = d.shipments.at(-1)!.legs[0];
@@ -205,15 +205,15 @@ function initial(): DB {
   buildPeriodPlans(d, now); // one approved 3-month plan per company; the orders above are linked to it
   for (const s of d.sales) for (const l of s.lines) d.stockMoves.push({ entityId: s.entityId, warehouseId: s.warehouseId, productId: l.productId, kind: 'sold', qty: l.qty, at: s.at, ref: s.ref });
   // docs/14: the warehouse-money history (expenses, ack reasons, selling prices, counts, re-exports) is added by
-  // mock/money-history.ts — lazily (mock-client ready() / the money module) so it stays out of the apps' entry chunks
+  // mock/money-history.ts, lazily (mock-client ready() / the money module) so it stays out of the apps' entry chunks
   { const sh3Ack = d.acks.find((x) => x.shipmentId === sh3.id); if (sh3Ack) sh3Ack.lines[0].reason = 'Poor stacking'; }
-  seedPurchaseOrders(d, now); // docs/09 §4: no drafts — issued, updated (revisions), deleted
+  seedPurchaseOrders(d, now); // docs/09 §4: no drafts, issued, updated (revisions), deleted
   d.builtAt = now;
 
-  notify('Truck stopped at border', 'UBA 789C at Elegu/Nimule for 20 h — clearing documents pending', `#/shipments/${d.shipments.find((x) => x.legs[0]?.truckId === 't3' && x.status !== 'Acknowledged')?.id}`, ['director', 'fleet', 'operations'], 'e-btw');
+  notify('Truck stopped at border', 'UBA 789C at Elegu/Nimule for 20 h, clearing documents pending', `#/shipments/${d.shipments.find((x) => x.legs[0]?.truckId === 't3' && x.status !== 'Acknowledged')?.id}`, ['director', 'fleet', 'operations'], 'e-btw');
   notify('Delivery discrepancy', `${sh3.ref} leg 1: 6 cases damaged at Asie Gisenyi`, `#/shipments/${sh3.id}`, ['director', 'operations', 'accounts'], sh3.entityId);
   notify('Payment needs approval', 'USD 850 transport balance · KBV 894T', '#/transport-costs?tab=trips', ['director', 'accounts'], sh1.entityId);
-  notify('Agreed price not recorded', `T 733 DKL · ${d.shipments.find((x) => x.poId === 'po-3')?.ref} loaded without a transport price — record the agreed price`, `#/trucks`, ['truck_planner', 'director'], 'e-kivu');
+  notify('Agreed price not recorded', `T 733 DKL · ${d.shipments.find((x) => x.poId === 'po-3')?.ref} loaded without a transport price, record the agreed price`, `#/trucks`, ['truck_planner', 'director'], 'e-kivu');
   notify('Truck at border', 'T 733 DKL reached Rusumo', `#/shipments/${d.shipments.find((x) => x.poId === 'po-3')?.id}`, ['fleet', 'operations'], 'e-kivu');
   seedAudit(d, now);
   return d;
@@ -243,7 +243,7 @@ function seedPurchaseOrders(d: DB, now: number) {
   // BTW-PO-2026-0002: three trucks on the road; the office adds a fifth truck
   const po1 = d.pos.find((x) => x.id === 'po-1')!;
   const pl1 = d.plans.find((x) => x.id === po1.planId)!;
-  PO.updatePo(ctx(now - 30 * H), po1.id, { title: pl1.title, lines: [...pl1.lines, { truckNo: 5, productId: 'p-b500', qty: 1500, deliveredToId: 'rc-asie', routeId: 'r-nbo-kgl' }], reason: 'Asie Gisenyi needs more Tusker Malt — fifth truck added' });
+  PO.updatePo(ctx(now - 30 * H), po1.id, { title: pl1.title, lines: [...pl1.lines, { truckNo: 5, productId: 'p-b500', qty: 1500, deliveredToId: 'rc-asie', routeId: 'r-nbo-kgl' }], reason: 'Asie Gisenyi needs more Tusker Malt, fifth truck added' });
   audit('u-kabonge', 'PUT', `/pos/${po1.id}`, { at: now - 30 * H, recordType: 'po', recordId: po1.id, entityId: po1.entityId, summary: `${po1.ref} updated → ${po1.ref}-rev001: fifth truck added (Tusker Malt for Gisenyi)`, after: { truck5: 1500 } });
   // NUD-PO-2026-0009: office update (rev001), then truck 1 loads 50 cases short (rev002, revised at loading)
   const po4 = d.pos.find((x) => x.id === 'po-4')!;
@@ -260,11 +260,11 @@ function seedPurchaseOrders(d: DB, now: number) {
   const moses = seed.users.find((u) => u.id === 'u-moses') ?? kab;
   PO.reviseAtLoading(ctx(now - 5 * H, moses), ld, { loadedQty }, check, truck.reg);
   // agreed in Uganda shillings: the currency must be on the loading BEFORE completeLoading writes the Transport cost line
-  // (it was set afterwards, so the cost was stored as USD 3,050,000 — docs/17 F4)
+  // (it was set afterwards, so the cost was stored as USD 3,050,000, docs/17 F4)
   ld.transportCurrency = 'UGX';
   completeLoading(ld, 't5', 'd5', 3_050_000, now - 5 * H);
-  // KVD-PO-2026-0011: raised twice — deleted before anything was loaded (kept with its ref and reason)
-  PO.deletePo(ctx(now - 20 * H), 'po-5', 'Raised twice — duplicate of KVD-PO-2026-0010; the trucks are on that order');
+  // KVD-PO-2026-0011: raised twice, deleted before anything was loaded (kept with its ref and reason)
+  PO.deletePo(ctx(now - 20 * H), 'po-5', 'Raised twice, duplicate of KVD-PO-2026-0010; the trucks are on that order');
   audit('u-kabonge', 'POST', '/pos/po-5/delete', { at: now - 20 * H, recordType: 'po', recordId: 'po-5', entityId: 'e-kivu', summary: 'KVD-PO-2026-0011 deleted: raised twice' });
 }
 
@@ -423,7 +423,7 @@ export function recordPass(legId: ID, checkpointId: ID, kind: 'arrived' | 'depar
   const cp = seed.checkpoints.find((c) => c.id === checkpointId)!;
   const ev = R.applyPass(leg, checkpointId, kind, source, cp.kind, at);
   if (ev === 'dispatched') notify('Truck dispatched', `${truckReg(leg.truckId)} left ${cp.name}`, `#/shipments/${sh.id}`, ['operations', 'fleet'], sh.entityId);
-  else if (ev === 'arrived') notify('Truck arrived', `${truckReg(leg.truckId)} at ${cp.name} — awaiting acknowledgement`, `#/shipments/${sh.id}`, ['receiver', 'operations', 'director'], sh.entityId);
+  else if (ev === 'arrived') notify('Truck arrived', `${truckReg(leg.truckId)} at ${cp.name}, awaiting acknowledgement`, `#/shipments/${sh.id}`, ['receiver', 'operations', 'director'], sh.entityId);
   sh.status = deriveShipmentStatus(sh);
 }
 

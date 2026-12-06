@@ -1,5 +1,5 @@
 // Demo data for the prototype. Names of organisations/people come from the requirements (§2, §17).
-// Prices and quantities are invented — commercial figures from the sample orders are not reproduced.
+// Prices and quantities are invented, commercial figures from the sample orders are not reproduced.
 import type {
   Checkpoint, Driver, Entity, FxRate, Plan, Product, Provider, ReceivingCompany, Route, Supplier, Truck, User,
   Warehouse, WaitingEntry, PriceListItem, Sale,
@@ -12,13 +12,13 @@ const ALL = ['e-btw', 'e-nud', 'e-kivu'];
 type RawUser = Omit<User, 'allowedEntityIds' | 'canGroup' | 'features'>;
 // The client's roster (roles document §3–§5, docs/12-roles-access.md). Spellings as the client wrote them (to confirm).
 const rawUsers: RawUser[] = [
-  // Directors — full access, group-wide (read-only on loading, dispatch, fleet and acknowledgement: §7 "View")
+  // Directors, full access, group-wide (read-only on loading, dispatch, fleet and acknowledgement: §7 "View")
   { id: 'u-daniel', name: 'Daniel', phone: '+254700000001', roles: ['director'], entityIds: ALL, loadingPointIds: [], warehouseIds: [] },
   { id: 'u-michael', name: 'Michael', phone: '+254700000020', roles: ['director'], entityIds: ALL, loadingPointIds: [], warehouseIds: [] },
-  // Kabonge — purchase planner for BTW–KBL, Nihna–UBL and Kivu–SBL (not Nihna–GBI) + static-data manager
+  // Kabonge, purchase planner for BTW–KBL, Nihna–UBL and Kivu–SBL (not Nihna–GBI) + static-data manager
   { id: 'u-kabonge', name: 'Kabonge', phone: '+254700000002', roles: ['planner'], entityIds: ALL, loadingPointIds: [], warehouseIds: [],
     pairs: [{ entityId: 'e-btw', supplierId: 's-kbl' }, { entityId: 'e-nud', supplierId: 's-ubl' }, { entityId: 'e-kivu', supplierId: 's-sbl' }] },
-  // Testfie — truck follow-up officer (role id truck_planner): every truck and route, truck expenses, agreed price; loads at GBI Mombasa only
+  // Testfie, truck follow-up officer (role id truck_planner): every truck and route, truck expenses, agreed price; loads at GBI Mombasa only
   { id: 'u-testfie', name: 'Testfie', phone: '+254700000006', roles: ['truck_planner'], entityIds: ALL, loadingPointIds: ['s-gbi'], warehouseIds: [] },
   // Loaders
   { id: 'u-joel', name: 'Joel', phone: '+254700000003', roles: ['loader'], entityIds: ['e-btw'], loadingPointIds: ['s-kbl'], warehouseIds: [] },
@@ -47,7 +47,7 @@ export const entities: Entity[] = [
     address: ['P.O Box 18051 - 00100 Nairobi, Kenya', 'Elgeyo Marakwet Road, Elgeyo Garden'], phones: SHARED_PHONES, email: 'info@btwglobal.co.ke',
     tagline: 'Your global supply partner', footerLine: 'People · Products · Partnerships · Progress',
     colors: { primary: '#062953', accent: '#FE7514', ink: '#0B1B33' }, logoKey: 'btw',
-    kraPin: 'P05xxxxxxxx — to confirm', registrationNo: 'PVT-xxxxxxx — to confirm', registeredOffice: 'Elgeyo Marakwet Road, Elgeyo Garden, Nairobi — to confirm', reportingCurrency: 'USD',
+    kraPin: 'P05xxxxxxxx, to confirm', registrationNo: 'PVT-xxxxxxx, to confirm', registeredOffice: 'Elgeyo Marakwet Road, Elgeyo Garden, Nairobi, to confirm', reportingCurrency: 'USD',
     letterhead: { header: 'entities/btw/letterhead-header.png', footer: 'entities/btw/letterhead-footer.png', watermark: 'entities/btw/letterhead-watermark.png' },
   },
   {
@@ -55,17 +55,17 @@ export const entities: Entity[] = [
     address: ['P.O. Box 18051 - 00100 Nairobi, Kenya'], phones: SHARED_PHONES, email: 'info@NihnaUnique.co.ke',
     tagline: 'Distributors, Transporters & Manufacturers', footerLine: 'Distributors, Transporters & Manufacturers',
     colors: { primary: '#414142', accent: '#C4982B', ink: '#1F1F20' }, logoKey: 'nud',
-    kraPin: 'P05xxxxxxxx — to confirm', registrationNo: 'PVT-xxxxxxx — to confirm', registeredOffice: 'Elgeyo Marakwet Road, Elgeyo Garden, Nairobi — to confirm', reportingCurrency: 'USD',
+    kraPin: 'P05xxxxxxxx, to confirm', registrationNo: 'PVT-xxxxxxx, to confirm', registeredOffice: 'Elgeyo Marakwet Road, Elgeyo Garden, Nairobi, to confirm', reportingCurrency: 'USD',
     letterhead: { header: 'entities/nud/letterhead-header.png', footer: 'entities/nud/letterhead-footer.png' },
   },
   {
     // Legal name as on the letterhead ("Volcanic Distributors Limited", KIVU mark); requirements call it "Kivu Volcanic
-    // Distributors Ltd" — TO CONFIRM. The letterhead email is NUD's — TO CONFIRM.
+    // Distributors Ltd", TO CONFIRM. The letterhead email is NUD's, TO CONFIRM.
     id: 'e-kivu', code: 'KVD', name: 'Volcanic Distributors Limited', shortName: 'Kivu', poPrefix: 'KVD-PO',
     address: ['P.O Box 18051 - 00100 Nairobi, Kenya', 'Elgeyo Marakwet Road, Elgeyo Garden'], phones: SHARED_PHONES, email: 'info@NihnaUnique.co.ke',
     tagline: 'Manufacturers · Transporters · Distributors · Importers · Exporters', footerLine: 'Manufacturers · Transporters · Distributors · Importers · Exporters',
     colors: { primary: '#2E3092', accent: '#ED1C24', ink: '#1B1C55' }, logoKey: 'kvd',
-    kraPin: 'P05xxxxxxxx — to confirm', registrationNo: 'PVT-xxxxxxx — to confirm', registeredOffice: 'Elgeyo Marakwet Road, Elgeyo Garden, Nairobi — to confirm', reportingCurrency: 'USD',
+    kraPin: 'P05xxxxxxxx, to confirm', registrationNo: 'PVT-xxxxxxx, to confirm', registeredOffice: 'Elgeyo Marakwet Road, Elgeyo Garden, Nairobi, to confirm', reportingCurrency: 'USD',
     letterhead: { header: 'entities/kvd/letterhead-header.png', footer: 'entities/kvd/letterhead-footer.png' },
   },
 ];
@@ -105,7 +105,7 @@ export const checkpoints: Checkpoint[] = [
   { id: 'cp-kayonza', name: 'Kayonza', kind: 'town', country: 'RW', lat: -1.9000, lng: 30.5000, radiusM: 2000 },
 ];
 
-// plannedHours = hours after departure; plannedDwellHours = expected stop (borders dominate). Seed values — replace with historical medians.
+// plannedHours = hours after departure; plannedDwellHours = expected stop (borders dominate). Seed values, replace with historical medians.
 const s = (checkpointId: string, plannedHours: number, plannedDwellHours = 0) => ({ checkpointId, plannedHours, plannedDwellHours });
 const westKE = [s('cp-gilgil', 3, 0.5), s('cp-eldoret', 8), s('cp-webuye', 10, 0.5), s('cp-malaba', 12, 14), s('cp-kampala', 31, 2)];
 // Names follow the roles document §3 ("Nairobi → Congo"); ids are stable (w-kgl / *-kgl predate the move to Gisenyi).
@@ -153,7 +153,7 @@ const TRADED: Record<string, string> = {
 };
 // Demo prices of the traded SKUs stay as before (the seeded plans, POs and history use them).
 const TRADED_PRICE: Record<string, number> = { 'p-a300': 11.5, 'p-b500': 18.2, 'p-c200': 8.9, 'p-d300': 12.4, 'p-e330': 13.1, 'p-f330': 10.75 };
-export const PRICE_NOTE = 'demo price — to confirm';
+export const PRICE_NOTE = 'demo price, to confirm';
 export const products: Product[] = CATALOGUE.map((r) => {
   const sku = `${r.source}-${r.no}`;
   return { id: TRADED[sku] ?? `p-${r.source.toLowerCase()}-${r.no}`, sku, brand: r.brand, pack: r.pack, unitsPerCase: r.units, sizeMl: r.sizeMl, supplierId: r.supplierId, category: r.category, packConfirmed: r.packConfirmed, sheetNo: r.no };
@@ -166,7 +166,7 @@ export const priceList: PriceListItem[] = products.map((p) => ({
 
 // Contact details are demo placeholders ("to confirm") until the client sends them.
 export const providers: Provider[] = [
-  { id: 'pr-ets', name: 'ETS Sabrina Ltd', kind: 'company', regular: true, phone: '+254720000001', contactName: 'Fleet office (contact to confirm)', email: 'fleet@ets-sabrina.example', notes: "The client's main regular transporter — 16 prime movers (fleet list from the client). Phone and email are demo placeholders — to confirm.", active: true },
+  { id: 'pr-ets', name: 'ETS Sabrina Ltd', kind: 'company', regular: true, phone: '+254720000001', contactName: 'Fleet office (contact to confirm)', email: 'fleet@ets-sabrina.example', notes: "The client's main regular transporter, 16 prime movers (fleet list from the client). Phone and email are demo placeholders, to confirm.", active: true },
   { id: 'pr-joly', name: 'Joly', kind: 'company', regular: true, phone: '+254720000002', contactName: '', email: '', notes: '', active: true },
   { id: 'pr-x', name: 'Company X', kind: 'company', regular: true, phone: '+254720000003', contactName: '', email: '', notes: '', active: true },
   { id: 'pr-y', name: 'Company Y (market)', kind: 'market', regular: false, phone: '+254720000004', contactName: '', email: '', notes: 'Hired from the market when regular trucks are not available.', active: true },
@@ -176,7 +176,7 @@ export const providers: Provider[] = [
 
 // ETS Sabrina Ltd: the client's real fleet (./ets.ts). Fleet trucks 1 and 2 keep the historic ids t1/t2 and drivers
 // d1/d3 (they carry the demo trips); their drivers have the field app. Phones: country code assumed +254 (to confirm).
-export const PHONE_NOTE = 'country code assumed +254 — to confirm';
+export const PHONE_NOTE = 'country code assumed +254, to confirm';
 export const CAPACITY_NOTE = 'capacity to confirm';
 const etsDriverId = (no: number) => (no === 1 ? 'd1' : no === 2 ? 'd3' : `d-ets-${no}`);
 const etsTruckId = (no: number) => (no === 1 ? 't1' : no === 2 ? 't2' : `t-ets-${no}`);
