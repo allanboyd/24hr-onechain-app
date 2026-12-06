@@ -1,5 +1,5 @@
 // docs/14 (workstream B): three months of warehouse money and data behind the live demo, consistent with the 15-month
-// operations history — warehouse expenses (Asie Gisenyi / Goma, Yonas Juba), shortage / damage reasons on every
+// operations history, warehouse expenses (Asie Gisenyi / Goma, Yonas Juba), shortage / damage reasons on every
 // acknowledgement with a loss, selling prices set by the directors (with history), stock counts and write-offs by the
 // receivers, and re-export orders Asie → Yonas (two delivered, one on the road, one raised and waiting to load).
 // Deterministic (seeded PRNG, relative to `now`): the browser mock and the server seed build the same data.
@@ -58,7 +58,7 @@ export function buildMoneyHistory(d: MoneyTarget, now = Date.now()) {
     const d0 = new Date(start); const mStart = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + m, 1);
     const mon = iso(mStart).slice(0, 7);
     for (const [wh, c] of Object.entries(WH)) {
-      add(wh, mStart + 2 * DAY + 9 * H, 'Rent', c.rent, `${c.landlord.split(' ')[0].toUpperCase()}-${mon}`, `${c.landlord} — rent ${mon}`);
+      add(wh, mStart + 2 * DAY + 9 * H, 'Rent', c.rent, `${c.landlord.split(' ')[0].toUpperCase()}-${mon}`, `${c.landlord}, rent ${mon}`);
       add(wh, mStart + 9 * DAY + 11 * H, 'Utilities', c.utilities * (0.85 + r() * 0.3), `UTIL-${mon}-${wh.slice(2).toUpperCase()}`, 'Electricity and water');
       add(wh, mStart + 27 * DAY + 10 * H, 'Salary', c.salary, `PAYROLL-${mon}`, 'Warehouse staff (4 people)');
       if (c.storage && r() < 0.8) add(wh, mStart + 18 * DAY + 10 * H, 'Storage', c.storage * (0.7 + r() * 0.6), null, 'Overflow storage (bonded yard)');
@@ -76,7 +76,7 @@ export function buildMoneyHistory(d: MoneyTarget, now = Date.now()) {
   }
   d.expenses = expenses.sort((a, b) => a.date.localeCompare(b.date));
 
-  // ---- B-05: selling prices (directors) — company-wide from the price the sales actually used, one Juba price ----------
+  // ---- B-05: selling prices (directors), company-wide from the price the sales actually used, one Juba price ----------
   const sp: SellingPrice[] = [];
   const traded = Object.keys(seed.salesPattern).flatMap((w) => Object.keys(seed.salesPattern[w]));
   const avgPrice = (pid: string, from: number, to: number) => { const xs = d.sales.filter((s) => s.lines[0]?.productId === pid && Date.parse(s.at) >= from && Date.parse(s.at) < to && !s.counterpartyEntityId); return xs.length ? r2(xs.reduce((a, s) => a + s.lines[0].price, 0) / xs.length) : null; };
@@ -92,7 +92,7 @@ export function buildMoneyHistory(d: MoneyTarget, now = Date.now()) {
     if (base) { ns++; sp.push({ id: `sp-${ns}`, entityId: base.entityId, productId: 'p-a300', warehouseId: 'w-juba', price: r2(base.price * 1.04), currency: 'USD', from: ymd(today - 10 * DAY), note: 'Juba: higher transport cost', byUserId: 'u-daniel', at: iso(today - 11 * DAY + 9 * H) }); } }
   d.sellingPrices = sp;
 
-  // ---- running stock per company × warehouse × product (sales are already in the moves) — keeps every new move inside stock --
+  // ---- running stock per company × warehouse × product (sales are already in the moves), keeps every new move inside stock --
   const balanceAfter = (e: string, w: string, p: string, t: number) => {
     let run = 0, min = Infinity;
     const ev: { at: number; q: number }[] = [];
@@ -174,10 +174,10 @@ export function buildMoneyHistory(d: MoneyTarget, now = Date.now()) {
     orders.push(o);
     if (state !== 'open') ship(o, t + DAY + 3 * H, truck[0], truck[1], state);
   };
-  plan(today - 62 * DAY + 9 * H, 'e-btw', [['p-a300', 600], ['p-b500', 300]], 'Juba short of Tusker cans — top-up from Gisenyi', RX_TRUCK, 'delivered');
+  plan(today - 62 * DAY + 9 * H, 'e-btw', [['p-a300', 600], ['p-b500', 300]], 'Juba short of Tusker cans, top-up from Gisenyi', RX_TRUCK, 'delivered');
   plan(today - 27 * DAY + 9 * H, 'e-btw', [['p-a300', 800]], 'Goods transfer before the Juba price change', RX_TRUCK, 'delivered');
-  plan(today - 3 * DAY + 8 * H, 'e-nud', [['p-c200', 400]], 'Juba trial order — Nihna Brand C (Konyo Konyo Traders)', RX_TRUCK, 'transit');
-  plan(today - 0.3 * DAY, 'e-kivu', [['p-e330', 350]], 'Juba trial order — Kivu lager; load when a truck is free', ['', ''], 'open');
+  plan(today - 3 * DAY + 8 * H, 'e-nud', [['p-c200', 400]], 'Juba trial order, Nihna Brand C (Konyo Konyo Traders)', RX_TRUCK, 'transit');
+  plan(today - 0.3 * DAY, 'e-kivu', [['p-e330', 350]], 'Juba trial order, Kivu lager; load when a truck is free', ['', ''], 'open');
   d.reexports = orders;
   return { expenses: expenses.length, sellingPrices: sp.length, reexports: orders.length };
 }

@@ -32,7 +32,7 @@ const TRUCKS_OF: Record<string, [string, string][]> = { // [truck, driver] pools
 };
 const TRANSFER: [string, string] = ['t8', 'd5'];
 const RECEIVER: Record<string, string> = { 'w-kgl': 'Asie Gisenyi – J. Uwase', 'w-goma': 'Asie Goma – P. Bahati', 'w-juba': 'Yonas Juba – M. Deng' };
-const ISSUE_REASONS = ['Breakdown — gearbox', 'Clearing documents pending (C&F agent)', 'Weighbridge queue', 'Police check', 'Road closure after heavy rain', 'Tyre burst'];
+const ISSUE_REASONS = ['Breakdown, gearbox', 'Clearing documents pending (C&F agent)', 'Weighbridge queue', 'Police check', 'Road closure after heavy rain', 'Tyre burst'];
 
 interface Order { idx: number; wh: string; pid: string; supplierId: string; chain: string[]; truck: [string, string]; capacity: number }
 
@@ -128,7 +128,7 @@ export function buildHistory(d: HistoryTarget, now = Date.now()) {
     const entityId = ENTITY_OF[o0.supplierId];
     const ref = nextRef(entityId, year);
     const month = new Date(dateT).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
-    // Kabonge raises BTW–KBL, Nihna–UBL and Kivu–SBL; Nihna–GBI is not his (to confirm, Q2) — a director raised those.
+    // Kabonge raises BTW–KBL, Nihna–UBL and Kivu–SBL; Nihna–GBI is not his (to confirm, Q2), a director raised those.
     const raiser = o0.supplierId === 's-gbi' ? seed.DIRECTOR_ID : seed.PLANNER_ID;
     const approver = nPlan % 2 ? 'u-daniel' : 'u-michael';
     const plan: Plan = {

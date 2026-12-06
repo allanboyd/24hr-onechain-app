@@ -1,4 +1,4 @@
-// Demo: one 3-month cycle per company (docs/07 §F). An active period plan (a suggestion — plans gate nothing) (monthly split, even) covers the month
+// Demo: one 3-month cycle per company (docs/07 §F). An active period plan (a suggestion, plans gate nothing) (monthly split, even) covers the month
 // two months back through the current month; the orders already in the demo are linked to it in date order, so the
 // marks show what the planner saw at the time: BTW's Order No. 2 went over plan, NUD's GBI malt order was unplanned
 // and its October order (awaiting the director) is over plan, each with its reason. Kivu is on plan; its draft
@@ -86,7 +86,7 @@ export function buildPeriodPlans(d: PeriodTarget, now = Date.now()) {
     });
   }
 
-  // Stamp the links and marks in date order — as the planner saw them when each order was raised.
+  // Stamp the links and marks in date order, as the planner saw them when each order was raised.
   const done: Plan[] = [];
   for (const p of [...d.plans].filter((x) => x.date >= from && x.date <= to).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
     let linked = R.applyPlanLinks(p, out, done, destOf);

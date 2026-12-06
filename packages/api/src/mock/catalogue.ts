@@ -1,7 +1,7 @@
-// GENERATED from docs/inspiration/Source.xlsx ("BTW Global – DR Congo price list", 131 SKUs) — see docs/08 §1.
+// GENERATED from docs/inspiration/Source.xlsx ("BTW Global – DR Congo price list", 131 SKUs), see docs/08 §1.
 // Regenerate: python3 packages/api/scripts/gen_catalogue.py docs/inspiration/Source.xlsx packages/api/src/mock/catalogue.ts
 // packConfirmed=false → the sheet gives no pack; units/size are assumptions shown as "to confirm".
-// price = DEMO placeholder by category and pack (the sheet has no prices) — to confirm with the client.
+// price = DEMO placeholder by category and pack (the sheet has no prices), to confirm with the client.
 export interface CatalogueRow { no: number; source: "KBL" | "GBI" | "SBL" | "UBL"; name: string; brand: string; pack: string; units: number; sizeMl: number; supplierId: string; category: "spirits" | "beer" | "wine" | "rtd"; packConfirmed: boolean; price: number }
 export const CATALOGUE: CatalogueRow[] = [
   {"no": 1, "source": "KBL", "name": "Gordon's Gin (12 X 1 L)", "brand": "Gordon's Gin", "pack": "12 x 1 L", "units": 12, "sizeMl": 1000, "supplierId": "s-kbl", "category": "spirits", "packConfirmed": true, "price": 144.0},
