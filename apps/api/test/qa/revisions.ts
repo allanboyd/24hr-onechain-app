@@ -84,7 +84,7 @@ export async function revisionsSuite(env: Env) {
   const confirm = (ld: any, loadedQty: Record<string, number>, alternatives?: unknown[]) => c.req('POST', `/loadings/${ld.id}/confirm`, { token: T.joel, body: { truckId: truck.id, driverId: 'd3', loadedQty, agreedTransport: 700, documents: ['dn.jpg'], ...(alternatives ? { alternatives } : {}) } });
   await payPo(c, T.dir, 'e-btw', poId);
   r = await confirm(t1, { [a300]: 1300 });
-  ok(r.status === 422 && /Over the 10% loading allowance — ask the planner to change the PO/.test(r.body.title), 'over the ±10 % allowance refused with a clear message', r.body);
+  ok(r.status === 422 && /Over the 10% loading allowance. Ask the planner to change the PO/.test(r.body.title), 'over the ±10 % allowance refused with a clear message', r.body);
   r = await confirm(t1, { [a300]: 0, [t1.lines[1].planLineId]: 700 });
   ok(r.status === 422 && /Below the 10% loading allowance/.test(r.body.title), 'too far under the order refused too', r.body);
   r = await confirm(t3, {}, [{ productId: foreign.id, qty: 50 }]);

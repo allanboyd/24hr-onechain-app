@@ -20,7 +20,7 @@
 {#if !keys.length}
   <div class="card empty"><h2>Nothing to show for your role</h2><p class="small">Use the menu to open your work.</p></div>
 {:else}
-  <Filters bind:filter {options} money={director} />
+  <Filters bind:filter {options} selects money={director} />
   {#if panelKeys.length}<Board keys={panelKeys} {filter} onload={(r) => (options = r.options)} />{/if}
   {#if analysisKeys.length}{#await import('./Analysis.svelte') then An}<An.default keys={analysisKeys} {filter} {user} />{/await}{/if}
 {/if}

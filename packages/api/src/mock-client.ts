@@ -85,7 +85,7 @@ const mockConfig: AppConfig = structuredClone(R.defaultConfig);
 try { const raw = localStorage.getItem('btw-config'); if (raw) { const c = JSON.parse(raw); for (const k of ['approvals', 'loading', 'fees', 'costs'] as const) Object.assign(mockConfig[k]!, c[k] ?? {}); } } catch { /* ignore */ }
 
 /** V3-41: the maximum cases per truck (0 = no limit). */
-const maxTruck = () => Number(m.db.moneySettings?.maxTruckCases) || 0;
+const maxTruck = () => Number(m.db.moneySettings?.maxTruckCases ?? R.defaultMoneySettings.maxTruckCases) || 0;
 
 // ---- Reference / master data (MD-*) ---------------------------------------
 export function ref() {

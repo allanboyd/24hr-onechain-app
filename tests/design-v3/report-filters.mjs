@@ -1,0 +1,12 @@
+import { chromium } from 'playwright';
+const [out] = process.argv.slice(2); const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.on('pageerror', (e) => console.log('ERR', e.message));
+await p.goto('http://localhost:5274/'); await p.waitForTimeout(1200); await p.locator('input:not([type=password])').first().fill('michael'); await p.locator('input[type=password]').first().fill('demo1234'); await p.locator('input[type=password]').first().press('Enter'); await p.locator('aside nav a').first().waitFor({ timeout: 20000 });
+await p.goto('http://localhost:5274/#/management/overview'); await p.waitForTimeout(5000);
+await p.getByLabel('Period').first().selectOption('7'); await p.waitForTimeout(1500); console.log('report period now:', p.url().split('#')[1]);
+await p.screenshot({ path: `${out}/reports-filters.png`, clip: { x: 248, y: 90, width: 1192, height: 330 } });
+await p.goto('http://localhost:5274/#/dashboards/fleet'); await p.waitForTimeout(4000); await p.screenshot({ path: `${out}/reports-filters-2.png`, clip: { x: 248, y: 90, width: 1192, height: 330 } });
+const d = await b.newPage({ viewport: { width: 1440, height: 900 } });
+await d.goto('http://localhost:5275/'); await d.waitForTimeout(1500); await d.getByRole('button', { name: 'Sign in to the web as Daniel' }).first().click(); await d.locator('aside nav a').first().waitFor();
+await d.goto('http://localhost:5275/#/system/thresholds'); await d.waitForTimeout(1500); console.log('setting starts at:', await d.getByLabel('Maximum cases per truck').inputValue());
+await b.close();

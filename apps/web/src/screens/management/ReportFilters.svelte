@@ -17,27 +17,24 @@
   const warehouses = $derived(ref().warehouses);
 </script>
 
-<div class="ctl card">
-  <div class="sel-seg" role="group" aria-label="Warehouse">
-    <button type="button" aria-pressed={!f.values.wh} onclick={() => f.set('wh', '')}>Combined</button>
-    {#each warehouses as x (x.id)}<button type="button" aria-pressed={f.values.wh === x.id} onclick={() => f.set('wh', x.id)}>{destinationLabel(x.id)}</button>{/each}
-  </div>
-  <div class="sel-seg" role="group" aria-label="Period">
-    {#each periods as c (c.key)}<button type="button" aria-pressed={f.values.p === c.key} onclick={() => f.set('p', c.key)}>{c.label}</button>{/each}
-  </div>
+<!-- V3-42: drop-down lists on an even grid, the same as the filter bar on Home -->
+<div class="ctl card" role="group" aria-label="Report filters">
+  <label>Warehouse
+    <select class="select" value={f.values.wh} onchange={(e) => f.set('wh', e.currentTarget.value)}><option value="">All warehouses</option>{#each warehouses as x (x.id)}<option value={x.id}>{destinationLabel(x.id)}</option>{/each}</select>
+  </label>
+  <label>Period
+    <select class="select" value={f.values.p} onchange={(e) => f.set('p', e.currentTarget.value)}>{#each periods as c (c.key)}<option value={c.key}>{c.key === 'custom' ? 'Custom dates' : c.label}</option>{/each}</select>
+  </label>
   {#if f.values.p === 'custom'}
-    <label class="dt">From <input class="select" type="date" value={f.values.from} max={f.values.to || undefined} onchange={(e) => f.set('from', e.currentTarget.value)} /></label>
-    <label class="dt">To <input class="select" type="date" value={f.values.to} min={f.values.from || undefined} onchange={(e) => f.set('to', e.currentTarget.value)} /></label>
+    <label>From <input class="select" type="date" value={f.values.from} max={f.values.to || undefined} onchange={(e) => f.set('from', e.currentTarget.value)} /></label>
+    <label>To <input class="select" type="date" value={f.values.to} min={f.values.from || undefined} onchange={(e) => f.set('to', e.currentTarget.value)} /></label>
   {/if}
 </div>
 
 <style>
   input[type='date'].select { background-image: none; padding-right: 8px; }
-  .dt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); } .dt input { width: auto; height: 32px; }
-  .ctl { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; padding: var(--space-3); position: sticky; top: 68px; z-index: 5; }
-  /* V3-6: on a narrow screen each row scrolls inside itself, the page never gets wider than the phone */
-  .ctl > .sel-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .ctl > .sel-seg::-webkit-scrollbar { display: none; }
-  .ctl > .sel-seg > :global(*) { flex: none; }
+  .ctl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; align-items: end; padding: var(--space-3) var(--space-4); position: sticky; top: 68px; z-index: 5; }
+  .ctl label { display: flex; flex-direction: column; justify-content: space-between; gap: 2px; min-width: 0; height: 48px; font-size: 11px; font-weight: 600; color: var(--text-muted); line-height: 1.2; }
+  .ctl .select { width: 100%; min-width: 0; height: 32px; }
   @media (max-width: 900px) { .ctl { top: 60px; } }
 </style>

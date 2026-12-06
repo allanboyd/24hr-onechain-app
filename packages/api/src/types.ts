@@ -210,7 +210,7 @@ export interface MySecretInput { current: string; password?: string; pin?: strin
 export interface MoneySettings {
   /** Advance payments to suppliers wait for a director's approval. Off by default (26 Nov): the advance counts at once. */
   advanceApproval: boolean;
-  /** V3-41: the most cases one truck may carry on a purchase order or at loading. 0 = no limit (the default). */
+  /** V3-41: the most cases one truck may carry on a purchase order or at loading. 0 = no limit; 5,000 until changed. */
   maxTruckCases: number;
 }
 /** V3-12: how a director hears about money records. In-app always; email and SMS when they turn them on. */

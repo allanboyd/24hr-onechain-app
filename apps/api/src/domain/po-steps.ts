@@ -1,6 +1,7 @@
 // V3-23: whether the trucks of an order may be loaded, read in the caller's transaction (the base order of the chain decides).
 import { eq, inArray, or } from 'drizzle-orm';
 import { loadBlock, poMoney } from '@btw/api/money';
+import { defaultMoneySettings } from '@btw/api/rules';
 import type { ExpectedDays, SupplierEntry } from '@btw/api/types';
 import { db, schema as t } from '../db/client';
 import type { Tx } from '../db/client';
@@ -34,5 +35,5 @@ export async function expectedDays(q: Q = db): Promise<ExpectedDays> {
 /** V3-41: the maximum cases per truck (Settings & alerts → Thresholds); 0 = no limit. */
 export async function maxTruckCases(): Promise<number> {
   const [r] = await db.select().from(t.settings).where(eq(t.settings.key, 'money'));
-  return Number((r?.value as { maxTruckCases?: number } | undefined)?.maxTruckCases) || 0;
+  return Number((r?.value as { maxTruckCases?: number } | undefined)?.maxTruckCases ?? defaultMoneySettings.maxTruckCases) || 0;
 }
