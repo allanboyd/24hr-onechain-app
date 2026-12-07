@@ -104,7 +104,7 @@ hr.sep { border: 0; border-top: 1px solid var(--border); margin: var(--space-4) 
 /* a flush card that is also the table scroller: scroll, and keep absolutely positioned cell content inside it */
 .card.flush.table-wrap { overflow-x: auto; position: relative; }
 .table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
-.table th { background: var(--surface-sunken); text-align: left; padding: var(--space-2) var(--space-3); font-family: var(--ff-display); font-size: var(--fs-overline); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; border-bottom: 1px solid var(--border); }
+.table th { background: var(--surface); text-align: left; padding: var(--space-2) var(--space-3); font-family: var(--ff-display); font-size: var(--fs-overline); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--text); white-space: nowrap; border-bottom: 1px solid var(--border); }
 .table th.num { text-align: right; }
 .table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); height: 44px; vertical-align: middle; }
 .table tbody tr:hover td { background: var(--primary-subtle); }

@@ -445,7 +445,7 @@
   .dt-table thead th { position: sticky; top: 0; z-index: 2; }
   .dt-table th.center, .dt-table td.center { text-align: center; }
   .dt-table th.sticky, .dt-table td.sticky { position: sticky; left: 0; z-index: 1; background: var(--surface); }
-  .dt-table th.sticky { z-index: 4; background: var(--surface-sunken); }
+  .dt-table th.sticky { z-index: 4; background: var(--surface); }
   .fade-l .dt-table .sticky { box-shadow: 6px 0 8px -6px rgb(0 0 0 / .25); }
   .dt-table tbody tr:hover td.sticky { background: var(--primary-subtle); }
   .dt-table tbody tr.on td.sticky { background: var(--sel-bg); }

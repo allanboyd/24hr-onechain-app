@@ -177,8 +177,6 @@
 
 <style>
   :global(.nowrap) { white-space: nowrap; }
-  /* V3-43: the purchase orders table header on white, like its rows */
-  :global(.dt[aria-label='Purchase orders'] .table th) { background: var(--surface); }
   .acts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
   .acts .icon { width: 32px; padding: 0; justify-content: center; } .acts .danger { color: var(--danger); }
   .error { color: var(--danger); margin: 0; }
