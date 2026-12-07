@@ -50,10 +50,10 @@
 
 {#if key === 'agreed-vs-actual'}
   <StatRow label="Agreed against actual" items={[
-    { label: 'Trips', value: n0((d.rows ?? []).length), sub: 'In this list', href: '#/transport-costs' },
-    { label: 'Over agreed', value: n0((d.rows ?? []).filter((x: any) => (x.variance ?? 0) > 0).length), sub: 'Actual is higher', href: '#/transport-costs' },
-    { label: 'No agreed price', value: n0((d.rows ?? []).filter((x: any) => x.agreed == null).length), sub: 'Not recorded', href: '#/transport-costs' },
-    { label: `Over by (${C})`, value: compact(cv((d.rows ?? []).reduce((a: number, x: any) => a + Math.max(0, x.variance ?? 0), 0))), sub: 'Sum of the overs', href: '#/transport-costs' },
+    { label: 'Trips', value: n0((d.rows ?? []).length), sub: 'In this list', href: '#/trucks?tab=costs' },
+    { label: 'Over agreed', value: n0((d.rows ?? []).filter((x: any) => (x.variance ?? 0) > 0).length), sub: 'Actual is higher', href: '#/trucks?tab=costs' },
+    { label: 'No agreed price', value: n0((d.rows ?? []).filter((x: any) => x.agreed == null).length), sub: 'Not recorded', href: '#/trucks?tab=costs' },
+    { label: `Over by (${C})`, value: compact(cv((d.rows ?? []).reduce((a: number, x: any) => a + Math.max(0, x.variance ?? 0), 0))), sub: 'Sum of the overs', href: '#/trucks?tab=costs' },
   ]} />
   <DashboardPanel span={span ?? 1} subtitle="per truck · variance red when over" decision="Ask the provider about every trip over the agreed price." {...fr} title={r.title} rows={() => [['Shipment', 'Truck', 'Provider', `Agreed (${C})`, `Actual (${C})`, `Variance (${C})`], ...(d.rows ?? []).map((x: any) => [x.ref, x.truck, x.provider, x.agreed == null ? 'Not recorded' : cvRow(x.agreed), cvRow(x.actual), cvRow(x.variance)])]} filename="agreed-vs-actual" {drill}>
     <GroupedBars label="Agreed and actual transport cost per truck" categories={recent.map((x: any) => x.truck)} series={[{ name: 'Agreed', values: recent.map((x: any) => x.agreed), ink: 'allowed' }, { name: 'Actual', values: recent.map((x: any) => x.actual), ink: 'navy' }]} format={money} unit={C} tolerance={0.05} height={240} gaps={false} />
@@ -61,13 +61,13 @@
 {:else if key === 'fee-payments'}
   <DashboardPanel span={span ?? 1} subtitle="against document references" decision="Pay or query the oldest unpaid balances first." {...fr} title={r.title} rows={() => [['Shipment', 'Truck', 'Provider', 'Loaded', 'Age (days)', `Agreed (${C})`, `Paid (${C})`, `Balance (${C})`, 'Status', 'Flag', 'References'], ...(d.rows ?? []).map((x: any) => [x.ref, x.truck, x.provider, x.loadedAt ?? '', x.ageDays, x.agreed == null ? 'Not recorded' : cvRow(x.agreed), cvRow(x.paid), cvRow(x.balance), x.status, x.flag, x.references.join(' ')])]} filename="transport-fee-payments" {drill}>
     <div class="chips">{#each Object.entries(d.counts ?? {}) as [s, n]}<StatusBadge status={feeTone(s)} label="{s}: {n}" />{/each}<span class="small">Open balance <b>{money(d.balance)}</b></span></div>
-    <DataTable plain label="Transport fee payments" rows={fees.slice(0, 6)} columns={feeCols} rowKey={(x) => String(fees.indexOf(x))} onrowclick={(x) => go(`#/transport-costs?q=${encodeURIComponent(x.ref)}`)} maxHeight="320px">
+    <DataTable plain label="Transport fee payments" rows={fees.slice(0, 6)} columns={feeCols} rowKey={(x) => String(fees.indexOf(x))} onrowclick={(x) => go(`#/trucks?tab=costs&q=${encodeURIComponent(x.ref)}`)} maxHeight="320px">
       {#snippet empty()}<p class="caption">{q ? `No fee matches “${q}”.` : 'No fee payments.'}</p>{/snippet}
     </DataTable>
   </DashboardPanel>
 {:else if key === 'unpaid-fees'}
   <DashboardPanel span={span ?? 1} subtitle="open balance by provider and age" decision="Clear the red band before it ages further." {...fr} title="Unpaid by age" rows={() => [['Provider', ...(d.bands ?? []).map((b: any) => `${b.name} (${C})`)], ...(d.providers ?? []).map((p: string, i: number) => [p, ...d.bands.map((b: any) => cvRow(b.values[i]))])]} filename="unpaid-fees-ageing" {drill}>
-    <AgeingBars label="Unpaid transport fees by provider and age" entities={d.providers ?? []} bands={d.bands ?? []} tones={['good', 'warn', 'bad']} format={money} onselect={() => go('#/transport-costs')} />
+    <AgeingBars label="Unpaid transport fees by provider and age" entities={d.providers ?? []} bands={d.bands ?? []} tones={['good', 'warn', 'bad']} format={money} onselect={() => go('#/trucks?tab=costs')} />
     <p class="caption">Total open {money(d.total)}.</p>
   </DashboardPanel>
   <DashboardPanel span={1} subtitle="largest open balances" decision="Pay the largest balance first." {...fr} title="Top unpaid balances" rows={() => [['Provider', `Balance (${C})`], ...providerTotals.map((x: { label: string; value: number }) => [x.label, cvRow(x.value)])]} filename="top-unpaid-balances" empty={!providerTotals.length}>

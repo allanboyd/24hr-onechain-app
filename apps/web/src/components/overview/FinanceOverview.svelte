@@ -33,7 +33,7 @@
     <BarChart label="Trip expenses by month and type" stacked labels={false} categories={months.map(([m]) => monthLabel(m))} series={KINDS.map((k, i) => ({ name: k, slot: i, values: months.map(([, ts]) => kindSum(ts, k)) }))} format={usd} />
   </ChartCard>
   <ChartCard title="Payments awaiting approval" subtitle="above the director threshold, USD" rows={() => [['Shipment', 'Truck', 'Pending (USD)'], ...pendingBy.map((x) => [x.ref, x.reg, x.v])]}>
-    {#if pendingBy.length}<BarChart label="Pending payments by trip" horizontal categories={pendingBy.map((x) => `${x.ref} · ${x.reg}`)} series={[{ name: 'Pending', values: pendingBy.map((x) => x.v), slot: 1 }]} format={usd} onselect={() => drill('/transport-costs', { tab: 'trips' })} />
+    {#if pendingBy.length}<BarChart label="Pending payments by trip" horizontal categories={pendingBy.map((x) => `${x.ref} · ${x.reg}`)} series={[{ name: 'Pending', values: pendingBy.map((x) => x.v), slot: 1 }]} format={usd} onselect={() => drill('/trucks', { tab: 'costs', by: 'trips' })} />
     {:else}<p class="empty small">No payments waiting for approval.</p>{/if}
   </ChartCard>
 </div>

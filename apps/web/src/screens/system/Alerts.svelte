@@ -36,7 +36,7 @@
     Delay: 'Fleet', 'No update': 'Fleet', 'Not acknowledged': 'Deliveries', 'Shortage / damage': 'Deliveries', 'Unpaid fee': 'Fees',
     'Agreed price missing': 'Fees', 'Order waiting': 'Loading', 'Low stock': 'Warehouse', 'No expenses': 'Warehouse',
   };
-  const AREA_OF_LINK: [RegExp, string][] = [[/^#\/(pos|period-plans|plans)/, 'Purchasing'], [/^#\/trucks/, 'Loading'], [/^#\/shipments/, 'Fleet'],
+  const AREA_OF_LINK: [RegExp, string][] = [[/^#\/(pos|period-plans|plans)/, 'Purchasing'], [/^#\/trucks\?(.*&)?tab=costs/, 'Fees'], [/^#\/trucks/, 'Loading'], [/^#\/shipments/, 'Fleet'],
     [/^#\/transport-costs/, 'Fees'], [/^#\/(stock|warehouse-expenses|re-exports)/, 'Warehouse'], [/^#\/sales/, 'Sales'], [/^#\/management/, 'Management']];
   const areaOfLink = (link?: string) => AREA_OF_LINK.find(([re]) => link && re.test(link))?.[1] ?? 'General';
   const w = watch(async () => {
