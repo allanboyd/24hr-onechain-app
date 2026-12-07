@@ -21,9 +21,9 @@
   import { processRows, isActive, isRange, type Cell, type Column, type SortState, type Filters, type FilterValue, type RangeValue } from './datatable';
 
   let {
-    rows, columns, rowKey, onrowclick, selected = null, rowClass, initialSort, pageSize = 25, density: initialDensity = 'comfortable',
+    rows, columns, rowKey, onrowclick, selected = null, rowClass, initialSort, pageSize: pageSizeIn = 25, density: initialDensity = 'comfortable',
     id = '', label, caption = '', noun = 'rows', loading = false, empty, emptyTitle = '', emptyHint = '', onclear,
-    filename = '', maxHeight = '', cardsBelow = 640, card, totalLabel = 'Total', tools = true, toolbar,
+    filename = '', maxHeight = '', cardsBelow: cardsBelowIn = 640, card, totalLabel = 'Total', tools: toolsIn = true, toolbar, plain = false,
     searchable = false, searchPlaceholder = 'Search', searchExtra, search = $bindable(''), filters = $bindable({}), shown = $bindable(0),
   }: {
     /** null = still loading (skeleton rows) */
@@ -76,7 +76,12 @@
     filters?: Filters;
     /** V3-8: number of rows after search + filters (bind it to show "12 of 140" elsewhere) */
     shown?: number;
+    /** V3-43: a small table inside a card or report (no tool row, no "Showing" line, no pages, no phone cards) */
+    plain?: boolean;
   } = $props();
+  const pageSize = $derived(plain ? 1e9 : pageSizeIn);
+  const tools = $derived(plain ? false : toolsIn);
+  const cardsBelow = $derived(plain ? 0 : cardsBelowIn);
 
   // ---- per-person preferences (density, hidden columns) ----
   const PREF = untrack(() => (id ? `btw.table.${id}` : ''));
@@ -374,7 +379,7 @@
     </div>
   {/if}
 
-  {#if !busy && total > 0}
+  {#if !busy && total > 0 && !plain}
     <div class="dt-foot">
       <span class="caption" aria-live="polite">Showing {fmtN(start + 1)}–{fmtN(end)} of {fmtN(total)} {noun}{#if total !== (rows?.length ?? 0)}{' '}(from {fmtN(rows?.length ?? 0)}){/if}</span>
       <span class="dt-pager">
