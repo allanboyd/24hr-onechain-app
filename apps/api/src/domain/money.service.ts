@@ -1,6 +1,7 @@
 // docs/14 (workstream B) — warehouse expenses, warehouse inventory recording, re-export orders, selling prices, transport
 // fees and the combined performance report. The rules and the math are the shared ones (@btw/api/money, /performance),
 // so the server and the in-browser mock give the same answers.
+import { lowSnap, notifyLowStock } from './low-stock';
 import { fullAccess, sellsOwnOnly } from '@btw/api/rules';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -133,6 +134,8 @@ export class MoneyService {
     return db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'stock:' + w.id}))`);
       const held = await this.held(tx, entityId, w.id, input.productId);
+      const keys = [{ entityId, warehouseId: w.id, productId: input.productId }];
+      const before = await lowSnap(tx, keys); // V3-46 (RC-3)
       const mv = M.adjustmentMove(input, held);
       if (held + mv.effect < 0) fail(`Only ${held} cases held — you cannot take out ${-mv.effect}`);
       const at = iso();
@@ -140,6 +143,7 @@ export class MoneyService {
       const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim() : null;
       await tx.insert(t.stockMoves).values({ entityId, warehouseId: w.id, productId: input.productId, kind: mv.kind, qty: mv.qty, at, ref, reason: mv.reason, note, byUserId: p.id });
       auditNote({ recordType: 'stock', recordId: `${w.id}/${input.productId}`, entityId, summary: `${mv.reason}: ${mv.effect >= 0 ? '+' : ''}${mv.effect} ${product!.brand}`, before: { held }, after: { held: held + mv.effect } });
+      if (mv.effect < 0) await notifyLowStock(tx, this.notify, this.ref, keys, before);
       return { entityId, warehouseId: w.id, productId: input.productId, kind: input.kind, qty: mv.effect, counted: input.kind === 'count' ? input.counted ?? null : null, reason: mv.reason, note, at, byUserId: p.id, ref };
     });
   }

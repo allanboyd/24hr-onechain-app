@@ -5,6 +5,7 @@
   //   Costs  - the one place for transport money (was also the Transport costs page)  'finance', 'transport-fees' or 'truck-expenses'
   //   Providers & trucks - only for someone who cannot open Master data
   // Who sees which tab is rules.truckDeskTabs (tested); a finance-only role opens on Costs alone, a loader on Queues alone.
+  import { isDirector } from '@btw/api/access';
   import { finance, loading, ref, shipments, type Shipment, type TransportFeeRow, type User, type WaitingEntry } from '@btw/api';
   import { truckDeskTabs, transportMoney } from '@btw/api/rules';
   import { canRecordPayment } from '@btw/api/access';
@@ -150,6 +151,8 @@
 <TruckDrawer bind:open={drawerOpen} {sel} {ships} trips={m.trips ? trips : null} money={m.record} onagreed={(id) => money?.openAgreed(id)} onqueue={(lp) => setTab('queues', { lp })}
   oncosts={seesMoney ? (reg) => setTab('costs', { by: 'truck', q: reg }) : undefined}>
   {#snippet actions()}
+    <!-- V3-46 (RC-1): directors receive an arrived truck on a computer (the shipment page opens Receive goods) -->
+    {#if sel?.state === 'Arrived' && sel.shipmentId && isDirector(user)}<a class="btn btn-primary" href="#/shipments/{sel.shipmentId}?receive=1" onclick={() => (drawerOpen = false)}>Receive goods</a>{/if}
     {#if m.record && sel && (trips ?? []).some((t) => t.shipment.legs[0]?.truckId === sel!.truck.id)}
       {@const truckId = sel.truck.id}
       <ActionInCompany label="Record costs" what="truck" variant="secondary" icon={false} feature="truck-expenses" href={inGroup ? intentHref('trip-expense', { tab, truck: truckId }) : undefined} onclick={() => money?.openCost(truckId)} />

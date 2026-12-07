@@ -11,6 +11,7 @@
   import SlideToConfirm from './SlideToConfirm.svelte';
   import CheckCircle from '@lucide/svelte/icons/circle-check';
   import { ACK_REASONS } from '@btw/api/money';
+  import { ackProblems } from '@btw/api/rules';
   // docs/14 B-08: a reason for every short / damaged line (feeds the delivery-loss Pareto)
   type Line = { productId: string; expected: number; received: number; damaged: number; remarks: string; reason?: string };
   let { entityId, leg, user, isFinal, onsubmit, onclose }: { entityId?: string; leg: Leg; user: User; isFinal: boolean; onsubmit: (d: { lines: Line[]; receiverName: string; signature: string; photos: string[] }) => Promise<void>; onclose: () => void } = $props();
@@ -25,7 +26,8 @@
   const expected = $derived(lines.reduce((a, l) => a + l.expected, 0));
   const good = $derived(lines.reduce((a, l) => a + l.received - l.damaged, 0));
   const issue = $derived(lines.some((l) => l.received !== l.expected || l.damaged > 0));
-  const missingRemark = $derived(lines.some((l) => (l.received !== l.expected || l.damaged > 0) && (!l.remarks.trim() || !l.reason)));
+  // V3-46: the same rule as the web (rules.ackProblems): reason and what happened on each short or damaged line
+  const missingRemark = $derived(ackProblems(lines).length > 0);
   function allOk() { lines.forEach((l) => { l.received = l.expected; l.damaged = 0; l.remarks = ''; l.reason = undefined; }); step = 'sign'; }
   async function confirm() {
     error = '';
@@ -60,11 +62,11 @@
       </section>
     {/each}
     <label class="field"><span>Photos of the damage</span><PhotoInput bind:names={photos} label="Add photo" /></label>
-    <button class="btn btn-primary btn-lg btn-block" disabled={missingRemark} onclick={() => (step = 'sign')}>{missingRemark ? 'Pick the reason and say what happened for each line' : 'Next'}</button>
+    <button class="btn btn-primary btn-lg btn-block" disabled={missingRemark} onclick={() => (step = 'sign')}>{ackProblems(lines)[0] ?? 'Next'}</button>
   {:else}
     <div class="summary" class:issue>
       <strong>{cases(good)} in good condition</strong>
-      <span class="caption">{issue ? `${expected - good} short or damaged — the office will get a discrepancy report` : 'Matches what was loaded'}</span>
+      <span class="caption">{issue ? `${expected - good} short or damaged: the office, the planner and the truck follow-up officer are told` : 'Matches what was loaded'}</span>
       <span class="caption">{isFinal ? 'Goes into stock now' : 'Goes into stock here · sent on later as a new shipment'}</span>
     </div>
     {#if !issue}<label class="field"><span>Photo (optional)</span><PhotoInput bind:names={photos} label="Add photo" /></label>{/if}

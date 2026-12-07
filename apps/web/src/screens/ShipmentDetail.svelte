@@ -11,7 +11,10 @@
   import { watch } from '../lib/load.svelte';
   import ErrorState from '../components/ErrorState.svelte';
   import { finance, lookup, ref, shipments, tracking, type Acknowledgement, type Leg, type Shipment, type User } from '@btw/api';
-  import { canDispatch, canSendOn, canSplitLeg, canUpdateTrip } from '@btw/api/access';
+  import { canAcknowledge, canDispatch, canSendOn, canSplitLeg, canUpdateTrip } from '@btw/api/access';
+  import { readQuery, writeQuery } from '../components/page';
+  import PackageCheck from '@lucide/svelte/icons/package-check';
+  import PackageMinus from '@lucide/svelte/icons/package-minus';
   import { can } from '../lib/features';
   import { describe } from '../lib/errors';
   import { Badge, CheckpointTimeline, fmtDateTime, fmtNum, hoursLabel, say } from '@btw/ui';
@@ -59,6 +62,18 @@
   const mayOnward = $derived(!!sh && !!sh.legs.at(-1) && canSendOn(user, r.warehouses.find((w) => w.checkpointId === sh!.legs.at(-1)!.toId)?.id ?? ''));
   const finalCp = $derived(sh ? lookup.warehouse(sh.warehouseId)?.checkpointId : undefined);
   const last = $derived(sh?.legs.at(-1));
+
+  // V3-46 (RC-1): receive on a computer: the warehouse manager of that warehouse or a director, once the truck has left
+  const receivable = (leg: Leg) => leg.status !== 'Acknowledged' && leg.status !== 'Cancelled' && leg.status !== 'Planned' && leg.status !== 'Loaded' && canAcknowledge(user, leg, myWarehouseCps);
+  const toReceive = $derived(sh?.legs.find(receivable) ?? null);
+  let receiving = $state<Leg | null>(null);
+  const ReceiveDialog = () => import('../components/ReceiveDialog.svelte');
+  // the warehouse Home's "Arrived, to sign" opens the shipment with ?receive=1
+  $effect(() => { if (toReceive && readQuery('receive') === '1') { writeQuery({ receive: '' }); receiving = toReceive; } });
+  async function received(good: number) {
+    const at = lookup.checkpoint(receiving!.toId)?.name?.split(' (')[0] ?? '';
+    receiving = null; say(`Received: ${fmtNum(good)} cases into stock at ${at}`); await w.retry();
+  }
 
   function nextAction(leg: Leg): { cp: string; kind: 'arrived' | 'departed'; label: string } | null {
     if (leg.status === 'Acknowledged' || leg.status === 'Cancelled') return null;
@@ -175,10 +190,17 @@
     <div class="row">
       <a class="btn btn-secondary" href="#/trucks?tab=costs&by=trips">Trip costs & landing cost</a>
       {#if canMoney && agreed}{#if agreed.recorded}<span class="caption">Agreed transport USD {fmtNum(agreed.usd, 2)}</span>{:else}<Badge tone="warning">Agreed price: not recorded yet</Badge><button class="btn btn-secondary" onclick={() => { apAmount = ''; apErr = ''; apDlg?.showModal(); }}>Record agreed price</button>{/if}{/if}
+      {#if toReceive}<button class="btn btn-primary" onclick={() => (receiving = toReceive)}><PackageCheck size={18} aria-hidden="true" />Receive goods</button>{/if}
       {#if canAddLeg && mayOnward}<RecordFor entityId={(sh as { entityId?: string }).entityId} cue={false}><button class="btn btn-primary" onclick={openLeg}><Plus size={16} />Send on — new shipment</button></RecordFor>{/if}
     </div>
   </div>
 
+  {#if sh.notLoaded}
+    <div class="alert warning" role="status"><PackageMinus size={18} aria-hidden="true" /><div><strong>{fmtNum(sh.notLoaded)} cases not loaded</strong>. This truck took less than its order lines; the planner was told and decides whether to order them again.</div></div>
+  {/if}
+  {#if toReceive}
+    <div class="alert info" role="status"><PackageCheck size={18} aria-hidden="true" /><div><strong>{toReceive.status === 'Arrived' ? `Arrived at ${lookup.checkpoint(toReceive.toId)?.name?.split(' (')[0]}, waiting for the receiver` : `On the way to ${lookup.checkpoint(toReceive.toId)?.name?.split(' (')[0]}`}</strong>. Count the cases and receive them here when the truck is in.</div></div>
+  {/if}
   <section class="card journey" aria-label="Journey">
     <header><h3>Journey</h3><span class="caption">{steps.length > 1 ? `${steps.length} ${chainModel() || chain.length > 1 ? 'shipments' : 'legs'} · goods are received into stock at each warehouse, the next move is a new shipment` : 'direct to the final warehouse'}</span></header>
     <ol class="steps">
@@ -269,6 +291,9 @@
     </section>
   </div>
 
+  {#if receiving}
+    {#await ReceiveDialog() then m}<m.default leg={receiving} {user} shipmentRef={sh.ref} isFinal={lookup.warehouse(sh.warehouseId)?.checkpointId === receiving.toId} ondone={received} onclose={() => (receiving = null)} />{/await}
+  {/if}
   <dialog class="sheet" bind:this={issueDlg}>
     <div class="body stack">
       <h3>Log truck issue</h3>

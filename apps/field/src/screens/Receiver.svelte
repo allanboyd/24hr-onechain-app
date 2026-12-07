@@ -43,6 +43,8 @@
   let toolRev = $state(0);
   // D-A1: Asie / Yonas home strip (to sign, on the way, stock low / over, expenses this month, re-exports) — lazy chunk.
   const glance = import('../team/warehouse/WarehouseGlance.svelte');
+  // V3-46 (RC-3): low stock warning on the Home (also in the team app, where the strip is not shown) — lazy chunk
+  const lowNote = import('../team/warehouse/LowStockNote.svelte');
   const can = (f: string) => !!user.features?.includes(f as never);
 
   // Working sets: trucks heading to my warehouses + transfer legs waiting to leave from them (DS-02).
@@ -103,6 +105,7 @@
     {#if can('warehouse-stock')}<button onclick={() => (tool = 'stock')}><ClipboardCheck size={20} />Stock count</button>{/if}
     {#if user.roles.includes('receiver') || user.roles.includes('reexport')}<button onclick={() => (tool = 'reexport')}><ArrowRightLeft size={20} />Goods transfer</button>{/if}
   </nav>
+  {#if can('warehouse-stock')}{#await lowNote then m}<m.default {user} rev={toolRev} onopen={() => (tool = 'stock')} />{/await}{/if}
   {#if incomingAll && !shell}
     {#await glance then m}<m.default {user} {incoming} rev={toolRev} onreceive={(v: Item) => (receiving = v)} ontool={(t: keyof typeof TOOLS) => (tool = t)} />{/await}
   {/if}

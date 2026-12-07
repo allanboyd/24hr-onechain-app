@@ -222,7 +222,9 @@ export async function saveTruck(c: Ctx, id: ID | null, input: Partial<TruckInput
     const v = { providerId: cur?.providerId, reg: cur?.reg, trailer: cur?.trailer ?? '', capacityCases: cur?.capacityCases, defaultDriverId: cur?.defaultDriverId ?? null, active: cur?.active ?? true, note: cur?.note ?? null, documents: cur?.documents ?? [], ...input } as Partial<TruckInput>;
     const errs = R.validateTruck(v, { providers: m.db.providers, trucks: m.db.trucks, drivers: m.db.drivers }, id); if (errs.length) throw c.httpErr(errs.join('; '), 422);
     if (cur && v.active === false && cur.active !== false && m.db.waiting.some((w) => w.truckId === cur.id && w.status === 'Waiting')) throw c.httpErr(`${cur.reg} is in a loading queue, remove it from the queue first`, 409);
-    const x: Truck = { ...(cur ?? {}), id: cur?.id ?? m.uid('t'), providerId: v.providerId!, reg: R.normReg(v.reg), trailer: (v.trailer ?? '').trim().toUpperCase(), capacityCases: v.capacityCases!, active: v.active !== false, note: v.note ?? null, documents: (v.documents ?? []).map((d) => ({ id: d.id || m.uid('doc'), kind: d.kind ?? 'photo', name: d.name })) };
+    { const e = R.truckOverrideError(input, cur ?? null, c.current?.roles ?? []); if (e) throw c.httpErr(e.error, e.status); } // V3-46 (TF-1)
+    const x: Truck = { ...(cur ?? {}), id: cur?.id ?? m.uid('t'), providerId: v.providerId!, reg: R.normReg(v.reg), trailer: (v.trailer ?? '').trim().toUpperCase(), capacityCases: v.capacityCases!, active: v.active !== false, note: v.note ?? null, documents: (v.documents ?? []).map((d) => ({ id: d.id || m.uid('doc'), kind: d.kind ?? 'photo', name: d.name })),
+      minCases: R.truckOverride(input.minCases, cur?.minCases), maxCases: R.truckOverride(input.maxCases, cur?.maxCases) };
     if (v.defaultDriverId) x.defaultDriverId = v.defaultDriverId; else delete x.defaultDriverId;
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/trucks${cur ? `/${cur.id}` : ''}`, { recordType: 'truck', recordId: x.id, summary: x.reg, before: cur ? { ...cur } : null, after: x });
     if (cur) Object.assign(cur, x); else m.db.trucks.push(x);

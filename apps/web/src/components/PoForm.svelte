@@ -52,9 +52,10 @@
   const canEdit = $derived(user.roles.some((x) => x === "planner" || x === "director" || x === "admin"));
 
   let maxCases = $state(0); // V3-41: the most cases a truck may carry (0 = no limit)
+  let minCases = $state(0); // V3-46 (TF-1): the fewest, so the load does not move (0 = none)
   async function load() {
     try {
-      settings.money().then((x) => (maxCases = x.maxTruckCases || 0)).catch(() => {});
+      settings.money().then((x) => { maxCases = x.maxTruckCases || 0; minCases = x.minTruckCases || 0; }).catch(() => {});
       if (editing) {
         const d = await pos.get(poId!);
         const eff = d && d.effectiveId !== d.po.id ? await pos.get(d.effectiveId) : d; // always edit the version in force
@@ -105,7 +106,7 @@
     if (!form.title.trim()) out.push('Add a title, e.g. “October ’26 Order”.');
     if (!form.lines.length) out.push('Add at least one truck.');
     if (form.lines.some((l) => !(Number(l.qty) > 0))) out.push('Every line needs a quantity above zero.');
-    { const e = truckCasesError(form.lines, maxCases, editing ? original : undefined); if (e) out.push(`${e}.`); }
+    { const e = truckCasesError(form.lines, maxCases, editing ? original : undefined, minCases); if (e) out.push(...e.split('; ').map((x) => `${x}.`)); }
     for (const l of form.lines) { const got = loadedQty(l.id); if (got !== undefined && Number(l.qty) < got) out.push(`Truck ${l.truckNo} already loaded ${fmtNum(got)} cases on ${lookup.product(l.productId)?.brand} — the quantity can't go below that.`); }
     if (editing && !changes.length && !headerChanged) out.push('Nothing changed yet.');
     return out;
@@ -214,7 +215,7 @@
   const pname = (id: string) => { const p = lookup.product(id); return p ? `${p.brand} ${p.pack}` : id; };
 </script>
 
-{#snippet truckCell(x: LRow)}{#if x.i === 0}<strong>{x.no}</strong>{#if editing && loadedTrucks.has(x.no)}<div class="caption"><Lock size={11} /> loaded</div>{/if}{#if maxCases && truckCases(x.no) > maxCases}<div class="caption over">above {fmtNum(maxCases)}</div>{/if}{/if}{/snippet}
+{#snippet truckCell(x: LRow)}{#if x.i === 0}<strong>{x.no}</strong>{#if editing && loadedTrucks.has(x.no)}<div class="caption"><Lock size={11} /> loaded</div>{/if}{#if maxCases && truckCases(x.no) > maxCases}<div class="caption over">above {fmtNum(maxCases)}</div>{:else if minCases && truckCases(x.no) < minCases}<div class="caption over">{fmtNum(truckCases(x.no))} of {fmtNum(minCases)} min</div>{/if}{/if}{/snippet}
 {#snippet productCell(x: LRow)}{#if lockedLine(x.l)}{pname(x.l.productId)}{:else}<ProductPicker products={products} bind:value={x.l.productId} label="Brand and package, truck {x.no}" onchange={() => changeProduct(x.l)} />{/if}{/snippet}
 {#snippet routeCell(x: LRow)}{#if lockedLine(x.l)}<span class="small">{lookup.route(x.l.routeId)?.name}</span>{:else}<select class="select" aria-label="Route, truck {x.no}" bind:value={x.l.routeId} onchange={() => changeRoute(x.l)}>{#each routes as rt}<option value={rt.id}>{rt.name}</option>{/each}</select>{/if}{/snippet}
 {#snippet toCell(x: LRow)}{#if lockedLine(x.l)}<span class="small">{destinationLabel(lineWarehouseId(x.l))}</span>{:else}<select class="select" style="min-width:150px" aria-label="Delivered to, truck {x.no}" value={lineWarehouseId(x.l) ?? ''} onchange={(e) => changeWarehouse(x.l, e.currentTarget.value)}>{#each deliverTo as w (w.id)}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select>{/if}{/snippet}
@@ -270,6 +271,7 @@
         <dl class="sum">
           <div><dt>Trucks</dt><dd>{trucks.length}</dd></div>
           <div><dt>Cases</dt><dd>{fmtNum(totalQty)}</dd></div>
+          {#if minCases || maxCases}<div><dt>Per truck</dt><dd>{minCases && maxCases ? `${fmtNum(minCases)} to ${fmtNum(maxCases)}` : minCases ? `at least ${fmtNum(minCases)}` : `at most ${fmtNum(maxCases)}`}</dd></div>{/if}
           {#if money}<div><dt>Amount</dt><dd>{fmtNum(totalAmt, 2)} {form.currency}</dd></div>{/if}
           {#if editing}<div><dt>Changed lines</dt><dd>{changes.length}</dd></div>{/if}
         </dl>

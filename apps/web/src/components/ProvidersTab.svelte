@@ -3,7 +3,7 @@
   // Transport onboarding (docs/10): providers — transport companies, saccos, individual owners, market trucks — and
   // their trucks. Truck planners, fleet, planners, directors and admins add / edit / deactivate; everyone else reads.
   import { lookup, masterdata, onChange, ref, type Provider, type ProviderInput, type Truck, type TruckInput, type User } from '@btw/api';
-  import { PROVIDER_KINDS, TRUCK_CASES, validateProvider, validateTruck } from '@btw/api/rules';
+  import { fullAccess, PROVIDER_KINDS, TRUCK_CASES, truckLimitsError, validateProvider, validateTruck } from '@btw/api/rules';
   import { Badge, fmtNum, say } from '@btw/ui';
   import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
   import Plus from '@lucide/svelte/icons/plus';
@@ -19,6 +19,8 @@
   $effect(() => onChange(() => v++));
   const r = $derived.by(() => { void v; return ref(); });
   const canEdit = $derived(can(user, 'master-data.transport'));
+  // V3-46 (TF-1): a truck's own minimum and maximum (directors and the administrator); empty = the Settings default
+  const canLimits = $derived(fullAccess(user.roles));
   const kindLabel = (k?: string) => PROVIDER_KINDS.find((x) => x.kind === k)?.label ?? 'Transport company';
 
   let tab = $state<'providers' | 'trucks'>('providers');
@@ -46,6 +48,7 @@
     { key: 'phone', label: 'Phone', value: (x) => { const d = driverOf(x); return d ? (d.localPhone ?? d.phone) : null; }, class: 'small nowrap', hideBelow: 1000 },
     { key: 'track', label: 'Tracking', value: tracking, filter: 'select', hideBelow: 1200 },
     { key: 'cap', label: 'Capacity (cases)', align: 'right', sortValue: (x) => x.capacityCases, value: (x) => fmtNum(x.capacityCases), cell: capCell },
+    { key: 'limits', label: 'Min · max (cases)', align: 'right', sortable: false, value: (x) => (x.minCases || x.maxCases ? `${x.minCases ? fmtNum(x.minCases) : 'default'} · ${x.maxCases ? fmtNum(x.maxCases) : 'default'}` : 'Default') },
     { key: 'papers', label: 'Papers', value: (x) => x.documents?.map((d) => d.name).join(', ') || null, class: 'small', hideBelow: 1300 },
     { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },
     ...(canEdit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: truckActs, mobile: 'actions' as const }] : []),
@@ -86,7 +89,7 @@
   let tErr = $state<string[]>([]);
   function openTruck(t: Truck | null, providerId?: string) {
     tId = t?.id ?? null; tErr = [];
-    tf = t ? { providerId: t.providerId, reg: t.reg, trailer: t.trailer, capacityCases: t.capacityCases, defaultDriverId: t.defaultDriverId ?? null, active: t.active !== false, note: t.note ?? null, documents: [...(t.documents ?? [])] }
+    tf = t ? { providerId: t.providerId, reg: t.reg, trailer: t.trailer, capacityCases: t.capacityCases, defaultDriverId: t.defaultDriverId ?? null, active: t.active !== false, note: t.note ?? null, documents: [...(t.documents ?? [])], minCases: t.minCases ?? null, maxCases: t.maxCases ?? null }
       : { providerId: providerId ?? r.providers.find((p) => p.active !== false)?.id ?? '', reg: '', trailer: '', capacityCases: TRUCK_CASES, defaultDriverId: null, active: true, note: null, documents: [] };
     tDlg?.showModal();
   }
@@ -101,8 +104,11 @@
   }
   async function saveTruck(e: Event) {
     e.preventDefault();
-    const input = { ...$state.snapshot(tf), capacityCases: Number(tf.capacityCases), defaultDriverId: tf.defaultDriverId || null };
+    const num = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
+    const input = { ...$state.snapshot(tf), capacityCases: Number(tf.capacityCases), defaultDriverId: tf.defaultDriverId || null, minCases: num(tf.minCases), maxCases: num(tf.maxCases) };
+    if (!canLimits) { delete (input as Partial<typeof input>).minCases; delete (input as Partial<typeof input>).maxCases; }
     tErr = validateTruck(input, { providers: r.providers, trucks: r.trucks, drivers: r.drivers }, tId);
+    const lim = canLimits ? truckLimitsError(input.minCases, input.maxCases, true) : undefined; if (lim) tErr = [...tErr, lim];
     if (tErr.length) return;
     busy = true;
     try { const x = await masterdata.saveTruck(tId, input); tDlg?.close(); say(tId ? `${x.reg} saved` : `${x.reg} added to ${lookup.provider(x.providerId)?.name}`); }
@@ -165,6 +171,10 @@
         {#if providerDrivers.length}<optgroup label="This provider">{#each providerDrivers as d}<option value={d.id}>{d.name} · {d.phone}</option>{/each}</optgroup>{/if}
         <optgroup label="Other drivers">{#each otherDrivers as d}<option value={d.id}>{d.name} · {d.phone}</option>{/each}</optgroup>
       </select><span class="help">Add new drivers in the Drivers tab.</span></label>
+      {#if canLimits}
+        <label class="field"><span>Minimum cases (optional)</span><input class="input num" type="number" min="0" step="1" bind:value={tf.minCases} placeholder="Default" /><span class="help">Empty uses the default in Settings, Thresholds.</span></label>
+        <label class="field"><span>Maximum cases (optional)</span><input class="input num" type="number" min="0" step="1" bind:value={tf.maxCases} placeholder="Default" /><span class="help">The loader must load between the two.</span></label>
+      {/if}
       <label class="field"><span>Note (optional)</span><input class="input" value={tf.note ?? ''} oninput={(e) => (tf.note = (e.currentTarget as HTMLInputElement).value || null)} placeholder="e.g. capacity to confirm" /></label>
     </div>
     <div class="stack-xs">

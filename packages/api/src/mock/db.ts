@@ -7,6 +7,8 @@ import { buildHistory } from './history';
 import { buildPeriodPlans } from './period';
 import * as PO from './po';
 import * as R from '../rules';
+import * as A from '../access';
+import { coverDays, lowStockCrossed } from '../stock-level';
 import { landedCostMap } from '../landed';
 import type {
   Acknowledgement, AckLine, AuditEntry, ReexportOrder, SellingPrice, WarehouseExpense, Checkpoint, CheckpointPass, Entity, PriceListItem, Product, ReceivingCompany, Supplier, EtaInfo, Flag, FxRate, ID, Leg, LegStatus, Loading, Notification, PeriodPlan, Plan,
@@ -312,6 +314,39 @@ export function reset() { try { ls()?.removeItem(KEY); } catch { /* ignore */ } 
 export function notify(title: string, body: string, link: string | undefined, forRoles: Role[], entityId: ID | null = null) {
   db.notifications.unshift({ id: uid('n'), at: iso(Date.now()), title, body, link, read: false, forRoles: R.withTruckPlanner(forRoles), entityId });
 }
+/** V3-46: a notice for named people (the planner of a pair, a warehouse manager): one row each, like the API. */
+export function notifyUsers(userIds: ID[], title: string, body: string, link: string | undefined, entityId: ID | null = null) {
+  for (const id of new Set(userIds)) db.notifications.unshift({ id: uid('n'), at: iso(Date.now()), title, body, link, read: false, forRoles: [], entityId, forUserId: id });
+}
+/** Everyone with a login (the demo's people plus the ones added in Users & access). */
+export const people = () => [...seed.users, ...(db.extraUsers ?? [])];
+/** V3-46 (RC-3): watch some stock rows across a drop (sale, damage, count, goods sent on); the returned function, called
+ *  after the moves are written, tells the warehouse manager, the pair planner and the directors about every product that
+ *  went into Low (same cover rule and figures as the API's low-stock.ts). */
+export function lowStockWatch(keys: { entityId: ID; warehouseId: ID; productId: ID }[]) {
+  const snap = (x: { entityId: ID; warehouseId: ID; productId: ID }, now = Date.now()) => {
+    let held = 0, sold30 = 0, last = 0; const since = now - 30 * 864e5;
+    for (const mv of db.stockMoves) {
+      if (mv.entityId !== x.entityId || mv.warehouseId !== x.warehouseId || mv.productId !== x.productId) continue;
+      held += (mv.kind === 'received' || mv.kind === 'transferIn' || mv.kind === 'adjustment' ? 1 : -1) * mv.qty;
+      if (mv.kind === 'sold') { const t = Date.parse(mv.at); if (t >= since) sold30 += mv.qty; last = Math.max(last, t); }
+    }
+    return { closing: held, perDay: sold30 / 30, daysSinceSale: last ? (now - last) / 864e5 : 999 };
+  };
+  const uniq = keys.filter((x, i) => keys.findIndex((y) => y.entityId === x.entityId && y.warehouseId === x.warehouseId && y.productId === x.productId) === i);
+  const before = uniq.map((x) => snap(x));
+  return () => uniq.forEach((x, i) => {
+    const a = snap(x);
+    if (!lowStockCrossed(before[i], a)) return;
+    const p = seed.products.find((y) => y.id === x.productId); const wh = seed.warehouses.find((w) => w.id === x.warehouseId);
+    const days = coverDays(a.closing, a.perDay);
+    const body = `${p ? `${p.brand} ${p.pack}` : x.productId} at ${wh ? warehouseName(wh) : x.warehouseId}: ${Math.max(0, a.closing).toLocaleString('en-US')} cases left${days === null ? '' : `, about ${days} d of sales`}`;
+    notify('Low stock', body, '#/stock', ['director'], x.entityId);
+    notifyUsers([...A.warehouseManagers(people(), x.warehouseId), ...A.pairPlanners(people(), x.entityId, p?.supplierId)].map((u) => u.id), 'Low stock', body, '#/stock', x.entityId);
+  });
+}
+/** The supplier (loading point) an order's shipment came from. */
+export const supplierOf = (sh: Pick<Shipment, 'poId'>) => db.pos.find((p) => p.id === sh.poId)?.supplierId ?? null;
 
 // ---- Rules ---------------------------------------------------------------
 export const amount = R.amount;
@@ -402,7 +437,9 @@ export function sendOn(fromShipmentId: ID, input: { routeId: ID; truckId: ID; dr
     parentShipmentId: from.id, originShipmentId: from.originShipmentId ?? from.id, fromWarehouseId: fromWh.id,
   };
   db.shipments.push(sh);
+  const low = lowStockWatch(lines.map((l) => ({ entityId: sh.entityId, warehouseId: fromWh.id, productId: l.productId })));
   for (const l of lines) db.stockMoves.push({ entityId: sh.entityId, warehouseId: fromWh.id, productId: l.productId, kind: 'transferOut', qty: l.loadedQty, at: iso(at), ref: sh.ref });
+  low();
   const leg = addLeg(sh.id, input.routeId, input.truckId, input.driverId, at, lines);
   leg.status = 'Loaded'; sh.status = deriveShipmentStatus(sh);
   notify('Goods sent on', `${sh.ref}: ${truckReg(input.truckId)} from ${warehouseName(fromWh)} to ${warehouseName(toWh)} (after ${from.ref})`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'receiver'], sh.entityId);
@@ -445,7 +482,12 @@ export function acknowledge(legId: ID, input: { receiverName: string; lines: Ack
       if (l.damaged) db.stockMoves.push({ entityId: sh.entityId, warehouseId: ack.warehouseId, productId: l.productId, kind: 'damaged', qty: l.damaged, at: ack.at, ref: sh.ref });
     }
   }
-  if (hasDiscrepancy) notify('Delivery discrepancy', `${sh.ref} leg ${leg.seq}: ${input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`, `#/shipments/${sh.id}`, ['director', 'operations', 'accounts'], sh.entityId);
+  if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the truck follow-up officer, by name
+    const text = `${sh.ref} leg ${leg.seq}: ${input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`;
+    const to = A.discrepancyRecipients(people(), sh.entityId, supplierOf(sh));
+    notify('Delivery discrepancy', text, `#/shipments/${sh.id}`, to.roles, sh.entityId);
+    notifyUsers(to.userIds, 'Delivery discrepancy', text, `#/shipments/${sh.id}`, sh.entityId);
+  }
   sh.status = deriveShipmentStatus(sh);
   return ack;
 }

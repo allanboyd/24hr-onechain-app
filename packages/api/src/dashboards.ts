@@ -1143,11 +1143,16 @@ function warehouseToday(c: Ctx): Out {
   const signRows = facts.filter((x) => x.toAcknowledge);
   const weekEnd = c.now + 7 * DAY;
   const arrivingRows = facts.filter((x) => !x.toAcknowledge && t(x.eta) < weekEnd).sort((a, b) => t(a.eta) - t(b.eta));
-  const items = stockItems(c).filter((x) => x.held > 0);
-  const risk = items.filter((x) => x.cover !== null && x.cover <= 7);
-  const low = items.filter((x) => x.cover !== null && x.cover > 7 && x.cover <= COVER.min);
-  const over = items.filter((x) => x.cover !== null && x.cover > COVER.max);
-  const nosales = items.filter((x) => x.cover === null);
+  // V3-46 (RC-3): per warehouse and product, on the cover rule of the stock lists (metrics.stockLevel: "Low · 5 d")
+  const several = !mine || mine.length > 1;
+  const items = M.warehouseStock(c.src.moves, c.src.acks, { from: c.now - 30 * DAY, to: c.now + 1 }).filter((r) => !mine || mine.includes(r.warehouseId)).map((r) => {
+    const lv = MX.stockLevel(r.held, r.sold);
+    return { label: `${n.product(r.productId)}${several ? ` · ${n.warehouse(r.warehouseId).split('–').at(-1)!.trim()}` : ''}`, held: r.held, cover: lv.cover, risk: lv.risk, low: lv.low };
+  }).filter((x) => x.held > 0 || x.low).sort((a, b) => (a.cover ?? 1e9) - (b.cover ?? 1e9));
+  const risk = items.filter((x) => x.low && x.risk !== 'low');
+  const low = items.filter((x) => x.low && x.risk === 'low');
+  const over = items.filter((x) => x.risk === 'overstock');
+  const nosales = items.filter((x) => x.risk === 'dead');
   const acks = c.src.acks.filter((a) => t(a.at) >= c.now - 30 * DAY);
   const damaged = sum(acks, (a) => sum(a.lines, (l) => l.damaged));
   const short = sum(acks, (a) => sum(a.lines, (l) => Math.max(0, l.expected - l.received)));
@@ -1428,8 +1433,9 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     const awaiting = c.src.pos.filter((p) => p.status === 'Awaiting approval' && !p.supersededById).map((po) => ({ po, lines: c.src.plans.find((x) => x.id === po.planId)?.lines ?? [] }));
     const facts = poFacts(c).filter((p) => p.stage !== 'Delivered' || inPeriod(c, p.lastAt) || inPeriod(c, p.date));
     const price = !c.src.pricesHidden;
-    const stage = (label: string, items: { id: ID; ref: string; href: string; cases: number; value: number | null; pair: string; date: string }[]) => ({ label, count: items.length, value: price ? r2(sum(items, (x) => x.value ?? 0)) : null, items });
-    const of = (s: PoFact['stage']) => facts.filter((p) => p.stage === s).map((p) => ({ id: p.id, ref: p.ref, href: `#/pos/${p.id}`, cases: p.ordered, value: p.value, pair: `${n.entity(p.entityId)}–${n.supplier(p.supplierId)}`, date: p.date }));
+    const stage = (label: string, items: { id: ID; ref: string; href: string; cases: number; loaded?: number | null; value: number | null; pair: string; date: string }[]) => ({ label, count: items.length, value: price ? r2(sum(items, (x) => x.value ?? 0)) : null, items });
+    // V3-46 (PL-2): `loaded` = cases the loaded trucks took, shown on the Home lanes instead of the ordered amount
+    const of = (s: PoFact['stage']) => facts.filter((p) => p.stage === s).map((p) => ({ id: p.id, ref: p.ref, href: `#/pos/${p.id}`, cases: p.ordered, loaded: p.loaded, value: p.value, pair: `${n.entity(p.entityId)}–${n.supplier(p.supplierId)}`, date: p.date }));
     const stages = [
       ...(c.raw.config?.approvals?.purchaseOrders || awaiting.length ? [stage('Awaiting approval', awaiting.map(({ po: p, lines }) => ({ id: p.id, ref: p.ref, href: `#/pos/${p.id}`, cases: sum(lines, (l) => l.qty), value: price ? r2(sum(lines, (l) => l.qty * (l.price ?? 0))) : null, pair: `${n.entity(p.entityId)}–${n.supplier(p.supplierId)}`, date: p.date })))] : []),
       stage('Created', of('Created')), stage('Sent to supplier', of('Sent')), stage('Loading', of('Loading')), stage('On the road', of('On the road')), stage('Delivered', of('Delivered')),

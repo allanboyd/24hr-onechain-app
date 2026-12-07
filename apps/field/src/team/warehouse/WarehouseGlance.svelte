@@ -5,6 +5,7 @@
   // Quantities only (receivers see no stock values). Lazy chunk; the receiver screen stays a single-task screen.
   import { lookup, reexports, warehouse, type LegView, type ReexportOrder, type User, type WarehouseExpense, type WarehouseStockRow } from '@btw/api';
   import { fmtDateTime } from '@btw/ui';
+  import { lowLabel, stockLevel } from '@btw/api/metrics';
   import ClipboardPen from '@lucide/svelte/icons/clipboard-pen';
   import Truck from '@lucide/svelte/icons/navigation';
   import TrendingDown from '@lucide/svelte/icons/battery-low';
@@ -40,7 +41,8 @@
   // cover = cases held ÷ cases sold per day over the last 30 days (same bands as the stock report: low < 14, over > 60 days)
   type Cov = { r: WarehouseStockRow; cover: number | null; perDay: number };
   const cov = $derived<Cov[]>((stock ?? []).map((r) => { const perDay = r.sold / 30; return { r, perDay, cover: perDay ? r.held / perDay : null }; }));
-  const low = $derived(cov.filter((c) => c.perDay > 0 && (c.cover ?? 0) < 14).sort((a, b) => (a.cover ?? 0) - (b.cover ?? 0)));
+  // V3-46 (RC-3): low = metrics.stockLevel, the rule of the stock lists and the web Home ("Low · 5 d", sold out)
+  const low = $derived(cov.filter((c) => stockLevel(c.r.held, c.r.sold).low).sort((a, b) => (a.cover ?? 0) - (b.cover ?? 0)));
   const over = $derived(cov.filter((c) => c.r.held > 0 && (c.cover == null || c.cover > 60)).sort((a, b) => b.r.held - a.r.held));
   const spentUsd = $derived((spent ?? []).reduce((a, e) => a + e.amountUsd, 0));
   const openRx = $derived((rx ?? []).filter((o) => o.status === 'Open' || o.status === 'Loaded' || o.status === 'In transit'));
@@ -87,7 +89,7 @@
           <li><button onclick={() => pick(() => ontool('stock'))}>
             <CompanyDot entityId={c.r.entityId} />
             <span class="grow"><strong>{name(c.r.productId)}</strong><span class="caption">{cases(c.r.held)} held{user.warehouseIds.length > 1 ? ` · ${warehouseLabel(c.r.warehouseId)}` : ''}</span></span>
-            <span class="tag tone-{open === 'low' ? 'danger' : 'warning'}">{c.cover == null ? 'No sales 30 d' : `${Math.round(c.cover)} days`}</span>
+            <span class="tag tone-{open === 'low' ? 'danger' : 'warning'}">{open === 'low' ? lowLabel(stockLevel(c.r.held, c.r.sold)) : c.cover == null ? 'No sales 30 d' : `${Math.round(c.cover)} days`}</span>
             <ChevronRight size={18} />
           </button></li>
         {:else}<li class="none">{open === 'low' ? 'Nothing is running low.' : 'No overstock.'}</li>{/each}

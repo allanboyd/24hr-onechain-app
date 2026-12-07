@@ -86,6 +86,8 @@ try { const raw = localStorage.getItem('btw-config'); if (raw) { const c = JSON.
 
 /** V3-41: the maximum cases per truck (0 = no limit). */
 const maxTruck = () => Number(m.db.moneySettings?.maxTruckCases ?? R.defaultMoneySettings.maxTruckCases) || 0;
+/** V3-46 (TF-1): the default minimum cases per truck (0 = none). */
+const minTruck = () => Number(m.db.moneySettings?.minTruckCases ?? R.defaultMoneySettings.minTruckCases) || 0;
 
 // ---- Reference / master data (MD-*) ---------------------------------------
 export function ref() {
@@ -228,7 +230,9 @@ const pos0 = {
     const money = A.seesPrices(me());
     const out = m.db.pos.filter((p) => !p.supersededById && (opts.all || p.status !== 'Deleted') && inScope(p.entityId) && planAccess(poPlan(p))).map((p) => {
       const lines = planOut(poPlan(p) as Plan).lines ?? [];
+      const plan = poPlan(p) as Plan;
       const x: PurchaseOrder = { ...p, stage: R.poStage(p, PO.loadingsOf(m.db, [p.id]), PO.shipmentsOf(m.db, [p.id])), baseRef: p.revisionOf ? m.db.pos.find((b) => b.id === p.revisionOf)?.ref ?? p.ref : p.ref,
+        ...(plan.createdById ? { createdById: plan.createdById } : {}), notLoaded: R.notLoaded(PO.loadingsOf(m.db, [p.id])).total, // V3-46 QO-2, PL-1
         cases: lines.reduce((a, l) => a + l.qty, 0), trucks: new Set(lines.map((l) => l.truckNo)).size, ...(money ? { amount: Math.round(lines.reduce((a, l) => a + l.qty * (l.price ?? 0), 0) * 100) / 100 } : { pricesHidden: true }) };
       if (!money) delete x.signature;
       return x;
@@ -253,7 +257,7 @@ const pos0 = {
     const updBlock = c.effective.status === 'Deleted' ? 'A deleted purchase order cannot be updated' : trucks > 0 && loadedTrucks.length >= trucks ? 'Every truck of this purchase order is loaded — it can no longer be updated' : null;
     const strip = (x: PurchaseOrder): PurchaseOrder => (money ? x : (({ signature: _s, ...rest }) => ({ ...rest, pricesHidden: true }))(x));
     return wait({
-      po: { ...strip(c.asked), stage: R.poStage(c.effective, lds, shs) }, plan: planOut(m.db.plans.find((p) => p.id === c.asked.planId)!), revisions: c.chain.length > 1 ? c.chain.map(strip) : [], versions: vs, effectiveId: c.effective.id, loaded,
+      po: { ...strip(c.asked), stage: R.poStage(c.effective, lds, shs), createdById: c.plan.createdById, notLoaded: R.notLoaded(lds).total }, plan: planOut(m.db.plans.find((p) => p.id === c.asked.planId)!), revisions: c.chain.length > 1 ? c.chain.map(strip) : [], versions: vs, effectiveId: c.effective.id, loaded,
       actions: { update: editor && !updBlock, delete: editor && !delBlock, approve: fullAccess(current.roles) && mockConfig.approvals.purchaseOrders && c.effective.status === 'Awaiting approval', ...(delBlock ? { deleteBlocked: delBlock } : {}), ...(updBlock ? { updateBlocked: updBlock } : {}) },
     });
   },
@@ -262,7 +266,7 @@ const pos0 = {
     ensure(); canEditPO(); feat('purchase-orders');
     const entityId = writeEntity(input.entityId);
     if (!A.seesPair(me(), entityId, input.supplierId) && !A.isDirector(me())) throw forbid(`${seed.entities.find((e) => e.id === entityId)?.shortName}–${seed.suppliers.find((x) => x.id === input.supplierId)?.code} is not one of your buyer–supplier pairs`);
-    { const e = R.truckCasesError(input.lines, maxTruck()); if (e) throw httpErr(e, 422); }
+    { const e = R.truckCasesError(input.lines, maxTruck(), [], minTruck()); if (e) throw httpErr(e, 422); }
     const po = PO.createPo(poCtx(), entityId, input);
     log('POST', '/pos', { recordType: 'po', recordId: po.id, entityId, summary: `${po.ref} created${po.status === 'Awaiting approval' ? ' · awaiting approval' : ` · ${R.approvalText(po, current?.name ?? '')}`}` });
     return commit({ ...po, stage: R.poStage(po, [], []) });
@@ -272,7 +276,7 @@ const pos0 = {
     ensure(); canEditPO();
     const c = PO.chainOf(m.db, id); if (!c) throw httpErr('Purchase order not found', 404);
     assertScope(c.effective.entityId); canEditPlan(c.plan);
-    { const e = R.truckCasesError(input.lines, maxTruck(), c.plan.lines); if (e) throw httpErr(e, 422); }
+    { const e = R.truckCasesError(input.lines, maxTruck(), c.plan.lines, minTruck()); if (e) throw httpErr(e, 422); }
     const next = PO.updatePo(poCtx(), id, input);
     log('PUT', `/pos/${id}`, { recordType: 'po', recordId: next.id, entityId: next.entityId, summary: `${c.effective.ref} updated → ${next.ref}: ${input.reason.trim()}` });
     return commit(next);
@@ -356,7 +360,7 @@ export const loading = {
     const truck = m.db.trucks.find((x) => x.id === truckId); if (!truck) throw httpErr('Truck not found', 404);
     if (!m.db.drivers.some((x) => x.id === driverId)) throw httpErr('Driver not found', 404);
     if (truck.active === false || m.db.providers.find((p) => p.id === truck.providerId)?.active === false) throw httpErr(`${truck.reg} is deactivated — reactivate it in master data first`, 409);
-    if (m.db.waiting.some((w) => w.truckId === truckId && w.status === 'Waiting')) throw httpErr(`${truck.reg} is already in a waiting list`, 409);
+    { const e = R.queueAddError(truck, m.db.waiting, m.db.shipments.flatMap((s) => s.legs)); if (e) throw httpErr(e, 409); } // V3-46 (QO-1)
     const pos = queueAt(loadingPointId).length + 1;
     const e = { id: m.uid('wl'), entityId: company, loadingPointId, truckId, driverId, arrivedAt: new Date().toISOString(), position: pos, status: 'Waiting' as const };
     m.db.waiting.push(e); log('POST', `/loading-points/${loadingPointId}/waiting`, { recordType: 'waiting', recordId: e.id, entityId: company }); return commit(e);
@@ -378,14 +382,18 @@ export const loading = {
     if (price !== null) ld.transportCurrency = input.transportCurrency as typeof ld.transportCurrency;
     const po = m.db.pos.find((p) => p.id === ld.poId)!;
     const alternatives = (input.alternatives ?? []).slice(0, 20);
-    const check = R.loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, mockConfig.loading, { supplierId: po.supplierId, products: seed.products, maxCases: maxTruck() });
+    const lim = R.truckLimits(truck, { maxTruckCases: maxTruck(), minTruckCases: minTruck() }); // V3-46 (TF-1)
+    const check = R.loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, mockConfig.loading, { supplierId: po.supplierId, products: seed.products, maxCases: lim.max, minCases: lim.min });
     if (check.error) throw Object.assign(new Error(check.error), { status: 422 });
     for (const l of ld.lines) { const v = input.loadedQty?.[l.planLineId]; l.loadedQty = v === undefined || v === null || !Number.isFinite(Number(v)) ? l.orderedQty : Math.max(0, Math.round(Number(v))); }
     if (po.status === 'Deleted' || po.status === 'Awaiting approval') throw httpErr(po.status === 'Deleted' ? 'This purchase order was deleted — nothing to load' : 'This purchase order is awaiting approval — load it once a director has approved it', 409);
     { const { blocked } = blockedOf(ld); if (blocked) throw httpErr(blocked, 409); }
-    if (check.deviates) PO.reviseAtLoading(poCtx(), ld, { loadedQty: input.loadedQty, alternatives }, check, truck.reg); // same counter as office updates
+    const rev = check.deviates ? PO.reviseAtLoading(poCtx(), ld, { loadedQty: input.loadedQty, alternatives }, check, truck.reg) : null; // same counter as office updates
     ld.documents = input.documents.map((n) => ({ id: m.uid('doc'), kind: 'delivery-note', name: n }));
     const sh = m.completeLoading(ld, input.truckId, input.driverId, price);
+    // V3-46 (PL-1): cases the truck did not take are not lost: the planner of the pair decides whether to order them again
+    { const short = R.notLoaded([ld]).byTruck[0];
+      if (rev && short) m.notifyUsers(A.pairPlanners(m.people(), po.entityId, po.supplierId).map((u) => u.id), 'Cases not loaded', `${rev.ref}: ${R.notLoadedText(short.truckNo, short.ordered, short.loaded)} (${truck.reg}). Order them again if they are still needed`, `#/pos/${rev.id}`, po.entityId); }
     m.notify('Truck loaded', `${truck.reg} · ${check.loaded} cases · ${sh.ref}${price === null ? ' · agreed price not recorded yet' : ''}`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'director', 'truck_planner'], sh.entityId);
     log('POST', `/loadings/${id}/confirm`, { recordType: 'loading', recordId: id, entityId: ld.entityId, summary: `${truck.reg} loaded · ${sh.ref}${price === null ? '' : ` · agreed ${ld.transportCurrency} ${price}${priceNote}`}` });
     return commit(sh);
@@ -395,7 +403,13 @@ export const loading = {
 // ---- Shipments, legs, tracking (DS-*, TR-*) --------------------------------
 const shipments0 = {
   async list() { ensure(); m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s))); return wait(m.db.shipments.filter(seesSh).reverse()); },
-  async get(id: ID) { ensure(); const sh = m.db.shipments.find((s) => s.id === id); if (sh) sh.status = m.deriveShipmentStatus(sh); return wait(sh && seesSh(sh) ? sh : null); },
+  async get(id: ID) {
+    ensure(); const sh = m.db.shipments.find((s) => s.id === id); if (sh) sh.status = m.deriveShipmentStatus(sh);
+    if (!sh || !seesSh(sh)) return wait(null);
+    // V3-46 (PL-1): what this truck did not take of its order lines (first shipments only)
+    const lds = sh.fromWarehouseId ? [] : m.db.loadings.filter((l) => l.poId === sh.poId && l.truckNo === sh.truckNo);
+    return wait({ ...sh, notLoaded: R.notLoaded(lds).total });
+  },
   eta: (leg: Parameters<typeof m.etaOf>[0]) => { ensure(); return m.etaOf(leg); },
   async forDriver(driverId: ID) { ensure(); return wait(m.db.shipments.flatMap((s) => s.legs.filter((l) => l.driverId === driverId && l.status !== 'Acknowledged').map((leg) => ({ shipment: s, leg })))); },
   async incoming(warehouseIds: ID[]) {
@@ -414,6 +428,9 @@ const shipments0 = {
   async acknowledge(legId: ID, input: { receiverName: string; lines: AckLine[]; signature?: string; photos?: string[] }) {
     ensure(); const { sh, leg } = tripLeg(legId);
     if (!A.canAcknowledge(me(), leg, myWhCps())) throw forbid('This truck is not coming to your warehouse');
+    if (leg.status === 'Acknowledged') throw httpErr('Already acknowledged', 409);
+    { const e = R.ackInputError(leg.lines, input ?? {}); if (e) throw httpErr(e, 422); } // V3-46: the same checks as the API
+    input = { ...input, lines: input.lines.map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
     const ack = m.acknowledge(legId, { ...input, photos: (input.photos ?? []).map((n) => ({ id: m.uid('doc'), kind: 'photo' as const, name: n })) });
     log('POST', `/legs/${legId}/acknowledgement`, { recordType: 'ack', recordId: ack.id, entityId: sh.entityId, summary: `${sh.ref} received` });
@@ -685,8 +702,10 @@ export const sales = {
     paymentList(); // payments exist before this sale's first one is added
     m.db.sales.push(sale);
     if (sale.paid > 0) paymentList().push(paymentRow(sale, sale.paid, sale.at, input.payMethod ?? 'Cash', undefined, current?.id));
+    const low = m.lowStockWatch(sale.lines.map((l) => ({ entityId, warehouseId: sale.warehouseId, productId: l.productId }))); // V3-46 (RC-3)
     for (const l of sale.lines) m.db.stockMoves.push({ entityId, warehouseId: sale.warehouseId, productId: l.productId, kind: 'sold', qty: l.qty, at: sale.at, ref: sale.ref });
     if (sale.counterpartyEntityId) for (const l of sale.lines) m.db.stockMoves.push({ entityId: sale.counterpartyEntityId, warehouseId: sale.warehouseId, productId: l.productId, kind: 'transferIn', qty: l.qty, at: sale.at, ref: sale.ref });
+    low();
     return commit(sale);
   },
   /** V3-12 step 2: money received against a sale; its paid amount and status follow the payments. */
@@ -811,7 +830,7 @@ const analytics0 = {
   },
 };
 export const notifications = {
-  async list() { ensure(); return wait(m.db.notifications.filter((n) => (!n.entityId || inScope(n.entityId)) && (!current || current.roles.some((r) => n.forRoles.includes(r)) || fullAccess(current.roles)))); },
+  async list() { ensure(); return wait(m.db.notifications.filter((n) => (!n.entityId || inScope(n.entityId)) && (n.forUserId ? n.forUserId === current?.id : (!current || current.roles.some((r) => n.forRoles.includes(r)) || fullAccess(current.roles))))); },
   async readAll() { ensure(); m.db.notifications.forEach((n) => (n.read = true)); return commit(true); },
   async markRead(id: ID) { ensure(); const n = m.db.notifications.find((x) => x.id === id); if (n) n.read = true; return commit(true); },
 };
@@ -1293,9 +1312,11 @@ export const settings = {
     if (s.advanceApproval !== undefined && typeof s.advanceApproval !== 'boolean') throw Object.assign(new Error('Choose on or off'), { status: 422 });
     if (s.maxTruckCases !== undefined) { const e = R.maxTruckCasesError(s.maxTruckCases); if (e) throw Object.assign(new Error(e), { status: 422 }); }
     const before = { ...R.defaultMoneySettings, ...m.db.moneySettings };
-    const next = { ...before, ...(s.advanceApproval !== undefined ? { advanceApproval: s.advanceApproval } : {}), ...(s.maxTruckCases !== undefined ? { maxTruckCases: Number(s.maxTruckCases) } : {}) };
+    const next = { ...before, ...(s.advanceApproval !== undefined ? { advanceApproval: s.advanceApproval } : {}), ...(s.maxTruckCases !== undefined ? { maxTruckCases: Number(s.maxTruckCases) } : {}), ...(s.minTruckCases !== undefined ? { minTruckCases: Number(s.minTruckCases) } : {}) };
+    // V3-46 (TF-1): the default minimum, never above the default maximum
+    if (s.minTruckCases !== undefined || s.maxTruckCases !== undefined) { const e = R.truckLimitsError(s.minTruckCases ?? next.minTruckCases, next.maxTruckCases); if (e) throw Object.assign(new Error(e), { status: 422 }); }
     m.db.moneySettings = next;
-    log('PUT', '/settings/money', { recordType: 'settings', recordId: 'money', summary: s.maxTruckCases !== undefined ? `Maximum cases per truck: ${next.maxTruckCases || 'no limit'}` : `Advance payments need director approval: ${next.advanceApproval ? 'on' : 'off'}`, before, after: next });
+    log('PUT', '/settings/money', { recordType: 'settings', recordId: 'money', summary: R.moneySettingsSummary(s, next), before, after: next });
     return commit(next);
   },
   /** V3-12: my email / SMS choices for money notifications (in-app is always on). */

@@ -5,6 +5,7 @@
   import { say } from '@btw/ui';
   import { untrack } from 'svelte';
   import { ADJUST_KINDS, validateAdjust } from '@btw/api/money';
+  import { lowLabel, stockLevel } from '@btw/api/metrics';
   import Sheet from '../../components/Sheet.svelte';
   import Stepper from '../../components/Stepper.svelte';
   import CompanyDot from '../../components/CompanyDot.svelte';
@@ -14,7 +15,10 @@
   let wh = $state(untrack(() => user.warehouseIds[0] ?? ''));
   let rows = $state<WarehouseStockRow[] | null>(null);
   let q = $state('');
-  const load = () => warehouse.stock({ warehouseId: wh }).then((r) => (rows = r.filter((x) => x.held > 0 || x.received > 0).sort((a, b) => b.held - a.held))).catch((e) => { rows = []; say((e as Error).message); });
+  // V3-46 (RC-3): low rows first with "Low · 5 d" (metrics.stockLevel, sold in the last 30 days), then by cases held
+  const lv = (r: WarehouseStockRow) => stockLevel(r.held, r.sold);
+  const from30 = () => new Date(Date.now() - 30 * 864e5).toISOString();
+  const load = () => warehouse.stock({ warehouseId: wh, from: from30() }).then((r) => (rows = r.filter((x) => x.held > 0 || x.received > 0 || lv(x).low).sort((a, b) => +lv(b).low - +lv(a).low || b.held - a.held))).catch((e) => { rows = []; say((e as Error).message); });
   $effect(() => { void wh; rows = null; load(); });
   const name = (pid: string) => lookup.product(pid)?.brand ?? pid;
   const shown = $derived((rows ?? []).filter((r) => !q || `${name(r.productId)} ${lookup.product(r.productId)?.pack}`.toLowerCase().includes(q.toLowerCase())));
@@ -42,6 +46,7 @@
     {/if}
     <input class="input" type="search" bind:value={q} placeholder="Find a brand" aria-label="Find a brand" />
     <p class="caption">Cases held now. Tap a product to count it or record damage, goods moved out or found.</p>
+    {#if rows && rows.some((r) => lv(r).low)}{@const n = rows.filter((r) => lv(r).low).length}<p class="lowsum" role="status">{n} {n === 1 ? 'product is' : 'products are'} low: under 14 days of sales left. Tell the planner.</p>{/if}
     {#if !rows}<div class="skeleton" style="height:120px"></div>{/if}
     <ul class="list">
       {#each shown as r (`${r.entityId}|${r.productId}`)}
@@ -49,7 +54,7 @@
           <CompanyDot entityId={r.entityId} />
           <span class="grow"><strong>{name(r.productId)}</strong><span class="caption"> · {lookup.product(r.productId)?.pack}</span>
             <span class="caption block">in {r.received + r.transfersIn} · damaged {r.damaged} · short {r.short} · out {r.movedOut + r.transfersOut} (30 days){r.lastCountAt ? ` · counted ${r.lastCountAt.slice(5, 10)}` : ''}</span></span>
-          <strong class="num">{r.held.toLocaleString('en-US')}</strong>
+          <span class="right"><strong class="num">{r.held.toLocaleString('en-US')}</strong>{#if lv(r).low}<span class="low">{lowLabel(lv(r))}</span>{/if}</span>
         </button></li>
       {/each}
     </ul>
@@ -81,4 +86,7 @@
   .effect { font-weight: 700; }
   .effect.neg { color: var(--danger); }
   .error-box { color: var(--danger); font-weight: 600; }
+  .right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .low { font: 700 12px var(--ff-body); color: var(--danger); background: var(--danger-subtle); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .lowsum { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--warning-subtle); color: var(--text); font-size: var(--fs-small); }
 </style>

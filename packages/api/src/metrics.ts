@@ -112,14 +112,8 @@ export function stockValue(rows: StockLike[]): number | null {
   if (rows.some((r) => r.landedCostPerCase === undefined || r.landedCostPerCase === null)) return null;
   return r2(sum(rows, (r) => r2(Math.max(0, r.closing) * (r.landedCostPerCase ?? 0))));
 }
-/** Stock cover bands (days of cover = cases on hand ÷ cases sold per day over the last 30 days). */
-export const COVER_DAYS = { atRisk: 7, low: 14, over: 60, noSaleDays: 30 };
-export type StockRisk = 'out' | 'stock-out risk' | 'low' | 'ok' | 'overstock' | 'dead';
-export function stockRisk(closing: number, perDay: number, daysSinceSale: number): StockRisk {
-  const cover = perDay ? closing / perDay : null;
-  return closing <= 0 ? 'out' : daysSinceSale >= COVER_DAYS.noSaleDays ? 'dead' : cover !== null && cover < COVER_DAYS.atRisk ? 'stock-out risk'
-    : cover !== null && cover < COVER_DAYS.low ? 'low' : cover !== null && cover > COVER_DAYS.over ? 'overstock' : 'ok';
-}
+export { COVER_DAYS, stockRisk, type StockRisk } from './stock-level';
+import { stockRisk, type StockRisk } from './stock-level';
 /** Per stock row (company × warehouse × product): cases sold per day (30 days) and days since the last sale. */
 export function salesPace(rows: Pick<StockRow, 'entityId' | 'warehouseId' | 'productId'>[], sales: Pick<Sale, 'entityId' | 'warehouseId' | 'at' | 'lines'>[], now: number) {
   const since = now - 30 * DAY; const by = new Map<string, { q: number; last: number }>();
@@ -258,3 +252,7 @@ export const pricesBelowTarget = <L extends PriceLike>(lines: L[], target: numbe
 
 // The registry (key, label, definition, unit, compute) is in ./metric-registry.ts: kept out of this module so the
 // definitions' text never lands in an app entry chunk that only needs these functions (the mock imports this module lazily).
+
+// V3-46 (RC-3, PL-2): the low stock rule and the Home lane text are in ./stock-level.ts (small, so the mock in the app
+// entry chunk can use them without this module)
+export { isLow, lowStockCrossed, coverDays, stockLevel, lowLabel, pipelineCases } from './stock-level';

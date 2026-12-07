@@ -4,7 +4,7 @@ import { and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, isNull, lte, or
 import { db, schema as t } from '../db/client';
 import { randomInt } from 'node:crypto';
 import type { AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
-import { fullAccess, profileError, canEditTransport, checkpointCodes, countryCode, hasFeature, normPhone as toE164, normReg, TRUCK_CASES, validateDriver, validateProvider, validateRoute, validateTruck, validateWarehouse } from '@btw/api/rules';
+import { fullAccess, profileError, canEditTransport, checkpointCodes, countryCode, hasFeature, normPhone as toE164, normReg, TRUCK_CASES, validateDriver, validateProvider, validateRoute, validateTruck, validateWarehouse, truckOverride, truckOverrideError } from '@btw/api/rules';
 import { entityExtras, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
 import { auditNote } from '../common/audit-context';
 import { invalidateEntities } from '../auth/entity-scope';
@@ -248,12 +248,14 @@ export class PlatformService {
     const errs = validateTruck(v, { providers, trucks, drivers }, id);
     if (errs.length) fail(errs.join('; '), errs.some((e) => /already registered/.test(e)) ? 409 : 422, errs.some((e) => /already registered/.test(e)) ? 'duplicate' : undefined);
     if (v.note !== undefined && v.note !== null && typeof v.note !== 'string') fail('note must be text', 400, 'bad-request');
+    { const e = truckOverrideError(input, cur, p.roles); if (e) fail(e.error, e.status, e.status === 403 ? 'forbidden' : undefined); } // V3-46 (TF-1)
     if (cur && v.active === false && cur.active) {
       const [q] = await db.select({ id: t.waitingEntries.id }).from(t.waitingEntries).where(and(eq(t.waitingEntries.truckId, cur.id), eq(t.waitingEntries.status, 'Waiting')));
       if (q) fail(`${cur.reg} is in a loading queue — remove it from the queue first`, 409, 'state');
     }
     const documents: DocumentRef[] = (v.documents ?? []).map((d) => ({ id: typeof d.id === 'string' && d.id ? d.id : uid('doc'), kind: (['delivery-note', 'invoice', 'gate-pass', 'photo', 'signature', 'receipt', 'po-pdf'] as const).includes(d.kind as never) ? d.kind : 'photo', name: text(d.name).slice(0, 200), ...(typeof d.url === 'string' ? { url: d.url } : {}) }));
-    const row = { id: cur?.id ?? uid('t'), providerId: v.providerId!, reg: normReg(v.reg), trailer: text(v.trailer).toUpperCase(), capacityCases: v.capacityCases!, defaultDriverId: v.defaultDriverId || null, fleetNo: cur?.fleetNo ?? null, note: v.note ?? null, active: v.active !== false, documents };
+    const row = { id: cur?.id ?? uid('t'), providerId: v.providerId!, reg: normReg(v.reg), trailer: text(v.trailer).toUpperCase(), capacityCases: v.capacityCases!, defaultDriverId: v.defaultDriverId || null, fleetNo: cur?.fleetNo ?? null, note: v.note ?? null, active: v.active !== false, documents,
+      minCases: truckOverride(input.minCases, cur?.minCases), maxCases: truckOverride(input.maxCases, cur?.maxCases) };
     try {
       if (cur) await db.update(t.trucks).set(row).where(eq(t.trucks.id, cur.id)); else await db.insert(t.trucks).values(row);
       auditNote({ recordType: 'truck', recordId: row.id, summary: row.reg, before: pick(cur, Object.keys(input)), after: pick(row, Object.keys(input)) });

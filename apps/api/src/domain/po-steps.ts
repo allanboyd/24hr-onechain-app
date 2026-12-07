@@ -34,6 +34,11 @@ export async function expectedDays(q: Q = db): Promise<ExpectedDays> {
 
 /** V3-41: the maximum cases per truck (Settings & alerts → Thresholds); 0 = no limit. */
 export async function maxTruckCases(): Promise<number> {
+  return (await truckSettings()).maxTruckCases;
+}
+/** V3-46 (TF-1): the default maximum and minimum cases per truck (0 = none); a truck's own values win (rules.truckLimits). */
+export async function truckSettings(): Promise<{ maxTruckCases: number; minTruckCases: number }> {
   const [r] = await db.select().from(t.settings).where(eq(t.settings.key, 'money'));
-  return Number((r?.value as { maxTruckCases?: number } | undefined)?.maxTruckCases ?? defaultMoneySettings.maxTruckCases) || 0;
+  const v = r?.value as { maxTruckCases?: number; minTruckCases?: number } | undefined;
+  return { maxTruckCases: Number(v?.maxTruckCases ?? defaultMoneySettings.maxTruckCases) || 0, minTruckCases: Number(v?.minTruckCases ?? defaultMoneySettings.minTruckCases) || 0 };
 }

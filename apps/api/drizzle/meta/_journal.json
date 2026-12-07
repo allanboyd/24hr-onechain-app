@@ -169,6 +169,20 @@
       "when": 1796072648780,
       "tag": "0023_cost_sheet",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796653195719,
+      "tag": "0024_truck_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796653255719,
+      "tag": "0025_truck_range_2500_4000",
+      "breakpoints": true
     }
   ]
 }

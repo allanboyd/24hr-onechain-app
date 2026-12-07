@@ -108,8 +108,25 @@ export const canDispatch = (u: Subject, leg: { driverId: ID; fromId: ID }, ctx: 
 export const canSplitLeg = (u: Subject) => has(u, ...TRIP_ROLES);
 /** Send goods on from a warehouse (a new shipment): truck follow-up, or the re-export planner from their own warehouse. */
 export const canSendOn = (u: Subject, fromWarehouseId: ID) => has(u, ...TRIP_ROLES) || (has(u, 'reexport') && u.warehouseIds.includes(fromWarehouseId));
-/** Acknowledge a delivery: the receiver of that warehouse only (directors and Kabonge view). */
-export const canAcknowledge = (u: Subject, leg: { toId: ID }, myWarehouseCps: ID[]) => has(u, 'receiver') && myWarehouseCps.includes(leg.toId);
+/** Acknowledge a delivery: the receiver of that warehouse; V3-46 (RC-1): directors and the administrator anywhere (they
+ *  receive on a computer when the warehouse manager cannot). The planner views. */
+export const canAcknowledge = (u: Subject, leg: { toId: ID }, myWarehouseCps: ID[]) => isDirector(u) || (has(u, 'receiver') && myWarehouseCps.includes(leg.toId));
+
+// ---- Who is told (V3-46) -------------------------------------------------------------------------------------------
+type Person = { id: ID; roles: Role[]; active?: boolean; pairs?: UserPair[] | null; warehouseIds?: ID[]; entityIds?: ID[] };
+/** RC-2, RC-3, PL-1: the active purchase planners who cover this company and supplier (a planner without pairs covers
+ *  every pair of their companies). */
+export const pairPlanners = <U extends Person>(users: U[], entityId: ID, supplierId: ID | null | undefined): U[] =>
+  users.filter((u) => u.active !== false && has(u, 'planner') && (!u.entityIds?.length || u.entityIds.includes(entityId)) && !!supplierId && seesPair(u, entityId, supplierId));
+/** RC-3: the active warehouse managers of a warehouse. */
+export const warehouseManagers = <U extends Person>(users: U[], warehouseId: ID): U[] =>
+  users.filter((u) => u.active !== false && has(u, 'receiver') && (u.warehouseIds ?? []).includes(warehouseId));
+/** RC-2: who hears about goods received short or damaged: directors and the office roles by role; by name the planner of
+ *  that pair (to order again) and every truck follow-up officer (they deal with the transporter). */
+export function discrepancyRecipients<U extends Person>(users: U[], entityId: ID, supplierId: ID | null | undefined) {
+  const named = [...pairPlanners(users, entityId, supplierId), ...users.filter((u) => u.active !== false && has(u, 'truck_planner') && !isDirector(u))];
+  return { roles: ['director', 'operations', 'accounts'] as Role[], userIds: [...new Set(named.map((u) => u.id))] };
+}
 
 // ---- Stock, sales, money ------------------------------------------------------------------------------------------
 /** Warehouse stock: directors; receivers their own warehouses (the unassigned accounts / sales roles as before). */
