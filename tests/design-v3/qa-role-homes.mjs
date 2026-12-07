@@ -4,7 +4,7 @@
 import { chromium } from 'playwright';
 const [out = '/tmp/qa', users = 'testfie,yonas,asie,eric,moses,joel,michael,kabonge', port = '5274'] = process.argv.slice(2);
 const base = `http://localhost:${port}/`;
-const headless = process.env.HEADLESS === '1';
+const headless = process.env.HEADED !== '1'; // hidden unless HEADED=1
 const b = await chromium.launch({ headless, slowMo: headless ? 0 : 250 });
 const hold = (p, ms = 2500) => (headless ? Promise.resolve() : p.waitForTimeout(ms));
 const problems = [];

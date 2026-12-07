@@ -12,7 +12,7 @@ mkdirSync(out, { recursive: true });
 const base = `http://localhost:${port}/`;
 const PAUSE = Number(process.env.PAUSE ?? 2500);
 const before = mode === 'before';
-const b = await chromium.launch({ headless: process.env.HEADLESS === '1', slowMo: process.env.HEADLESS === '1' ? 0 : 250 });
+const b = await chromium.launch({ headless: process.env.HEADED !== '1', slowMo: process.env.HEADED === '1' ? 250 : 0 }); // hidden unless HEADED=1
 const log = (...a) => console.log(...a);
 let fails = 0, checks = 0;
 const ok = (c, m, d) => { checks++; if (!c) { fails++; log('FAIL', m, d === undefined ? '' : JSON.stringify(d)); } else log('ok  ', m); };
@@ -133,6 +133,8 @@ for (const u of users.split(',')) {
     if (names.includes('Queues')) await openTab(p, 'Queues');
     const chips = await p.locator('.points button, .points [role=radio]').allInnerTexts().catch(() => []);
     log('points:', chips.join(' | '));
+    // the Queues part remembers its last sub-tab: count on Waiting trucks
+    await p.getByRole('tab', { name: /^Waiting trucks/ }).first().click().catch(() => {}); await p.waitForTimeout(500);
     const waitingTile = num((await p.locator('.strip .tile').first().innerText()).split('\n')[1]);
     const rows = await p.locator('table.table tbody tr').count();
     const empty = await p.locator('table.table tbody td.empty').count();
