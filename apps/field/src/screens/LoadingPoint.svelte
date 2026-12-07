@@ -4,8 +4,8 @@
   // Loading point = the giver (LD-01..04, §17.4 queue). One card: the next truck to load. Quantities and documents only —
   // no prices or payments (docs/12 A-04): the agreed transport price is recorded later by the truck follow-up officer.
   // Tap → hand-over sheet → slide "Hand over to driver" → loading confirmed, shipment created, driver's trip appears.
-  import { field, lookup, pos, ref, type GiverWork, type LoadingAlternative, type User } from '@btw/api';
-  import { defaultConfig, loadingCheck } from '@btw/api/rules';
+  import { field, lookup, pos, ref, settings, type GiverWork, type LoadingAlternative, type MoneySettings, type User } from '@btw/api';
+  import { defaultConfig, loadingCheck, truckLimits, truckRangeText } from '@btw/api/rules';
   import { outbox } from '@btw/api/outbox';
   import { ago, say } from '@btw/ui';
   import { cases } from '../lib';
@@ -72,8 +72,12 @@
     handover = true;
   }
   const truck = $derived(lookup.truck(truckId));
-  const check = $derived(order ? loadingCheck(order.lines, qty, alts, truck?.capacityCases ?? 0, cfg, { supplierId: order.loadingPointId, products: ref().products }) : null);
-  const meterMax = $derived(check ? Math.max(check.max, check.loaded, check.capacity || 0, 1) : 1);
+  // V3-46 (TF-1): the truck's minimum and maximum (its own, or the defaults in Settings); the loader sees them
+  let money = $state<Partial<MoneySettings>>({});
+  $effect(() => { settings.money().then((x) => (money = x)).catch(() => {}); });
+  const lim = $derived(truckLimits(truck, money));
+  const check = $derived(order ? loadingCheck(order.lines, qty, alts, truck?.capacityCases ?? 0, cfg, { supplierId: order.loadingPointId, products: ref().products, maxCases: lim.max, minCases: lim.min }) : null);
+  const meterMax = $derived(check ? Math.max(check.max, check.loaded, check.capacity || 0, check.truckMin, 1) : 1);
   const pctOf = (n: number) => `${Math.min(100, (n / meterMax) * 100)}%`;
   const name = (pid: string) => { const p = lookup.product(pid); return p ? `${p.brand} ${p.pack}` : pid; };
 
@@ -209,7 +213,7 @@
       {#if cfg.allowAlternatives}<button type="button" class="btn btn-block alt-btn" onclick={() => openAlt()}>Item missing? Load an alternative</button>{/if}
 
       <div class="meter" class:bad={!!check.error} role="img" aria-label="Loaded {check.loaded} of {check.ordered} ordered, allowed {check.min} to {check.max}">
-        <div class="band" style:left={pctOf(check.min)} style:width="calc({pctOf(check.max)} - {pctOf(check.min)})"></div>
+        <div class="band" style:left={pctOf(check.lo)} style:width="calc({pctOf(Math.max(check.lo, check.hi))} - {pctOf(check.lo)})"></div>
         <div class="fill" style:width={pctOf(check.loaded)}></div>
         <div class="tick" style:left={pctOf(check.ordered)}></div>
         {#if check.capacity}<div class="cap" style:left={pctOf(check.capacity)}></div>{/if}
@@ -217,6 +221,7 @@
       <p class="caption" class:err={!!check.error}>
         {cases(check.loaded)} of {cases(check.ordered)} ordered ({check.diffPct > 0 ? '+' : ''}{check.diffPct}%) · allowed ±{check.allowancePct}%: {check.min}–{check.max}{#if truck} · truck holds {cases(truck.capacityCases)}{/if}
       </p>
+      {#if truck && truckRangeText(lim)}<p class="range"><strong>{truckRangeText(lim)}</strong>. Fill the truck so the load does not move.</p>{/if}
     </section>
 
     <section class="group">
@@ -300,4 +305,5 @@
   .error-box { margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
   @media (max-width: 380px) { .line { grid-template-columns: 1fr; } }
   .seg button[aria-pressed='true'] { background: var(--sel-fill); color: var(--sel-on-fill); border-color: var(--sel-fill); font-weight: 700; }
+  .range { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--info-subtle); color: var(--text); font-size: var(--fs-small); }
 </style>

@@ -8,7 +8,7 @@ import { buildPeriodPlans } from './period';
 import * as PO from './po';
 import * as R from '../rules';
 import * as A from '../access';
-import { coverDays, lowStockCrossed } from '../metrics';
+import { coverDays, lowStockCrossed } from '../stock-level';
 import { landedCostMap } from '../landed';
 import type {
   Acknowledgement, AckLine, AuditEntry, ReexportOrder, SellingPrice, WarehouseExpense, Checkpoint, CheckpointPass, Entity, PriceListItem, Product, ReceivingCompany, Supplier, EtaInfo, Flag, FxRate, ID, Leg, LegStatus, Loading, Notification, PeriodPlan, Plan,

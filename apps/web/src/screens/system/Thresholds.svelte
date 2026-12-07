@@ -3,16 +3,19 @@
   // V3-13 Settings & alerts → Thresholds: when the system flags a plan behind or over, and how stock is classed.
   // Directors change them (Save / Cancel / Reset to defaults); planners see them.
   import { analytics, settings, type PvThresholds, type User } from '@btw/api';
-  import { defaultPvThresholds, defaultThresholds, type Thresholds } from '@btw/api/rules';
+  import { defaultPvThresholds, defaultThresholds, truckLimitsError, type Thresholds } from '@btw/api/rules';
   import { say } from '@btw/ui';
   import ErrorState from '../../components/ErrorState.svelte';
   import ExpectedDays from './ExpectedDays.svelte';
   import { watch } from '../../lib/load.svelte';
   let { user }: { user: User; params?: unknown; section?: boolean } = $props();
   // V3-41: the most cases one truck may carry (purchase orders and loadings); 0 = no limit
+  // V3-46 (TF-1): and the fewest, so bottles do not move and break; 0 = none. A truck in Master data may have its own.
   let truckMax = $state<number | null>(null), truckF = $state<number | ''>(0);
-  const tw = watch(async () => { truckMax = (await settings.money()).maxTruckCases || 0; truckF = truckMax || ''; });
-  const truckDirty = $derived(truckMax !== null && (Number(truckF) || 0) !== truckMax);
+  let truckMin = $state(0), truckMinF = $state<number | ''>('');
+  const tw = watch(async () => { const m = await settings.money(); truckMax = m.maxTruckCases || 0; truckF = truckMax || ''; truckMin = m.minTruckCases || 0; truckMinF = truckMin || ''; });
+  const truckDirty = $derived(truckMax !== null && ((Number(truckF) || 0) !== truckMax || (Number(truckMinF) || 0) !== truckMin));
+  const truckErr = $derived(truckLimitsError(Number(truckMinF) || 0, Number(truckF) || 0));
   const canEdit = $derived(fullAccess(user.roles));
 
   let pv = $state<PvThresholds | null>(null), st = $state<Thresholds | null>(null);
@@ -31,7 +34,12 @@
     const which = pending; if (!which) return;
     busy = which; err = {};
     try {
-      if (which === 'truck') { truckMax = (await settings.setMoney({ maxTruckCases: Number(truckF) || 0 })).maxTruckCases || 0; truckF = truckMax || ''; say(truckMax ? `A truck now carries at most ${truckMax.toLocaleString('en')} cases` : 'No limit on cases per truck'); }
+      if (which === 'truck') {
+        const m = await settings.setMoney({ maxTruckCases: Number(truckF) || 0, minTruckCases: Number(truckMinF) || 0 });
+        truckMax = m.maxTruckCases || 0; truckF = truckMax || ''; truckMin = m.minTruckCases || 0; truckMinF = truckMin || '';
+        const f = (n: number) => n.toLocaleString('en');
+        say(truckMin && truckMax ? `A truck now carries ${f(truckMin)} to ${f(truckMax)} cases` : truckMax ? `A truck now carries at most ${f(truckMax)} cases` : truckMin ? `A truck now carries at least ${f(truckMin)} cases` : 'No limit on cases per truck');
+      }
       else if (which === 'pv') { pv = await settings.setPvThresholds({ behind: pvf.behind / 100, over: pvf.over / 100 }); pvf = fromPv(pv); say('Plan thresholds saved: flags recalculated'); }
       else { st = { ...(await analytics.setThresholds(Object.fromEntries(Object.entries(stf).map(([k, v]) => [k, Number(v)])) as Partial<Thresholds>)) } as Thresholds; stf = { ...st }; say('Stock thresholds saved'); }
       confirmDlg?.close();
@@ -52,15 +60,18 @@
 
 {#if truckMax !== null}
   <section class="card blk" aria-labelledby="th-truck">
-    <header><h3 id="th-truck">Trucks</h3><p class="caption">Checked on every purchase order and at loading. Leave empty for no limit.</p></header>
+    <header><h3 id="th-truck">Trucks</h3><p class="caption">Checked on every purchase order and at loading. Leave empty for no limit. A truck can have its own in Master data, Trucks.</p></header>
     <div class="grid">
+      <label class="field"><span>Minimum cases per truck</span><span class="unit"><input class="input num" type="number" min="0" step="1" placeholder="No minimum" bind:value={truckMinF} disabled={!canEdit} aria-describedby="th-min-h" /><i>cases</i></span>
+        <span class="help" id="th-min-h">A truck must be filled to at least the minimum so bottles do not move and break.</span></label>
       <label class="field"><span>Maximum cases per truck</span><span class="unit"><input class="input num" type="number" min="0" step="1" placeholder="No limit" bind:value={truckF} disabled={!canEdit} /><i>cases</i></span></label>
     </div>
+    {#if truckErr && truckDirty}<p class="error" role="alert">{truckErr}</p>{/if}
     {#if err.truck}<p class="error" role="alert">{err.truck}</p>{/if}
     {#if canEdit}<div class="acts">
-      <button class="btn btn-ghost btn-sm" onclick={() => (truckF = '')}>No limit</button><span class="grow"></span>
-      <button class="btn btn-ghost btn-sm" disabled={!truckDirty} onclick={() => (truckF = truckMax || '')}>Cancel</button>
-      <button class="btn btn-primary btn-sm" disabled={!truckDirty || busy === 'truck'} onclick={() => ask('truck')}>Save</button></div>{/if}
+      <button class="btn btn-ghost btn-sm" onclick={() => { truckF = ''; truckMinF = ''; }}>No limit</button><span class="grow"></span>
+      <button class="btn btn-ghost btn-sm" disabled={!truckDirty} onclick={() => { truckF = truckMax || ''; truckMinF = truckMin || ''; }}>Cancel</button>
+      <button class="btn btn-primary btn-sm" disabled={!truckDirty || !!truckErr || busy === 'truck'} onclick={() => ask('truck')}>Save</button></div>{/if}
   </section>
 {:else if tw.error}<ErrorState error={tw.error} onretry={tw.retry} compact />{/if}
 
@@ -97,8 +108,8 @@
 
 <dialog class="sheet" bind:this={confirmDlg} style="width:min(440px,calc(100vw - 32px))" aria-labelledby="thc-h">
   <div class="body stack">
-    <h3 id="thc-h">{pending === 'truck' ? 'Save the maximum cases per truck?' : `Save the ${pending === 'pv' ? 'planned vs actual' : 'stock'} thresholds?`}</h3>
-    <p class="small">{pending === 'truck' ? 'New purchase orders, changed trucks and loadings above it are refused. Orders already saved are not changed.' : 'Flags are worked out again with the new values for everyone.'} The change is kept in the audit log.</p>
+    <h3 id="thc-h">{pending === 'truck' ? 'Save the cases per truck?' : `Save the ${pending === 'pv' ? 'planned vs actual' : 'stock'} thresholds?`}</h3>
+    <p class="small">{pending === 'truck' ? 'New purchase orders, changed trucks and loadings outside the range are refused. Orders already saved are not changed.' : 'Flags are worked out again with the new values for everyone.'} The change is kept in the audit log.</p>
     <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => confirmDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={!!busy} onclick={save}>Save</button></div>
   </div>
 </dialog>

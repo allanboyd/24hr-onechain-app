@@ -403,12 +403,6 @@ interface PoFact {
   ordered: number; loaded: number | null; delivered: number | null; trucks: number; trucksLoaded: number; value: number | null;
   docs: number; photos: number; lastAt: string | null; daysWaiting: number | null; routeId?: ID | null;
 }
-/** V3-46 (PL-2): the cases a Home lane shows for an order: in line = ordered; loading now = loaded of ordered; loaded = loaded. */
-export function pipelineCases(lane: 'line' | 'now' | 'done', x: { cases: number; loaded?: number | null }): string {
-  const f = (n: number) => Math.round(n).toLocaleString('en-US');
-  if (lane === 'line' || x.loaded === null || x.loaded === undefined) return `${f(x.cases)} cases`;
-  return lane === 'now' && x.loaded !== x.cases ? `${f(x.loaded)} of ${f(x.cases)} cases loaded` : `${f(x.loaded)} cases loaded`;
-}
 function poFacts(c: Ctx): PoFact[] {
   return memo(c, 'po', () => {
     const rawPlans = new Map(c.raw.plans.map((p) => [p.id, p]));
@@ -1140,11 +1134,16 @@ function warehouseToday(c: Ctx): Out {
   const signRows = facts.filter((x) => x.toAcknowledge);
   const weekEnd = c.now + 7 * DAY;
   const arrivingRows = facts.filter((x) => !x.toAcknowledge && t(x.eta) < weekEnd).sort((a, b) => t(a.eta) - t(b.eta));
-  const items = stockItems(c).filter((x) => x.held > 0);
-  const risk = items.filter((x) => x.cover !== null && x.cover <= 7);
-  const low = items.filter((x) => x.cover !== null && x.cover > 7 && x.cover <= COVER.min);
-  const over = items.filter((x) => x.cover !== null && x.cover > COVER.max);
-  const nosales = items.filter((x) => x.cover === null);
+  // V3-46 (RC-3): per warehouse and product, on the cover rule of the stock lists (metrics.stockLevel: "Low · 5 d")
+  const several = !mine || mine.length > 1;
+  const items = M.warehouseStock(c.src.moves, c.src.acks, { from: c.now - 30 * DAY, to: c.now + 1 }).filter((r) => !mine || mine.includes(r.warehouseId)).map((r) => {
+    const lv = MX.stockLevel(r.held, r.sold);
+    return { label: `${n.product(r.productId)}${several ? ` · ${n.warehouse(r.warehouseId).split('–').at(-1)!.trim()}` : ''}`, held: r.held, cover: lv.cover, risk: lv.risk, low: lv.low };
+  }).filter((x) => x.held > 0 || x.low).sort((a, b) => (a.cover ?? 1e9) - (b.cover ?? 1e9));
+  const risk = items.filter((x) => x.low && x.risk !== 'low');
+  const low = items.filter((x) => x.low && x.risk === 'low');
+  const over = items.filter((x) => x.risk === 'overstock');
+  const nosales = items.filter((x) => x.risk === 'dead');
   const acks = c.src.acks.filter((a) => t(a.at) >= c.now - 30 * DAY);
   const damaged = sum(acks, (a) => sum(a.lines, (l) => l.damaged));
   const short = sum(acks, (a) => sum(a.lines, (l) => Math.max(0, l.expected - l.received)));

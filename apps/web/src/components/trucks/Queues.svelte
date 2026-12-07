@@ -4,7 +4,7 @@
   // Access as the API: queues — truck planners anywhere, planners on their pairs' points, loaders at their own points;
   // loadings are recorded by the loaders of that point (and the truck follow-up officer at GBI); directors view.
   import { loading, lookup, pos, queue as q, ref, shipments, type Loading, type PurchaseOrder, type Shipment, type User, type WaitingEntry } from '@btw/api';
-  import { QUEUE_REMOVE_REASONS, seesLoadingPoint, TRUCK_CASES } from '@btw/api/rules';
+  import { busyTrucks, queueAddError, QUEUE_REMOVE_REASONS, seesLoadingPoint, TRUCK_CASES } from '@btw/api/rules';
   import { canEditQueue, canRecordLoading } from '@btw/api/access';
   import { trucksToLoad } from '@btw/api/metrics';
   import { waitLabel } from '@btw/api/trucks';
@@ -87,8 +87,11 @@
   let mk = $state({ company: '', reg: '', trailer: '', capacityCases: TRUCK_CASES, driverName: '', driverPhone: '' });
   let addErr = $state('');
   const queuedIds = $derived(new Set(queue.map((x) => x.truckId)));
+  // V3-46 (QO-1): trucks on a trip or in any waiting list cannot be added (rules.busyTrucks, the server says the same)
+  const busy2 = $derived(busyTrucks(allWaiting, shipList.flatMap((sh) => sh.legs)));
+  const busyWhy = (id: string) => (queuedIds.has(id) ? ' (already queued)' : busy2.get(id) === 'queued' ? ' (in another waiting list)' : busy2.get(id) === 'trip' ? ' (on a trip)' : '');
   export function openAdd() {
-    const free = r.trucks.find((t) => !queuedIds.has(t.id)) ?? r.trucks[0];
+    const free = r.trucks.find((t) => t.active !== false && !queuedIds.has(t.id) && !busy2.has(t.id)) ?? r.trucks[0];
     addMode = 'known'; addTruck = free.id; addDriver = free.defaultDriverId ?? r.drivers[0].id;
     mk = { company: '', reg: '', trailer: '', capacityCases: TRUCK_CASES, driverName: '', driverPhone: '' };
     addErr = '';
@@ -102,6 +105,7 @@
     try {
       if (addMode === 'known') {
         if (queuedIds.has(addTruck)) { addErr = `${lookup.truck(addTruck)?.reg} is already in this queue`; return; }
+        const t = lookup.truck(addTruck); const why = t && queueAddError(t, allWaiting, shipList.flatMap((sh) => sh.legs)); if (why) { addErr = why; return; }
         await loading.addWaiting(lp, addTruck, addDriver, scopeEntity());
       } else await q.addMarketTruck(lp, $state.snapshot(mk));
       addDlg?.close(); say('Truck added to the end of the waiting list');
@@ -225,7 +229,7 @@
     {#if addMode === 'known'}
       <label class="field"><span>Truck</span>
         <select class="select" bind:value={addTruck} onchange={() => (addDriver = lookup.truck(addTruck)?.defaultDriverId ?? addDriver)}>
-          {#each r.providers.filter((p) => p.active !== false) as p}<optgroup label="{p.name}{p.regular ? '' : ' (market)'}">{#each r.trucks.filter((t) => t.providerId === p.id && t.active !== false) as t}<option value={t.id} disabled={queuedIds.has(t.id)}>{t.reg} / {t.trailer} · {fmtNum(t.capacityCases)} cases{queuedIds.has(t.id) ? ' (already queued)' : ''}</option>{/each}</optgroup>{/each}
+          {#each r.providers.filter((p) => p.active !== false) as p}<optgroup label="{p.name}{p.regular ? '' : ' (market)'}">{#each r.trucks.filter((t) => t.providerId === p.id && t.active !== false) as t}<option value={t.id} disabled={!!busyWhy(t.id)}>{t.reg} / {t.trailer} · {fmtNum(t.capacityCases)} cases{busyWhy(t.id)}</option>{/each}</optgroup>{/each}
         </select></label>
       <label class="field"><span>Driver</span><select class="select" bind:value={addDriver}>{#each r.drivers.filter((d) => d.active !== false) as d}<option value={d.id}>{d.name} · {d.phone}{d.hasApp ? '' : ' · no app'}</option>{/each}</select></label>
     {:else}

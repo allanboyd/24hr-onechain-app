@@ -747,6 +747,12 @@ export function truckLimits(truck: { minCases?: number | null; maxCases?: number
   const min = own(truck?.minCases) ? Number(truck!.minCases) : Number(s.minTruckCases ?? 0) || 0;
   return { min, max, minFrom: own(truck?.minCases) ? 'truck' : 'default', maxFrom: own(truck?.maxCases) ? 'truck' : 'default' };
 }
+/** V3-46 (TF-1): what the loader sees: "This truck: at least 4,900 and at most 5,000 cases" ('' when there is no limit). */
+export function truckRangeText(l: { min: number; max: number }): string {
+  if (l.min > 0 && l.max > 0) return `This truck: at least ${fmtN(l.min)} and at most ${fmtN(l.max)} cases`;
+  if (l.min > 0) return `This truck: at least ${fmtN(l.min)} cases`;
+  return l.max > 0 ? `This truck: at most ${fmtN(l.max)} cases` : '';
+}
 /** V3-46 (TF-1): each truck of an order with its cases and how far it is from the range: `short` cases to add to reach the
  *  minimum, `extra` cases above the maximum. Trucks in order of their number. */
 export function truckFill(lines: { truckNo: number; qty: number | string }[], lim: { min: number; max: number }) {

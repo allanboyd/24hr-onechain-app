@@ -3,7 +3,8 @@
   // alternatives, automatic PO revision when it differs). Open with `open(loading, queue)` (bind:this).
   import { withUnusualConfirm } from '@btw/api/amounts';
   import { loading, lookup, ref, settings, type Loading, type LoadingAlternative, type WaitingEntry } from '@btw/api';
-  import { defaultConfig, loadingCheck } from '@btw/api/rules';
+  import { defaultConfig, loadingCheck, truckLimits, truckRangeText } from '@btw/api/rules';
+  import type { MoneySettings } from '@btw/api';
   import { Badge, fmtNum, say, router } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
   import Minus from '@lucide/svelte/icons/minus';
@@ -24,13 +25,15 @@
   let qty = $state<Record<string, number>>({});
   // Loading against the PO (config.toml [loading]): ± allowance on the truck total, optional alternatives, auto PO revision.
   const cfg = r.config?.loading ?? defaultConfig.loading;
-  let maxCases = $state(0); // V3-41: Settings & alerts → Thresholds (0 = no limit)
-  $effect(() => { settings.money().then((x) => (maxCases = x.maxTruckCases || 0)).catch(() => {}); });
+  // V3-41: Settings & alerts → Thresholds; V3-46 (TF-1): the truck's own minimum and maximum win over the defaults
+  let money = $state<Partial<MoneySettings>>({});
+  $effect(() => { settings.money().then((x) => (money = x)).catch(() => {}); });
+  const lim = $derived(truckLimits(lookup.truck(truckId), money));
   let alts = $state<LoadingAlternative[]>([]);
   let altOpen = $state(false);
   let altProduct = $state(''); let altQty = $state(0); let altFor = $state('');
   const supplierProducts = $derived(cur ? r.products.filter((p) => p.supplierId === cur!.loadingPointId) : []);
-  const check = $derived(cur ? loadingCheck(cur.lines, qty, alts, lookup.truck(truckId)?.capacityCases ?? 0, cfg, { supplierId: cur.loadingPointId, products: r.products, maxCases }) : null);
+  const check = $derived(cur ? loadingCheck(cur.lines, qty, alts, lookup.truck(truckId)?.capacityCases ?? 0, cfg, { supplierId: cur.loadingPointId, products: r.products, maxCases: lim.max, minCases: lim.min }) : null);
   const step = (id: string, d: number) => { qty[id] = Math.max(0, (+qty[id] || 0) + d); };
   function addAlt() {
     if (!altProduct || !(altQty > 0)) return;
@@ -123,11 +126,12 @@
         {:else}<button class="btn btn-ghost btn-sm" style="align-self:flex-start" onclick={() => (altOpen = true)}><Plus size={14} />Item missing? Load an alternative</button>{/if}
       {/if}
       {#if check}
-        {@const span = Math.max(check.max * 1.15, check.capacity, check.loaded, 1)}
+        {@const span = Math.max(check.max * 1.15, check.capacity, check.loaded, check.truckMin * 1.05, 1)}
         <div class="meter" class:bad={!!check.error} role="group" aria-label="Loading allowance">
           <div class="row between small"><span>Ordered <strong class="num">{fmtNum(check.ordered)}</strong> · loading <strong class="num">{fmtNum(check.loaded)}</strong> ({check.diffPct > 0 ? '+' : ''}{check.diffPct}%)</span><span>Allowed ±{check.allowancePct}%: {fmtNum(check.min)}–{fmtNum(check.max)} · capacity {fmtNum(check.capacity)}</span></div>
+          {#if truckRangeText(lim)}<p class="small range"><strong>{truckRangeText(lim)}</strong>{lim.minFrom === 'truck' || lim.maxFrom === 'truck' ? ' (its own limits)' : ''}. Fill the truck so the load does not move.</p>{/if}
           <div class="bar" aria-hidden="true">
-            <span class="band" style:left="{(check.min / span) * 100}%" style:width="{((Math.min(check.max, check.capacity || check.max) - check.min) / span) * 100}%"></span>
+            <span class="band" style:left="{(check.lo / span) * 100}%" style:width="{(Math.max(0, Math.min(check.hi, check.capacity || check.hi) - check.lo) / span) * 100}%"></span>
             {#if check.capacity}<span class="capmark" style:left="{(check.capacity / span) * 100}%"></span>{/if}
             <span class="fill" style:width="{Math.min(100, (check.loaded / span) * 100)}%"></span>
           </div>
@@ -171,4 +175,5 @@
   .bar .fill { position: absolute; left: 0; top: 3px; height: 4px; background: var(--primary); border-radius: 2px; }
   .meter.bad .bar .fill { background: var(--danger); }
   .bar .capmark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); }
+  .range { margin: var(--space-1) 0; }
 </style>

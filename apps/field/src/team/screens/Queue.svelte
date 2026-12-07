@@ -2,8 +2,8 @@
   // Loading queue (truck planner): the trucks waiting at each of your loading points, first in line on top.
   // Big up / down buttons reorder (the loader is told), "Remove" asks why, "Add truck" queues a known truck.
   import { untrack } from 'svelte';
-  import { loading, lookup, queue, ref, type User, type WaitingEntry } from '@btw/api';
-  import { QUEUE_REMOVE_REASONS, seesLoadingPoint } from '@btw/api/rules';
+  import { loading, lookup, queue, ref, shipments, type Leg, type User, type WaitingEntry } from '@btw/api';
+  import { busyTrucks, QUEUE_REMOVE_REASONS, seesLoadingPoint } from '@btw/api/rules';
   import { waitLabel } from '@btw/api/trucks';
   import { say } from '@btw/ui';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -57,8 +57,11 @@
   // add a known truck
   let adding = $state(false); let truckId = $state(''); let driverId = $state('');
   const queued = $derived(new Set(waiting.map((w) => w.truckId)));
-  const free = $derived(ref().trucks.filter((t) => t.active !== false && ref().providers.find((p) => p.id === t.providerId)?.active !== false && !queued.has(t.id)));
-  function openAdd() { const t = free[0]; truckId = t?.id ?? ''; driverId = t?.defaultDriverId ?? ref().drivers[0]?.id ?? ''; adding = true; }
+  // V3-46 (QO-1): only free trucks: not in any waiting list, not on a trip (rules.busyTrucks, the server refuses the rest)
+  let legs = $state<Leg[]>([]);
+  const busyIds = $derived(busyTrucks(r.data ?? [], legs));
+  const free = $derived(ref().trucks.filter((t) => t.active !== false && ref().providers.find((p) => p.id === t.providerId)?.active !== false && !queued.has(t.id) && !busyIds.has(t.id)));
+  async function openAdd() { legs = (await shipments.list().catch(() => [])).flatMap((sh) => sh.legs); const t = free[0]; truckId = t?.id ?? ''; driverId = t?.defaultDriverId ?? ref().drivers[0]?.id ?? ''; adding = true; }
   async function add() {
     try { await loading.addWaiting(lp, truckId, driverId); adding = false; await r.reload(); say(`${lookup.truck(truckId)?.reg} joins the end of the queue`); } catch (e) { say((e as Error).message); }
   }
@@ -117,7 +120,7 @@
   <div class="sheet-bg" role="presentation" onclick={() => (adding = false)}></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="add-h">
     <h3 id="add-h">Add a truck to {lookup.supplier(lp)?.code} {lookup.supplier(lp)?.city}</h3>
-    <label class="field"><span>Truck</span><select class="select" bind:value={truckId} onchange={() => (driverId = lookup.truck(truckId)?.defaultDriverId ?? driverId)}>{#each free as t (t.id)}<option value={t.id}>{t.reg} · {lookup.provider(t.providerId)?.name}</option>{/each}</select></label>
+    <label class="field"><span>Truck</span><select class="select" bind:value={truckId} onchange={() => (driverId = lookup.truck(truckId)?.defaultDriverId ?? driverId)}>{#each free as t (t.id)}<option value={t.id}>{t.reg} · {lookup.provider(t.providerId)?.name}</option>{:else}<option value="">No free truck: the others are queued or on a trip</option>{/each}</select></label>
     <label class="field"><span>Driver</span><select class="select" bind:value={driverId}>{#each ref().drivers.filter((d) => d.active !== false) as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</select></label>
     <p class="t-meta">New provider or truck? Add it in the web app (Master data → Providers & trucks) first.</p>
     <div class="t-actions"><button class="btn btn-secondary btn-lg" onclick={() => (adding = false)}>Cancel</button><button class="btn btn-primary btn-lg" disabled={!truckId || !driverId} onclick={add}>Add to queue</button></div>

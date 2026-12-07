@@ -1,8 +1,8 @@
 // V3-46: receiving on a computer, who is told, low stock, part loads, free trucks in queues, full trucks (min / max).
+import * as R from '../src/rules';
 import { ackProblems, busyTrucks, defaultConfig, defaultMoneySettings, goodCases, loadingCheck, notLoaded, queueAddError, truckCasesError, truckFill, truckLimits, truckLimitsError, trucksFor } from '../src/rules';
 import { canAcknowledge, discrepancyRecipients, pairPlanners, warehouseManagers } from '../src/access';
-import { lowStockCrossed } from '../src/metrics';
-import { pipelineCases } from '../src/dashboards';
+import { lowLabel, lowStockCrossed, pipelineCases, stockLevel } from '../src/metrics';
 import type { Role } from '../src/types';
 let failed = 0; const ok = (c: unknown, m: string) => { if (!c) { failed++; console.log('FAIL', m); } else console.log('ok  ', m); };
 
@@ -95,5 +95,13 @@ ok(lowStockCrossed({ closing: 500, perDay: 20, daysSinceSale: 1 }, { closing: 26
 ok(!lowStockCrossed({ closing: 260, perDay: 22, daysSinceSale: 0 }, { closing: 200, perDay: 24, daysSinceSale: 0 }), 'RC-3 a product already Low is not notified again');
 ok(!lowStockCrossed({ closing: 900, perDay: 20, daysSinceSale: 1 }, { closing: 800, perDay: 21, daysSinceSale: 0 }), 'RC-3 still above 14 days: no notice');
 ok(lowStockCrossed({ closing: 40, perDay: 0, daysSinceSale: 99 }, { closing: 0, perDay: 0.1, daysSinceSale: 0 }), 'RC-3 the last cases sold (out of stock) notifies');
+
+// TF-1: the range the loader sees
+ok(R.truckRangeText({ min: 4900, max: 5000 }) === 'This truck: at least 4,900 and at most 5,000 cases', 'TF-1 range text both');
+ok(R.truckRangeText({ min: 0, max: 5000 }) === 'This truck: at most 5,000 cases' && R.truckRangeText({ min: 0, max: 0 }) === '', 'TF-1 range text max only / none');
+// RC-3: one stock row's level, the badge text
+ok(stockLevel(100, 300).low && lowLabel(stockLevel(100, 300)) === 'Low · 10 d', 'RC-3 10 days of cover is Low');
+ok(!stockLevel(1000, 300).low && !stockLevel(0, 0).low, 'RC-3 plenty, or never stocked or sold, is not Low');
+ok(lowLabel(stockLevel(0, 30)) === 'Out', 'RC-3 sold out shows Out');
 
 console.log(failed ? `${failed} failed` : 'v3-46 ok'); process.exit(failed ? 1 : 0);

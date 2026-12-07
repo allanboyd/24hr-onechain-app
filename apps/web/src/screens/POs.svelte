@@ -112,7 +112,7 @@
     { key: 'company', label: 'Company', value: (po) => lookup.entity(po.entityId)?.code, hidden: true, hideBelow: 900, filter: 'select', filterValue: (po) => po.entityId, filterLabel: (id) => lookup.entity(id)?.shortName || lookup.entity(id)?.code || id },
     { key: 'supplier', label: 'Supplier', value: supplierText, class: 'nowrap', hideBelow: 760, filter: 'select', filterValue: (po) => po.supplierId, filterLabel: (id) => { const s = lookup.supplier(id); return s ? `${s.code}, ${s.city}` : id; } },
     { key: 'trucks', label: 'Trucks', align: 'right', value: (po) => po.trucks ?? null, hidden: true },
-    { key: 'cases', label: 'Cases', align: 'right', sortValue: (po) => po.cases ?? null, value: (po) => (po.cases !== undefined ? fmtNum(po.cases) : null), csv: (po) => po.cases ?? '' },
+    { key: 'cases', label: 'Cases', align: 'right', sortValue: (po) => po.cases ?? null, value: (po) => (po.cases !== undefined ? fmtNum(po.cases) : null), csv: (po) => po.cases ?? '', cell: casesCell },
     ...(money ? [{ key: 'amount', label: 'Amount', align: 'right' as const, filter: 'range' as const, sortValue: (po: PurchaseOrder) => po.amount ?? null, value: (po: PurchaseOrder) => (po.amount !== undefined ? fmtMoney(po.amount, po.currency) : null), csv: (po: PurchaseOrder) => (po.amount !== undefined ? `${po.currency} ${po.amount}` : '') }] : []),
     { key: 'date', label: 'Created', sortValue: (po) => ts(po.date), csv: (po) => po.date?.slice(0, 10), cell: createdCell },
     { key: 'status', label: 'Status', value: (po) => (po.stage === 'Created' ? 'Not sent' : stageLabel(po.stage)), cell: statusCell },
@@ -153,7 +153,10 @@
 {#snippet refCell(po: PurchaseOrder)}<span class="mono nowrap"><a href="#/pos/{po.id}">{po.baseRef ?? po.ref}</a>{#if po.revision}{' '}<Badge tone="accent">{revTag(po.revision)}</Badge>
   <div class="caption">{po.revisionKind === 'updated' ? 'updated by the office' : 'revised at loading'}</div>{/if}</span>{/snippet}
 {#snippet titleCell(po: PurchaseOrder)}{po.title || '—'}{#if po.status === 'Deleted' && po.deleteReason}<div class="caption">“{po.deleteReason}”</div>{/if}{/snippet}
-{#snippet createdCell(po: PurchaseOrder)}<span class="small nowrap">{shortDate(po.date)}<div class="caption">{lookup.user(po.approvedById)?.name ?? ''}</div></span>{/snippet}
+<!-- V3-46 (QO-2): the person who created the original order; a revision at loading names the loader as a caption -->
+{#snippet createdCell(po: PurchaseOrder)}<span class="small nowrap">{shortDate(po.date)}<div class="caption">{lookup.user(po.createdById ?? po.approvedById)?.name ?? ''}</div>{#if po.revisionKind === 'revised at loading' && po.onBehalfOfId}<div class="caption">revised at loading by {lookup.user(po.onBehalfOfId)?.name ?? '-'}</div>{/if}</span>{/snippet}
+<!-- V3-46 (PL-1): cases the loaded trucks did not take, under the order's cases -->
+{#snippet casesCell(po: PurchaseOrder)}<span class="num">{po.cases !== undefined ? fmtNum(po.cases) : '-'}</span>{#if po.notLoaded}<div class="caption short">{fmtNum(po.notLoaded)} not loaded</div>{/if}{/snippet}
 {#snippet statusCell(po: PurchaseOrder)}<Badge tone={labelTone(po.stage ?? '')}>{po.stage === 'Created' ? 'Not sent' : stageLabel(po.stage)}</Badge>{/snippet}
 {#snippet progressCell(po: PurchaseOrder)}{@const pr = progress(po)}{#if po.status === 'Issued'}<span class="small">{pr.loaded}/{pr.trucks} loaded{#if pr.delivered} · {pr.delivered} delivered{/if}</span>{/if}{/snippet}
 <!-- Phone: stacked cards -->
@@ -176,6 +179,7 @@
 </dialog>
 
 <style>
+  .short { color: var(--warning); white-space: nowrap; }
   :global(.nowrap) { white-space: nowrap; }
   .acts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
   .acts .icon { width: 32px; padding: 0; justify-content: center; } .acts .danger { color: var(--danger); }

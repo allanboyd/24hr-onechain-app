@@ -185,6 +185,10 @@
     <div class="card flag-warning note no-print" role="status">This is an earlier version. The purchase order in force is <a class="mono" href="#/pos/{latest.id}">{latest.ref}</a>.</div>
   {/if}
 
+  {#if data.po.notLoaded && !deleted}
+    <!-- V3-46 (PL-1): what the loaded trucks did not take is not lost; the planner decides -->
+    <div class="card flag-warning note no-print" role="status"><strong>{fmtNum(data.po.notLoaded)} cases not loaded.</strong> The loaded trucks took less than ordered (see the versions below). Nothing is ordered again on its own: raise a new order if these cases are still needed.</div>
+  {/if}
   {#if !deleted}<PoStepsCard poId={data.po.id} />{/if}
   <!-- V3-12 step 3: the supplier's pro-forma, advances and credit notes (prices only; Management reads these) -->
   {#if !noPrice && !deleted}<SupplierMoneyCard poId={data.po.id} issued={!awaiting} />{/if}
