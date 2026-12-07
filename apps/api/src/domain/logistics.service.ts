@@ -4,7 +4,7 @@ import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H } from '@btw/api/rules';
+import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H } from '@btw/api/rules';
 import { canAcknowledge, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { ACK_REASONS, validAckReason } from '@btw/api/money';
@@ -65,7 +65,8 @@ export class LogisticsService implements InboundHandler {
   // ---- Waiting list (§17.4) ------------------------------------------------------
   async waiting(p: Principal, loadingPointId?: string) {
     if (!hasFeature(p.roles, 'loading')) return [];
-    const rows = (await db.select().from(t.waitingEntries).orderBy(asc(t.waitingEntries.position))).map(map.waiting);
+    // V3-44: the place shown everywhere is the order in the live queue (stored positions keep gaps after loading)
+    const rows = liveQueue((await db.select().from(t.waitingEntries).orderBy(asc(t.waitingEntries.position))).map(map.waiting));
     return rows.filter((w) => (!loadingPointId || w.loadingPointId === loadingPointId) && canSeeEntity(p, w.entityId) && this.seesLp(p, w.loadingPointId, w.entityId));
   }
   /** Queues / loadings this user sees: their loading points, and a planner's pairs (Kabonge: not Nihna–GBI). */

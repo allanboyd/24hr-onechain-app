@@ -848,11 +848,11 @@ export function captureCheck(dt: ReportData, f: ReportFilter = {}): CaptureCheck
   for (const tr of tripsOf(dt)) {
     if (!inR(tr.loadedAt) || !whOk(tr.s.warehouseId)) continue;
     count('Transport payments');
-    if (tr.transport - tr.paid > 1 && dt.now - tr.loadedAt > 45 * DAY) add({ area: 'Transport payments', kind: 'Transport unpaid > 45 days', severity: 'medium', text: `${tr.s.ref}: USD ${Math.round(tr.transport - tr.paid)} of agreed transport still unpaid ${Math.round((dt.now - tr.loadedAt) / DAY)} days after loading.`, at: iso(tr.loadedAt), link: '#/transport-costs?tab=trips', ref: tr.s.ref });
+    if (tr.transport - tr.paid > 1 && dt.now - tr.loadedAt > 45 * DAY) add({ area: 'Transport payments', kind: 'Transport unpaid > 45 days', severity: 'medium', text: `${tr.s.ref}: USD ${Math.round(tr.transport - tr.paid)} of agreed transport still unpaid ${Math.round((dt.now - tr.loadedAt) / DAY)} days after loading.`, at: iso(tr.loadedAt), link: '#/trucks?tab=costs&by=trips', ref: tr.s.ref });
   }
   for (const p of dt.payments) {
     if (!inR(t(p.at))) continue;
-    if (!p.reference?.trim()) { const sh = dt.shipments.find((s) => s.id === p.shipmentId); add({ area: 'Transport payments', kind: 'Payment without reference', severity: 'medium', text: `USD ${p.amount} paid on ${fmt(t(p.at))} for ${sh?.ref ?? p.shipmentId} has no M-Pesa or bank reference.`, at: p.at, link: '#/transport-costs?tab=trips', ref: sh?.ref }); }
+    if (!p.reference?.trim()) { const sh = dt.shipments.find((s) => s.id === p.shipmentId); add({ area: 'Transport payments', kind: 'Payment without reference', severity: 'medium', text: `USD ${p.amount} paid on ${fmt(t(p.at))} for ${sh?.ref ?? p.shipmentId} has no M-Pesa or bank reference.`, at: p.at, link: '#/trucks?tab=costs&by=trips', ref: sh?.ref }); }
   }
   // Sales: missing customer, inconsistent payment status, silent days
   const salesR = dt.sales.filter((s) => inR(t(s.at)) && whOk(s.warehouseId));

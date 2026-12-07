@@ -17,6 +17,16 @@ export const TRUCK_STATES: { state: TruckState; label: string; tone: 'danger' | 
   { state: 'Idle', label: 'Idle', tone: 'neutral' },
 ];
 export const ON_ROAD: TruckState[] = ['In transit', 'At border', 'Delayed'];
+/** V3-44: the four lanes of the Truck desk board. The board's four tiles count the same lanes, so they always agree. */
+export const BOARD_LANES = [
+  { key: 'wait', label: 'Waiting & loading', states: ['Waiting', 'Loading'] },
+  { key: 'road', label: 'On the road', states: ['In transit', 'At border'] },
+  { key: 'late', label: 'Delayed', states: ['Delayed'] },
+  { key: 'done', label: 'Arrived', states: ['Arrived'] },
+] as const satisfies readonly { key: string; label: string; states: readonly TruckState[] }[];
+export type BoardLane = (typeof BOARD_LANES)[number]['key'];
+/** The lane of a truck state (idle trucks have none). */
+export const laneOf = (s: TruckState): BoardLane | null => BOARD_LANES.find((l) => (l.states as readonly TruckState[]).includes(s))?.key ?? null;
 
 export interface TruckRow {
   truck: Truck; provider?: Provider; driver?: Driver;
@@ -80,8 +90,8 @@ export function truckDesk(d: DeskInput): TruckRow[] {
       const position = ping ? { lat: ping.lat, lng: ping.lng, at: ping.at, source: 'gps' as const } : here ? { lat: here.lat, lng: here.lng, at: i >= 0 ? leg.passes[i].arrivedAt : undefined, source: 'checkpoint' as const } : undefined;
       const stopped = i >= 0 && !leg.passes[i].departedAt;
       const where = state === 'Loading' ? `Loading at ${cp(leg.fromId)?.name ?? 'the loading point'}`
-        : stopped ? `At ${here?.name ?? '—'}`
-        : i >= 0 ? `Left ${here?.name ?? '—'} → ${cp(leg.passes[i + 1]?.checkpointId)?.name ?? cp(leg.toId)?.name ?? ''}` : `${cp(leg.fromId)?.name ?? ''}`;
+        : stopped ? `At ${here?.name ?? '-'}`
+        : i >= 0 ? `Left ${here?.name ?? '-'} → ${cp(leg.passes[i + 1]?.checkpointId)?.name ?? cp(leg.toId)?.name ?? ''}` : `${cp(leg.fromId)?.name ?? ''}`;
       return {
         ...base, driver: d.drivers.find((x) => x.id === leg.driverId), state, entityId: sh.entityId, where, position,
         shipmentId: sh.id, shipmentRef: sh.ref, legId: leg.id, routeId: leg.routeId, eta, toId: leg.toId, issues: leg.issues.filter((x) => !x.fixedAt),
@@ -170,11 +180,12 @@ export function deskKpis(rows: TruckRow[], trips: TripLike[] | null, longWaitHou
     agreedMissing: priceNotRecorded((trips ?? []).map(feeOfTrip)),
   };
 }
-/** "5 h", "2 d 3 h" */
+/** "5 h", "2 d 3 h", "-" when unknown. Rounded to the hour first, so 61 d 23.6 h reads "62 d", never "61 d 24 h". */
 export function waitLabel(hours?: number) {
-  if (hours === undefined || !Number.isFinite(hours)) return '—';
+  if (hours === undefined || !Number.isFinite(hours)) return '-';
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
-  if (hours < 48) return `${Math.round(hours)} h`;
-  const d = Math.floor(hours / 24), h = Math.round(hours % 24);
+  const all = Math.round(hours);
+  if (all < 48) return `${all} h`;
+  const d = Math.floor(all / 24), h = all % 24;
   return h ? `${d} d ${h} h` : `${d} d`;
 }

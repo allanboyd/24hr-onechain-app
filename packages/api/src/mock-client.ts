@@ -349,7 +349,7 @@ function blockedOf(l: { poId: ID; status: string }): { blocked?: string } {
   return why ? { blocked: why } : {};
 }
 export const loading = {
-  async waiting(loadingPointId?: ID) { ensure(); if (!current || !R.hasFeature(current.roles, 'loading')) return wait([]); return wait(m.db.waiting.filter((w) => inScope(w.entityId) && seesLp(w.loadingPointId, w.entityId) && (!loadingPointId || w.loadingPointId === loadingPointId)).sort((a, b) => a.position - b.position)); },
+  async waiting(loadingPointId?: ID) { ensure(); if (!current || !R.hasFeature(current.roles, 'loading')) return wait([]); return wait(R.liveQueue(m.db.waiting).filter((w) => inScope(w.entityId) && seesLp(w.loadingPointId, w.entityId) && (!loadingPointId || w.loadingPointId === loadingPointId)).sort((a, b) => a.position - b.position)); }, // V3-44: live order
   async addWaiting(loadingPointId: ID, truckId: ID, driverId: ID, entityId?: ID) {
     ensure(); canQueue(loadingPointId); const company = waitingEntity(loadingPointId, entityId);
     if (!seed.suppliers.some((x) => x.id === loadingPointId)) throw httpErr('Loading point not found', 404);
@@ -713,7 +713,7 @@ export const sales = {
 };
 
 // ---- Trip financials & landing cost (FN-*, §17.6) -------------------------
-const tripsAllowed = () => !!current && (R.hasFeature(current.roles, 'finance') || R.hasFeature(current.roles, 'truck-expenses'));
+const tripsAllowed = () => !!current && R.seesTrips(current.roles);
 export const finance = {
   /** Trip costs, payments and transport owed. Truck expenses (Testfie) see the transport side, not goods value / landed cost.
    *  `agreedRecorded: false` = the agreed transport price is not recorded yet (counted, never shown as zero). */
@@ -759,7 +759,7 @@ export const finance = {
     const status = amountUsd > threshold ? 'Pending approval' as const : 'Paid' as const;
     const p = { id: m.uid('pay'), entityId: sh!.entityId, shipmentId, costId, amount, at: new Date().toISOString(), reference, status, fxRate: rate, amountUsd, ...info };
     m.db.payments.push(p); log('POST', '/finance/payments', { recordType: 'payment', recordId: p.id, entityId: p.entityId, summary: `${reference} · ${cost.currency} ${amount}${note}` });
-    if (status === 'Pending approval') m.notify('Payment needs approval', `USD ${amountUsd} · ${reference}`, '#/transport-costs?tab=trips', ['director'], sh!.entityId);
+    if (status === 'Pending approval') m.notify('Payment needs approval', `USD ${amountUsd} · ${reference}`, '#/trucks?tab=costs&by=trips', ['director'], sh!.entityId);
     return commit(p);
   },
   /** docs/14 B-04: each trip's transport fee — paid / part paid / unpaid against references, with its age (Testfie, directors). */
@@ -975,7 +975,7 @@ export const field = {
     const cps = [...lps.map((s) => s.checkpointId), ...seed.warehouses.filter((w) => u.warehouseIds.includes(w.id)).map((w) => w.checkpointId)];
     return wait({
       loadingPoints: lps,
-      waiting: m.db.waiting.filter((w) => inScope(w.entityId) && u.loadingPointIds.includes(w.loadingPointId) && w.status === 'Waiting').sort((a, b) => a.position - b.position),
+      waiting: R.liveQueue(m.db.waiting).filter((w) => inScope(w.entityId) && u.loadingPointIds.includes(w.loadingPointId) && w.status === 'Waiting').sort((a, b) => a.position - b.position),
       toLoad: m.db.loadings.filter((l) => l.status === 'Pending' && inScope(l.entityId) && u.loadingPointIds.includes(l.loadingPointId)).map(withNextRevision).map((l) => loadingOut({ ...l, ...blockedOf(l), poRef: lookup.poRef(l.poId), poTitle: m.db.pos.find((p) => p.id === l.poId)?.title ?? '' })),
       handover: m.db.shipments.filter((s) => inScope(s.entityId)).flatMap((s) => s.legs.filter((l) => ['Planned', 'Loaded'].includes(l.status) && cps.includes(l.fromId)).map((l) => legView(s, l))),
     });
