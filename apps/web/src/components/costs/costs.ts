@@ -1,7 +1,8 @@
-// Transport costs page (docs/17 §4 "Trip financials + Transport fees"): shared shapes and helpers for the Fees, Trips and
-// Expenses tabs, the trip drawer and the record dialog. A "trip" here is one shipment with its cost lines and payments.
+// Transport money (docs/17 §4 "Trip financials + Transport fees"; V3-44: on the Truck desk Costs tab, the page is gone):
+// shared shapes and helpers for the Fees, Trips and Other costs lists, the trip drawer and the record dialogs. A "trip" here is one shipment with its cost lines and payments.
 import * as MX from '@btw/api/metrics';
 import type { QueryFilters } from '../page';
+import { fmtNum } from '@btw/ui';
 import { lookup, type finance, type CostKind, type Currency, type FeeStatus, type ID, type TransportFeeRow } from '@btw/api';
 
 export type Trip = Awaited<ReturnType<typeof finance.trips>>[number];
@@ -24,9 +25,9 @@ export const PAY_THRESHOLD = 500;
 /** Trips tab: follow up an unpaid balance this many days after loading. */
 export const FOLLOW_UP_DAYS = 30;
 
-export const truckReg = (id: ID | undefined) => (id ? lookup.truck(id)?.reg ?? '—' : '—');
-export const providerName = (id: ID | null | undefined) => (id ? lookup.provider(id)?.name ?? id : '—');
-export const routeName = (id: ID | undefined) => (id ? lookup.route(id)?.name ?? '—' : '—');
+export const truckReg = (id: ID | undefined) => (id ? lookup.truck(id)?.reg ?? '-' : '-');
+export const providerName = (id: ID | null | undefined) => (id ? lookup.provider(id)?.name ?? id : '-');
+export const routeName = (id: ID | undefined) => (id ? lookup.route(id)?.name ?? '-' : '-');
 export const providerOfTruck = (truckId: ID | undefined) => (truckId ? lookup.truck(truckId)?.providerId ?? null : null);
 
 /** When the trip was loaded (first leg): the same fallbacks the fee rows use when there is no loading record. */
@@ -70,3 +71,8 @@ export const canPayTrip = (r: TripRef) => !!r.agreed && r.status !== 'Paid';
 export const FILTER_KEYS = { show: '', q: '', status: '', flag: '', provider: '', pay: '', kind: '', route: '', period: '', bal: '', entity: '' }; // V3-8: bal = balance range, entity = company (table filters)
 export type FilterKey = keyof typeof FILTER_KEYS;
 export type CostFilters = QueryFilters<FilterKey>;
+
+/** V3-44: the one money format of the Costs tab outside the tables ("USD 8,940"); tables say "(USD)" in the header. */
+export const usdText = (n: number, dp = 0) => `USD ${fmtNum(n, dp)}`;
+/** Lists of the Costs tab (?by=): Fees, Trips, Other costs, By provider, By truck. */
+export type CostsBy = 'fees' | 'trips' | 'other' | 'provider' | 'truck';

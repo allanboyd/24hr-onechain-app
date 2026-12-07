@@ -70,7 +70,7 @@
 {/snippet}
 
 <DataTable id="fees" label="Transport fee per trip" noun="trips" rows={rows ? shown : null} {columns} rowKey={(r) => r.shipmentId} onrowclick={(r) => onopen(r.shipmentId)}
-  maxHeight="70vh" filename="transport-fees-list" empty={emptyTable} card={phoneCard}
+  maxHeight="70vh" empty={emptyTable} card={phoneCard}
   searchable searchPlaceholder="Shipment, truck, provider or reference" bind:search={tq.search.get, tq.search.set} bind:filters={tq.filters.get, tq.filters.set}>
   {#snippet toolbar()}
     <select class="select" aria-label="Status" value={f.values.status} onchange={(e) => f.set('status', e.currentTarget.value)}>
@@ -92,7 +92,7 @@
   {@const fl = flagLabel(r.flag)}
   <span class="row between"><strong>{truckReg(r.truckId)}</strong><StatusBadge status={STATUS_TONE[r.status]} label={r.status} size={12} /></span>
   <span class="caption"><span class="mono">{r.ref}</span> · {companyLabel(r.entityId)} · {providerName(r.providerId)}</span>
-  <span class="row between small"><span class:nr={!r.agreed}>Agreed {agreedText(r)}</span><span>Balance {r.balanceUsd === null ? '—' : `USD ${fmtNum(r.balanceUsd)}`}</span></span>
+  <span class="row between small"><span class:nr={!r.agreed}>Agreed {agreedText(r)}</span><span>Balance {r.balanceUsd === null ? '-' : `USD ${fmtNum(r.balanceUsd)}`}</span></span>
   <span class="row between"><StatusBadge status={fl.s} label={`${r.ageDays} d · ${fl.l}`} size={12} />{#if r.pendingUsd}<span class="caption">USD {fmtNum(r.pendingUsd)} waiting</span>{/if}</span>
   <span class="row acts">{@render acts(r)}</span>
 {/snippet}
