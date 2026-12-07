@@ -20,42 +20,39 @@
 <script lang="ts">
   // Distribution of products by days of stock cover: band · products · % · bar, coloured and labelled by state. HTML (no Plotly).
   import { STATUS } from './status';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { days, bands = DEFAULT_BANDS, itemLabel = 'Products', onselect, selected = null }: {
     days: (number | null)[]; bands?: CoverBand[]; itemLabel?: string; onselect?: (band: CoverBand | null) => void; selected?: string | null;
   } = $props();
   const c = $derived(bandCounts(days, bands));
+  type Row = { b: CoverBand; i: number };
+  const rows = $derived<Row[]>(bands.map((b, i) => ({ b, i })));
+  const share = (r: Row) => (c.total ? c.counts[r.i] / c.total : 0);
+  // bands stay in their order (no sorting); the total row counts the products with a cover figure
+  const columns = $derived<Column<Row>[]>([
+    { key: 'band', label: 'Days of cover', value: (r) => r.b.label, cell: bandCell, sortable: false },
+    { key: 'n', label: itemLabel, align: 'right', value: (r) => c.counts[r.i], sortable: false, total: () => c.total },
+    { key: 'pct', label: '%', align: 'right', value: (r) => `${(share(r) * 100).toFixed(1)}%`, sortable: false, total: () => (c.total ? '100.0%' : '-') },
+    { key: 'bar', label: '', cell: barCell, sortable: false, width: '42%', total: () => '' },
+  ]);
 </script>
-<div class="table-wrap"><table class="table bands">
-  <caption class="sr-only">{itemLabel} by days of stock cover</caption>
-  <thead><tr><th>Days of cover</th><th class="num">{itemLabel}</th><th class="num">%</th><th class="barcol"><span class="sr-only">Share</span></th></tr></thead>
-  <tbody>
-    {#each bands as b, i}
-      {@const m = STATUS[b.status]}
-      {@const p = c.total ? c.counts[i] / c.total : 0}
-      <tr class:sel-row={!!onselect} class:on={selected === b.label}>
-        <td>
-          {#if onselect}<button class="band" aria-pressed={selected === b.label} onclick={() => onselect(selected === b.label ? null : b)}><m.icon size={14} aria-hidden="true" style="color:{m.ink}" />{b.label}</button>
-          {:else}<span class="band"><m.icon size={14} aria-hidden="true" style="color:{m.ink}" />{b.label}</span>{/if}
-          {#if b.note}<span class="caption"> · {b.note}</span>{/if}
-        </td>
-        <td class="num">{c.counts[i]}</td>
-        <td class="num">{(p * 100).toFixed(1)}%</td>
-        <td class="barcol"><div class="track"><div class="fill" style:width="{p * 100}%" style:background={m.fill}></div></div></td>
-      </tr>
-    {/each}
-  </tbody>
-  <tfoot>
-    <tr class="subtotal"><td>Total</td><td class="num">{c.total}</td><td class="num">{c.total ? '100.0%' : '-'}</td><td></td></tr>
-    {#if c.missing}<tr><td colspan="4" class="caption">{c.missing} {itemLabel.toLowerCase()} have no sales history yet, not counted (no data, not zero).</td></tr>{/if}
-  </tfoot>
-</table></div>
+
+{#snippet bandCell(r: Row)}{@const m = STATUS[r.b.status]}
+  {#if onselect}<button class="band" aria-pressed={selected === r.b.label} onclick={() => onselect(selected === r.b.label ? null : r.b)}><m.icon size={14} aria-hidden="true" style="color:{m.ink}" />{r.b.label}</button>
+  {:else}<span class="band"><m.icon size={14} aria-hidden="true" style="color:{m.ink}" />{r.b.label}</span>{/if}
+  {#if r.b.note}<span class="caption"> · {r.b.note}</span>{/if}{/snippet}
+{#snippet barCell(r: Row)}<div class="track"><div class="fill" style:width="{share(r) * 100}%" style:background={STATUS[r.b.status].fill}></div></div>{/snippet}
+<div class="bands">
+  <DataTable plain label="{itemLabel} by days of stock cover" rows={rows} {columns} rowKey={(r) => r.b.label} selected={(r) => selected === r.b.label}
+    onrowclick={onselect ? (r) => onselect(selected === r.b.label ? null : r.b) : undefined} />
+  {#if c.missing}<p class="caption missing">{c.missing} {itemLabel.toLowerCase()} have no sales history yet, not counted (no data, not zero).</p>{/if}
+</div>
 <style>
-  .bands td { height: 36px; }
+  .bands :global(td) { height: 36px; }
+  .missing { margin: var(--space-2) 0 0; font-weight: 600; }
   .band { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; color: inherit; }
   button.band { cursor: pointer; color: var(--link); }
-  .barcol { width: 42%; }
   .track { height: 10px; border-radius: 5px; background: var(--surface-sunken); }
   .fill { height: 100%; border-radius: 5px; min-width: 2px; }
-  tfoot td { font-weight: 600; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>

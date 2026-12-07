@@ -25,8 +25,6 @@
   let body = $state<HTMLDivElement>();
   const name = $derived(filename ?? title.toLowerCase().replace(/\W+/g, '-').replace(/^-|-$/g, ''));
   const canToggle = $derived(viewToggle && !!rows && !!tableView && !empty);
-  const data = $derived(rows ? rows() : []);
-  const isNum = (v: unknown) => typeof v === 'number';
   $effect(() => { decision; });
 </script>
 
@@ -51,12 +49,7 @@
   <div class="body" class:flush={!table && flush} bind:this={body}>
     {#if empty}<div class="nodata" role="status"><CircleDashed size={20} aria-hidden="true" /><span>{emptyText}</span></div>
     {:else if table && canToggle}
-      {#if tableView}{@render tableView()}{:else}
-        <div class="table-wrap" style="max-height:360px;overflow:auto"><table class="table">
-          <thead><tr>{#each data[0] ?? [] as h, i}<th class:num={data.length > 1 && isNum(data[1][i])}>{h}</th>{/each}</tr></thead>
-          <tbody>{#each data.slice(1) as r}<tr>{#each r as v}<td class:num={isNum(v)}>{isNum(v) ? (v as number).toLocaleString('en-US', { maximumFractionDigits: 2 }) : v}</td>{/each}</tr>{/each}</tbody>
-        </table></div>
-      {/if}
+      {@render tableView?.()}
     {:else}{@render children()}{/if}
   </div>
   {#if drill && !empty}<a class="drill" href={drill.href}>{drill.label}<ArrowRight size={15} aria-hidden="true" /></a>{/if}

@@ -9,6 +9,7 @@
   import Minus from '@lucide/svelte/icons/minus';
   import X from '@lucide/svelte/icons/x';
   import FileDrop from '../FileDrop.svelte';
+  import { DataTable, type Column } from '../page';
   let { lp, poRef, priceAtLoading }: {
     lp: string;
     poRef: (poId: string) => string;
@@ -55,6 +56,16 @@
   }
   const total = $derived(check?.loaded ?? 0);
   const cap = $derived(lookup.truck(truckId)?.capacityCases ?? 0);
+  // V3-43: the quantities on the shared table (plain). Rows: the PO lines, the alternatives, then the total. Keys stay the
+  // same while typing (line id / alternative place), so the field keeps focus.
+  type QRow = { key: string; kind: 'line'; x: Loading['lines'][number] } | { key: string; kind: 'alt'; a: LoadingAlternative; i: number } | { key: string; kind: 'total' };
+  const qtyRows = $derived<QRow[]>(cur ? [...cur.lines.map((x) => ({ key: `l-${x.planLineId}`, kind: 'line' as const, x })), ...alts.map((a, i) => ({ key: `a-${i}`, kind: 'alt' as const, a, i })), { key: 'total', kind: 'total' as const }] : []);
+  const qtyCols: Column<QRow>[] = [
+    { key: 'product', label: 'Brand · Package', sortable: false, cell: productCell },
+    { key: 'ordered', label: 'Ordered', align: 'right', sortable: false, cell: orderedCell },
+    { key: 'loaded', label: 'Loaded', align: 'right', sortable: false, cell: loadedCell },
+    { key: 'variance', label: 'Variance', align: 'right', sortable: false, cell: varianceCell },
+  ];
   async function confirm() {
     recErr = '';
     if (check?.error) { recErr = check.error; return; }
@@ -66,6 +77,26 @@
     } catch (e) { recErr = (e as Error).message; } finally { busy = false; }
   }
 </script>
+
+{#snippet productCell(r: QRow)}
+  {#if r.kind === 'line'}{lookup.product(r.x.productId)?.brand} · {lookup.product(r.x.productId)?.pack}
+  {:else if r.kind === 'alt'}{lookup.product(r.a.productId)?.brand} · {lookup.product(r.a.productId)?.pack} <Badge tone="accent">alternative</Badge>{#if r.a.replacesPlanLineId}<div class="caption">instead of {lookup.product(cur?.lines.find((x) => x.planLineId === r.a.replacesPlanLineId)?.productId ?? '')?.brand}</div>{/if}
+  {:else}Total {#if cap && total > cap}<Badge tone="warning">Above the usual {fmtNum(cap)} cases</Badge>{/if}{/if}
+{/snippet}
+{#snippet orderedCell(r: QRow)}{#if r.kind === 'line'}{fmtNum(r.x.orderedQty)}{:else if r.kind === 'alt'}-{:else}{fmtNum((cur?.lines ?? []).reduce((a, x) => a + x.orderedQty, 0))}{/if}{/snippet}
+{#snippet loadedCell(r: QRow)}
+  {#if r.kind === 'line'}{@const x = r.x}<div class="stepper">
+      <button class="btn btn-ghost btn-sm" aria-label="10 fewer cases" onclick={() => step(x.planLineId, -10)}><Minus size={14} /></button>
+      <input class="input num" type="number" min="0" aria-label="Loaded cases of {lookup.product(x.productId)?.brand}" bind:value={qty[x.planLineId]} style="width:96px" />
+      <button class="btn btn-ghost btn-sm" aria-label="10 more cases" onclick={() => step(x.planLineId, 10)}><Plus size={14} /></button></div>
+    {#if cfg.allowAlternatives && +qty[x.planLineId] > 0}<button class="btn btn-ghost btn-sm linkish" onclick={() => missing(x.planLineId)}>Item missing?</button>{/if}
+  {:else if r.kind === 'alt'}<input class="input num" type="number" min="1" aria-label="Alternative cases" bind:value={r.a.qty} style="width:96px" />
+  {:else}{fmtNum(total)}{/if}
+{/snippet}
+{#snippet varianceCell(r: QRow)}
+  {#if r.kind === 'line'}{@const v = (+qty[r.x.planLineId] || 0) - r.x.orderedQty}{#if v}<Badge tone={v < 0 ? 'warning' : 'info'}>{v > 0 ? '+' : ''}{fmtNum(v)}</Badge>{:else}<span class="caption">-</span>{/if}
+  {:else if r.kind === 'alt'}{@const i = r.i}<button class="btn btn-ghost btn-sm" aria-label="Remove alternative" onclick={() => alts.splice(i, 1)}><X size={14} /></button>{/if}
+{/snippet}
 
 <dialog class="sheet wide" bind:this={recDlg}>
   {#if cur}
@@ -79,27 +110,7 @@
           </select></label>
         <label class="field"><span>Driver</span><select class="select" bind:value={driverId}>{#each r.drivers as d}<option value={d.id}>{d.name}</option>{/each}</select></label>
       </div>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Brand · Package</th><th class="num">Ordered</th><th class="num">Loaded</th><th class="num">Variance</th></tr></thead>
-        <tbody>
-          {#each cur.lines as x}
-            {@const v = (+qty[x.planLineId] || 0) - x.orderedQty}
-            <tr><td>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</td><td class="num">{fmtNum(x.orderedQty)}</td>
-              <td class="num"><div class="stepper">
-                <button class="btn btn-ghost btn-sm" aria-label="10 fewer cases" onclick={() => step(x.planLineId, -10)}><Minus size={14} /></button>
-                <input class="input num" type="number" min="0" aria-label="Loaded cases of {lookup.product(x.productId)?.brand}" bind:value={qty[x.planLineId]} style="width:96px" />
-                <button class="btn btn-ghost btn-sm" aria-label="10 more cases" onclick={() => step(x.planLineId, 10)}><Plus size={14} /></button></div>
-                {#if cfg.allowAlternatives && +qty[x.planLineId] > 0}<button class="btn btn-ghost btn-sm linkish" onclick={() => missing(x.planLineId)}>Item missing?</button>{/if}</td>
-              <td class="num">{#if v}<Badge tone={v < 0 ? 'warning' : 'info'}>{v > 0 ? '+' : ''}{fmtNum(v)}</Badge>{:else}<span class="caption">—</span>{/if}</td></tr>
-          {/each}
-          {#each alts as a, i}
-            <tr><td>{lookup.product(a.productId)?.brand} · {lookup.product(a.productId)?.pack} <Badge tone="accent">alternative</Badge>{#if a.replacesPlanLineId}<div class="caption">instead of {lookup.product(cur.lines.find((x) => x.planLineId === a.replacesPlanLineId)?.productId ?? '')?.brand}</div>{/if}</td>
-              <td class="num">—</td><td class="num"><input class="input num" type="number" min="1" aria-label="Alternative cases" bind:value={a.qty} style="width:96px" /></td>
-              <td class="num"><button class="btn btn-ghost btn-sm" aria-label="Remove alternative" onclick={() => alts.splice(i, 1)}><X size={14} /></button></td></tr>
-          {/each}
-          <tr class="subtotal"><td>Total {#if cap && total > cap}<Badge tone="warning">Above the usual {fmtNum(cap)} cases</Badge>{/if}</td><td class="num">{fmtNum(cur.lines.reduce((a, x) => a + x.orderedQty, 0))}</td><td class="num">{fmtNum(total)}</td><td></td></tr>
-        </tbody>
-      </table></div>
+      <DataTable plain label="Loaded quantities" noun="lines" rows={qtyRows} columns={qtyCols} rowKey={(x) => x.key} rowClass={(x) => (x.kind === 'total' ? 'subtotal' : '')} />
       {#if cfg.allowAlternatives}
         {#if altOpen}
           <div class="alt card stack-sm">

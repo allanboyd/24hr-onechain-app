@@ -9,7 +9,7 @@
   import { trucksToLoad } from '@btw/api/metrics';
   import { waitLabel } from '@btw/api/trucks';
   import { Badge, fmtDateTime, fmtNum, say } from '@btw/ui';
-  import { SummaryStrip, ChipGroup, EmptyState, Tabs, readQuery, writeQuery, takeIntent, type SummaryTile } from '../page';
+  import { SummaryStrip, ChipGroup, EmptyState, Tabs, DataTable, type Column, readQuery, writeQuery, takeIntent, type SummaryTile } from '../page';
   import RecordFor from '../RecordFor.svelte';
   import ErrorState from '../ErrorState.svelte';
   import RecordLoading from './RecordLoading.svelte';
@@ -116,11 +116,23 @@
     try { await q.remove(rmEntry!.id, why.slice(0, 200)); rmDlg?.close(); say('Removed from the waiting list — the loader sees why'); } catch (err) { rmErr = (err as Error).message; }
   }
 
+  // V3-43: the truck lines to load on the shared table (plain)
+  const loadCols: Column<Loading>[] = [
+    { key: 'po', label: 'PO', sortValue: (l) => poRef(l.poId), cell: poCell },
+    { key: 'truck', label: 'Truck No.', align: 'right', sortValue: (l) => l.truckNo, cell: truckNoCell },
+    { key: 'lines', label: 'Lines ordered', sortable: false, class: 'small', cell: linesCell },
+    { key: 'act', label: '', sortable: false, cell: recordCell },
+  ];
   let rec = $state<RecordLoading>();
   // V3-15: the waiting list, the lines to load and the recently loaded trucks as tabs (no scrolling to find the next table)
   let qtab = $state<'waiting' | 'load' | 'done'>((readQuery('list') as 'waiting' | 'load' | 'done') || 'waiting');
   function setQtab(k: string) { qtab = k as typeof qtab; writeQuery({ list: k === 'waiting' ? null : k }); }
 </script>
+
+{#snippet poCell(l: Loading)}<a class="mono" href="#/pos/{l.poId}">{poRef(l.poId)}</a>{/snippet}
+{#snippet truckNoCell(l: Loading)}<strong>{l.truckNo}</strong>{/snippet}
+{#snippet linesCell(l: Loading)}{#each l.lines as x}<div>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}: <span class="num">{fmtNum(x.orderedQty)}</span></div>{/each}{/snippet}
+{#snippet recordCell(l: Loading)}{@const ent = poEntity(l)}{#if l.blocked}<span class="caption">{l.blocked}</span>{:else if canRecord}{#if ent}<RecordFor entityId={ent} cue={false}><button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button></RecordFor>{:else}<button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button>{/if}{:else}<span class="caption">Recorded by the loader</span>{/if}{/snippet}
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 {#if points.length > 1}
@@ -163,20 +175,9 @@
   {:else if qtab === 'load'}
   <section class="card flush">
     <header><div><h3>Waiting to be loaded</h3><div class="caption">Truck lines from approved purchase orders</div></div></header>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>PO</th><th class="num">Truck No.</th><th>Lines ordered</th><th></th></tr></thead>
-      <tbody>
-        {#each pending as l (l.id)}
-          {@const ent = poEntity(l)}
-          <tr>
-            <td class="mono"><a href="#/pos/{l.poId}">{poRef(l.poId)}</a></td>
-            <td class="num"><strong>{l.truckNo}</strong></td>
-            <td class="small">{#each l.lines as x}<div>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack} — <span class="num">{fmtNum(x.orderedQty)}</span></div>{/each}</td>
-            <td>{#if l.blocked}<span class="caption">{l.blocked}</span>{:else if canRecord}{#if ent}<RecordFor entityId={ent} cue={false}><button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button></RecordFor>{:else}<button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button>{/if}{:else}<span class="caption">Recorded by the loader</span>{/if}</td>
-          </tr>
-        {:else}<tr><td colspan="4" class="empty">{ready ? 'Nothing to load here — new lines appear when a plan for this supplier is approved' : 'Loading…'}</td></tr>{/each}
-      </tbody>
-    </table></div>
+    <DataTable plain label="Waiting to be loaded" noun="truck lines" rows={ready ? pending : null} columns={loadCols} rowKey={(l) => l.id}>
+      {#snippet empty()}<div class="empty">Nothing to load here. New lines appear when a plan for this supplier is approved.</div>{/snippet}
+    </DataTable>
   </section>
   {:else}
   <section class="card flush">

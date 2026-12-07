@@ -22,6 +22,7 @@
   import { labelTone, revTag, stageLabel, versionKind } from '../lib/orders';
   import { orderAccess, seesPrices } from '@btw/api/access';
   import PoFormModal from '../components/PoFormModal.svelte';
+  import { DataTable, type Column } from '../components/page';
   import TruckIcon from '@lucide/svelte/icons/truck';
   let { params, user }: { params: { id: string }; user: User } = $props();
   let data = $state<PoDetail | null | undefined>(undefined);
@@ -43,6 +44,19 @@
   });
   const totalQty = $derived(lines.reduce((a, l) => a + l.qty, 0));
   const totalAmt = $derived(lines.reduce((a, l) => a + amount(l.qty, l.price ?? 0), 0));
+  // V3-43: the letter's lines on the shared table (plain, in truck order; subtotals per brand and package, then the total)
+  type LetterRow = { key: string; kind: 'line'; l: PlanLine } | { key: string; kind: 'sub'; b: (typeof byPack)[number] };
+  const letterRows = $derived<LetterRow[]>([...lines.map((l) => ({ key: l.id, kind: 'line' as const, l })), ...(byPack.length > 1 ? byPack.map((b) => ({ key: `sub-${b.brand}-${b.pack}`, kind: 'sub' as const, b })) : [])]);
+  const letterCols = $derived<Column<LetterRow>[]>([
+    { key: 'truck', label: 'Truck No.', align: 'right', sortable: false, cell: lTruck },
+    { key: 'brand', label: 'Brand', sortable: false, cell: lBrand, total: () => 'Total' },
+    { key: 'pack', label: 'Package', sortable: false, cell: lPack },
+    { key: 'qty', label: 'Quantity (cases)', align: 'right', sortable: false, cell: lQty, total: () => fmtNum(totalQty) },
+    ...(noPrice ? [] : [
+      { key: 'price', label: `Price (${data?.po.currency ?? ''})`, align: 'right' as const, sortable: false, cell: lPrice },
+      { key: 'amount', label: `Amount (${data?.po.currency ?? ''})`, align: 'right' as const, sortable: false, cell: lAmount, total: () => fmtNum(totalAmt, 2) },
+    ]),
+  ]);
   const entity = $derived(data ? lookup.entity(data.po.entityId) : undefined);
   // Issuing company's letterhead (docs/06 §5): header/footer bands traced from docs/inspiration/*.pdf.
   const co = $derived(data ? companyBrand(data.po.entityId) : null);
@@ -119,6 +133,13 @@
   let formOpen = $state(false), formMode = $state<'details' | 'lines'>('details');
   function openForm(m: 'details' | 'lines') { formMode = m; formOpen = true; }
 </script>
+
+{#snippet lTruck(x: LetterRow)}{#if x.kind === 'line'}{x.l.truckNo}{/if}{/snippet}
+{#snippet lBrand(x: LetterRow)}{#if x.kind === 'line'}{lookup.product(x.l.productId)?.brand}{:else}Subtotal · {x.b.brand}{/if}{/snippet}
+{#snippet lPack(x: LetterRow)}{#if x.kind === 'line'}{lookup.product(x.l.productId)?.pack}{:else}{x.b.pack}{/if}{/snippet}
+{#snippet lQty(x: LetterRow)}{fmtNum(x.kind === 'line' ? x.l.qty : x.b.qty)}{/snippet}
+{#snippet lPrice(x: LetterRow)}{#if x.kind === 'line'}{fmtNum(x.l.price ?? 0, 2)}{/if}{/snippet}
+{#snippet lAmount(x: LetterRow)}{fmtNum(x.kind === 'line' ? amount(x.l.qty, x.l.price ?? 0) : x.b.amt, 2)}{/snippet}
 
 {#if data === undefined && w.error}
   <ErrorState error={w.error} onretry={w.retry} />
@@ -241,20 +262,8 @@
       <p>{data.po.instruction}</p>
     </div>
 
-    <table class="table">
-      <thead><tr><th class="num">Truck No.</th><th>Brand</th><th>Package</th><th class="num">Quantity (cases)</th>{#if !noPrice}<th class="num">Price ({data.po.currency})</th><th class="num">Amount ({data.po.currency})</th>{/if}</tr></thead>
-      <tbody>
-        {#each lines as l (l.id)}
-          {@const p = lookup.product(l.productId)}
-          <tr><td class="num">{l.truckNo}</td><td>{p?.brand}</td><td>{p?.pack}</td><td class="num">{fmtNum(l.qty)}</td>{#if !noPrice}<td class="num">{fmtNum(l.price ?? 0, 2)}</td><td class="num">{fmtNum(amount(l.qty, l.price ?? 0), 2)}</td>{/if}</tr>
-        {/each}
-        {#if byPack.length > 1}
-          {#each byPack as b}<tr class="subtotal"><td></td><td>Subtotal · {b.brand}</td><td>{b.pack}</td><td class="num">{fmtNum(b.qty)}</td>{#if !noPrice}<td></td><td class="num">{fmtNum(b.amt, 2)}</td>{/if}</tr>{/each}
-        {/if}
-        <tr class="grand"><td></td><td colspan="2">Total</td><td class="num">{fmtNum(totalQty)}</td>{#if !noPrice}<td></td><td class="num">{fmtNum(totalAmt, 2)}</td>{/if}</tr>
-        {#if noPrice}<tr><td colspan="4" class="caption">Prices are not shown for your role.</td></tr>{/if}
-      </tbody>
-    </table>
+    <DataTable plain label="Order lines" noun="lines" rows={letterRows} columns={letterCols} rowKey={(x) => x.key} rowClass={(x) => (x.kind === 'sub' ? 'subtotal' : '')} totalLabel="" />
+    {#if noPrice}<p class="caption np">Prices are not shown for your role.</p>{/if}
 
     <footer class="sign">
       <div>
@@ -363,6 +372,7 @@
   .side tr.removed td:not(.caption) { text-decoration: line-through; }
   .danger { color: var(--danger); }
   .refused { padding: var(--space-3) var(--space-4); }
+  .np { margin: calc(-1 * var(--space-3)) 0 0; }
   .rev-note ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
   @media print {
     @page { size: A4; margin: 18mm 16mm; }

@@ -5,6 +5,7 @@
   import { router } from '@btw/ui';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import RecordFor from '../components/RecordFor.svelte';
+  import { DataTable, type Column } from '../components/page';
   import { company, GROUP } from '../lib/company.svelte';
   const groupView = $derived(company.active === GROUP);
   import { watch } from '../lib/load.svelte';
@@ -140,7 +141,24 @@
     const a = acks[leg.id]?.lines.find((x) => x.productId === pid);
     return { loaded, received: a?.received, damaged: a?.damaged, short: a ? a.received - loaded : undefined, good: a ? a.received - a.damaged : undefined, loss: a ? loaded - a.received + a.damaged : undefined };
   }
+  // V3-43: on the shared table (plain), in leg order
+  type RecRow = ReturnType<typeof rec> & { key: string; leg: Leg; pid: string };
+  const recRows = $derived<RecRow[]>(sh ? sh.legs.flatMap((leg) => products.map((pid) => ({ ...rec(leg, pid), key: `${leg.id}-${pid}`, leg, pid })).filter((x) => x.loaded)) : []);
+  const place = (id: string) => lookup.checkpoint(id)?.name?.split(' (')[0];
+  const n = (v: number | undefined) => (v != null ? fmtNum(v) : '-');
+  const recCols: Column<RecRow>[] = [
+    { key: 'leg', label: 'Leg', sortable: false, value: (x) => `${x.leg.seq} · ${place(x.leg.fromId)} → ${place(x.leg.toId)}` },
+    { key: 'product', label: 'Brand · Package', sortable: false, value: (x) => `${lookup.product(x.pid)?.brand} · ${lookup.product(x.pid)?.pack}` },
+    { key: 'loaded', label: 'Loaded', align: 'right', sortable: false, value: (x) => fmtNum(x.loaded) },
+    { key: 'received', label: 'Received', align: 'right', sortable: false, value: (x) => n(x.received) },
+    { key: 'short', label: 'Short / over', align: 'right', sortable: false, value: (x) => (x.short == null ? '-' : x.short === 0 ? '0' : (x.short > 0 ? '+' : '−') + fmtNum(Math.abs(x.short))) },
+    { key: 'damaged', label: 'Damaged', align: 'right', sortable: false, value: (x) => n(x.damaged) },
+    { key: 'good', label: 'Good (carried on)', align: 'right', sortable: false, value: (x) => n(x.good) },
+    { key: 'loss', label: 'Loss on leg', align: 'right', sortable: false, cell: lossCell },
+  ];
 </script>
+
+{#snippet lossCell(x: RecRow)}{#if x.loss == null}<span class="caption">Not yet received</span>{:else if x.loss > 0}<Badge tone="danger">{fmtNum(x.loss)} cases</Badge>{:else}<Badge tone="success">None</Badge>{/if}{/snippet}
 
 {#if !sh}
   {#if w.error}<ErrorState error={w.error} onretry={w.retry} />
@@ -246,29 +264,8 @@
     {/each}
 
     <section class="card flush">
-      <header><div><h3>Quantity reconciliation</h3><div class="caption">Loaded vs received per leg — losses show on the leg where they happened</div></div></header>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Leg</th><th>Brand · Package</th><th class="num">Loaded</th><th class="num">Received</th><th class="num">Short / over</th><th class="num">Damaged</th><th class="num">Good (carried on)</th><th class="num">Loss on leg</th></tr></thead>
-        <tbody>
-          {#each sh.legs as leg}
-            {#each products as pid}
-              {@const x = rec(leg, pid)}
-              {#if x.loaded}
-                <tr>
-                  <td>{leg.seq} · {lookup.checkpoint(leg.fromId)?.name?.split(' (')[0]} → {lookup.checkpoint(leg.toId)?.name?.split(' (')[0]}</td>
-                  <td>{lookup.product(pid)?.brand} · {lookup.product(pid)?.pack}</td>
-                  <td class="num">{fmtNum(x.loaded)}</td>
-                  <td class="num">{x.received != null ? fmtNum(x.received) : '—'}</td>
-                  <td class="num">{x.short == null ? '—' : x.short === 0 ? '0' : (x.short > 0 ? '+' : '−') + fmtNum(Math.abs(x.short))}</td>
-                  <td class="num">{x.damaged != null ? fmtNum(x.damaged) : '—'}</td>
-                  <td class="num">{x.good != null ? fmtNum(x.good) : '—'}</td>
-                  <td class="num">{#if x.loss == null}<span class="caption">Not yet received</span>{:else if x.loss > 0}<Badge tone="danger">{fmtNum(x.loss)} cases</Badge>{:else}<Badge tone="success">None</Badge>{/if}</td>
-                </tr>
-              {/if}
-            {/each}
-          {/each}
-        </tbody>
-      </table></div>
+      <header><div><h3>Quantity reconciliation</h3><div class="caption">Loaded vs received per leg, losses show on the leg where they happened</div></div></header>
+      <DataTable plain label="Quantity reconciliation" noun="lines" rows={recRows} columns={recCols} rowKey={(x) => x.key} />
     </section>
   </div>
 

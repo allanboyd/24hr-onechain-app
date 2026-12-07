@@ -11,6 +11,8 @@
   import ChartIcon from '@lucide/svelte/icons/chart-column';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   import './report.css';
 
   let {
@@ -43,6 +45,13 @@
   const data = $derived(ready && rows ? rows() : []);
   const isEmpty = $derived(ready && (empty ?? (rows ? data.length <= 1 : false)));
   const isNum = (v: unknown) => typeof v === 'number';
+  // "View data": the same rows as the chart, in the same order, in the one table (numbers right-aligned)
+  type DataRow = { i: number; v: (string | number)[] };
+  const dataRows = $derived<DataRow[]>(data.slice(1).map((v, i) => ({ i, v })));
+  const dataCols = $derived<Column<DataRow>[]>((data[0] ?? []).map((h, c) => ({
+    key: String(c), label: String(h), align: dataRows.length && isNum(dataRows[0].v[c]) ? 'right' : undefined, sortable: false,
+    value: (r) => { const x = r.v[c]; return isNum(x) ? (x as number).toLocaleString('en-US', { maximumFractionDigits: 2 }) : x === '' ? null : x; },
+  })));
   const name = $derived(filename ?? title.toLowerCase().replace(/\W+/g, '-').replace(/^-|-$/g, ''));
   $effect(() => { decision; filters; staleAfter; });
   const meta = () => ({ title, subtitle, definition, unit, period, filters: filterText, owner, freshness: updatedAt === undefined ? '' : freshnessText(updatedAt, freshness, now) });
@@ -72,10 +81,7 @@
     {:else if isEmpty}
       <div class="nodata" role="status"><CircleDashed size={22} aria-hidden="true" /><strong>{emptyText}</strong>{#if emptyHint}<span class="small muted">{emptyHint}</span>{/if}</div>
     {:else if table}
-      <div class="table-wrap" style="max-height:360px;overflow:auto"><table class="table">
-        <thead><tr>{#each data[0] ?? [] as h, i}<th class:num={data.length > 1 && isNum(data[1][i])}>{h}</th>{/each}</tr></thead>
-        <tbody>{#each data.slice(1) as r}<tr>{#each r as v}<td class:num={isNum(v)}>{isNum(v) ? (v as number).toLocaleString('en-US', { maximumFractionDigits: 2 }) : v}</td>{/each}</tr>{/each}</tbody>
-      </table></div>
+    <DataTable plain label="Data behind {title}" rows={dataRows} columns={dataCols} rowKey={(r) => String(r.i)} maxHeight="360px" />
     {:else}
       {@render children()}
     {/if}

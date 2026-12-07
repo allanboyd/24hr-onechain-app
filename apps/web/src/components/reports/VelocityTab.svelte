@@ -12,6 +12,8 @@
   import { BarChart, ChartCard, Heatmap, StatTile } from '../charts';
   import X from '@lucide/svelte/icons/x';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { user }: { user: User } = $props();
   const r = ref();
   let rows = $state<VelocityRow[] | null>(null);
@@ -66,9 +68,41 @@
     : rows.filter((x) => x.warehouseId === drill!.id).sort((a, b) => b.sold30 - a.sold30));
   const drillSold = $derived(drillRows.reduce((a, x) => a + x.sold30, 0));
 
+  const rowKey = (x: VelocityRow) => `${x.entityId}|${x.productId}|${x.warehouseId}`;
+  const share = (x: VelocityRow) => (drillSold ? x.sold30 / drillSold : 0);
+  // already ordered (index for a brand, cases sold for a warehouse): no sorting, so the table fits the card
+  const drillCols = $derived<Column<VelocityRow>[]>(([
+    drill?.kind === 'brand'
+      ? { key: 'name', label: 'Warehouse', value: (x) => destinationLabel(x.warehouseId) }
+      : { key: 'name', label: 'Brand · Package', value: (x) => label(x.productId) },
+    { key: 'onHand', label: 'On hand', align: 'right', value: (x) => fmtNum(onHand(x.productId, x.warehouseId)), sortValue: (x) => onHand(x.productId, x.warehouseId) },
+    { key: 'sold', label: 'Sold (30 d)', align: 'right', value: (x) => fmtNum(x.sold30), sortValue: (x) => x.sold30 },
+    { key: 'share', label: 'Share', align: 'right', value: (x) => `${Math.round(share(x) * 100)}%`, sortValue: share, cell: shareCell },
+    { key: 'index', label: 'Index', align: 'right', value: (x) => `${x.index}%`, sortValue: (x) => x.index },
+    { key: 'cover', label: 'Cover', align: 'right', value: (x) => (x.cover >= 999 ? null : `${Math.max(0, x.cover)} d`), sortValue: (x) => (x.cover >= 999 ? null : x.cover) },
+    { key: 'cls', label: 'Class', value: (x) => x.cls, cell: clsCell },
+    { key: 'go', label: '', cell: drillGo, class: 'nowrap' },
+  ] as Column<VelocityRow>[]).map((c) => ({ ...c, sortable: false })));
+  const listCols: Column<VelocityRow>[] = [
+    { key: 'brand', label: 'Brand / SKU', value: (x) => `${lookup.product(x.productId)?.brand} ${lookup.product(x.productId)?.pack}`, cell: brandCell, mobile: 'title' },
+    { key: 'warehouse', label: 'Warehouse', value: (x) => destinationLabel(x.warehouseId) },
+    { key: 'sold', label: 'Sold (30 days)', align: 'right', value: (x) => fmtNum(x.sold30), sortValue: (x) => x.sold30 },
+    { key: 'perDay', label: 'Avg / day', align: 'right', value: (x) => fmtNum(x.perDay, 1), sortValue: (x) => x.perDay },
+    { key: 'index', label: 'Velocity index', align: 'right', value: (x) => `${x.index}%`, sortValue: (x) => x.index },
+    { key: 'cover', label: 'Stock cover', align: 'right', value: (x) => (x.cover >= 999 ? '∞' : `${Math.max(0, x.cover)} days`), sortValue: (x) => x.cover },
+    { key: 'since', label: 'Days since sale', align: 'right', value: (x) => (x.daysSinceSale >= 99 ? null : x.daysSinceSale), sortValue: (x) => (x.daysSinceSale >= 99 ? null : x.daysSinceSale) },
+    { key: 'cls', label: 'Class and flags', value: (x) => [x.cls, ...x.flags.map((f) => flagText[f])].join(', '), cell: clsFlagsCell, sortValue: (x) => ['Fast', 'Normal', 'Slow', 'Stagnant'].indexOf(x.cls) },
+  ];
+
   const exportRows = () => [['Brand', 'Package', 'Warehouse', 'Sold (30 days)', 'Avg / day', 'Velocity index %', 'Stock cover (days)', 'Days since last sale', 'Class', 'Flags'],
     ...shown.map((x) => [lookup.product(x.productId)!.brand, lookup.product(x.productId)!.pack, lookup.warehouse(x.warehouseId)!.name, x.sold30, x.perDay, x.index, x.cover >= 999 ? '' : x.cover, x.daysSinceSale >= 99 ? '' : x.daysSinceSale, x.cls, x.flags.join('; ')])];
 </script>
+
+{#snippet shareCell(x: VelocityRow)}<span class="bar" style:--w="{share(x) * 100}%"></span>{Math.round(share(x) * 100)}%{/snippet}
+{#snippet clsCell(x: VelocityRow)}<Badge status={x.cls} />{/snippet}
+{#snippet drillGo(x: VelocityRow)}<button class="btn btn-ghost btn-sm" onclick={() => (drill = drill!.kind === 'brand' ? { kind: 'warehouse', id: x.warehouseId } : { kind: 'brand', id: x.productId })}>{drill?.kind === 'brand' ? 'Brands' : 'Warehouses'} <ArrowRight size={14} /></button>{/snippet}
+{#snippet brandCell(x: VelocityRow)}<span style="white-space:nowrap">{lookup.product(x.productId)?.brand}</span> <span class="muted small" style="white-space:nowrap">{lookup.product(x.productId)?.pack}</span>{/snippet}
+{#snippet clsFlagsCell(x: VelocityRow)}<div class="row" style="gap:4px"><Badge status={x.cls} />{#each x.flags as f}<Badge tone={flagTone(f)}>{flagText[f]}</Badge>{/each}</div>{/snippet}
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 
@@ -103,23 +137,7 @@
             <div class="caption">{drill.kind === 'brand' ? 'Where it moves and where it is stuck' : 'Brands driving and dragging this warehouse'} · {fmtNum(drillSold)} cases sold in 30 days</div></div>
           <div class="row" style="gap:var(--space-1);flex-wrap:nowrap"><button class="btn btn-ghost btn-sm" onclick={() => openList('/analytics', drill!.kind === 'brand' ? { brand: drill!.id } : { wh: drill!.id })}>Open in table</button><button class="btn btn-ghost btn-sm" onclick={() => (drill = null)} aria-label="Close drill-down"><X size={16} /></button></div>
         </header>
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>{drill.kind === 'brand' ? 'Warehouse' : 'Brand · Package'}</th><th class="num">On hand</th><th class="num">Sold (30 d)</th><th class="num">Share</th><th class="num">Index</th><th class="num">Cover</th><th>Class</th><th></th></tr></thead>
-          <tbody>
-            {#each drillRows as x (`${x.entityId}|${x.productId}|${x.warehouseId}`)}
-              <tr>
-                <td>{drill.kind === 'brand' ? destinationLabel(x.warehouseId) : label(x.productId)}</td>
-                <td class="num">{fmtNum(onHand(x.productId, x.warehouseId))}</td>
-                <td class="num">{fmtNum(x.sold30)}</td>
-                <td class="num"><span class="bar" style:--w="{drillSold ? (x.sold30 / drillSold) * 100 : 0}%"></span>{drillSold ? Math.round((x.sold30 / drillSold) * 100) : 0}%</td>
-                <td class="num">{x.index}%</td>
-                <td class="num">{x.cover >= 999 ? '—' : `${Math.max(0, x.cover)} d`}</td>
-                <td><Badge status={x.cls} /></td>
-                <td><button class="btn btn-ghost btn-sm" onclick={() => (drill = drill!.kind === 'brand' ? { kind: 'warehouse', id: x.warehouseId } : { kind: 'brand', id: x.productId })}>{drill.kind === 'brand' ? 'Brands' : 'Warehouses'} <ArrowRight size={14} /></button></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table></div>
+        <DataTable plain label={drill.kind === 'brand' ? 'Warehouses for this brand' : 'Brands in this warehouse'} rows={drillRows} columns={drillCols} {rowKey} />
       </section>
     {/if}
 
@@ -174,26 +192,8 @@
     {#if wh || brand || cls}<button class="btn btn-ghost" onclick={() => { wh = ''; brand = ''; cls = ''; }}>Clear</button>{/if}
   </div>
 
-  <section class="card flush table-wrap">
-    <table class="table">
-      <thead><tr><th>Brand / SKU</th><th>Warehouse</th><th class="num">Sold (30 days)</th><th class="num">Avg / day</th><th class="num">Velocity index</th><th class="num">Stock cover</th><th class="num">Days since sale</th><th>Class and flags</th></tr></thead>
-      <tbody>
-        {#if !rows}<tr><td colspan="8"><div class="skeleton"></div></td></tr>{/if}
-        {#each shown as x (`${x.entityId}|${x.productId}|${x.warehouseId}`)}
-          <tr>
-            <td><span style="white-space:nowrap">{lookup.product(x.productId)?.brand}</span> <span class="muted small" style="white-space:nowrap">{lookup.product(x.productId)?.pack}</span></td>
-            <td>{destinationLabel(x.warehouseId)}</td>
-            <td class="num">{fmtNum(x.sold30)}</td>
-            <td class="num">{fmtNum(x.perDay, 1)}</td>
-            <td class="num">{x.index}%</td>
-            <td class="num">{x.cover >= 999 ? '∞' : `${Math.max(0, x.cover)} days`}</td>
-            <td class="num">{x.daysSinceSale >= 99 ? '—' : x.daysSinceSale}</td>
-            <td><div class="row" style="gap:4px"><Badge status={x.cls} />{#each x.flags as f}<Badge tone={flagTone(f)}>{flagText[f]}</Badge>{/each}</div></td>
-          </tr>
-        {:else}{#if rows}<tr><td colspan="8" class="empty">No rows match these filters</td></tr>{/if}{/each}
-      </tbody>
-    </table>
-  </section>
+  <DataTable label="Velocity table" noun="positions" tools={false} rows={rows ? shown : null} columns={listCols} {rowKey}
+    emptyTitle="No rows match these filters" onclear={wh || brand || cls ? () => { wh = ''; brand = ''; cls = ''; } : undefined} />
 </div>
 
 <style>

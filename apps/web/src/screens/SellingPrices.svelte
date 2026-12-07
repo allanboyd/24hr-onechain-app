@@ -11,7 +11,7 @@
   import { attempt, watch } from '../lib/load.svelte';
   import { companyLabel } from '../lib/companies';
   import ErrorState from '../components/ErrorState.svelte';
-  import { PageHeader, SummaryStrip, FilterBar, queryFilters, readQuery, type SummaryTile } from '../components/page';
+  import { DataTable, PageHeader, SummaryStrip, FilterBar, queryFilters, readQuery, ts, type Column, type SummaryTile } from '../components/page';
   import { priceTiles, infoOf } from '../lib/tiles';
   let { user }: { params?: any; user: User } = $props();
 
@@ -72,6 +72,24 @@
   }
   const history = $derived(form ? (prices ?? []).filter((x) => x.entityId === entityId && x.productId === form!.productId) : []);
   const formUnit = $derived(form ? (lines.find((l) => l.productId === form!.productId && (l.warehouseId ?? '') === form!.warehouseId)?.unit ?? null) : null);
+  // V3-43: both tables on DataTable (plain). The price list keeps its product → warehouse order, so it does not sort.
+  const histCols: Column<SellingPrice>[] = [
+    { key: 'from', label: 'From', sortValue: (h) => ts(h.from), value: (h) => fmtDate(h.from) },
+    { key: 'wh', label: 'Applies to', value: (h) => (h.warehouseId ? lookup.warehouse(h.warehouseId)?.name ?? null : 'All warehouses') },
+    { key: 'price', label: 'Price', align: 'right', sortValue: (h) => h.price, value: (h) => fmtNum(h.price, 2) },
+    { key: 'note', label: 'Note', value: (h) => h.note ?? null, class: 'small' },
+    { key: 'by', label: 'Set by', value: (h) => lookup.user(h.byUserId)?.name ?? h.byUserId, class: 'small' },
+  ];
+  const marginOf = (l: Line) => (l.price !== null && l.unit !== null ? marginAt(l.price, l.unit) : null);
+  const lineCols = $derived<Column<Line>[]>([
+    { key: 'product', label: 'Product', sortable: false, value: (l) => lookup.product(l.productId)?.brand ?? null, cell: productCell },
+    { key: 'wh', label: 'Applies to', sortable: false, value: (l) => (l.warehouseId ? lookup.warehouse(l.warehouseId)?.name ?? null : 'All warehouses'), cell: appliesCell, class: 'small' },
+    { key: 'price', label: 'Selling price', align: 'right', sortable: false, value: (l) => (l.price === null ? null : fmtNum(l.price, 2)) },
+    { key: 'unit', label: 'Landed per case', align: 'right', sortable: false, value: (l) => (l.unit === null ? null : fmtNum(l.unit, 2)) },
+    { key: 'margin', label: 'Margin', align: 'right', sortable: false, cell: marginCell },
+    { key: 'target', label: `Price for ${target} %`, align: 'right', sortable: false, value: (l) => (l.unit === null ? null : fmtNum(priceForMargin(l.unit, target / 100) ?? 0, 2)) },
+    { key: 'actions', label: '', sortable: false, cell: actCell, class: 'nowrap' },
+  ]);
   const exportRows = () => [['Product', 'Warehouse', 'Selling price', 'Landed per case', 'Margin', `Price for ${target} %`], ...lines.map((l) => [lookup.product(l.productId)?.brand ?? l.productId, l.warehouseId ? lookup.warehouse(l.warehouseId)?.name ?? '' : 'All warehouses', l.price ?? '', l.unit === null ? '' : Math.round(l.unit * 100) / 100, l.price && l.unit !== null ? Math.round(marginAt(l.price, l.unit)! * 1000) / 10 : '', l.unit === null ? '' : priceForMargin(l.unit, target / 100) ?? ''])];
 </script>
 
@@ -98,46 +116,33 @@
       <label class="field"><span>Note</span><input class="input" bind:value={form.note} maxlength="300" /></label>
     </div>
     {#if formUnit !== null}
-      <p class="small">Landed cost {fmtNum(formUnit, 2)} per case · margin at this price <strong>{form.price ? `${fmtNum((marginAt(Number(form.price), formUnit) ?? 0) * 100, 1)} %` : '—'}</strong> ·
+      <p class="small">Landed cost {fmtNum(formUnit, 2)} per case · margin at this price <strong>{form.price ? `${fmtNum((marginAt(Number(form.price), formUnit) ?? 0) * 100, 1)} %` : '-'}</strong> ·
         <button class="link" onclick={() => (form!.price = priceForMargin(formUnit!, target / 100))}>use the {target} % price ({fmtNum(priceForMargin(formUnit, target / 100) ?? 0, 2)})</button></p>
     {/if}
     {#if err}<p class="error small" role="alert">{err}</p>{/if}
     <div class="row"><button class="btn btn-primary" disabled={busy} onclick={save}>Save price</button><button class="btn btn-ghost" onclick={() => (form = null)}>Cancel</button></div>
     {#if history.length}
       <h3 class="small">History</h3>
-      <table class="table"><thead><tr><th>From</th><th>Applies to</th><th class="num">Price</th><th>Note</th><th>Set by</th></tr></thead>
-        <tbody>{#each history as h (h.id)}<tr><td>{fmtDate(h.from)}</td><td>{h.warehouseId ? lookup.warehouse(h.warehouseId)?.name : 'All warehouses'}</td><td class="num">{fmtNum(h.price, 2)}</td><td class="small">{h.note ?? ''}</td><td class="small">{lookup.user(h.byUserId)?.name ?? h.byUserId}</td></tr>{/each}</tbody></table>
+      <DataTable plain label="Price history" rows={history} columns={histCols} rowKey={(h) => h.id} />
     {/if}
   </section>
 {/if}
 
 <DashboardPanel span="full" title="Prices in force today" subtitle="{companyLabel(entityId)} · company price and warehouse prices" unit="USD per case" period="Landed cost: last 90 days"
   definition="Selling price in force today (a warehouse price wins over the company price). Margin = (price − landed cost per case) ÷ price. Price for target = landed cost ÷ (1 − target margin)." loading={!prices && !w.error} rows={exportRows} filename="selling-prices">
-  <div class="table-wrap" style="max-height:620px">
-    <table class="table">
-      <thead><tr><th>Product</th><th>Applies to</th><th class="num">Selling price</th><th class="num">Landed per case</th><th class="num">Margin</th><th class="num">Price for {target} %</th><th></th></tr></thead>
-      <tbody>
-        {#each shownLines as l (`${l.productId}|${l.warehouseId}`)}
-          {@const m = l.price !== null && l.unit !== null ? marginAt(l.price, l.unit) : null}
-          <tr class:sub={!!l.warehouseId}>
-            <td>{#if !l.warehouseId || f.values.show}<strong>{lookup.product(l.productId)?.brand}</strong> <span class="caption">{lookup.product(l.productId)?.pack}</span>{/if}</td>
-            <td class="small">{l.warehouseId ? lookup.warehouse(l.warehouseId)?.name : 'All warehouses'}{#if l.warehouseId && !l.own}<span class="caption"> · company price</span>{/if}</td>
-            <td class="num">{l.price === null ? '—' : fmtNum(l.price, 2)}</td>
-            <td class="num">{l.unit === null ? '—' : fmtNum(l.unit, 2)}</td>
-            <td class="num"><StatusBadge status={status(m)} label={m === null ? 'No data' : `${fmtNum(m * 100, 1)} %`} size={12} /></td>
-            <td class="num">{l.unit === null ? '—' : fmtNum(priceForMargin(l.unit, target / 100) ?? 0, 2)}</td>
-            <td class="nowrap"><button class="btn btn-ghost btn-sm" onclick={() => open(l)}>Set price</button>{#if l.unit !== null}<button class="btn btn-ghost btn-sm" onclick={() => open(l, true)}>Use {target} %</button>{/if}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+  <DataTable plain label="Prices in force today" rows={shownLines} columns={lineCols} rowKey={(l) => `${l.productId}|${l.warehouseId}`} maxHeight="620px" />
 </DashboardPanel>
+
+{#snippet productCell(l: Line)}{#if !l.warehouseId || f.values.show}<strong>{lookup.product(l.productId)?.brand}</strong> <span class="caption">{lookup.product(l.productId)?.pack}</span>{/if}{/snippet}
+{#snippet appliesCell(l: Line)}{l.warehouseId ? lookup.warehouse(l.warehouseId)?.name : 'All warehouses'}{#if l.warehouseId && !l.own}<span class="caption"> · company price</span>{/if}{/snippet}
+{#snippet marginCell(l: Line)}
+  {@const m = marginOf(l)}
+  <StatusBadge status={status(m)} label={m === null ? 'No data' : `${fmtNum(m * 100, 1)} %`} size={12} />
+{/snippet}
+{#snippet actCell(l: Line)}<button class="btn btn-ghost btn-sm" onclick={() => open(l)}>Set price</button>{#if l.unit !== null}<button class="btn btn-ghost btn-sm" onclick={() => open(l, true)}>Use {target} %</button>{/if}{/snippet}
 
 <style>
   .form-card { margin-bottom: var(--space-4); display: grid; gap: var(--space-3); }
   .error { color: var(--danger); }
   .link { border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
-  tr.sub td:first-child { border-top-color: transparent; }
-  .nowrap { white-space: nowrap; }
 </style>

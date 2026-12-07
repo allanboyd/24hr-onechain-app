@@ -9,6 +9,7 @@
   import { watch } from '../../lib/load.svelte';
   import { destinationLabel } from '../../lib/planning';
   import ReportFilters, { reportFilters, apiFilter } from './ReportFilters.svelte';
+  import { DataTable, type Column } from '../../components/page';
 
   const f = reportFilters();
   let res = $state<DashResult | null>(null);
@@ -16,6 +17,21 @@
   const d = $derived(res?.data as MgmtCash | undefined);
   const usd = (n: number | null | undefined) => (n == null ? '-' : `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`);
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
+  type WhRow = MgmtCash['byWarehouse'][number];
+  type Transfer = MgmtCash['transfers'][number];
+  const whCols: Column<WhRow>[] = [
+    { key: 'label', label: 'Warehouse', value: (x) => x.label },
+    { key: 'received', label: 'Received', align: 'right', sortValue: (x) => x.received, value: (x) => usd(x.received) },
+    { key: 'bills', label: 'Bills', align: 'right', sortValue: (x) => x.bills, value: (x) => usd(x.bills) },
+    { key: 'net', label: 'Net', align: 'right', sortValue: (x) => x.net, value: (x) => usd(x.net), cell: netCell },
+  ];
+  const trCols: Column<Transfer>[] = [
+    { key: 'date', label: 'Date', value: (x) => x.date, class: 'nowrap' },
+    { key: 'warehouse', label: 'Warehouse', value: (x) => x.warehouse },
+    { key: 'reference', label: 'Bank slip', value: (x) => x.reference },
+    { key: 'by', label: 'By', value: (x) => x.by },
+    { key: 'usd', label: 'USD', align: 'right', sortValue: (x) => x.amountUsd, value: (x) => usd(x.amountUsd) },
+  ];
   const whName = $derived(f.values.wh ? destinationLabel(f.values.wh) : 'Combined');
 </script>
 
@@ -64,22 +80,15 @@
 
     <div class="card">
       <h3 class="ct">By warehouse</h3>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Warehouse</th><th class="num">Received</th><th class="num">Bills</th><th class="num">Net</th></tr></thead>
-        <tbody>
-          {#each d.byWarehouse as x (x.warehouseId)}<tr><td>{x.label}</td><td class="num">{usd(x.received)}</td><td class="num">{usd(x.bills)}</td><td class="num" class:neg={x.net < 0}>{usd(x.net)}</td></tr>
-          {:else}<tr><td colspan="4" class="muted">Nothing in this period.</td></tr>{/each}
-        </tbody>
-      </table></div>
+      <DataTable plain label="Cash by warehouse" rows={d.byWarehouse} columns={whCols} rowKey={(x) => x.warehouseId}>
+        {#snippet empty()}<p class="muted">Nothing in this period.</p>{/snippet}
+      </DataTable>
     </div>
 
     <div class="card">
       <h3 class="ct">Cash sent to the company account<span class="chip">{usd(d.cash.transfers)} this period</span></h3>
       {#if d.transfers.length}
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Date</th><th>Warehouse</th><th>Bank slip</th><th>By</th><th class="num">USD</th></tr></thead>
-          <tbody>{#each d.transfers as x (x.id)}<tr><td>{x.date}</td><td>{x.warehouse}</td><td>{x.reference}</td><td>{x.by}</td><td class="num">{usd(x.amountUsd)}</td></tr>{/each}</tbody>
-        </table></div>
+        <DataTable plain label="Cash sent to the company account" rows={d.transfers} columns={trCols} rowKey={(x) => x.id} />
       {:else}<p class="muted">No cash sent to the company account in this period. Warehouses record it on Warehouse expenses → Cash.</p>{/if}
     </div>
     <p class="caption">{res?.definition}</p>
@@ -87,6 +96,8 @@
     <div class="kpis">{#each Array(5) as _}<div class="card kpi"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
   {/if}
 </section>
+
+{#snippet netCell(x: WhRow)}<span class:neg={x.net < 0}>{usd(x.net)}</span>{/snippet}
 
 <style>
   .mrep { display: flex; flex-direction: column; gap: 14px; }

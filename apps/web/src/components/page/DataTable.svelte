@@ -337,7 +337,7 @@
       {/if}
     </ul>
   {:else}
-    <div class="dt-frame card flush" class:fade-l={canL} class:fade-r={canR}>
+    <div class="dt-frame" class:card={!plain} class:flush={!plain} class:plain class:fade-l={canL} class:fade-r={canR}>
       <div class="dt-scroll" bind:this={scroller} onscroll={edges} style:max-height={maxHeight || null}>
         <table class="table dt-table" aria-label={label} aria-rowcount={busy ? undefined : total}>
           {#if caption}<caption class="dt-sr">{caption}</caption>{/if}
@@ -444,6 +444,8 @@
   .dt-frame::before { left: 0; background: linear-gradient(to right, var(--surface) 15%, transparent); }
   .dt-frame::after { right: 0; background: linear-gradient(to left, var(--surface) 15%, transparent); box-shadow: inset -1px 0 0 var(--border); }
   .dt-frame.fade-l::before, .dt-frame.fade-r::after { opacity: 1; }
+  /* V3-43: a plain table sits straight in its card (no card inside a card) and keeps only a thin scroll hint */
+  .dt-frame.plain::before, .dt-frame.plain::after { width: 14px; }
   .dt-scroll { overflow: auto; position: relative; overscroll-behavior-x: contain; }
   .dt-table { margin: 0; }
   .dt :global(.nowrap) { white-space: nowrap; }

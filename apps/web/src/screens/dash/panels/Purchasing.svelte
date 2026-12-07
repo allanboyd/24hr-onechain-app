@@ -9,6 +9,7 @@
   import Camera from '@lucide/svelte/icons/camera';
   import StatRow from '../StatRow.svelte';
   import TruckStage from '../TruckStage.svelte';
+  import { DataTable, type Column } from '../../../components/page';
   let { key, r, link, span }: { key: DashKey; r?: DashResult; link?: string; span?: 1 | 2 | 'full' } = $props();
   const d = $derived((r?.data ?? {}) as any);
   const fr = $derived(frame(r));
@@ -28,6 +29,19 @@
   const tone = (s: string) => (s === 'bad' ? 'Over 7 days' : s === 'warn' ? '3–7 days' : 'Under 3 days');
   // loading list
   const chip = (s: string) => (s === 'Loaded' ? 'good' : s === 'Ready to load' ? 'warn' : 'none');
+  const idx = (x: any) => String((d.rows ?? []).indexOf(x));
+  const orderCols: Column<any>[] = [
+    { key: 'product', label: 'Product', value: (x) => x.product, cell: productCell },
+    { key: 'warehouse', label: 'Warehouse', value: (x) => x.warehouse, class: 'small', hideBelow: 480 },
+    { key: 'orderBy', label: 'Order by', value: (x) => x.orderBy, cell: orderByCell },
+    { key: 'cases', label: 'Cases', align: 'right', sortValue: (x) => x.cases, cell: casesCell },
+  ];
+  const openCols: Column<any>[] = [
+    { key: 'ref', label: 'Order', value: (x) => x.ref, cell: refCell },
+    { key: 'pair', label: 'Pair', value: (x) => x.pair, class: 'small', hideBelow: 480 },
+    { key: 'days', label: 'Waiting', sortValue: (x) => x.days, cell: waitCell },
+    { key: 'trucks', label: 'Trucks', align: 'right', sortValue: (x) => x.trucksLoaded, value: (x) => `${x.trucksLoaded}/${x.trucks}` },
+  ];
   const groupsOf = (rows: any[]) => [...new Set(rows.map((x) => x.from))].map((f) => ({ from: f, rows: rows.filter((x) => x.from === f) }));
 </script>
 
@@ -39,19 +53,7 @@
     { label: 'Cases', value: n0((d.rows ?? []).reduce((a: number, x: any) => a + (x.cases ?? 0), 0)), sub: 'Suggested on this list', href: '#/pos/new' },
   ]} />
   <DashboardPanel span={span ?? 'full'} subtitle="suggested trucks so stock does not run out" decision="Raise the overdue lines today; hold anything already on the road." {...fr} title={r?.title ?? ''} rows={() => [['Urgency', 'Warehouse', 'Product', 'Supplier', 'Cases', 'Trucks', 'Order by', 'Arrive by', 'Stock-out', ...(hidden ? [] : [`Est. value (${currency.code})`])], ...(d.rows ?? []).map((x: any) => [x.urgency, x.warehouse, x.product, x.supplier, x.cases, x.trucks, x.orderBy, x.arriveBy, x.stockOutDate ?? '', ...(hidden ? [] : [cvRow(x.estValue)])])]} filename="order-this-week" drill={{ label: 'Raise a purchase order', href: '#/pos/new' }} emptyText="No suggested order this week">
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Product</th><th class="hide-sm">Warehouse</th><th>Order by</th><th class="num">Cases</th></tr></thead>
-      <tbody>
-        {#each d.rows ?? [] as x}
-          <tr class="clickable" onclick={() => (location.hash = '/pos/new')}>
-            <td><b>{x.product}</b><div class="caption">{x.supplier} · {x.lane}</div></td>
-            <td class="small hide-sm">{x.warehouse}</td>
-            <td><StatusBadge status={x.urgency === 'overdue' ? 'bad' : x.urgency === 'this week' ? 'warn' : 'none'} label={x.orderBy} /></td>
-            <td class="num">{n0(x.cases)}{#if x.trucks > 1}<span class="caption"> · {x.trucks} trucks</span>{/if}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table></div>
+    <DataTable plain label="Suggested orders" rows={d.rows ?? []} columns={orderCols} rowKey={idx} onrowclick={() => (location.hash = '/pos/new')} />
     {#if d.byLane?.length}<p class="caption">By lane: {d.byLane.map((l: any) => `${l.lane} ${n0(l.trucks)} truck${l.trucks === 1 ? '' : 's'} · order from ${l.firstOrderBy}`).join(' · ')}.</p>{/if}
   </DashboardPanel>
 {:else if key === 'po-pipeline'}
@@ -68,12 +70,7 @@
   </DashboardPanel>
 {:else if key === 'open-orders'}
   <DashboardPanel span={span ?? 1} subtitle="issued, not fully loaded · oldest first" decision="Load or cancel the oldest orders first." {...fr} title={r?.title ?? ''} rows={() => [['Order', 'Pair', 'Days waiting', 'Trucks loaded', 'Cases'], ...(d.rows ?? []).map((x: any) => [x.ref, x.pair, x.days, `${x.trucksLoaded}/${x.trucks}`, x.cases])]} filename="open-orders" {drill}>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Order</th><th class="hide-sm">Pair</th><th>Waiting</th><th class="num">Trucks</th></tr></thead>
-      <tbody>{#each d.rows ?? [] as x}<tr class="clickable" onclick={() => openRow(x)}><td><b>{x.ref}</b></td><td class="small hide-sm">{x.pair}</td>
-        <td><div class="age"><span class="bar" style:width="{Math.min(100, x.days * 7)}%" class:bad={x.status === 'bad'} class:warn={x.status === 'warn'}></span></div><StatusBadge status={x.status} label="{x.days} d · {tone(x.status)}" /></td>
-        <td class="num">{x.trucksLoaded}/{x.trucks}</td></tr>{/each}</tbody>
-    </table></div>
+    <DataTable plain label="Open orders" rows={d.rows ?? []} columns={openCols} rowKey={(x) => x.id ?? idx(x)} onrowclick={openRow} />
   </DashboardPanel>
 {:else if key === 'plan-vs-actual'}
   <PlanUsedTile />
@@ -115,6 +112,12 @@
   </DashboardPanel>
 {/if}
 
+{#snippet productCell(x: any)}<b>{x.product}</b><div class="caption">{x.supplier} · {x.lane}</div>{/snippet}
+{#snippet orderByCell(x: any)}<StatusBadge status={x.urgency === 'overdue' ? 'bad' : x.urgency === 'this week' ? 'warn' : 'none'} label={x.orderBy} />{/snippet}
+{#snippet casesCell(x: any)}{n0(x.cases)}{#if x.trucks > 1}<span class="caption"> · {x.trucks} trucks</span>{/if}{/snippet}
+{#snippet refCell(x: any)}<b>{x.ref}</b>{/snippet}
+{#snippet waitCell(x: any)}<div class="age"><span class="bar" style:width="{Math.min(100, x.days * 7)}%" class:bad={x.status === 'bad'} class:warn={x.status === 'warn'}></span></div><StatusBadge status={x.status} label="{x.days} d · {tone(x.status)}" />{/snippet}
+
 <style>
   .sel { margin-top: var(--space-2); }
   .list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
@@ -133,5 +136,4 @@
   .age .bar.warn { background: var(--warning-solid); }
   .age .bar.bad { background: var(--danger); }
   h4.overline { margin: var(--space-3) 0 0; }
-  @media (max-width: 600px) { .hide-sm { display: none; } }
 </style>

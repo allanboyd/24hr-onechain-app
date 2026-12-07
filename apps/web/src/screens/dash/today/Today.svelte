@@ -8,6 +8,7 @@
   import { currency, cv, cvRow } from '../fmt.svelte';
   import '../../../components/dashboard/report.css';
   import TodayCard from './TodayCard.svelte';
+  import { DataTable, type Column } from '../../../components/page';
   import TruckMap, { truckStanding } from './TruckMap.svelte';
   import StatCard from './StatCard.svelte';
   import LoadingLanes from './LoadingLanes.svelte';
@@ -48,6 +49,16 @@
 
 
 
+  const decCols: Column<TodayDecision>[] = [
+    { key: 'label', label: 'Decision', value: (x) => x.label },
+    { key: 'count', label: 'Count', align: 'right', value: (x) => x.count ?? null },
+    { key: 'owner', label: 'Owner', value: (x) => x.owner },
+  ];
+  const tripCols: Column<Shipment>[] = [
+    { key: 'truck', label: 'Truck', value: (sh) => lookup.truck(legOf(sh)?.truckId ?? '')?.reg ?? null },
+    { key: 'where', label: 'Where', value: (sh) => placeOf(sh) },
+    { key: 'standing', label: 'Standing', value: (sh) => truckStanding(sh) },
+  ];
   const moving = $derived((trips ?? []).filter((s) => s.status !== 'Acknowledged' && s.status !== 'Cancelled'));
   const legOf = (sh: Shipment) => sh.legs.find((l) => l.status !== 'Acknowledged' && l.status !== 'Cancelled') ?? sh.legs.at(-1);
   const placeOf = (sh: Shipment) => {
@@ -106,10 +117,7 @@
   <div class="map-slot">
     <TodayCard title="Trucks" caption="Where they are now" updatedAt={res?.freshness ?? null} rows={truckRows} filename="trucks-now" empty={!onMap.length} emptyText="No trucks on the road" drill={{ label: 'Open shipments', href: '#/shipments' }} viewToggle fill>
       {#snippet tableView()}
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Truck</th><th>Where</th><th>Standing</th></tr></thead>
-          <tbody>{#each onMap as sh (sh.id)}<tr><td>{lookup.truck(legOf(sh)?.truckId ?? '')?.reg ?? '-'}</td><td>{placeOf(sh)}</td><td>{truckStanding(sh)}</td></tr>{/each}</tbody>
-        </table></div>
+        <DataTable plain label="Trucks on the road" rows={onMap} columns={tripCols} rowKey={(sh) => sh.id} />
       {/snippet}
       <TruckMap items={onMap} />
     </TodayCard>
@@ -120,10 +128,7 @@
     <div class="wide">
       <TodayCard title="Decisions" tone="attention" caption="Six things to clear" updatedAt={res?.freshness ?? null} rows={decRows} filename="decisions-today" viewToggle>
         {#snippet tableView()}
-          <div class="table-wrap"><table class="table">
-            <thead><tr><th>Decision</th><th class="num">Count</th><th>Owner</th></tr></thead>
-            <tbody>{#each d.decisions as x}<tr><td>{x.label}</td><td class="num">{x.count ?? '-'}</td><td>{x.owner}</td></tr>{/each}</tbody>
-          </table></div>
+          <DataTable plain label="Decisions" rows={d.decisions} columns={decCols} rowKey={(x) => x.key} />
         {/snippet}
         <DecisionList items={d.decisions.map((x) => ({ ...x, icon: ICON[x.key] }))} />
       </TodayCard>

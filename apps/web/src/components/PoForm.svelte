@@ -7,6 +7,7 @@
   import ErrorState from './ErrorState.svelte';
   import CompanyMark from './CompanyMark.svelte';
   import ProductPicker from './ProductPicker.svelte';
+  import { DataTable, type Column } from './page';
   import { amount, lookup, plans, pos, ref, settings, type Currency, type PlanLine, type PoDetail, type User } from '@btw/api';
   import { diffPoLines, lineChangeText, truckCasesError } from '@btw/api/rules';
   import { Badge, fmtDate, fmtNum, router } from '@btw/ui';
@@ -181,9 +182,49 @@
     } catch (e) { error = describe(e).message; }
     busy = false;
   }
+  // V3-43: the trucks and goods on the shared table (plain: no tools, no paging). One row per line, grouped by truck; the
+  // key is the line id, so typing in a quantity never re-creates the row (focus stays in the field).
+  type LRow = { l: PlanLine; no: number; i: number; n: number };
+  const lineRows = $derived<LRow[]>(form ? trucks.flatMap((no) => { const ls = form!.lines.filter((l) => l.truckNo === no); return ls.map((l, i) => ({ l, no, i, n: ls.length })); }) : []);
+  const wasLine = (l: PlanLine) => original.find((o) => o.id === l.id);
+  const lineClass = (x: LRow) => { const was = wasLine(x.l), l = x.l;
+    return `${x.i === 0 ? 'first' : ''} ${editing && !linesRO && (!was || was.qty !== Number(l.qty) || was.productId !== l.productId || was.routeId !== l.routeId || was.deliveredToId !== l.deliveredToId) ? 'changed' : ''}`; };
+  const lineCols = $derived<Column<LRow>[]>([
+    { key: 'truck', label: 'Truck', align: 'right', sortable: false, cell: truckCell },
+    { key: 'product', label: 'Brand · Package', sortable: false, class: 'c-prod', cell: productCell, total: () => `Total · ${trucks.length} truck${trucks.length === 1 ? '' : 's'}` },
+    { key: 'route', label: 'Route', sortable: false, class: 'c-route', cell: routeCell },
+    { key: 'to', label: 'Delivered to', sortable: false, cell: toCell },
+    { key: 'qty', label: 'Cases', align: 'right', sortable: false, cell: qtyCell, total: () => fmtNum(totalQty) },
+    ...(money ? [
+      { key: 'price', label: 'Price', align: 'right' as const, sortable: false, value: (x: LRow) => fmtNum(x.l.price ?? 0, 2) },
+      { key: 'amount', label: 'Amount', align: 'right' as const, sortable: false, value: (x: LRow) => fmtNum(amount(Number(x.l.qty) || 0, x.l.price ?? 0), 2), total: () => fmtNum(totalAmt, 2) },
+    ] : []),
+    { key: 'actions', label: '', sortable: false, cell: actCell },
+  ]);
+  type VRow = (typeof vsPlan)[number];
+  const vsCols: Column<VRow>[] = [
+    { key: 'product', label: 'Brand · Package', value: (x) => pname(x.productId) },
+    { key: 'plan', label: 'Period plan', class: 'small mono', value: (x) => x.planRef ?? '-' },
+    { key: 'planned', label: 'Planned', align: 'right', sortValue: (x) => x.planned, value: (x) => (x.planned ? fmtNum(x.planned) : '-') },
+    { key: 'before', label: 'Already ordered', align: 'right', sortValue: (x) => x.before, value: (x) => (x.planned ? fmtNum(x.before) : '-') },
+    { key: 'this', label: 'This PO', align: 'right', sortValue: (x) => x.thisPo, value: (x) => fmtNum(x.thisPo) },
+    { key: 'left', label: 'Remaining', align: 'right', sortValue: (x) => x.remaining, cell: leftCell },
+  ];
   const truckCases = (no: number) => (form?.lines ?? []).filter((l) => l.truckNo === no).reduce((a, l) => a + (Number(l.qty) || 0), 0);
   const pname = (id: string) => { const p = lookup.product(id); return p ? `${p.brand} ${p.pack}` : id; };
 </script>
+
+{#snippet truckCell(x: LRow)}{#if x.i === 0}<strong>{x.no}</strong>{#if editing && loadedTrucks.has(x.no)}<div class="caption"><Lock size={11} /> loaded</div>{/if}{#if maxCases && truckCases(x.no) > maxCases}<div class="caption over">above {fmtNum(maxCases)}</div>{/if}{/if}{/snippet}
+{#snippet productCell(x: LRow)}{#if lockedLine(x.l)}{pname(x.l.productId)}{:else}<ProductPicker products={products} bind:value={x.l.productId} label="Brand and package, truck {x.no}" onchange={() => changeProduct(x.l)} />{/if}{/snippet}
+{#snippet routeCell(x: LRow)}{#if lockedLine(x.l)}<span class="small">{lookup.route(x.l.routeId)?.name}</span>{:else}<select class="select" aria-label="Route, truck {x.no}" bind:value={x.l.routeId} onchange={() => changeRoute(x.l)}>{#each routes as rt}<option value={rt.id}>{rt.name}</option>{/each}</select>{/if}{/snippet}
+{#snippet toCell(x: LRow)}{#if lockedLine(x.l)}<span class="small">{destinationLabel(lineWarehouseId(x.l))}</span>{:else}<select class="select" style="min-width:150px" aria-label="Delivered to, truck {x.no}" value={lineWarehouseId(x.l) ?? ''} onchange={(e) => changeWarehouse(x.l, e.currentTarget.value)}>{#each deliverTo as w (w.id)}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select>{/if}{/snippet}
+{#snippet qtyCell(x: LRow)}{@const was = wasLine(x.l)}{#if linesRO}{fmtNum(Number(x.l.qty) || 0)}{:else}<input class="input num qty" type="number" min={loadedQty(x.l.id) ?? 0} step="1" aria-label="Quantity, truck {x.no}" bind:value={x.l.qty} aria-invalid={tried && (!(Number(x.l.qty) > 0) || (loadedQty(x.l.id) ?? 0) > Number(x.l.qty))} />{/if}
+  {#if was && editing && was.qty !== Number(x.l.qty)}<div class="caption">was {fmtNum(was.qty)}</div>{/if}
+  {#if loadedQty(x.l.id) !== undefined}<div class="caption">loaded {fmtNum(loadedQty(x.l.id) ?? 0)}</div>{/if}{/snippet}
+{#snippet actCell(x: LRow)}{#if !linesRO}<div class="row" style="flex-wrap:nowrap;gap:0">
+  {#if x.i === x.n - 1 && !(editing && loadedTrucks.has(x.no))}<button class="btn btn-ghost btn-sm" title="Add another brand to truck {x.no}" aria-label="Add brand to truck {x.no}" onclick={() => addLine(x.no)}><Layers size={16} /></button>{/if}
+  {#if !lockedLine(x.l)}<button class="btn btn-ghost btn-sm" title="Remove line" aria-label="Remove line" onclick={() => remove(x.l.id)}><Trash size={16} /></button>{/if}</div>{/if}{/snippet}
+{#snippet leftCell(x: VRow)}<span class:neg={x.planned && x.remaining < 0}>{x.planned ? fmtNum(x.remaining) : '-'}</span>{/snippet}
 
 <div class="pof">
   <header class="top">
@@ -238,42 +279,15 @@
         <div class="lh"><h3>Trucks and goods{#if linesRO}<Lock size={13} aria-hidden="true" />{/if}</h3>
           {#if !linesRO}<button class="btn btn-secondary btn-sm" onclick={addTruck} disabled={!form.supplierId}><Plus size={16} />Add truck</button>{/if}</div>
         {#if editing && loadedTrucks.size && !linesRO}<p class="caption"><Lock size={12} /> Truck {[...loadedTrucks].sort().join(', ')} already loaded: kept at what was loaded.</p>{/if}
-        <div class="table-wrap"><table class="table lines editing">
-          <thead><tr><th class="num">Truck</th><th>Brand · Package</th><th>Route</th><th>Delivered to</th><th class="num">Cases</th>{#if money}<th class="num">Price</th><th class="num">Amount</th>{/if}<th><span class="sr">Actions</span></th></tr></thead>
-          <tbody>
-            {#each trucks as no (no)}
-              {@const lines = form.lines.filter((l) => l.truckNo === no)}
-              {@const truckLoaded = editing && loadedTrucks.has(no)}
-              {#each lines as l, i (l.id)}
-                {@const locked = lockedLine(l)}
-                {@const was = original.find((o) => o.id === l.id)}
-                <tr class:first={i === 0} class:changed={editing && !linesRO && (!was || was.qty !== Number(l.qty) || was.productId !== l.productId || was.routeId !== l.routeId || was.deliveredToId !== l.deliveredToId)}>
-                  <td class="num">{#if i === 0}<strong>{no}</strong>{#if truckLoaded}<div class="caption"><Lock size={11} /> loaded</div>{/if}{#if maxCases && truckCases(no) > maxCases}<div class="caption over">above {fmtNum(maxCases)}</div>{/if}{/if}</td>
-                  <td>{#if locked}{pname(l.productId)}{:else}<ProductPicker products={products} bind:value={l.productId} label="Brand and package, truck {no}" onchange={() => changeProduct(l)} />{/if}</td>
-                  <td>{#if locked}<span class="small">{lookup.route(l.routeId)?.name}</span>{:else}<select class="select" aria-label="Route, truck {no}" bind:value={l.routeId} onchange={() => changeRoute(l)}>{#each routes as rt}<option value={rt.id}>{rt.name}</option>{/each}</select>{/if}</td>
-                  <td>{#if locked}<span class="small">{destinationLabel(lineWarehouseId(l))}</span>{:else}<select class="select" style="min-width:150px" aria-label="Delivered to, truck {no}" value={lineWarehouseId(l) ?? ''} onchange={(e) => changeWarehouse(l, e.currentTarget.value)}>{#each deliverTo as w (w.id)}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select>{/if}</td>
-                  <td class="num">{#if linesRO}{fmtNum(Number(l.qty) || 0)}{:else}<input class="input num qty" type="number" min={loadedQty(l.id) ?? 0} step="1" aria-label="Quantity, truck {no}" bind:value={l.qty} aria-invalid={tried && (!(Number(l.qty) > 0) || (loadedQty(l.id) ?? 0) > Number(l.qty))} />{/if}
-                    {#if was && editing && was.qty !== Number(l.qty)}<div class="caption">was {fmtNum(was.qty)}</div>{/if}
-                    {#if loadedQty(l.id) !== undefined}<div class="caption">loaded {fmtNum(loadedQty(l.id) ?? 0)}</div>{/if}</td>
-                  {#if money}<td class="num">{fmtNum(l.price ?? 0, 2)}</td><td class="num">{fmtNum(amount(Number(l.qty) || 0, l.price ?? 0), 2)}</td>{/if}
-                  <td>{#if !linesRO}<div class="row" style="flex-wrap:nowrap;gap:0">
-                    {#if i === lines.length - 1 && !truckLoaded}<button class="btn btn-ghost btn-sm" title="Add another brand to truck {no}" aria-label="Add brand to truck {no}" onclick={() => addLine(no)}><Layers size={16} /></button>{/if}
-                    {#if !locked}<button class="btn btn-ghost btn-sm" title="Remove line" aria-label="Remove line" onclick={() => remove(l.id)}><Trash size={16} /></button>{/if}</div>{/if}</td>
-                </tr>
-              {/each}
-            {:else}
-              <tr><td colspan="8" class="empty">No trucks yet. {#if !linesRO}<button class="btn btn-secondary btn-sm" onclick={addTruck} disabled={!form.supplierId}><Plus size={16} />Add the first truck</button>{/if}</td></tr>
-            {/each}
-            {#if form.lines.length}<tr class="grand"><td></td><td colspan="3">Total · {trucks.length} truck{trucks.length === 1 ? '' : 's'}</td><td class="num">{fmtNum(totalQty)}</td>{#if money}<td></td><td class="num">{fmtNum(totalAmt, 2)}</td>{/if}<td></td></tr>{/if}
-          </tbody>
-        </table></div>
+        <div class="lines">
+          <DataTable plain label="Trucks and goods" noun="lines" rows={lineRows} columns={lineCols} rowKey={(x) => x.l.id} rowClass={lineClass} totalLabel="">
+            {#snippet empty()}<div class="empty">No trucks yet. {#if !linesRO}<button class="btn btn-secondary btn-sm" onclick={addTruck} disabled={!form?.supplierId}><Plus size={16} />Add the first truck</button>{/if}</div>{/snippet}
+          </DataTable>
+        </div>
 
         {#if editing && vsPlan.length}
           <h3 class="vs">Against the period plan</h3>
-          <div class="table-wrap"><table class="table">
-            <thead><tr><th>Brand · Package</th><th>Period plan</th><th class="num">Planned</th><th class="num">Already ordered</th><th class="num">This PO</th><th class="num">Remaining</th></tr></thead>
-            <tbody>{#each vsPlan as x (x.productId)}<tr><td>{pname(x.productId)}</td><td class="small mono">{x.planRef ?? '-'}</td><td class="num">{x.planned ? fmtNum(x.planned) : '-'}</td><td class="num">{x.planned ? fmtNum(x.before) : '-'}</td><td class="num">{fmtNum(x.thisPo)}</td><td class="num" class:neg={x.planned && x.remaining < 0}>{x.planned ? fmtNum(x.remaining) : '-'}</td></tr>{/each}</tbody>
-          </table></div>
+          <DataTable plain label="Against the period plan" noun="products" rows={vsPlan} columns={vsCols} rowKey={(x) => x.productId} />
         {/if}
       </section>
     </div>
@@ -313,13 +327,11 @@
   .lines-col { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); min-width: 0; overflow: auto; }
   .lh { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); } .vs { margin-top: var(--space-4); }
   .neg, .over { color: var(--danger); font-weight: 600; }
-  .lines .select { min-width: 120px; } .lines td:nth-child(2) :global(.pp) { min-width: 210px; } .lines td:nth-child(3) .select { min-width: 165px; }
-  .lines td { padding-left: var(--space-2); padding-right: var(--space-2); } .lines .qty { width: 90px; }
-  .lines tr.first:not(:first-child) td { border-top: 2px solid var(--border); }
-  .lines tr.changed td { background: var(--warning-subtle); }
+  .lines :global(.select) { min-width: 120px; } .lines :global(td.c-prod .pp) { min-width: 210px; } .lines :global(td.c-route .select) { min-width: 165px; }
+  .lines :global(td) { padding-left: var(--space-2); padding-right: var(--space-2); } .lines :global(.qty) { width: 90px; }
+  .lines :global(tr.first:not(:first-child) td) { border-top: 2px solid var(--border); }
+  .lines :global(tr.changed td) { background: var(--warning-subtle); }
   .changes { padding: var(--space-3) var(--space-4); } .changes ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
-  .table-wrap { overflow-x: auto; max-width: 100%; position: relative; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .error { color: var(--danger); }
   @media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } .details { border-right: 0; border-bottom: 1px solid var(--border); } }
 </style>

@@ -3,7 +3,7 @@
   // age), every cost line, the payments (directors approve the ones waiting) and — for finance roles — the landing cost.
   import { type CostKind, type TransportFeeRow } from '@btw/api';
   import { Badge, fmtDate, fmtNum } from '@btw/ui';
-  import { DetailDrawer } from '../page';
+  import { DetailDrawer, DataTable, type Column } from '../page';
   import { StatusBadge } from '../dashboard';
   import { companyLabel } from '../../lib/companies';
   import TripStatement from './TripStatement.svelte';
@@ -25,7 +25,16 @@
   const loaded = $derived(fee?.loadedAt ?? (trip ? tripLoadedAt(trip) : null));
   const full = $derived(!!trip && trip.goods !== undefined && trip.goods !== null);
   const byKind = (k: CostKind) => (trip?.costs ?? []).filter((c) => c.kind === k).reduce((a, c) => a + (c.amountUsd ?? c.amount), 0);
+  // V3-43: the cost lines on the shared table (plain)
+  type CostLine = (typeof costs)[number];
+  const costCols: Column<CostLine>[] = [
+    { key: 'item', label: 'Cost', sortable: false, cell: itemCell },
+    { key: 'doc', label: 'Document', sortable: false, class: 'caption', value: (c) => c.docRef ?? '' },
+    { key: 'amount', label: 'Amount', align: 'right', sortable: false, class: 'nowrap', value: (c) => `${c.currency} ${fmtNum(c.amount, 2)}` },
+  ];
 </script>
+
+{#snippet itemCell(c: CostLine)}{'item' in c && c.item ? c.item : c.kind}{#if c.legId}<span class="caption"> · leg {legs.find((l) => l.id === c.legId)?.seq ?? ''}</span>{/if}{/snippet}
 
 <DetailDrawer bind:open title={r ? `${r.ref} · ${truckReg(truckId)}` : ''} subtitle={r ? `${companyLabel(r.entityId)} · ${providerName(fee?.providerId ?? providerOfTruck(truckId))}` : ''}>
   {#snippet header()}
@@ -50,12 +59,7 @@
 
     <section class="sec">
       <div class="overline">Costs</div>
-      <table class="table">
-        <tbody>
-          {#each costs as c (c.id)}<tr><td>{'item' in c && c.item ? c.item : c.kind}{#if c.legId}<span class="caption"> · leg {legs.find((l) => l.id === c.legId)?.seq ?? ''}</span>{/if}</td><td class="caption">{c.docRef ?? ''}</td><td class="num nowrap">{c.currency} {fmtNum(c.amount, 2)}</td></tr>
-          {:else}<tr><td class="empty small">No costs yet</td></tr>{/each}
-        </tbody>
-      </table>
+      <DataTable plain label="Costs" noun="costs" rows={costs} columns={costCols} rowKey={(c) => c.id} emptyTitle="No costs yet" />
     </section>
 
     {#if trip}<TripStatement {trip} canClear={canPay} {canApprove} />{/if}
@@ -86,7 +90,6 @@
   .facts dt { color: var(--text-muted); font-size: var(--fs-label); font-weight: 600; }
   .facts dd { margin: 0; }
   .sec { margin-bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
-  .nowrap { white-space: nowrap; }
   .nr { color: var(--warning); font-weight: 600; }
   .landing { padding: var(--space-3); }
   .landing .total { border-top: 1px solid var(--border); padding-top: var(--space-2); font-weight: 700; }

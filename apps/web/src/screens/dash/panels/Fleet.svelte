@@ -8,6 +8,7 @@
   import { ago } from '../../../components/dashboard';
   import StatRow from '../StatRow.svelte';
   import TruckStage from '../TruckStage.svelte';
+  import { DataTable, ts, type Column } from '../../../components/page';
   let { key, r, link, span }: { key: DashKey; r: DashResult; link?: string; span?: 1 | 2 | 'full' } = $props();
   const d = $derived(r.data as any);
   const fr = $derived(frame(r));
@@ -34,6 +35,18 @@
     const cell = (rt: string, st: string) => (d.cells ?? []).find((x: any) => x.route === rt && x.stop === st);
     return { routes, stops, values: routes.map((rt) => stops.map((st) => cell(rt, st)?.avgDays ?? null)), text: routes.map((rt) => stops.map((st) => { const c = cell(rt, st); return c ? `${c.avgDays.toFixed(1)} d · ${c.trips} trip${c.trips === 1 ? '' : 's'}` : ''; })) };
   });
+  const delayCols: Column<any>[] = [
+    { key: 'truck', label: 'Truck', value: (x) => x.truck, cell: truckRouteCell },
+    { key: 'late', label: 'Days late', sortValue: (x) => x.daysLate, cell: lateCell },
+    { key: 'reason', label: 'Reason', value: (x) => x.reason, cell: reasonCell, class: 'small', hideBelow: 480 },
+    { key: 'owner', label: 'Owner', value: (x) => x.owner ?? 'Owner not assigned', class: 'small' },
+  ];
+  const issueCols: Column<any>[] = [
+    { key: 'truck', label: 'Truck', value: (x) => x.truck, cell: truckProvCell },
+    { key: 'what', label: 'What · where', value: (x) => x.reason, cell: whatCell, class: 'small', sortValue: (x) => ts(x.at) },
+    { key: 'stopped', label: 'Days stopped', align: 'right', sortValue: (x) => x.daysStopped, cell: stoppedCell },
+  ];
+  const rowIdx = (list: any[]) => (x: any) => String(list.indexOf(x));
   const sevMax = $derived(Math.max(1, ...((d?.rows ?? []) as any[]).map((x) => x.daysLate ?? 0)));
 </script>
 
@@ -68,25 +81,13 @@
   {/if}
 {:else if key === 'delayed-trucks'}
   <DashboardPanel span={span ?? 1} subtitle="by days late" decision="Give every late truck an owner and a next step." {...fr} title={r.title} rows={() => [['Truck', 'Shipment', 'Route', 'Where', 'Days late', 'Reason', 'Owner', 'Severity'], ...(d.rows ?? []).map((x: any) => [x.truck, x.ref, x.route, x.where, x.daysLate, x.reason, x.owner ?? 'Not assigned', x.severity])]} filename="delayed-trucks" {drill} emptyText="No truck is late">
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Truck</th><th>Days late</th><th class="hide-sm">Reason</th><th>Owner</th></tr></thead>
-      <tbody>{#each d.rows ?? [] as x}
-        {@const sv = SEVERITY[x.severity as keyof typeof SEVERITY]}
-        <tr class="clickable" onclick={() => go(`#/shipments/${x.shipmentId}`)}>
-          <td><b>{x.truck}</b><div class="caption">{x.route}</div></td>
-          <td><div class="sev"><span style:width="{(x.daysLate / sevMax) * 100}%" style:background={STATUS[sv.status as keyof typeof STATUS].fill}></span></div><span class="small"><sv.icon size={13} aria-hidden="true" /> {x.daysLate} d · {sv.label}</span></td>
-          <td class="small hide-sm">{x.reason}<div class="caption">{x.where}</div></td>
-          <td class="small">{x.owner ?? 'Owner not assigned'}</td></tr>
-      {/each}</tbody>
-    </table></div>
+    <DataTable plain label="Delayed trucks" rows={d.rows ?? []} columns={delayCols} rowKey={rowIdx(d.rows ?? [])} onrowclick={(x) => go(`#/shipments/${x.shipmentId}`)} />
   </DashboardPanel>
 {:else if key === 'truck-issues'}
   <DashboardPanel span={span ?? 1} subtitle="open issues · repeats by truck and provider" decision="Fix repeats on the same truck or provider." {...fr} title={r.title} rows={() => [['Truck', 'Provider', 'Where', 'What happened', 'Reported', 'Days stopped'], ...(d.open ?? []).map((x: any) => [x.truck, x.provider, x.place, x.reason, x.at, x.daysStopped])]} filename="truck-issues" {drill}>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Truck</th><th>What · where</th><th class="num">Days stopped</th></tr></thead>
-      <tbody>{#each d.open ?? [] as x}<tr class="clickable" onclick={() => go(`#/shipments/${x.shipmentId}`)}><td><b>{x.truck}</b><div class="caption">{x.provider}</div></td><td class="small">{x.reason}<div class="caption">{x.place} · {dayTime(x.at)}</div></td><td class="num"><StatusBadge status={x.daysStopped >= 1 ? 'bad' : 'warn'} label="{x.daysStopped} d" /></td></tr>
-      {:else}<tr><td colspan="3" class="caption">No open issue.</td></tr>{/each}</tbody>
-    </table></div>
+    <DataTable plain label="Open truck issues" rows={d.open ?? []} columns={issueCols} rowKey={rowIdx(d.open ?? [])} onrowclick={(x) => go(`#/shipments/${x.shipmentId}`)}>
+      {#snippet empty()}<p class="caption">No open issue.</p>{/snippet}
+    </DataTable>
   </DashboardPanel>
   {#if d.byTruck?.length}
     <DashboardPanel span={1} subtitle="{d.reported} reported{d.avgDaysToFix != null ? ` · fixed in ${d.avgDaysToFix} d on average` : ''}" decision="Fix the truck that stops most often." {...fr} title="Issues by truck" rows={() => [['Truck', 'Issues'], ...d.byTruck.map((x: any) => [x.label, x.value])]} filename="issues-by-truck">
@@ -113,6 +114,16 @@
   </DashboardPanel>
 {/if}
 
+{#snippet truckRouteCell(x: any)}<b>{x.truck}</b><div class="caption">{x.route}</div>{/snippet}
+{#snippet lateCell(x: any)}
+  {@const sv = SEVERITY[x.severity as keyof typeof SEVERITY]}
+  <div class="sev"><span style:width="{(x.daysLate / sevMax) * 100}%" style:background={STATUS[sv.status as keyof typeof STATUS].fill}></span></div><span class="small"><sv.icon size={13} aria-hidden="true" /> {x.daysLate} d · {sv.label}</span>
+{/snippet}
+{#snippet reasonCell(x: any)}{x.reason}<div class="caption">{x.where}</div>{/snippet}
+{#snippet truckProvCell(x: any)}<b>{x.truck}</b><div class="caption">{x.provider}</div>{/snippet}
+{#snippet whatCell(x: any)}{x.reason}<div class="caption">{x.place} · {dayTime(x.at)}</div>{/snippet}
+{#snippet stoppedCell(x: any)}<StatusBadge status={x.daysStopped >= 1 ? 'bad' : 'warn'} label="{x.daysStopped} d" />{/snippet}
+
 <style>
   .sev { height: 6px; background: var(--surface-sunken); border-radius: 3px; max-width: 140px; margin-bottom: 3px; }
   .sev span { display: block; height: 100%; border-radius: 3px; }
@@ -133,5 +144,5 @@
   .board-row :global(.stage) { min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
   .board-row :global(.dash-panel .body) { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
   @media (max-width: 900px) { .board-row { grid-template-columns: 1fr; height: auto; min-height: 480px; } }
-  @media (max-width: 600px) { .hide-sm { display: none; } .feed li { flex-wrap: wrap; } }
+  @media (max-width: 600px) { .feed li { flex-wrap: wrap; } }
 </style>

@@ -124,6 +124,17 @@
   const stops = $derived(timings[route]);
   const changed = $derived(JSON.stringify(timings[route]) !== JSON.stringify(original[route]));
   const totalDwell = $derived(stops.reduce((a, st) => a + (st.plannedDwellHours || 0), 0));
+  // V3-43: the route timings on the shared table (plain, in route order; the hours are typed in place)
+  type StopRow = { st: (typeof stops)[number]; i: number };
+  const stopRows = $derived<StopRow[]>(stops.map((st, i) => ({ st, i })));
+  const stopCols = $derived<Column<StopRow>[]>([
+    { key: 'n', label: '#', align: 'right', sortable: false, value: (x) => x.i + 1 },
+    { key: 'cp', label: 'Checkpoint', sortable: false, value: (x) => lookup.checkpoint(x.st.checkpointId)?.name },
+    { key: 'kind', label: 'Type', sortable: false, cell: stopKindCell },
+    { key: 'hours', label: 'Arrives after (hours)', align: 'right', sortable: false, cell: hoursCell, total: () => `${stops.at(-1)!.plannedHours} h` },
+    { key: 'dwell', label: 'Stays (hours)', align: 'right', sortable: false, cell: dwellCell, total: () => `${totalDwell} h` },
+    { key: 'fence', label: 'Geofence', align: 'right', sortable: false, class: 'small', value: (x) => `${fmtNum(lookup.checkpoint(x.st.checkpointId)?.radiusM ?? 0)} m` },
+  ]);
   const borderDwell = $derived(stops.filter((st) => lookup.checkpoint(st.checkpointId)?.kind === 'border').reduce((a, st) => a + (st.plannedDwellHours || 0), 0));
   const fmtH = (h: number) => { const x = Math.round(h); return h >= 24 ? `${Math.floor(x / 24)} d ${x % 24} h` : `${h} h`; };
   let savingT = $state(false), tErr = $state('');
@@ -181,17 +192,7 @@
           {#if canEdit}<div class="row"><button class="btn btn-ghost btn-sm" disabled={!changed} onclick={() => { timings[route] = original[route].map((st) => ({ ...st })); tErr = ''; }}>Reset</button><button class="btn btn-primary btn-sm" disabled={!changed || savingT} onclick={saveTimings}>Save timings</button></div>{/if}
         </header>
         {#if tErr}<p class="terr" role="alert">{tErr}</p>{/if}
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th class="num">#</th><th>Checkpoint</th><th>Type</th><th class="num">Arrives after (hours)</th><th class="num">Stays (hours)</th><th class="num">Geofence</th></tr></thead>
-          <tbody>{#each stops as st, i (st.checkpointId)}{@const cp = lookup.checkpoint(st.checkpointId)}
-            <tr><td class="num">{i + 1}</td><td>{cp?.name}</td><td><Badge tone="neutral">{kindName(cp?.kind)}</Badge></td>
-              <td class="num">{#if canEdit && i > 0}<input class="input num" type="number" min="0" step="0.5" bind:value={st.plannedHours} aria-label="Hours to {cp?.name}" />{:else}{st.plannedHours}{/if}</td>
-              <td class="num">{#if canEdit && i < stops.length - 1}<input class="input num" type="number" min="0" step="0.5" bind:value={st.plannedDwellHours} aria-label="Hours at {cp?.name}" />{:else}{st.plannedDwellHours || '-'}{/if}</td>
-              <td class="num small">{fmtNum(cp?.radiusM ?? 0)} m</td></tr>
-          {/each}
-            <tr class="subtotal"><td colspan="3">Total</td><td class="num">{stops.at(-1)!.plannedHours} h</td><td class="num">{totalDwell} h</td><td></td></tr>
-          </tbody>
-        </table></div>
+        <DataTable plain label="Timings of {sel.name}" noun="checkpoints" rows={stopRows} columns={stopCols} rowKey={(x) => x.st.checkpointId} />
       </section>
     </div>
   {:else}
@@ -200,6 +201,9 @@
   {/if}
 {/if}
 
+{#snippet stopKindCell(x: StopRow)}<Badge tone="neutral">{kindName(lookup.checkpoint(x.st.checkpointId)?.kind)}</Badge>{/snippet}
+{#snippet hoursCell(x: StopRow)}{#if canEdit && x.i > 0}<input class="input num" type="number" min="0" step="0.5" bind:value={x.st.plannedHours} aria-label="Hours to {lookup.checkpoint(x.st.checkpointId)?.name}" />{:else}{x.st.plannedHours}{/if}{/snippet}
+{#snippet dwellCell(x: StopRow)}{#if canEdit && x.i < stops.length - 1}<input class="input num" type="number" min="0" step="0.5" bind:value={x.st.plannedDwellHours} aria-label="Hours at {lookup.checkpoint(x.st.checkpointId)?.name}" />{:else}{x.st.plannedDwellHours || '-'}{/if}{/snippet}
 {#snippet statusCell(x: { active?: boolean })}{#if x.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
 {#snippet packCell(x: Prod)}{packText(x)}{#if packToConfirm(x) && sizeKnown(x)}<div class="caption tbc">case size to confirm</div>{/if}{/snippet}
 {#snippet priceCell(x: Prod)}{@const pl = priceOf(x.id)}{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{#if priceToConfirm(x)}<div class="caption tbc">to confirm</div>{/if}{:else}-{/if}{/snippet}
@@ -213,7 +217,7 @@
   .timings { margin-top: var(--space-4); }
   .terr { margin: var(--space-3) var(--space-5); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
   .tbc { color: var(--warning); }
-  td .input { width: 88px; height: 32px; margin-left: auto; }
+  .timings .input { width: 88px; height: 32px; margin-left: auto; }
   /* rows drawn by DataTable get the class too (V3-8 batch 2) */
   :global(tr.off) { opacity: .55; }
   .acts { display: flex; flex-wrap: nowrap; gap: 2px; justify-content: flex-end; }
