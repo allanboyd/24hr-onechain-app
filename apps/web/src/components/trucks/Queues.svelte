@@ -4,7 +4,7 @@
   // Access as the API: queues — truck planners anywhere, planners on their pairs' points, loaders at their own points;
   // loadings are recorded by the loaders of that point (and the truck follow-up officer at GBI); directors view.
   import { loading, lookup, pos, queue as q, ref, shipments, type Loading, type PurchaseOrder, type Shipment, type User, type WaitingEntry } from '@btw/api';
-  import { busyTrucks, queueAddError, QUEUE_REMOVE_REASONS, seesLoadingPoint, TRUCK_CASES } from '@btw/api/rules';
+  import { QUEUE_REMOVE_REASONS, seesLoadingPoint } from '@btw/api/rules';
   import { canEditQueue, canRecordLoading } from '@btw/api/access';
   import { trucksToLoad } from '@btw/api/metrics';
   import { waitLabel } from '@btw/api/trucks';
@@ -80,37 +80,13 @@
     { key: 'loadedToday', label: 'Loaded today', value: ready ? fig.loadedToday : null, filter: false, info: infoOf('loadedToday') },
   ]);
 
-  // ---- add to queue ----
-  let addDlg = $state<HTMLDialogElement>();
-  let addMode = $state<'known' | 'market'>('known');
-  let addTruck = $state(''); let addDriver = $state('');
-  let mk = $state({ company: '', reg: '', trailer: '', capacityCases: TRUCK_CASES, driverName: '', driverPhone: '' });
-  let addErr = $state('');
-  const queuedIds = $derived(new Set(queue.map((x) => x.truckId)));
-  // V3-46 (QO-1): trucks on a trip or in any waiting list cannot be added (rules.busyTrucks, the server says the same)
-  const busy2 = $derived(busyTrucks(allWaiting, shipList.flatMap((sh) => sh.legs)));
-  const busyWhy = (id: string) => (queuedIds.has(id) ? ' (already queued)' : busy2.get(id) === 'queued' ? ' (in another waiting list)' : busy2.get(id) === 'trip' ? ' (on a trip)' : '');
-  export function openAdd() {
-    const free = r.trucks.find((t) => t.active !== false && !queuedIds.has(t.id) && !busy2.has(t.id)) ?? r.trucks[0];
-    addMode = 'known'; addTruck = free.id; addDriver = free.defaultDriverId ?? r.drivers[0].id;
-    mk = { company: '', reg: '', trailer: '', capacityCases: TRUCK_CASES, driverName: '', driverPhone: '' };
-    addErr = '';
-    addDlg?.showModal();
-  }
+  // ---- add to queue (V3-46: a searchable list of trucks in its own lazy dialog) ----
+  let adding = $state(false);
+  const AddTruckDialog = () => import('./AddTruckDialog.svelte');
+  export function openAdd() { adding = true; }
   // after a company switch from the "Add truck to queue" action (Group view), open the dialog once the queue is in
   let intentDone = false;
   $effect(() => { if (ready && !intentDone) { intentDone = true; if (takeIntent('add-truck') && canQueue) openAdd(); } });
-  async function doAdd() {
-    addErr = '';
-    try {
-      if (addMode === 'known') {
-        if (queuedIds.has(addTruck)) { addErr = `${lookup.truck(addTruck)?.reg} is already in this queue`; return; }
-        const t = lookup.truck(addTruck); const why = t && queueAddError(t, allWaiting, shipList.flatMap((sh) => sh.legs)); if (why) { addErr = why; return; }
-        await loading.addWaiting(lp, addTruck, addDriver, scopeEntity());
-      } else await q.addMarketTruck(lp, $state.snapshot(mk));
-      addDlg?.close(); say('Truck added to the end of the waiting list');
-    } catch (e) { addErr = (e as Error).message; }
-  }
 
   // ---- reorder ----
   async function move(x: WaitingEntry, dir: -1 | 1) { await q.move(x.id, dir); say(`${lookup.truck(x.truckId)?.reg} moved ${dir < 0 ? 'up' : 'down'}, the loader is told`); }
@@ -219,34 +195,9 @@
 
 <RecordLoading bind:this={rec} {lp} {poRef} {priceAtLoading} />
 
-<dialog class="sheet" bind:this={addDlg} aria-labelledby="add-title">
-  <div class="body stack">
-    <div><h3 id="add-title">Add truck to queue</h3><div class="caption">{lookup.supplier(lp)?.name}, {lookup.supplier(lp)?.city}. The truck goes to the end of the line.</div></div>
-    <div class="sel-seg two" role="radiogroup" aria-label="Which truck">
-      <button type="button" role="radio" aria-checked={addMode === 'known'} onclick={() => (addMode = 'known')}>Regular / known truck</button>
-      <button type="button" role="radio" aria-checked={addMode === 'market'} onclick={() => (addMode = 'market')}>New market truck</button>
-    </div>
-    {#if addMode === 'known'}
-      <label class="field"><span>Truck</span>
-        <select class="select" bind:value={addTruck} onchange={() => (addDriver = lookup.truck(addTruck)?.defaultDriverId ?? addDriver)}>
-          {#each r.providers.filter((p) => p.active !== false) as p}<optgroup label="{p.name}{p.regular ? '' : ' (market)'}">{#each r.trucks.filter((t) => t.providerId === p.id && t.active !== false) as t}<option value={t.id} disabled={!!busyWhy(t.id)}>{t.reg} / {t.trailer} · {fmtNum(t.capacityCases)} cases{busyWhy(t.id)}</option>{/each}</optgroup>{/each}
-        </select></label>
-      <label class="field"><span>Driver</span><select class="select" bind:value={addDriver}>{#each r.drivers.filter((d) => d.active !== false) as d}<option value={d.id}>{d.name} · {d.phone}{d.hasApp ? '' : ' · no app'}</option>{/each}</select></label>
-    {:else}
-      <p class="caption">Hired from the market when regular trucks are not available. Recorded with company, truck, trailer and driver; the driver gets SMS check-ins.</p>
-      <div class="form-grid">
-        <label class="field"><span>Transport company</span><input class="input" bind:value={mk.company} placeholder="e.g. Company Y" /></label>
-        <label class="field"><span>Capacity (cases)</span><input class="input num" type="number" min="0" bind:value={mk.capacityCases} /></label>
-        <label class="field"><span>Truck registration</span><input class="input" bind:value={mk.reg} placeholder="KDC 123X" /></label>
-        <label class="field"><span>Trailer</span><input class="input" bind:value={mk.trailer} placeholder="ZF 0000" /></label>
-        <label class="field"><span>Driver name</span><input class="input" bind:value={mk.driverName} /></label>
-        <label class="field"><span>Driver phone</span><input class="input" type="tel" bind:value={mk.driverPhone} placeholder="+254…" /></label>
-      </div>
-    {/if}
-    {#if addErr}<p class="error" role="alert">{addErr}</p>{/if}
-    <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => addDlg?.close()}>Cancel</button><button class="btn btn-primary" onclick={doAdd}>Add to queue</button></div>
-  </div>
-</dialog>
+{#if adding}
+  {#await AddTruckDialog() then m}<m.default {lp} waiting={allWaiting} ships={shipList} onclose={() => { adding = false; w.retry(); }} />{/await}
+{/if}
 
 <dialog class="sheet" bind:this={rmDlg} aria-labelledby="rm-title">
   {#if rmEntry}
@@ -263,7 +214,6 @@
 <style>
   .points { margin-bottom: var(--space-3); }
   .alert-err { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
-  .error { color: var(--danger); font-weight: 600; margin: 0; }
   .acts { display: flex; gap: 2px; justify-content: flex-end; align-items: center; }
   .select.pos { width: 72px; height: 32px; padding-top: 0; padding-bottom: 0; }
   .grip { display: inline-flex; color: var(--text-subtle); cursor: grab; margin-right: 4px; vertical-align: middle; }
@@ -286,5 +236,4 @@
   }
   .qwrap { margin-top: var(--space-3); }
   .hint { margin: 0 0 var(--space-2); }
-  .two { display: flex; } .two > button { flex: 1; min-width: 0; white-space: normal; text-align: center; line-height: 1.2; }
 </style>
