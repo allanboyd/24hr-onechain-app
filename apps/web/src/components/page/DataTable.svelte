@@ -21,9 +21,9 @@
   import { processRows, isActive, isRange, type Cell, type Column, type SortState, type Filters, type FilterValue, type RangeValue } from './datatable';
 
   let {
-    rows, columns, rowKey, onrowclick, selected = null, rowClass, initialSort, pageSize = 25, density: initialDensity = 'comfortable',
+    rows, columns, rowKey, onrowclick, selected = null, rowClass, initialSort, pageSize: pageSizeIn = 25, density: initialDensity = 'comfortable',
     id = '', label, caption = '', noun = 'rows', loading = false, empty, emptyTitle = '', emptyHint = '', onclear,
-    filename = '', maxHeight = '', cardsBelow = 640, card, totalLabel = 'Total', tools = true, toolbar,
+    filename = '', maxHeight = '', cardsBelow: cardsBelowIn = 640, card, totalLabel = 'Total', tools: toolsIn = true, toolbar, plain = false,
     searchable = false, searchPlaceholder = 'Search', searchExtra, search = $bindable(''), filters = $bindable({}), shown = $bindable(0),
   }: {
     /** null = still loading (skeleton rows) */
@@ -76,7 +76,12 @@
     filters?: Filters;
     /** V3-8: number of rows after search + filters (bind it to show "12 of 140" elsewhere) */
     shown?: number;
+    /** V3-43: a small table inside a card or report (no tool row, no "Showing" line, no pages, no phone cards) */
+    plain?: boolean;
   } = $props();
+  const pageSize = $derived(plain ? 1e9 : pageSizeIn);
+  const tools = $derived(plain ? false : toolsIn);
+  const cardsBelow = $derived(plain ? 0 : cardsBelowIn);
 
   // ---- per-person preferences (density, hidden columns) ----
   const PREF = untrack(() => (id ? `btw.table.${id}` : ''));
@@ -332,7 +337,7 @@
       {/if}
     </ul>
   {:else}
-    <div class="dt-frame card flush" class:fade-l={canL} class:fade-r={canR}>
+    <div class="dt-frame" class:card={!plain} class:flush={!plain} class:plain class:fade-l={canL} class:fade-r={canR}>
       <div class="dt-scroll" bind:this={scroller} onscroll={edges} style:max-height={maxHeight || null}>
         <table class="table dt-table" aria-label={label} aria-rowcount={busy ? undefined : total}>
           {#if caption}<caption class="dt-sr">{caption}</caption>{/if}
@@ -374,7 +379,7 @@
     </div>
   {/if}
 
-  {#if !busy && total > 0}
+  {#if !busy && total > 0 && !plain}
     <div class="dt-foot">
       <span class="caption" aria-live="polite">Showing {fmtN(start + 1)}–{fmtN(end)} of {fmtN(total)} {noun}{#if total !== (rows?.length ?? 0)}{' '}(from {fmtN(rows?.length ?? 0)}){/if}</span>
       <span class="dt-pager">
@@ -439,13 +444,15 @@
   .dt-frame::before { left: 0; background: linear-gradient(to right, var(--surface) 15%, transparent); }
   .dt-frame::after { right: 0; background: linear-gradient(to left, var(--surface) 15%, transparent); box-shadow: inset -1px 0 0 var(--border); }
   .dt-frame.fade-l::before, .dt-frame.fade-r::after { opacity: 1; }
+  /* V3-43: a plain table sits straight in its card (no card inside a card) and keeps only a thin scroll hint */
+  .dt-frame.plain::before, .dt-frame.plain::after { width: 14px; }
   .dt-scroll { overflow: auto; position: relative; overscroll-behavior-x: contain; }
   .dt-table { margin: 0; }
   .dt :global(.nowrap) { white-space: nowrap; }
   .dt-table thead th { position: sticky; top: 0; z-index: 2; }
   .dt-table th.center, .dt-table td.center { text-align: center; }
   .dt-table th.sticky, .dt-table td.sticky { position: sticky; left: 0; z-index: 1; background: var(--surface); }
-  .dt-table th.sticky { z-index: 4; background: var(--surface-sunken); }
+  .dt-table th.sticky { z-index: 4; background: var(--surface); }
   .fade-l .dt-table .sticky { box-shadow: 6px 0 8px -6px rgb(0 0 0 / .25); }
   .dt-table tbody tr:hover td.sticky { background: var(--primary-subtle); }
   .dt-table tbody tr.on td.sticky { background: var(--sel-bg); }

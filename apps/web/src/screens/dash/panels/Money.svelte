@@ -8,6 +8,7 @@
   import { compact } from '../../../components/charts/scale';
   import { frame, money, cv, cvRow, n0, day, monthLabel, currency } from '../fmt.svelte';
   import StatRow from '../StatRow.svelte';
+  import { DataTable, type Column } from '../../../components/page';
   let { key, r, link, span }: { key: DashKey; r: DashResult; link?: string; span?: 1 | 2 | 'full' } = $props();
   const d = $derived(r.data as any);
   const fr = $derived(frame(r));
@@ -20,6 +21,12 @@
   let open = $state<string | null>(null);
   const feeTone = (s: string) => (s === 'Paid' ? 'good' : s === 'Part paid' ? 'warn' : s === 'Unpaid' ? 'bad' : 'none');
   const fees = $derived(key === 'fee-payments' ? (d.rows ?? []).filter((x: any) => !q || `${x.ref} ${x.truck} ${x.provider} ${x.references.join(' ')}`.toLowerCase().includes(q.toLowerCase())) : []);
+  const feeCols: Column<any>[] = [
+    { key: 'trip', label: 'Trip', value: (x) => x.truck, cell: tripCell },
+    { key: 'status', label: 'Status', value: (x) => x.status, cell: feeStatusCell },
+    { key: 'paid', label: 'Paid of agreed', align: 'right', sortValue: (x) => x.paid, cell: paidCell },
+    { key: 'refs', label: 'References', value: (x) => x.references.join(', ') || null, class: 'small', hideBelow: 480 },
+  ];
   const recent = $derived(key === 'agreed-vs-actual' ? (d.rows ?? []).slice(-8) : []);
   const ageTone = (f: string) => (f === 'red' ? 'bad' : f === 'amber' ? 'warn' : 'none');
   const tripTop = $derived(key === 'truck-expenses' ? (d.rows ?? []).slice(0, 8) : []);
@@ -54,15 +61,9 @@
 {:else if key === 'fee-payments'}
   <DashboardPanel span={span ?? 1} subtitle="against document references" decision="Pay or query the oldest unpaid balances first." {...fr} title={r.title} rows={() => [['Shipment', 'Truck', 'Provider', 'Loaded', 'Age (days)', `Agreed (${C})`, `Paid (${C})`, `Balance (${C})`, 'Status', 'Flag', 'References'], ...(d.rows ?? []).map((x: any) => [x.ref, x.truck, x.provider, x.loadedAt ?? '', x.ageDays, x.agreed == null ? 'Not recorded' : cvRow(x.agreed), cvRow(x.paid), cvRow(x.balance), x.status, x.flag, x.references.join(' ')])]} filename="transport-fee-payments" {drill}>
     <div class="chips">{#each Object.entries(d.counts ?? {}) as [s, n]}<StatusBadge status={feeTone(s)} label="{s}: {n}" />{/each}<span class="small">Open balance <b>{money(d.balance)}</b></span></div>
-    <div class="table-wrap pay"><table class="table">
-      <thead><tr><th>Trip</th><th>Status</th><th class="num">Paid of agreed</th><th class="hide-sm">References</th></tr></thead>
-      <tbody>{#each fees.slice(0, 6) as x}<tr class="clickable" onclick={() => go(`#/transport-costs?q=${encodeURIComponent(x.ref)}`)}>
-        <td><b>{x.truck}</b><div class="caption">{x.ref} · {x.provider} · {day(x.loadedAt)}</div></td>
-        <td><StatusBadge status={feeTone(x.status)} label={x.status} />{#if x.flag === 'red' || x.flag === 'amber'} <StatusBadge status={ageTone(x.flag)} label="{x.ageDays} d" />{/if}</td>
-        <td class="num">{#if x.agreed == null}<span class="caption">no agreed price</span>{:else}<div class="pbar"><span style:width="{Math.min(100, (x.paid / Math.max(1, x.agreed)) * 100)}%"></span></div><span class="small">{money(x.paid)} / {money(x.agreed)}</span>{/if}</td>
-        <td class="small hide-sm">{x.references.join(', ') || '-'}</td></tr>
-      {:else}<tr><td colspan="4" class="caption">No fee matches “{q}”.</td></tr>{/each}</tbody>
-    </table></div>
+    <DataTable plain label="Transport fee payments" rows={fees.slice(0, 6)} columns={feeCols} rowKey={(x) => String(fees.indexOf(x))} onrowclick={(x) => go(`#/transport-costs?q=${encodeURIComponent(x.ref)}`)} maxHeight="320px">
+      {#snippet empty()}<p class="caption">{q ? `No fee matches “${q}”.` : 'No fee payments.'}</p>{/snippet}
+    </DataTable>
   </DashboardPanel>
 {:else if key === 'unpaid-fees'}
   <DashboardPanel span={span ?? 1} subtitle="open balance by provider and age" decision="Clear the red band before it ages further." {...fr} title="Unpaid by age" rows={() => [['Provider', ...(d.bands ?? []).map((b: any) => `${b.name} (${C})`)], ...(d.providers ?? []).map((p: string, i: number) => [p, ...d.bands.map((b: any) => cvRow(b.values[i]))])]} filename="unpaid-fees-ageing" {drill}>
@@ -113,11 +114,13 @@
   </DashboardPanel>
 {/if}
 
+{#snippet tripCell(x: any)}<b>{x.truck}</b><div class="caption">{x.ref} · {x.provider} · {day(x.loadedAt)}</div>{/snippet}
+{#snippet feeStatusCell(x: any)}<StatusBadge status={feeTone(x.status)} label={x.status} />{#if x.flag === 'red' || x.flag === 'amber'} <StatusBadge status={ageTone(x.flag)} label="{x.ageDays} d" />{/if}{/snippet}
+{#snippet paidCell(x: any)}{#if x.agreed == null}<span class="caption">no agreed price</span>{:else}<div class="pbar"><span style:width="{Math.min(100, (x.paid / Math.max(1, x.agreed)) * 100)}%"></span></div><span class="small">{money(x.paid)} / {money(x.agreed)}</span>{/if}{/snippet}
+
 <style>
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
-  .pay { max-height: 320px; overflow: auto; }
   .pbar { height: 6px; background: var(--surface-sunken); border-radius: 3px; overflow: hidden; margin-bottom: 2px; min-width: 80px; }
   .pbar span { display: block; height: 100%; background: var(--success); }
   .legs { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin-top: var(--space-2); display: flex; flex-direction: column; gap: 2px; }
-  @media (max-width: 600px) { .hide-sm { display: none; } }
 </style>

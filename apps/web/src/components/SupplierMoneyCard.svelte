@@ -10,6 +10,7 @@
   import Wallet from '@lucide/svelte/icons/wallet';
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import FileDrop from './FileDrop.svelte';
+  import { DataTable, type Column } from './page';
 
   let { poId, issued }: { poId: string; issued: boolean } = $props();
   let m = $state<SupplierMoney | null>(null);
@@ -21,6 +22,16 @@
   const tone = (s: SupplierEntry['status']) => (s === 'Recorded' ? 'success' : s === 'Pending approval' ? 'warning' : 'neutral');
   const company = $derived(m ? lookup.entity(m.entityId)?.shortName ?? '' : '');
 
+  // V3-43: the records on the shared table (plain), in the order the API gives (by date)
+  const cols: Column<SupplierEntry>[] = [
+    { key: 'date', label: 'Date', class: 'nowrap', sortValue: (x) => x.date, value: (x) => fmtDate(x.date) },
+    { key: 'what', label: 'What', sortable: false, cell: whatCell },
+    { key: 'amount', label: 'Amount', align: 'right', class: 'nowrap', sortValue: (x) => x.amountUsd, cell: amountCell },
+    { key: 'ref', label: 'Reference', sortable: false, cell: refCell },
+    { key: 'by', label: 'By', value: (x) => lookup.user(x.byUserId)?.name ?? '-' },
+    { key: 'status', label: 'Status', sortValue: (x) => x.status, cell: statusCell },
+    { key: 'act', label: '', sortable: false, class: 'nowrap', cell: actCell },
+  ];
   let dialog = $state<HTMLDialogElement>();
   type Kind = SupplierEntryInput['kind'];
   let kind = $state<Kind>('proforma');
@@ -58,6 +69,12 @@
   }
 </script>
 
+{#snippet whatCell(x: SupplierEntry)}{KIND[x.kind]}{#if x.poId && x.poId !== poId} · <span class="mono">{x.poRef}</span>{/if}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
+{#snippet amountCell(x: SupplierEntry)}{x.currency} {fmtNum(x.amount, 2)}{#if x.currency !== 'USD'}<div class="caption">USD {fmtNum(x.amountUsd, 2)}</div>{/if}{/snippet}
+{#snippet refCell(x: SupplierEntry)}{x.reference ?? '-'}{#if x.document?.url} <a href={x.document.url} target="_blank" rel="noopener" aria-label="Open {x.document.name}"><Paperclip size={14} /></a>{/if}{/snippet}
+{#snippet statusCell(x: SupplierEntry)}<Badge tone={tone(x.status)}>{x.status}</Badge>{/snippet}
+{#snippet actCell(x: SupplierEntry)}{#if m?.canDecide && x.status === 'Pending approval' && x.kind === 'advance'}<button class="btn btn-primary btn-sm" disabled={busy} onclick={() => decide(x, true)}>Approve</button> <button class="btn btn-ghost btn-sm" disabled={busy} onclick={() => decide(x, false)}>Reject</button>{/if}{/snippet}
+
 <section class="card supplier-money no-print" aria-labelledby="sm-h">
   <header class="row between">
     <h3 id="sm-h" class="row"><Wallet size={18} />Supplier money</h3>
@@ -80,22 +97,7 @@
         <span class="caption">short loads {usd(m.held.shortLoads)} · credit notes {usd(m.held.creditNotes)} · used {usd(m.held.used)}{#if m.held.pendingUse} · set aside {usd(m.held.pendingUse)}{/if}</span></div>
     </dl>
     {#if m.entries.length}
-      <div class="table-wrap"><table class="table small">
-        <thead><tr><th>Date</th><th>What</th><th class="num">Amount</th><th>Reference</th><th>By</th><th>Status</th><th></th></tr></thead>
-        <tbody>
-          {#each m.entries as x (x.id)}
-            <tr>
-              <td class="nowrap">{fmtDate(x.date)}</td>
-              <td>{KIND[x.kind]}{#if x.poId && x.poId !== poId} · <span class="mono">{x.poRef}</span>{/if}{#if x.note}<div class="caption">{x.note}</div>{/if}</td>
-              <td class="num nowrap">{x.currency} {fmtNum(x.amount, 2)}{#if x.currency !== 'USD'}<div class="caption">USD {fmtNum(x.amountUsd, 2)}</div>{/if}</td>
-              <td>{x.reference ?? '-'}{#if x.document?.url} <a href={x.document.url} target="_blank" rel="noopener" aria-label="Open {x.document.name}"><Paperclip size={14} /></a>{/if}</td>
-              <td>{lookup.user(x.byUserId)?.name ?? '-'}</td>
-              <td><Badge tone={tone(x.status)}>{x.status}</Badge></td>
-              <td class="nowrap">{#if m.canDecide && x.status === 'Pending approval' && x.kind === 'advance'}<button class="btn btn-primary btn-sm" disabled={busy} onclick={() => decide(x, true)}>Approve</button> <button class="btn btn-ghost btn-sm" disabled={busy} onclick={() => decide(x, false)}>Reject</button>{/if}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table></div>
+      <div class="entries"><DataTable plain label="Supplier money records" noun="records" rows={m.entries} columns={cols} rowKey={(x) => x.id} /></div>
     {:else}
       <p class="caption">Nothing recorded yet. Add the supplier's pro-forma when it arrives; advances are paid against it.{m.approvalOn ? ' Advances wait for a director (Settings & alerts → Approvals).' : ''}</p>
     {/if}
@@ -127,6 +129,7 @@
   .note { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--info-subtle); color: var(--info); font-weight: 600; }
   .supplier-money { display: flex; flex-direction: column; gap: var(--space-3); }
   .acts { gap: 6px; flex-wrap: wrap; }
+  .entries :global(.dt-table) { font-size: var(--fs-body-sm); line-height: var(--lh-body-sm); }
   .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
   .facts div { background: var(--surface-sunken); border-radius: 10px; padding: 10px 12px; }
   .facts dt { font-size: 12px; color: var(--text-muted); }

@@ -6,6 +6,8 @@
   import { drill } from '../../lib/tab';
   import { watch } from '../../lib/load.svelte';
   import ErrorState from '../ErrorState.svelte';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { filter }: { filter: ReportFilter } = $props();
   let r = $state<InventoryReport | null>(null);
   const w = watch(async () => { r = await reports.inventory({ warehouseId: filter.warehouseId, productId: filter.productId }); }, () => [filter.warehouseId, filter.productId]);
@@ -14,7 +16,22 @@
     ok: { label: 'OK', tone: 'success', level: '' }, overstock: { label: 'Overstock', tone: 'info', level: 'Overstock' }, dead: { label: 'Not selling', tone: 'neutral', level: '' },
   };
   const wname = (id: string) => destinationLabel(id) ?? id;
+  type Line = InventoryReport['rows'][number];
+  const lineCols: Column<Line>[] = [
+    { key: 'brand', label: 'Brand', value: (x) => `${x.brand} ${x.pack}`, cell: brandCell },
+    { key: 'warehouse', label: 'Warehouse', value: (x) => wname(x.warehouseId) },
+    { key: 'cases', label: 'Cases', align: 'right', value: (x) => compact(x.closing), sortValue: (x) => x.closing },
+    { key: 'transit', label: 'In transit', align: 'right', value: (x) => (x.inTransit ? compact(x.inTransit) : null), sortValue: (x) => x.inTransit },
+    { key: 'value', label: 'Value', align: 'right', value: (x) => usd(x.value), sortValue: (x) => x.value },
+    { key: 'perDay', label: 'Per day', align: 'right', value: (x) => x.perDay },
+    { key: 'cover', label: 'Cover', align: 'right', value: (x) => (x.coverDays === null ? null : `${x.coverDays} d`), sortValue: (x) => x.coverDays },
+    { key: 'age', label: 'Oldest', align: 'right', value: (x) => `${x.ageDays} d`, sortValue: (x) => x.ageDays },
+    { key: 'status', label: 'Status', value: (x) => RISK[x.risk].label, cell: riskCell },
+  ];
 </script>
+
+{#snippet brandCell(x: Line)}{x.brand} <span class="caption">{x.pack}</span>{/snippet}
+{#snippet riskCell(x: Line)}<Badge tone={RISK[x.risk].tone}>{RISK[x.risk].label}</Badge>{/snippet}
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 {#if !r}<div class="tiles">{#each Array(4) as _}<div class="card"><div class="skeleton" style="height:56px"></div></div>{/each}</div>
@@ -33,11 +50,8 @@
       <BarChart label="Stock by age" categories={r.ageing.map((a) => a.label)} series={[{ name: 'Value', values: r.ageing.map((a) => a.value), slot: 3 }]} format={usd} />
     </ChartCard>
     <ChartCard span={2} title="Stock by brand and warehouse" filename="stock-lines" rows={() => [['Brand', 'Pack', 'Warehouse', 'Cases', 'In transit', 'Value (USD)', 'Per day', 'Days of cover', 'Oldest (days)', 'Status'], ...r!.rows.map((x) => [x.brand, x.pack, wname(x.warehouseId), x.closing, x.inTransit, x.value, x.perDay, x.coverDays ?? '', x.ageDays, RISK[x.risk].label])]}>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Brand</th><th>Warehouse</th><th class="num">Cases</th><th class="num">In transit</th><th class="num">Value</th><th class="num">Per day</th><th class="num">Cover</th><th class="num">Oldest</th><th>Status</th></tr></thead>
-        <tbody>{#each r.rows as x}<tr class="clickable" onclick={() => drill('/stock', { wh: x.warehouseId, q: lookup.product(x.productId)?.sku })}>
-          <td>{x.brand} <span class="caption">{x.pack}</span></td><td>{wname(x.warehouseId)}</td><td class="num">{compact(x.closing)}</td><td class="num">{x.inTransit ? compact(x.inTransit) : '—'}</td><td class="num">{usd(x.value)}</td><td class="num">{x.perDay}</td><td class="num">{x.coverDays === null ? '—' : `${x.coverDays} d`}</td><td class="num">{x.ageDays} d</td><td><Badge tone={RISK[x.risk].tone}>{RISK[x.risk].label}</Badge></td></tr>{/each}</tbody>
-      </table></div>
+      <DataTable plain label="Stock by brand and warehouse" rows={r.rows} columns={lineCols} rowKey={(x) => String(r!.rows.indexOf(x))}
+        onrowclick={(x) => drill('/stock', { wh: x.warehouseId, q: lookup.product(x.productId)?.sku })} />
     </ChartCard>
   </div>
 {/if}

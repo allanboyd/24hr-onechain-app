@@ -10,7 +10,7 @@
   import { DashboardGrid, DashboardPanel, StackedBarH, StatusBadge, Waterfall } from '../components/dashboard';
   import { watch } from '../lib/load.svelte';
   import { companyLabel } from '../lib/companies';
-  import { PageHeader, readQuery, writeQuery } from '../components/page';
+  import { DataTable, PageHeader, readQuery, writeQuery, type Column } from '../components/page';
   let { user: _user }: { params?: any; user: User } = $props();
 
   const PERIODS = [['last-30', 'Last 30 days'], ['last-90', 'Last 90 days'], ['this-quarter', 'This quarter'], ['last-quarter', 'Last quarter'], ['ytd', 'Year to date'], ['last-12m', 'Last 12 months']] as const;
@@ -25,7 +25,7 @@
 
   const usd = (n: number) => `USD ${fmtNum(n)}`;
   const usd2 = (n: number) => `USD ${fmtNum(n, 2)}`;
-  const pct = (n: number | null) => (n === null ? '—' : `${fmtNum(n * 100, 1)} %`);
+  const pct = (n: number | null) => (n === null ? '-' : `${fmtNum(n * 100, 1)} %`);
   const nameOf = (r: PerfRow) => level === 'product' ? `${lookup.product(r.productId!)?.brand ?? r.productId} · ${lookup.product(r.productId!)?.pack ?? ''}`
     : level === 'warehouse' ? lookup.warehouse(r.warehouseId!)?.name ?? r.key : level === 'company' ? companyLabel(r.entityId) : level === 'receiving' ? lookup.company(r.receivingCompanyId!)?.name ?? r.key : 'Whole business';
   const rows = $derived(rep?.rows ?? []);
@@ -60,6 +60,41 @@
   type Sec = (typeof SECTIONS)[number][0];
   let sec = $state<Sec>((SECTIONS.find(([k]) => k === readQuery('tab'))?.[0] ?? 'summary') as Sec);
   function go(k: Sec) { sec = k; writeQuery({ tab: k === 'summary' ? null : k }); }
+  // V3-43: the two tables on DataTable (plain); figures as before, empty cells "-"
+  const f2 = (n: number | null) => (n === null ? null : fmtNum(n, 2));
+  const showTotals = $derived(!!rep && rows.length > 1);
+  const tot = (get: (t: PerformanceReport['totals']) => string | null) => (showTotals ? () => (rep ? get(rep.totals) : null) : undefined);
+  const perfCols = $derived<Column<PerfRow>[]>([
+    { key: 'name', label: LEVELS.find(([k]) => k === level)?.[1] ?? 'Name', value: nameOf, cell: perfName, class: 'pname' },
+    { key: 'received', label: 'Received', align: 'right', sortValue: (r) => r.qtyReceived, value: (r) => fmtNum(r.qtyReceived), total: tot((t) => fmtNum(t.qtyReceived)) },
+    { key: 'goods', label: 'Goods', align: 'right', sortValue: (r) => r.goodsCost, value: (r) => fmtNum(r.goodsCost), total: tot((t) => fmtNum(t.goodsCost)) },
+    { key: 'truck', label: 'Truck', align: 'right', sortValue: (r) => r.truckCost, value: (r) => fmtNum(r.truckCost), total: tot((t) => fmtNum(t.truckCost)) },
+    { key: 'warehouse', label: 'Warehouse', align: 'right', sortValue: (r) => r.warehouseCost, value: (r) => fmtNum(r.warehouseCost), total: tot((t) => fmtNum(t.warehouseCost)) },
+    { key: 'landed', label: 'Landed', align: 'right', sortValue: (r) => r.landedCost, value: (r) => fmtNum(r.landedCost), total: tot((t) => fmtNum(t.landedCost)) },
+    { key: 'perCase', label: 'Per case', align: 'right', sortValue: (r) => r.landedPerUnit, value: (r) => f2(r.landedPerUnit), total: tot((t) => f2(t.landedPerUnit) ?? '-') },
+    { key: 'price', label: 'Selling price', align: 'right', sortValue: (r) => r.sellingPrice, value: (r) => f2(r.sellingPrice) },
+    { key: 'sold', label: 'Sold', align: 'right', sortValue: (r) => r.qtySold, value: (r) => fmtNum(r.qtySold), total: tot((t) => fmtNum(t.qtySold)) },
+    { key: 'revenue', label: 'Revenue', align: 'right', sortValue: (r) => r.revenue, value: (r) => fmtNum(r.revenue), cell: revCell, class: 'bar', total: tot((t) => fmtNum(t.revenue)) },
+    { key: 'cogs', label: 'Cost of sold', align: 'right', sortValue: (r) => r.cogs, value: (r) => fmtNum(r.cogs), total: tot((t) => fmtNum(t.cogs)) },
+    { key: 'profit', label: 'Profit', align: 'right', sortValue: (r) => r.profit, value: (r) => fmtNum(r.profit), cell: profitCell, class: 'bar', total: tot((t) => fmtNum(t.profit)) },
+    { key: 'margin', label: 'Margin', align: 'right', sortValue: (r) => r.margin, value: (r) => pct(r.margin), cell: marginCell, total: tot((t) => pct(t.margin)) },
+    { key: 'onHand', label: 'On hand', align: 'right', sortValue: (r) => r.stockOnHand, value: (r) => fmtNum(r.stockOnHand), total: tot((t) => fmtNum(t.stockOnHand)) },
+    { key: 'target', label: `Price for ${target} %`, align: 'right', sortValue: (r) => r.priceForTarget, value: (r) => f2(r.priceForTarget) },
+  ]);
+  type TruckRow = PerformanceReport['byTruck'][number];
+  const truckCols: Column<TruckRow>[] = [
+    { key: 'ref', label: 'Shipment', value: (t) => t.ref, cell: shipCell },
+    { key: 'reg', label: 'Truck', value: (t) => lookup.truck(t.truckId)?.reg ?? null },
+    { key: 'wh', label: 'Warehouse', value: (t) => lookup.warehouse(t.warehouseId)?.name ?? null },
+    { key: 'company', label: 'Company', value: (t) => companyLabel(t.entityId) },
+    { key: 'at', label: 'Received', value: (t) => t.at.slice(0, 10), class: 'small nowrap' },
+    { key: 'good', label: 'Good cases', align: 'right', sortValue: (t) => t.good, value: (t) => fmtNum(t.good) },
+    { key: 'goods', label: 'Goods', align: 'right', sortValue: (t) => t.goods, value: (t) => fmtNum(t.goods) },
+    { key: 'truckCost', label: 'Truck', align: 'right', sortValue: (t) => t.truck, value: (t) => fmtNum(t.truck) },
+    { key: 'whCost', label: 'Warehouse', align: 'right', sortValue: (t) => t.warehouse, value: (t) => fmtNum(t.warehouse) },
+    { key: 'total', label: 'Total', align: 'right', sortValue: (t) => t.total, value: (t) => fmtNum(t.total) },
+    { key: 'perCase', label: 'Per case', align: 'right', sortValue: (t) => t.perUnit, value: (t) => f2(t.perUnit) },
+  ];
   const fsRows = () => [['Product', 'Speed (cases/day)', 'Days of stock', 'Held'], ...(rep?.fast ?? []).map((x) => [`Fast: ${lookup.product(x.productId)?.brand}`, x.perDay, x.cover ?? '', x.held]), ...(rep?.slow ?? []).map((x) => [`Slow: ${lookup.product(x.productId)?.brand}`, x.perDay, x.cover ?? 'no sales', x.held])];
 </script>
 
@@ -105,29 +140,7 @@
   {#if sec === 'products'}
   <DashboardPanel span="full" title="Combined performance" subtitle="{LEVELS.find(([k]) => k === level)?.[1]} · in-cell bars: revenue and profit" unit="USD · cases" period={periodLabel} updatedAt={rep?.generatedAt} {filterText}
     definition={rep?.method ?? ''} loading={!rep && !w.error} error={w.error} onretry={w.retry} rows={tableRows} filename="combined-performance">
-    <div class="table-wrap">
-      <table class="table perf">
-        <thead><tr><th>{LEVELS.find(([k]) => k === level)?.[1]}</th><th class="num">Received</th><th class="num">Goods</th><th class="num">Truck</th><th class="num">Warehouse</th><th class="num">Landed</th><th class="num">Per case</th><th class="num">Selling price</th><th class="num">Sold</th><th>Revenue</th><th class="num">Cost of sold</th><th>Profit</th><th class="num">Margin</th><th class="num">On hand</th><th class="num">Price for {target} %</th></tr></thead>
-        <tbody>
-          {#each rows as r (r.key)}
-            <tr class:picked={helper?.key === r.key} class="clickable" onclick={() => { pick = r.key; go('pricing'); }}>
-              <td><strong>{nameOf(r)}</strong>{#if r.estimated}<div class="caption">cost estimated (no receipts yet)</div>{/if}</td>
-              <td class="num">{fmtNum(r.qtyReceived)}</td><td class="num">{fmtNum(r.goodsCost)}</td><td class="num">{fmtNum(r.truckCost)}</td><td class="num">{fmtNum(r.warehouseCost)}</td>
-              <td class="num">{fmtNum(r.landedCost)}</td><td class="num">{r.landedPerUnit === null ? '—' : fmtNum(r.landedPerUnit, 2)}</td><td class="num">{r.sellingPrice === null ? '—' : fmtNum(r.sellingPrice, 2)}</td>
-              <td class="num">{fmtNum(r.qtySold)}</td>
-              <td class="bar"><span class="fill rev" style="width:{(r.revenue / maxRev) * 100}%"></span><span class="v">{fmtNum(r.revenue)}</span></td>
-              <td class="num">{fmtNum(r.cogs)}</td>
-              <td class="bar"><span class="fill" class:neg={r.profit < 0} style="width:{(Math.abs(r.profit) / maxProfit) * 100}%"></span><span class="v">{r.profit < 0 ? '−' : ''}{fmtNum(Math.abs(r.profit))}</span></td>
-              <td class="num"><StatusBadge status={marginStatus(r.margin)} label={pct(r.margin)} size={12} /></td>
-              <td class="num">{fmtNum(r.stockOnHand)}</td><td class="num">{r.priceForTarget === null ? '—' : fmtNum(r.priceForTarget, 2)}</td>
-            </tr>
-          {/each}
-        </tbody>
-        {#if rep && rows.length > 1}
-          <tfoot><tr><th>Total</th><th class="num">{fmtNum(rep.totals.qtyReceived)}</th><th class="num">{fmtNum(rep.totals.goodsCost)}</th><th class="num">{fmtNum(rep.totals.truckCost)}</th><th class="num">{fmtNum(rep.totals.warehouseCost)}</th><th class="num">{fmtNum(rep.totals.landedCost)}</th><th class="num">{rep.totals.landedPerUnit === null ? '—' : fmtNum(rep.totals.landedPerUnit, 2)}</th><th></th><th class="num">{fmtNum(rep.totals.qtySold)}</th><th class="num">{fmtNum(rep.totals.revenue)}</th><th class="num">{fmtNum(rep.totals.cogs)}</th><th class="num">{fmtNum(rep.totals.profit)}</th><th class="num">{pct(rep.totals.margin)}</th><th class="num">{fmtNum(rep.totals.stockOnHand)}</th><th></th></tr></tfoot>
-        {/if}
-      </table>
-    </div>
+    <div class="perf"><DataTable plain label="Combined performance" {rows} columns={perfCols} rowKey={(r) => r.key} selected={helper?.key ?? null} onrowclick={(r) => { pick = r.key; go('pricing'); }} /></div>
     <p class="caption">Goods moved between our own warehouses (Gisenyi → Goma, goods transfers to Juba) count once in company and business totals; their extra truck and warehouse costs stay. Click a row to open it in the pricing helper.</p>
   </DashboardPanel>
   {/if}
@@ -141,10 +154,10 @@
         <label class="field"><span>Row</span><select class="select" bind:value={pick}>{#each rows as r (r.key)}<option value={r.key}>{nameOf(r)}</option>{/each}</select></label>
         <label class="field"><span>Target margin %</span><input class="input num" type="number" min="0" max="90" bind:value={target} /></label>
         <dl>
-          <dt>Landed cost per case</dt><dd>{unit === null ? '—' : usd2(unit)}</dd>
-          <dt>Selling price now</dt><dd>{helper.sellingPrice === null ? (helper.avgSalePrice === null ? '—' : `${usd2(helper.avgSalePrice)} (average sold)`) : usd2(helper.sellingPrice)}</dd>
+          <dt>Landed cost per case</dt><dd>{unit === null ? '-' : usd2(unit)}</dd>
+          <dt>Selling price now</dt><dd>{helper.sellingPrice === null ? (helper.avgSalePrice === null ? '-' : `${usd2(helper.avgSalePrice)} (average sold)`) : usd2(helper.sellingPrice)}</dd>
           <dt>Margin at that price</dt><dd>{helper.marginAtPrice === null ? pct(helper.margin) : pct(helper.marginAtPrice)}</dd>
-          <dt class="strong">Price for {target} %</dt><dd class="strong">{needed === null ? '—' : usd2(needed)}</dd>
+          <dt class="strong">Price for {target} %</dt><dd class="strong">{needed === null ? '-' : usd2(needed)}</dd>
         </dl>
         {#if level === 'product' || level === 'warehouse'}<a class="btn btn-primary btn-sm" href="#/selling-prices{helper.productId ? `?product=${helper.productId}` : ''}">Set a selling price</a>{/if}
       </div>
@@ -156,7 +169,7 @@
   <DashboardPanel title="Fast and slow products" subtitle="cases sold per day · days of stock" unit="cases" period={periodLabel} updatedAt={rep?.generatedAt}
     definition="Speed = cases sold per day in the period. Days of stock = stock on hand ÷ speed (no sales = slowest)." loading={!rep && !w.error} rows={fsRows} filename="fast-slow">
     <div class="fs">
-      <div><h3 class="small">Fastest</h3><ol>{#each rep?.fast ?? [] as x (x.productId)}<li><span class="grow">{lookup.product(x.productId)?.brand}</span><span class="num">{fmtNum(x.perDay, 1)}/day</span><StatusBadge status="good" label={x.cover === null ? '—' : `${x.cover} d`} size={12} /></li>{/each}</ol></div>
+      <div><h3 class="small">Fastest</h3><ol>{#each rep?.fast ?? [] as x (x.productId)}<li><span class="grow">{lookup.product(x.productId)?.brand}</span><span class="num">{fmtNum(x.perDay, 1)}/day</span><StatusBadge status="good" label={x.cover === null ? '-' : `${x.cover} d`} size={12} /></li>{/each}</ol></div>
       <div><h3 class="small">Slowest</h3><ol>{#each rep?.slow ?? [] as x (x.productId)}<li><span class="grow">{lookup.product(x.productId)?.brand}</span><span class="num">{fmtNum(x.held)} held</span><StatusBadge status={x.cover === null || x.cover > 60 ? 'bad' : 'warn'} label={x.cover === null ? 'no sales' : `${x.cover} d`} size={12} /></li>{/each}</ol></div>
     </div>
   </DashboardPanel>
@@ -165,26 +178,25 @@
   {#if sec === 'trucks'}
   <DashboardPanel span="full" title="Landed cost per truck" subtitle="received in the period, newest first" unit="USD" period={periodLabel} updatedAt={rep?.generatedAt}
     definition="Each shipment's goods cost, its truck costs (all legs) and the warehouse share at the warehouse that received it, ÷ good cases received." loading={!rep && !w.error} rows={truckRows} filename="landed-cost-per-truck">
-    <div class="table-wrap" style="max-height:420px">
-      <table class="table">
-        <thead><tr><th>Shipment</th><th>Truck</th><th>Warehouse</th><th>Company</th><th>Received</th><th class="num">Good cases</th><th class="num">Goods</th><th class="num">Truck</th><th class="num">Warehouse</th><th class="num">Total</th><th class="num">Per case</th></tr></thead>
-        <tbody>{#each trucks.slice(0, 150) as t (t.shipmentId)}<tr><td><a href="#/shipments/{t.shipmentId}">{t.ref}</a>{#if t.reexport}<div class="caption">goods transfer</div>{:else if t.transfer}<div class="caption">transfer</div>{/if}</td><td>{lookup.truck(t.truckId)?.reg ?? '—'}</td><td>{lookup.warehouse(t.warehouseId)?.name}</td><td>{companyLabel(t.entityId)}</td><td class="small">{t.at.slice(0, 10)}</td><td class="num">{fmtNum(t.good)}</td><td class="num">{fmtNum(t.goods)}</td><td class="num">{fmtNum(t.truck)}</td><td class="num">{fmtNum(t.warehouse)}</td><td class="num">{fmtNum(t.total)}</td><td class="num">{t.perUnit === null ? '—' : fmtNum(t.perUnit, 2)}</td></tr>{/each}</tbody>
-      </table>
-    </div>
+    <DataTable plain label="Landed cost per truck" rows={trucks.slice(0, 150)} columns={truckCols} rowKey={(t) => t.shipmentId} maxHeight="420px" />
   </DashboardPanel>
   {/if}
 </DashboardGrid>
 
+{#snippet perfName(r: PerfRow)}<strong>{nameOf(r)}</strong>{#if r.estimated}<div class="caption">cost estimated (no receipts yet)</div>{/if}{/snippet}
+{#snippet revCell(r: PerfRow)}<span class="fill rev" style="width:{(r.revenue / maxRev) * 100}%"></span><span class="v">{fmtNum(r.revenue)}</span>{/snippet}
+{#snippet profitCell(r: PerfRow)}<span class="fill" class:neg={r.profit < 0} style="width:{(Math.abs(r.profit) / maxProfit) * 100}%"></span><span class="v">{r.profit < 0 ? '−' : ''}{fmtNum(Math.abs(r.profit))}</span>{/snippet}
+{#snippet marginCell(r: PerfRow)}<StatusBadge status={marginStatus(r.margin)} label={pct(r.margin)} size={12} />{/snippet}
+{#snippet shipCell(t: TruckRow)}<a href="#/shipments/{t.shipmentId}">{t.ref}</a>{#if t.reexport}<div class="caption">goods transfer</div>{:else if t.transfer}<div class="caption">transfer</div>{/if}{/snippet}
+
 <style>
   .kpis { margin-bottom: var(--space-4); display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); }
-  .perf td:first-child { min-width: 200px; }
-  .perf tbody tr { cursor: pointer; }
-  .perf tr.picked td { background: var(--surface-sunken); }
-  .bar { position: relative; min-width: 120px; }
-  .bar .fill { position: absolute; left: 4px; top: 25%; height: 50%; border-radius: 3px; background: var(--viz-1, var(--primary)); opacity: 0.28; max-width: calc(100% - 8px); }
-  .bar .fill.rev { background: var(--viz-2, var(--accent)); }
-  .bar .fill.neg { background: var(--danger); }
-  .bar .v { position: relative; display: block; text-align: right; font-variant-numeric: tabular-nums; }
+  .perf :global(td.pname) { min-width: 200px; }
+  .perf :global(td.bar) { position: relative; min-width: 120px; }
+  .fill { position: absolute; left: 4px; top: 25%; height: 50%; border-radius: 3px; background: var(--viz-1, var(--primary)); opacity: 0.28; max-width: calc(100% - 8px); }
+  .fill.rev { background: var(--viz-2, var(--accent)); }
+  .fill.neg { background: var(--danger); }
+  .v { position: relative; display: block; text-align: right; font-variant-numeric: tabular-nums; }
   .helper { display: grid; gap: var(--space-3); }
   dl { display: grid; grid-template-columns: 1fr auto; gap: 6px var(--space-4); margin: 0; }
   dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }

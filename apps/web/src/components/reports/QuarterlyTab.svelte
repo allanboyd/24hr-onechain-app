@@ -7,12 +7,39 @@
   import { deltaText, kpiDelta, kpiValue, pct } from './fmt';
   import Printer from '@lucide/svelte/icons/printer';
   import Download from '@lucide/svelte/icons/download';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { filter, quarter = $bindable('') }: { filter: ReportFilter; quarter?: string } = $props();
   let r = $state<QuarterlyReport | null>(null);
   const w = watch(async () => { r = await reports.quarterly(quarter || undefined, { warehouseId: filter.warehouseId, productId: filter.productId }); if (!quarter) quarter = r.quarter; }, () => [quarter, filter.warehouseId, filter.productId]);
   const kpiRows = () => [['Measure', r!.label, 'Previous quarter', 'Change', 'Same quarter last year', 'Change'], ...r!.kpis.map((k) => [k.label, kpiValue(k, k.value), kpiValue(k, k.prev), deltaText(k, k.prev), kpiValue(k, k.ly), deltaText(k, k.ly)])];
   const tone = (good: boolean | null) => (good === null ? '' : good ? 'up' : 'down');
+  type Kpi = QuarterlyReport['kpis'][number];
+  type Brand = QuarterlyReport['topBrands'][number];
+  const kpiTone = (k: Kpi, base: number | null) => { const d = kpiDelta(k, base); return tone(d === null || d === 0 ? null : (d > 0) === k.upIsGood); };
+  // the scorecard keeps the report's order (no sorting)
+  const scoreCols = $derived<Column<Kpi>[]>([
+    { key: 'measure', label: 'Measure', value: (k) => k.label, sortable: false },
+    { key: 'value', label: r?.label ?? 'This quarter', align: 'right', value: (k) => kpiValue(k, k.value), cell: kpiNow, sortable: false },
+    { key: 'prev', label: 'Previous quarter', align: 'right', value: (k) => kpiValue(k, k.prev), sortable: false },
+    { key: 'dPrev', label: 'Change', align: 'right', value: (k) => deltaText(k, k.prev), cell: kpiVsPrev, sortable: false },
+    { key: 'ly', label: 'Last year', align: 'right', value: (k) => kpiValue(k, k.ly), sortable: false },
+    { key: 'dLy', label: 'Change', align: 'right', value: (k) => deltaText(k, k.ly), cell: kpiVsLy, sortable: false },
+  ]);
+  const brandCols = (title: string): Column<Brand>[] => [
+    { key: 'brand', label: title, value: (b) => `${b.brand} ${b.pack}`, cell: brandCell, sortable: false },
+    { key: 'revenue', label: 'Revenue', align: 'right', value: (b) => usd(b.revenue), sortable: false },
+    { key: 'change', label: 'vs prev.', align: 'right', value: (b) => (b.change === null ? null : pct(b.change, 1)), cell: brandChange, sortable: false },
+    { key: 'margin', label: 'Margin', align: 'right', value: (b) => pct(b.marginPct, 1), sortable: false },
+  ];
+  const openBrand = (b: Brand) => drill('/stock', { q: lookup.product(b.productId)?.sku });
 </script>
+
+{#snippet kpiNow(k: Kpi)}<b>{kpiValue(k, k.value)}</b>{/snippet}
+{#snippet kpiVsPrev(k: Kpi)}<span class={kpiTone(k, k.prev)}>{deltaText(k, k.prev)}</span>{/snippet}
+{#snippet kpiVsLy(k: Kpi)}<span class={kpiTone(k, k.ly)}>{deltaText(k, k.ly)}</span>{/snippet}
+{#snippet brandCell(b: Brand)}{b.brand} <span class="caption">{b.pack}</span>{/snippet}
+{#snippet brandChange(b: Brand)}{#if b.change === null}-{:else}<span class={tone(b.change > 0)}>{pct(b.change, 1)}</span>{/if}{/snippet}
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 <div class="row between noprint" style="margin-bottom:var(--space-3)">
@@ -47,29 +74,17 @@
       </ChartCard>
       <section class="card wide2">
         <header class="row between"><h3>Scorecard</h3><span class="caption">rates show the change in percentage points</span></header>
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Measure</th><th class="num">{r.label}</th><th class="num">Previous quarter</th><th class="num">Change</th><th class="num">Last year</th><th class="num">Change</th></tr></thead>
-          <tbody>
-            {#each r.kpis as k}
-              {@const d1 = kpiDelta(k, k.prev)}{@const d2 = kpiDelta(k, k.ly)}
-              <tr><td>{k.label}</td><td class="num"><b>{kpiValue(k, k.value)}</b></td><td class="num">{kpiValue(k, k.prev)}</td>
-                <td class="num {tone(d1 === null || d1 === 0 ? null : (d1 > 0) === k.upIsGood)}">{deltaText(k, k.prev)}</td>
-                <td class="num">{kpiValue(k, k.ly)}</td><td class="num {tone(d2 === null || d2 === 0 ? null : (d2 > 0) === k.upIsGood)}">{deltaText(k, k.ly)}</td></tr>
-            {/each}
-          </tbody>
-        </table></div>
+        <DataTable plain label="Scorecard" rows={r.kpis} columns={scoreCols} rowKey={(k) => k.label} />
       </section>
       <ChartCard title="Warehouses" subtitle="revenue this quarter · click to open its sales" filename="quarter-warehouses" rows={() => [['Warehouse', 'Revenue (USD)', 'Change', 'Gross margin %', 'On time', 'Deliveries'], ...r!.warehouses.map((x) => [x.name, x.revenue, x.change === null ? '' : pct(x.change, 1), pct(x.marginPct, 1), x.onTimePct === null ? '' : pct(x.onTimePct), x.deliveries])]}>
         <BarChart label="Revenue by warehouse this quarter" horizontal categories={r.warehouses.map((x) => x.name)} series={[{ name: 'Revenue', values: r.warehouses.map((x) => x.revenue), slot: 1 }]} format={usd} onselect={(c) => drill('/sales', { wh: r!.warehouses.find((x) => x.name === c)?.warehouseId })} />
       </ChartCard>
       <section class="card">
         <h3>Brands</h3>
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Top by revenue</th><th class="num">Revenue</th><th class="num">vs prev.</th><th class="num">Margin</th></tr></thead>
-          <tbody>{#each r.topBrands as b}<tr class="clickable" onclick={() => drill('/stock', { q: lookup.product(b.productId)?.sku })}><td>{b.brand} <span class="caption">{b.pack}</span></td><td class="num">{usd(b.revenue)}</td><td class="num {tone(b.change === null ? null : b.change > 0)}">{b.change === null ? '—' : pct(b.change, 1)}</td><td class="num">{pct(b.marginPct, 1)}</td></tr>{/each}</tbody>
-          <thead><tr><th>Weakest change</th><th class="num">Revenue</th><th class="num">vs prev.</th><th class="num">Margin</th></tr></thead>
-          <tbody>{#each r.bottomBrands as b}<tr class="clickable" onclick={() => drill('/stock', { q: lookup.product(b.productId)?.sku })}><td>{b.brand} <span class="caption">{b.pack}</span></td><td class="num">{usd(b.revenue)}</td><td class="num {tone(b.change === null ? null : b.change > 0)}">{b.change === null ? '—' : pct(b.change, 1)}</td><td class="num">{pct(b.marginPct, 1)}</td></tr>{/each}</tbody>
-        </table></div>
+        <div class="brands">
+          <DataTable plain label="Top brands by revenue" rows={r.topBrands} columns={brandCols('Top by revenue')} rowKey={(b) => String(r!.topBrands.indexOf(b))} onrowclick={openBrand} />
+          <DataTable plain label="Brands with the weakest change" rows={r.bottomBrands} columns={brandCols('Weakest change')} rowKey={(b) => String(r!.bottomBrands.indexOf(b))} onrowclick={openBrand} />
+        </div>
       </section>
     </div>
   </section>
@@ -81,7 +96,8 @@
   .hl { margin: var(--space-2) 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: var(--space-2); }
   .wide2 { grid-column: span 2; }
   @media (max-width: 1100px) { .wide2 { grid-column: auto; } }
-  td.up { color: var(--success); font-weight: 600; } td.down { color: var(--danger); font-weight: 600; }
+  .up { color: var(--success); font-weight: 600; } .down { color: var(--danger); font-weight: 600; }
+  .brands { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-2); }
   @media print {
     :global(.side), :global(.top), :global(.tabs), :global(.filters), .noprint, :global(.page-head .row) { display: none !important; }
     :global(.content) { padding: 0 !important; }

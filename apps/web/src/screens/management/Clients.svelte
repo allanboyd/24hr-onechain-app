@@ -32,6 +32,13 @@
     { key: 'balance', label: 'Balance', align: 'right', filter: 'range', sortValue: (r) => r.balance, value: (r) => usd(r.balance), csv: (r) => r.balance, total: (l) => usd(l.reduce((a, r) => a + r.balance, 0)) },
     { key: 'status', label: 'Payment', value: (r) => r.status, cell: statusCell, filter: 'select', mobile: 'aside' },
   ];
+  type Terms = MgmtClients['termsMix'][number];
+  const termsCols: Column<Terms>[] = [
+    { key: 'days', label: 'Credit days', sortValue: (x) => x.days, value: (x) => (x.days === 0 ? 'Pay at once' : `${x.days} days`) },
+    { key: 'clients', label: 'Clients owing', align: 'right', value: (x) => x.clients },
+    { key: 'owed', label: 'Owed', align: 'right', sortValue: (x) => x.owed, value: (x) => usd(x.owed) },
+    { key: 'overdue', label: 'Overdue', align: 'right', sortValue: (x) => x.overdue, value: (x) => usd(x.overdue), cell: overdueCell },
+  ];
   let search = $state(''), filters = $state({});
 </script>
 
@@ -82,9 +89,7 @@
         <h3 class="ct">Client credit terms<a class="small" href="#/sales?view=clients">Set on Sales → Clients</a></h3>
         <p class="muted small">Each client has its own credit days ({d.terms} unless set). A sale is overdue after the days it was made with.</p>
         {#if d.termsMix.length}
-          <div class="table-wrap"><table class="table"><thead><tr><th>Credit days</th><th class="num">Clients owing</th><th class="num">Owed</th><th class="num">Overdue</th></tr></thead>
-            <tbody>{#each d.termsMix as x (x.days)}<tr><td>{x.days === 0 ? 'Pay at once' : `${x.days} days`}</td><td class="num">{x.clients}</td><td class="num">{usd(x.owed)}</td><td class="num" class:bad={x.overdue > 0}>{usd(x.overdue)}</td></tr>{/each}</tbody>
-          </table></div>
+          <DataTable plain label="Client credit terms" rows={d.termsMix} columns={termsCols} rowKey={(x) => String(x.days)} />
         {:else}<p class="muted">No client owes anything.</p>{/if}
       </div>
     </div>
@@ -100,6 +105,7 @@
   {/if}
 </section>
 
+{#snippet overdueCell(x: Terms)}<span class:bad={x.overdue > 0}>{usd(x.overdue)}</span>{/snippet}
 {#snippet statusCell(r: R)}<span class="chip {r.status === 'Paid' ? 'good' : r.status === 'Unpaid' ? 'bad' : 'warn'}">{r.status}</span>{/snippet}
 
 <style>
@@ -115,6 +121,7 @@
   .chip { display: inline-flex; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--surface-sunken); color: var(--text-muted); }
   .chip.good { background: var(--success-subtle); color: var(--success); }
   .chip.bad { background: var(--danger-subtle); color: var(--danger); }
+  span.bad { color: var(--danger); font-weight: 600; }
   .chip.warn { background: var(--warning-subtle); color: var(--warning); }
   .rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .rank li { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr 36px 90px; align-items: center; gap: 10px; font-size: 14px; }

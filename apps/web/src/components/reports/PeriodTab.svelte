@@ -10,6 +10,8 @@
   import { openPrefilledPos } from './draft';
   import { day, dayLong, pct } from './fmt';
   import { untrack } from 'svelte';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { mode = $bindable('plan'), wh = '', canCheck = true }: { mode?: 'plan' | 'check'; wh?: string; /** the capture check needs the Reports feature */ canCheck?: boolean } = $props();
   let planPreset = $state<PeriodPreset | 'custom'>('next-60'), planFrom = $state(''), planTo = $state(''), planWh = $state(untrack(() => wh)), planProd = $state('');
   let chkPreset = $state<PeriodPreset | 'custom'>('last-quarter'), chkFrom = $state(''), chkTo = $state(''), chkWh = $state(untrack(() => wh));
@@ -33,7 +35,35 @@
   const shown = $derived((check?.issues ?? []).filter((i) => (!area || i.area === area) && (!sev || i.severity === sev)));
   const sevTone = { high: 'danger', medium: 'warning', low: 'neutral' } as const;
   const scoreTone = (s: number) => (s >= 0.95 ? 'success' : s >= 0.8 ? 'warning' : 'danger') as 'success' | 'warning' | 'danger';
+  type PlanRow = PeriodForecast['rows'][number];
+  type Issue = CaptureCheck['issues'][number];
+  const cases = (n: number) => (n ? compact(n) : null);
+  const planCols: Column<PlanRow>[] = [
+    { key: 'brand', label: 'Brand', value: (r) => `${r.brand} ${r.pack}`, cell: brandCell },
+    { key: 'warehouse', label: 'Warehouse', value: (r) => r.warehouse },
+    { key: 'demand', label: 'Demand', align: 'right', value: (r) => compact(r.demand), sortValue: (r) => r.demand },
+    { key: 'start', label: 'Start', align: 'right', value: (r) => compact(r.startStock), sortValue: (r) => r.startStock },
+    { key: 'arriving', label: 'Arriving', align: 'right', value: (r) => cases(r.arriving), sortValue: (r) => r.arriving },
+    { key: 'planned', label: 'Planned', align: 'right', value: (r) => cases(r.alreadyPlanned), sortValue: (r) => r.alreadyPlanned },
+    { key: 'out', label: 'Stock-out', value: (r) => (r.stockOutDate ? day(r.stockOutDate) : null), sortValue: (r) => r.stockOutDate },
+    { key: 'gap', label: 'Gap', align: 'right', value: (r) => cases(r.gapCases), sortValue: (r) => r.gapCases },
+    { key: 'trucks', label: 'Trucks', align: 'right', value: (r) => r.gapTrucks || null, cell: trucksCell },
+    { key: 'orderBy', label: 'Order by', value: (r) => (r.orderBy ? day(r.orderBy) : null), sortValue: (r) => r.orderBy },
+  ];
+  const SEV = { high: 'High', medium: 'Medium', low: 'Low' } as const;
+  const issueCols: Column<Issue>[] = [
+    { key: 'sev', label: 'Priority', value: (i) => SEV[i.severity], sortValue: (i) => ['high', 'medium', 'low'].indexOf(i.severity), cell: sevCell },
+    { key: 'area', label: 'Area', value: (i) => i.area, class: 'small' },
+    { key: 'text', label: 'What', value: (i) => i.text },
+    { key: 'at', label: 'Date', value: (i) => day(i.at), sortValue: (i) => i.at, class: 'small' },
+    { key: 'fix', label: '', cell: fixCell, sortable: false },
+  ];
 </script>
+
+{#snippet brandCell(r: PlanRow)}{r.brand} <span class="caption">{r.pack}</span>{/snippet}
+{#snippet trucksCell(r: PlanRow)}<b>{r.gapTrucks || '-'}</b>{/snippet}
+{#snippet sevCell(i: Issue)}<Badge tone={sevTone[i.severity]}>{SEV[i.severity]}</Badge>{/snippet}
+{#snippet fixCell(i: Issue)}<a class="btn btn-ghost btn-sm" href={i.link}>Fix</a>{/snippet}
 
 <div class="modes" role="tablist" aria-label="Period mode">
   <!-- radio-style cards: the chosen one is filled, ticked and labelled "Selected" so it can't be missed -->
@@ -75,10 +105,7 @@
           {:else}<li class="empty">No plans or POs arrive in this period yet.</li>{/each}</ul>
       </section>
       <ChartCard span={2} title="Plan by brand and warehouse" filename="period-plan" rows={() => [['Brand', 'Pack', 'Warehouse', 'Supplier', 'Lane', 'Demand', 'Start stock', 'Arriving', 'Already planned', 'Projected closing', 'Stock-out', 'Required', 'Gap', 'Trucks', 'Order by', 'Purchase (USD)', 'Landing (USD)'], ...plan!.rows.map((r) => [r.brand, r.pack, r.warehouse, r.supplier, r.lane, r.demand, r.startStock, r.arriving, r.alreadyPlanned, r.projectedClosing, r.stockOutDate ? day(r.stockOutDate) : '', r.requiredCases, r.gapCases, r.gapTrucks, r.orderBy ? day(r.orderBy) : '', r.estPurchase, r.estLanding])]}>
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Brand</th><th>Warehouse</th><th class="num">Demand</th><th class="num">Start</th><th class="num">Arriving</th><th class="num">Planned</th><th>Stock-out</th><th class="num">Gap</th><th class="num">Trucks</th><th>Order by</th></tr></thead>
-          <tbody>{#each plan.rows as r}<tr class:hot={r.gapTrucks > 0}><td>{r.brand} <span class="caption">{r.pack}</span></td><td>{r.warehouse}</td><td class="num">{compact(r.demand)}</td><td class="num">{compact(r.startStock)}</td><td class="num">{r.arriving ? compact(r.arriving) : '—'}</td><td class="num">{r.alreadyPlanned ? compact(r.alreadyPlanned) : '—'}</td><td>{r.stockOutDate ? day(r.stockOutDate) : '—'}</td><td class="num">{r.gapCases ? compact(r.gapCases) : '—'}</td><td class="num"><b>{r.gapTrucks || '—'}</b></td><td>{r.orderBy ? day(r.orderBy) : '—'}</td></tr>{/each}</tbody>
-        </table></div>
+        <div class="plan-tbl"><DataTable plain label="Plan by brand and warehouse" rows={plan.rows} columns={planCols} rowKey={(r) => String(plan!.rows.indexOf(r))} rowClass={(r) => (r.gapTrucks > 0 ? 'hot' : '')} /></div>
       </ChartCard>
     </div>
   {/if}
@@ -111,11 +138,7 @@
     <section class="card" style="margin-top:var(--space-4)">
       <header class="row between"><h3>Items to fix {#if area}<span class="caption">· {area} <button class="btn btn-ghost btn-sm" onclick={() => (area = '')}>show all</button></span>{/if}</h3>
         <label class="field" style="min-width:140px"><span>Priority</span><select class="select" bind:value={sev}><option value="">All</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label></header>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Priority</th><th>Area</th><th>What</th><th>Date</th><th></th></tr></thead>
-        <tbody>{#each shown as i (i.id)}<tr><td><Badge tone={sevTone[i.severity]}>{i.severity === 'high' ? 'High' : i.severity === 'medium' ? 'Medium' : 'Low'}</Badge></td><td class="small">{i.area}</td><td>{i.text}</td><td class="small">{day(i.at)}</td><td><a class="btn btn-ghost btn-sm" href={i.link}>Fix</a></td></tr>
-          {:else}<tr><td colspan="5" class="empty">Nothing to fix here.</td></tr>{/each}</tbody>
-      </table></div>
+      <DataTable plain label="Items to fix" rows={shown} columns={issueCols} rowKey={(i) => i.id} emptyTitle="Nothing to fix here." />
     </section>
   {/if}
 {/if}
@@ -129,7 +152,7 @@
   .gap li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
   .arow { all: unset; cursor: pointer; display: block; border-radius: var(--radius-sm); padding: 2px 4px; }
   .arow:focus-visible { outline: 2px solid var(--focus-ring); }
-  tr.hot td { background: var(--accent-subtle); }
+  .plan-tbl :global(tr.hot td) { background: var(--accent-subtle); }
   .score { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
   @media (max-width: 600px) { .modes { grid-template-columns: 1fr; } }
 </style>

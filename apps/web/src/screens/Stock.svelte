@@ -176,6 +176,15 @@
   let open = $state(false);
   let sel = $state<Line | null>(null);
   let ledger = $state<Awaited<ReturnType<typeof inventory.ledger>> | null>(null);
+  // V3-43: the ledger on DataTable (plain), newest first as the API gives it
+  type Move = NonNullable<typeof ledger>[number];
+  const moveSign = (m: Move) => (m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' ? 1 : -1);
+  const moveCols: Column<Move>[] = [
+    { key: 'at', label: 'Date', sortValue: (m) => ts(m.at), value: (m) => fmtDateTime(m.at), class: 'small nowrap' },
+    { key: 'kind', label: 'Movement', value: (m) => m.kind.replace(/([A-Z])/g, ' $1').toLowerCase(), class: 'cap' },
+    { key: 'ref', label: 'Reference', value: (m) => m.ref, class: 'mono small nowrap' },
+    { key: 'qty', label: 'Cases', align: 'right', sortValue: (m) => moveSign(m) * m.qty, cell: moveQty },
+  ];
   async function show(x: Line) {
     sel = x; ledger = null; open = true;
     if (hasInv) ledger = await inventory.ledger(x.warehouseId, x.productId).catch(() => []);
@@ -295,15 +304,9 @@
           <h3 class="h5">Stock ledger</h3>
           {#if !ledger}<div class="skeleton"></div>
           {:else}
-            <div class="table-wrap"><table class="table">
-              <thead><tr><th>Date</th><th>Movement</th><th>Reference</th><th class="num">Cases</th></tr></thead>
-              <tbody>
-                {#each ledger as m}
-                  {@const sign = m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' ? 1 : -1}
-                  <tr><td class="small">{fmtDateTime(m.at)}</td><td class="cap">{m.kind.replace(/([A-Z])/g, ' $1').toLowerCase()}</td><td class="mono small">{m.ref}</td><td class="num" class:neg={sign < 0}>{sign > 0 ? '+' : '−'}{fmtNum(m.qty)}</td></tr>
-                {:else}<tr><td colspan="4" class="empty">No movements</td></tr>{/each}
-              </tbody>
-            </table></div>
+            <div class="ledger"><DataTable plain label="Stock ledger" rows={ledger} columns={moveCols} rowKey={(m) => String(ledger?.indexOf(m))}>
+              {#snippet empty()}<p class="empty">No movements</p>{/snippet}
+            </DataTable></div>
             <p class="caption">Most recent 50 movements, each with its source document.</p>
           {/if}
         {/if}
@@ -317,6 +320,7 @@
   {/snippet}
 </WorkPage>
 
+{#snippet moveQty(m: Move)}<span class:neg={moveSign(m) < 0}>{moveSign(m) > 0 ? '+' : '−'}{fmtNum(m.qty)}</span>{/snippet}
 {#snippet emptyTable()}{@render empty(true)}{/snippet}
 {#snippet companyCell(x: Line)}<span class="cc"><CompanyMark entityId={x.entityId} size={18} />{companyLabel(x.entityId)}</span>{/snippet}
 {#snippet productCell(x: Line)}<span class="nowrap">{lookup.product(x.productId)?.brand}</span> <span class="muted small nowrap">{lookup.product(x.productId)?.pack}</span>{/snippet}
@@ -353,7 +357,7 @@
   .grow { flex: 1; min-width: 0; }
   .block { display: block; }
   .neg { color: var(--danger); }
-  .cap { text-transform: capitalize; }
+  .ledger :global(td.cap) { text-transform: capitalize; }
   .figs { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); }
   .cc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
   .whs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: var(--space-4); }

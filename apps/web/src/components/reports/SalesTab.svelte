@@ -5,11 +5,22 @@
   import { watch } from '../../lib/load.svelte';
   import ErrorState from '../ErrorState.svelte';
   import { change, pct } from './fmt';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { filter, group, onfilter }: { filter: ReportFilter; group: GroupBy | ''; onfilter: (k: 'wh' | 'prod', v: string) => void } = $props();
   let r = $state<SalesReport | null>(null);
   const w = watch(async () => { r = await reports.sales({ ...filter, groupBy: group || undefined }); }, () => [JSON.stringify(filter), group]);
   const periodText = $derived(r ? `${new Date(r.range.from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} – ${new Date(Date.parse(r.range.to) - 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : '');
   const hasLy = $derived(!!r && r.series.some((s) => s.lyRevenue !== null));
+  type Customer = SalesReport['topCustomers'][number];
+  // already ranked by revenue
+  const customerCols: Column<Customer>[] = [
+    { key: 'customer', label: 'Customer', value: (c) => c.customer, sortable: false },
+    { key: 'revenue', label: 'Revenue', align: 'right', value: (c) => usd(c.revenue), sortValue: (c) => c.revenue },
+    { key: 'cases', label: 'Cases', align: 'right', value: (c) => compact(c.cases), sortValue: (c) => c.cases },
+    { key: 'orders', label: 'Sales', align: 'right', value: (c) => c.orders },
+    { key: 'outstanding', label: 'Outstanding', align: 'right', value: (c) => (c.outstanding ? usd(c.outstanding) : null), sortValue: (c) => c.outstanding },
+  ];
 </script>
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
@@ -43,10 +54,7 @@
       <BarChart label="Receivables by age" categories={r.receivables.buckets.map((b) => b.label)} series={[{ name: 'Unpaid', values: r.receivables.buckets.map((b) => b.amount), slot: 2 }]} format={usd} onselect={() => drill('/sales', { show: 'owed' })} />
     </ChartCard>
     <ChartCard span={2} title="Top customers" subtitle="click a customer to see their sales" filename="top-customers" rows={() => [['Customer', 'Revenue (USD)', 'Cases', 'Sales', 'Outstanding (USD)'], ...r!.topCustomers.map((c) => [c.customer, c.revenue, c.cases, c.orders, c.outstanding])]}>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Customer</th><th class="num">Revenue</th><th class="num">Cases</th><th class="num">Sales</th><th class="num">Outstanding</th></tr></thead>
-        <tbody>{#each r.topCustomers as c}<tr class="clickable" onclick={() => drill('/sales', { cust: c.customer })}><td>{c.customer}</td><td class="num">{usd(c.revenue)}</td><td class="num">{compact(c.cases)}</td><td class="num">{c.orders}</td><td class="num">{c.outstanding ? usd(c.outstanding) : '—'}</td></tr>{/each}</tbody>
-      </table></div>
+      <DataTable plain label="Top customers" rows={r.topCustomers} columns={customerCols} rowKey={(c) => c.customer} onrowclick={(c) => drill('/sales', { cust: c.customer })} />
     </ChartCard>
   </div>
 {/if}

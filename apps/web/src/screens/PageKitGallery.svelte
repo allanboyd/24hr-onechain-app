@@ -9,7 +9,7 @@
   import { companyLabel } from '../lib/companies';
   import {
     PageHeader, SummaryStrip, FilterBar, ChipGroup, ActionInCompany, WorkPage, DetailDrawer, EmptyState, NeedsActionBadge, AnalysisLink,
-    queryFilters, type SummaryTile,
+    queryFilters, DataTable, type Column, type SummaryTile,
   } from '../components/page';
   import SunMoon from '@lucide/svelte/icons/sun-moon';
   import MapIcon from '@lucide/svelte/icons/map';
@@ -60,6 +60,16 @@
   function show(r: Row) { sel = r; open = true; }
   const tone = (s: Row['status']) => (s === 'Delayed' ? 'bad' : s === 'At border' ? 'warn' : s === 'Delivered' ? 'good' : 'none');
 
+  // V3-43: the sample list on the shared table (phone cards below 640 px of its own width)
+  const columns: Column<Row>[] = [
+    { key: 'ref', label: 'Shipment', value: (r) => r.ref, cell: refCell, mobile: 'title' },
+    { key: 'truck', label: 'Truck', value: (r) => r.truck, cell: truckCell },
+    { key: 'route', label: 'Route', class: 'small', value: (r) => r.route },
+    { key: 'at', label: 'Last check-in', class: 'small', sortValue: (r) => r.last, value: (r) => r.at, cell: atCell },
+    { key: 'status', label: 'Status', value: (r) => r.status, cell: statusCell, mobile: 'aside' },
+    { key: 'eta', label: 'ETA', class: 'small nowrap', value: (r) => r.eta },
+  ];
+
   // second strip: money + no data
   const money: SummaryTile[] = [
     { key: 'open', label: 'Open balance', value: 12_430, format: (n) => `USD ${n.toLocaleString('en-US')}`, sub: '9 trips' },
@@ -69,6 +79,17 @@
   ];
   let chip = $state('');
 </script>
+
+{#snippet refCell(r: Row)}<button type="button" class="linkbtn mono" onclick={(e) => { e.stopPropagation(); show(r); }}>{r.ref}</button><div class="caption">{r.co}</div>{/snippet}
+{#snippet truckCell(r: Row)}<strong class="nowrap">{r.truck}</strong><div class="caption">{r.driver}</div>{/snippet}
+{#snippet atCell(r: Row)}{r.at}<div class="caption">{r.last} h ago</div>{#if r.noCheckin && active(r)}<NeedsActionBadge n={1} one="check-in overdue" urgent />{/if}{/snippet}
+{#snippet statusCell(r: Row)}<Badge status={r.status}>{r.status}</Badge>{/snippet}
+{#snippet phoneCard(r: Row)}
+  <span class="row between"><strong>{r.truck}</strong><Badge status={r.status}>{r.status}</Badge></span>
+  <span class="small">{r.route}</span>
+  <span class="caption"><span class="mono">{r.ref}</span> · {r.at} · {r.last} h ago</span>
+  {#if r.noCheckin && active(r)}<NeedsActionBadge n={1} one="check-in overdue" urgent />{/if}
+{/snippet}
 
 {#if !showDemoHelpers}
   <div class="empty card">The page kit gallery is only available in development and demo builds.</div>
@@ -96,37 +117,9 @@
     </FilterBar>
   {/snippet}
 
-  <div class="card flush table-wrap wide-only">
-    <table class="table">
-      <thead><tr><th>Shipment</th><th>Truck</th><th>Route</th><th>Last check-in</th><th>Status</th><th>ETA</th></tr></thead>
-      <tbody>
-        {#each list as r (r.id)}
-          <tr class="clickable" onclick={() => show(r)}>
-            <td><button type="button" class="linkbtn mono" onclick={(e) => { e.stopPropagation(); show(r); }}>{r.ref}</button><div class="caption">{r.co}</div></td>
-            <td><strong class="nowrap">{r.truck}</strong><div class="caption">{r.driver}</div></td>
-            <td class="small">{r.route}</td>
-            <td class="small">{r.at}<div class="caption">{r.last} h ago</div>{#if r.noCheckin && active(r)}<NeedsActionBadge n={1} one="check-in overdue" urgent />{/if}</td>
-            <td><Badge status={r.status === 'At border' ? 'At border' : r.status}>{r.status}</Badge></td>
-            <td class="small nowrap">{r.eta}</td>
-          </tr>
-        {:else}
-          <tr><td colspan="6"><EmptyState title="No shipments match these filters" icon={SearchX} compact><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState></td></tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
-  <ul class="cards narrow-only">
-    {#each list as r (r.id)}
-      <li><button type="button" class="card rowcard" onclick={() => show(r)}>
-        <span class="row between"><strong>{r.truck}</strong><Badge status={r.status}>{r.status}</Badge></span>
-        <span class="small">{r.route}</span>
-        <span class="caption"><span class="mono">{r.ref}</span> · {r.at} · {r.last} h ago</span>
-        {#if r.noCheckin && active(r)}<NeedsActionBadge n={1} one="check-in overdue" urgent />{/if}
-      </button></li>
-    {:else}
-      <li><EmptyState title="No shipments match these filters" icon={SearchX}><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState></li>
-    {/each}
-  </ul>
+  <DataTable id="kit-shipments" label="Shipments" noun="shipments" rows={list} {columns} rowKey={(r) => r.id} onrowclick={show} card={phoneCard} filename="sample-shipments">
+    {#snippet empty()}<EmptyState title="No shipments match these filters" icon={SearchX} compact><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState>{/snippet}
+  </DataTable>
 
   {#snippet drawer()}
     <DetailDrawer bind:open title={sel ? `${sel.truck} · ${sel.ref}` : ''} subtitle={sel ? `${sel.route} · ${sel.driver}` : ''}>
@@ -180,8 +173,4 @@
   .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); }
   .facts dt { color: var(--text-muted); font-size: var(--fs-label); font-weight: 600; }
   .facts dd { margin: 0; }
-  .cards { list-style: none; margin: 0; padding: 0; flex-direction: column; gap: var(--space-2); }
-  .rowcard { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); width: 100%; padding: var(--space-3) var(--space-4); text-align: left; font: inherit; color: inherit; cursor: pointer; }
-  .narrow-only { display: none; }
-  @media (max-width: 760px) { .wide-only { display: none; } .narrow-only { display: flex; } }
 </style>

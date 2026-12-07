@@ -48,6 +48,15 @@
     for (const t of tableRows) { const pid = provOf(t) ?? ''; const cur = m.get(pid) ?? { agreed: 0, paid: 0, trips: 0 }; cur.agreed += t.transport; cur.paid += t.paid; cur.trips++; m.set(pid, cur); }
     return [...m.entries()].sort((a, b) => (b[1].agreed - b[1].paid) - (a[1].agreed - a[1].paid));
   });
+  // V3-43: the per-provider balances on the shared table (plain); biggest balance first
+  type ProvRow = (typeof byProvider)[number];
+  const provCols: Column<ProvRow>[] = [
+    { key: 'provider', label: 'Provider', value: ([pid]) => providerName(pid || null) },
+    { key: 'trips', label: 'Trips', align: 'right', sortValue: ([, v]) => v.trips, value: ([, v]) => v.trips },
+    { key: 'agreed', label: 'Agreed (USD)', align: 'right', sortValue: ([, v]) => v.agreed, value: ([, v]) => fmtNum(v.agreed, 2) },
+    { key: 'paid', label: 'Paid (USD)', align: 'right', sortValue: ([, v]) => v.paid, value: ([, v]) => fmtNum(v.paid, 2) },
+    { key: 'balance', label: 'Balance (USD)', align: 'right', sortValue: ([, v]) => v.agreed - v.paid, cell: provBalCell },
+  ];
   const sum2 = (get: (t: Trip) => number) => (l: Trip[]) => fmtNum(l.reduce((a, t) => a + (get(t) || 0), 0), 2);
   const columns = $derived<Column<Trip>[]>([
     ...(company.active === GROUP ? [{ key: 'company', label: 'Company', value: (t: Trip) => companyLabel(t.shipment.entityId), cell: companyCell, hideBelow: 1000, filter: 'select' as const, filterValue: (t: Trip) => t.shipment.entityId ?? '', filterLabel: (id: string) => companyLabel(id) }] : []),
@@ -83,6 +92,7 @@
   {/snippet}
 </DataTable>
 
+{#snippet provBalCell(x: ProvRow)}<span class:accent-text={x[1].agreed - x[1].paid > 0}>{fmtNum(x[1].agreed - x[1].paid, 2)}</span>{/snippet}
 {#snippet emptyTable()}{@render empty(true)}{/snippet}
 {#snippet companyCell(t: Trip)}<span class="cc"><CompanyMark entityId={t.shipment.entityId ?? null} size={18} />{companyLabel(t.shipment.entityId)}</span>{/snippet}
 {#snippet refCell(t: Trip)}<button type="button" class="linkbtn mono nowrap" onclick={(e) => { e.stopPropagation(); onopen(t.shipment.id); }}>{t.shipment.ref}</button><div class="caption nowrap">Truck {t.shipment.truckNo} · {t.shipment.legs.length} leg{t.shipment.legs.length > 1 ? 's' : ''}</div>{/snippet}
@@ -103,10 +113,7 @@
 {#if byProvider.length}
   <details class="card flush prov">
     <summary><strong>Balances by transport provider</strong> <span class="caption">follow up {FOLLOW_UP_DAYS} days after loading</span></summary>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Provider</th><th class="num">Trips</th><th class="num">Agreed (USD)</th><th class="num">Paid (USD)</th><th class="num">Balance (USD)</th></tr></thead>
-      <tbody>{#each byProvider as [pid, v] (pid)}<tr><td>{providerName(pid || null)}</td><td class="num">{v.trips}</td><td class="num">{fmtNum(v.agreed, 2)}</td><td class="num">{fmtNum(v.paid, 2)}</td><td class="num" class:accent-text={v.agreed - v.paid > 0}>{fmtNum(v.agreed - v.paid, 2)}</td></tr>{/each}</tbody>
-    </table></div>
+    <DataTable plain label="Balances by transport provider" noun="providers" rows={byProvider} columns={provCols} rowKey={(x) => x[0]} />
   </details>
 {/if}
 

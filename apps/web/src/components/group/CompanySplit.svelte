@@ -8,6 +8,8 @@
   import { company, GROUP, allowedIds, setCompany } from '../../lib/company.svelte';
   import { allCompanies } from '../../lib/companies';
   import { FX_NOTE } from '../../lib/group';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
 
   export interface SplitMetric { label: string; get: (entityId: string | undefined) => Promise<number | null>; format: (v: number) => string; money?: boolean }
   let { title = 'By company', subtitle = '', metrics }: { title?: string; subtitle?: string; metrics: SplitMetric[] } = $props();
@@ -27,7 +29,15 @@
       .catch((e) => { error = (e as Error).message; });
   });
   const anyMoney = $derived(metrics.some((m) => m.money));
+  type Row = { id: string; name: string; vals: (number | null)[] };
+  // one column per metric; the group total is the totals row
+  const columns = $derived<Column<Row>[]>([
+    { key: 'company', label: 'Company', value: (r) => r.name, cell: companyCell },
+    ...metrics.map((m, i): Column<Row> => ({ key: `m${i}`, label: m.label, align: 'right', value: (r) => (r.vals[i] == null ? null : m.format(r.vals[i]!)), sortValue: (r) => r.vals[i], total: () => (total[i] == null ? '-' : m.format(total[i]!)) })),
+  ]);
 </script>
+
+{#snippet companyCell(r: Row)}<span class="co"><CompanyMark entityId={r.id} size={18} />{r.name}</span>{/snippet}
 
 {#if show}
   <ChartCard span={2} {title} subtitle={`${subtitle ? subtitle + ' · ' : ''}group total and each company${anyMoney ? ' · ' + FX_NOTE : ''} · click a company to work in it`} filename="by-company"
@@ -39,16 +49,7 @@
         <BarChart label="{metrics[0].label} by company" categories={rows.map((r) => r.name)} format={metrics[0].format} horizontal height={60 + rows.length * 40}
           series={[{ name: metrics[0].label, values: rows.map((r) => r.vals[0] ?? 0) }]}
           onselect={(name) => { const r = rows!.find((x) => x.name === name); if (r && user) setCompany(user, r.id); }} />
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th>Company</th>{#each metrics as m}<th class="num">{m.label}</th>{/each}</tr></thead>
-          <tbody>
-            {#each rows as r (r.id)}
-              <tr class="clickable" onclick={() => user && setCompany(user, r.id)}><td><span class="co"><CompanyMark entityId={r.id} size={18} />{r.name}</span></td>
-                {#each metrics as m, i}<td class="num">{r.vals[i] == null ? '-' : m.format(r.vals[i]!)}</td>{/each}</tr>
-            {/each}
-            <tr class="grand"><td>Group</td>{#each metrics as m, i}<td class="num">{total[i] == null ? '-' : m.format(total[i]!)}</td>{/each}</tr>
-          </tbody>
-        </table></div>
+        <DataTable plain label="{title}: each company and the group" {rows} {columns} rowKey={(r) => r.id} totalLabel="Group" onrowclick={(r) => user && setCompany(user, r.id)} />
       </div>
     {/if}
   </ChartCard>

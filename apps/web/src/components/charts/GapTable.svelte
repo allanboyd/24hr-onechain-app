@@ -2,6 +2,9 @@
   // Reconciliation table beneath <GroupedBars>: each series per item, then the absolute and % gap between consecutive series, with status chips.
   import StatusBadge from './StatusBadge.svelte';
   import { gapOf, gapText } from './gap';
+  import { createRawSnippet } from 'svelte';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { categories, series, format = (n: number) => n.toLocaleString('en-US'), tolerance = 0.005, itemLabel = 'Item', unit = '', onselect }: {
     categories: string[]; series: { name: string; values: (number | null)[] }[]; format?: (n: number) => string;
     tolerance?: number; itemLabel?: string; unit?: string; onselect?: (category: string) => void;
@@ -12,26 +15,29 @@
     return gs.includes('bad') ? 'bad' : gs.includes('warn') ? 'warn' : gs.every((g) => g === 'none') ? 'none' : 'good';
   };
   const word = { good: 'Matches', warn: 'Check', bad: 'Gap', none: 'No data' } as const;
+  // one row per item; its series values, the gap between each pair of consecutive series, and the worst status
+  type Item = { c: string; i: number };
+  const items = $derived<Item[]>(categories.map((c, i) => ({ c, i })));
+  const columns = $derived<Column<Item>[]>([
+    { key: 'item', label: itemLabel, value: (r) => r.c, cell: itemCell, sortable: false },
+    ...series.map((s, k): Column<Item> => ({ key: `s${k}`, label: s.name, align: 'right', sortable: false, value: (r) => (s.values[r.i] == null ? null : format(s.values[r.i]!)) })),
+    ...steps.map((st, k): Column<Item> => ({ key: `g${k}`, label: `${st.to.name} vs ${st.from.name.toLowerCase()}`, align: 'right', sortable: false, value: (r) => gapText(gap(k, r), format), cell: gapCells[k] })),
+    { key: 'status', label: 'Status', value: (r) => word[worst(r.i)], cell: statusCell, sortable: false },
+  ]);
+  const gap = (k: number, r: Item) => gapOf(steps[k].from.values[r.i], steps[k].to.values[r.i], tolerance);
+  const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  // one cell snippet per gap column: the gap text, red or amber when it is off
+  const gapCells = $derived(steps.map((_, k) => createRawSnippet<[Item]>((r) => ({ render: () => { const g = gap(k, r()); return `<span class="g-${g.status}">${esc(gapText(g, format))}</span>`; } }))));
 </script>
-<div class="table-wrap gap-table"><table class="table">
-  <caption class="sr-only">Gaps between {series.map((s) => s.name.toLowerCase()).join(', ')}{unit ? ` in ${unit}` : ''}</caption>
-  <thead><tr><th>{itemLabel}</th>{#each series as s}<th class="num">{s.name}</th>{/each}{#each steps as st}<th class="num">{st.to.name} vs {st.from.name.toLowerCase()}</th>{/each}<th>Status</th></tr></thead>
-  <tbody>
-    {#each categories as c, i}
-      {@const st = worst(i)}
-      <tr>
-        <td>{#if onselect}<button class="linkish" onclick={() => onselect(c)}>{c}</button>{:else}{c}{/if}</td>
-        {#each series as s}<td class="num">{s.values[i] == null ? '-' : format(s.values[i]!)}</td>{/each}
-        {#each steps as stp}{@const g = gapOf(stp.from.values[i], stp.to.values[i], tolerance)}<td class="num g-{g.status}">{gapText(g, format)}</td>{/each}
-        <td><StatusBadge status={st} label={word[st]} /></td>
-      </tr>
-    {:else}<tr><td colspan={series.length + steps.length + 2} class="empty">No data yet</td></tr>{/each}
-  </tbody>
-</table></div>
+
+{#snippet itemCell(r: Item)}{#if onselect}<button class="linkish" onclick={() => onselect(r.c)}>{r.c}</button>{:else}{r.c}{/if}{/snippet}
+{#snippet statusCell(r: Item)}{@const st = worst(r.i)}<StatusBadge status={st} label={word[st]} />{/snippet}
+<div class="gap-table">
+  <DataTable plain label="Gaps between {series.map((s) => s.name.toLowerCase()).join(', ')}{unit ? ` in ${unit}` : ''}" rows={items} {columns} rowKey={(r) => String(r.i)} emptyTitle="No data yet" />
+</div>
 <style>
   .gap-table { margin-top: var(--space-2); }
-  .gap-table td { height: 38px; }
-  .g-bad { color: var(--danger); font-weight: 600; } .g-warn { color: var(--warning); font-weight: 600; }
+  .gap-table :global(td) { height: 38px; }
+  .gap-table :global(.g-bad) { color: var(--danger); font-weight: 600; } .gap-table :global(.g-warn) { color: var(--warning); font-weight: 600; }
   .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--link); cursor: pointer; text-align: left; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>

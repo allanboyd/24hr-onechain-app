@@ -7,6 +7,8 @@
   import ErrorState from '../ErrorState.svelte';
   import { openPrefilledPos } from './draft';
   import { day } from './fmt';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { filter }: { filter: ReportFilter } = $props();
   let horizon = $state(90);
   let r = $state<PlanningReport | null>(null);
@@ -20,7 +22,29 @@
     busy = ''; if (err) say(err);
   }
   const risky = $derived((r?.forecasts ?? []).filter((f) => f.daysToStockOut !== null && f.daysToStockOut <= horizon));
+  type Lane = PlanningReport['byLane'][number];
+  type Forecast = PlanningReport['forecasts'][number];
+  const laneCols: Column<Lane>[] = [
+    { key: 'supplier', label: 'Supplier', value: (l) => l.supplier },
+    { key: 'lane', label: 'Lane', value: (l) => l.lane, class: 'small' },
+    { key: 'trucks', label: 'Trucks', align: 'right', value: (l) => l.trucks },
+    { key: 'cases', label: 'Cases', align: 'right', value: (l) => compact(l.cases), sortValue: (l) => l.cases },
+    { key: 'orderBy', label: 'Order by', value: (l) => day(l.firstOrderBy), sortValue: (l) => l.firstOrderBy },
+  ];
+  const forecastCols: Column<Forecast>[] = [
+    { key: 'brand', label: 'Brand', value: (f) => `${f.brand} ${f.pack}`, cell: brandCell },
+    { key: 'warehouse', label: 'Warehouse', value: (f) => destinationLabel(f.warehouseId) },
+    { key: 'perDay', label: 'Per day', align: 'right', value: (f) => f.perDay },
+    { key: 'd30', label: '30 days', align: 'right', value: (f) => compact(f.next30), sortValue: (f) => f.next30 },
+    { key: 'd60', label: '60 days', align: 'right', value: (f) => compact(f.next60), sortValue: (f) => f.next60 },
+    { key: 'd90', label: '90 days', align: 'right', value: (f) => compact(f.next90), sortValue: (f) => f.next90 },
+    { key: 'stock', label: 'On hand', align: 'right', value: (f) => compact(f.stock), sortValue: (f) => f.stock },
+    { key: 'transit', label: 'In transit', align: 'right', value: (f) => (f.inTransit ? compact(f.inTransit) : null), sortValue: (f) => f.inTransit },
+    { key: 'out', label: 'Runs out', value: (f) => (f.stockOutDate ? day(f.stockOutDate) : 'Not within 120 days'), sortValue: (f) => f.stockOutDate },
+  ];
 </script>
+
+{#snippet brandCell(f: Forecast)}{f.brand} <span class="caption">{f.pack}</span>{/snippet}
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 <div class="row between" style="margin-bottom:var(--space-3)">
@@ -56,14 +80,10 @@
       {#if risky.length}<BarChart label="Days until stock-out" horizontal categories={risky.map((f) => `${f.brand} · ${destinationLabel(f.warehouseId)}`)} series={[{ name: 'Days', values: risky.map((f) => f.daysToStockOut ?? 0), slot: 1 }]} format={(n) => `${n} d`} />{:else}<p class="empty">No stock-outs expected in {horizon} days.</p>{/if}
     </ChartCard>
     <ChartCard title="By supplier lane" filename="orders-by-lane" rows={() => [['Supplier', 'Lane', 'Trucks', 'Cases', 'First order by'], ...r!.byLane.map((l) => [l.supplier, l.lane, l.trucks, l.cases, day(l.firstOrderBy)])]}>
-      <div class="table-wrap"><table class="table"><thead><tr><th>Supplier</th><th>Lane</th><th class="num">Trucks</th><th class="num">Cases</th><th>Order by</th></tr></thead>
-        <tbody>{#each r.byLane as l}<tr><td>{l.supplier}</td><td class="small">{l.lane}</td><td class="num">{l.trucks}</td><td class="num">{compact(l.cases)}</td><td>{day(l.firstOrderBy)}</td></tr>{:else}<tr><td colspan="5" class="empty">Nothing to order.</td></tr>{/each}</tbody></table></div>
+      <DataTable plain label="Orders by supplier lane" rows={r.byLane} columns={laneCols} rowKey={(l) => String(r!.byLane.indexOf(l))} emptyTitle="Nothing to order." />
     </ChartCard>
     <ChartCard span={2} title="Demand forecast" subtitle="cases expected to sell, per brand and warehouse" filename="demand-forecast" rows={() => [['Brand', 'Pack', 'Warehouse', 'Per day now', 'Next 30 days', 'Next 60 days', 'Next 90 days', 'On hand', 'In transit', 'Stock-out', 'Lead time (days)'], ...r!.forecasts.map((f) => [f.brand, f.pack, destinationLabel(f.warehouseId) ?? '', f.perDay, f.next30, f.next60, f.next90, f.stock, f.inTransit, f.stockOutDate ? day(f.stockOutDate) : '', f.lane?.leadDays ?? ''])]}>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Brand</th><th>Warehouse</th><th class="num">Per day</th><th class="num">30 days</th><th class="num">60 days</th><th class="num">90 days</th><th class="num">On hand</th><th class="num">In transit</th><th>Runs out</th></tr></thead>
-        <tbody>{#each r.forecasts as f}<tr><td>{f.brand} <span class="caption">{f.pack}</span></td><td>{destinationLabel(f.warehouseId)}</td><td class="num">{f.perDay}</td><td class="num">{compact(f.next30)}</td><td class="num">{compact(f.next60)}</td><td class="num">{compact(f.next90)}</td><td class="num">{compact(f.stock)}</td><td class="num">{f.inTransit ? compact(f.inTransit) : '—'}</td><td>{f.stockOutDate ? day(f.stockOutDate) : 'Not within 120 days'}</td></tr>{/each}</tbody>
-      </table></div>
+      <DataTable plain label="Demand forecast" rows={r.forecasts} columns={forecastCols} rowKey={(f) => String(r!.forecasts.indexOf(f))} />
     </ChartCard>
   </div>
 {/if}

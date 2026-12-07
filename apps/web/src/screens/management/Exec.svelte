@@ -8,6 +8,7 @@
   import { destinationLabel } from '../../lib/planning';
   import ReportFilters, { reportFilters, apiFilter } from './ReportFilters.svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import { DataTable, type Column } from '../../components/page';
 
   const f = reportFilters();
   let res = $state<DashResult | null>(null);
@@ -15,6 +16,15 @@
   const d = $derived(res?.data as MgmtExec | undefined);
   const usd = (n: number | null | undefined, dp = 0) => (n == null ? '-' : `$${n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
   const pct = (n: number | null | undefined) => (n == null ? '-' : `${(n * 100).toFixed(1)}%`);
+  type Row = MgmtExec['table'][number];
+  const cols: Column<Row>[] = [
+    { key: 'label', label: 'Warehouse', value: (x) => x.label, sortable: false },
+    { key: 'revenue', label: 'Revenue', align: 'right', value: (x) => usd(x.revenue), sortable: false },
+    { key: 'profit', label: 'Profit', align: 'right', value: (x) => usd(x.profit), sortable: false },
+    { key: 'margin', label: 'Margin', align: 'right', value: (x) => pct(x.margin), cell: marginCell, sortable: false },
+    { key: 'cases', label: 'Cases sold', align: 'right', value: (x) => Math.round(x.cases).toLocaleString('en-US'), sortable: false },
+    { key: 'ppc', label: 'Profit per case', align: 'right', value: (x) => usd(x.profitPerCase, 2), sortable: false },
+  ];
   const whName = $derived(f.values.wh ? destinationLabel(f.values.wh) : 'Combined');
 </script>
 
@@ -42,22 +52,17 @@
 
     <div class="card">
       <h3 class="ct">Warehouses and combined</h3>
-      <table class="table">
-        <thead><tr><th>Warehouse</th><th class="num">Revenue</th><th class="num">Profit</th><th class="num">Margin</th><th class="num">Cases sold</th><th class="num">Profit per case</th></tr></thead>
-        <tbody>
-          {#each d.table as x (x.key)}
-            <tr class:combined={x.combined}><td>{x.label}</td><td class="num">{usd(x.revenue)}</td><td class="num">{usd(x.profit)}</td>
-              <td class="num"><span class="chip {x.margin !== null && x.margin < d.targetMargin ? 'bad' : 'good'}">{pct(x.margin)}</span></td>
-              <td class="num">{Math.round(x.cases).toLocaleString('en-US')}</td><td class="num">{usd(x.profitPerCase, 2)}</td></tr>
-          {:else}<tr><td colspan="6" class="muted">No sales in this period.</td></tr>{/each}
-        </tbody>
-      </table>
+      <DataTable plain label="Warehouses and combined" rows={d.table} columns={cols} rowKey={(x) => x.key} rowClass={(x) => (x.combined ? 'subtotal' : '')}>
+        {#snippet empty()}<p class="muted">No sales in this period.</p>{/snippet}
+      </DataTable>
     </div>
     <p class="caption">{res?.definition}</p>
   {:else}
     <div class="g2">{#each Array(2) as _}<div class="card"><div class="skeleton" style="height:180px"></div></div>{/each}</div>
   {/if}
 </section>
+
+{#snippet marginCell(x: Row)}<span class="chip {x.margin !== null && x.margin < (d?.targetMargin ?? 0) ? 'bad' : 'good'}">{pct(x.margin)}</span>{/snippet}
 
 <style>
   .mrep { display: flex; flex-direction: column; gap: 14px; }
@@ -75,5 +80,4 @@
   .items .warn i { background: var(--warning-solid); }
   .items .bad i { background: var(--danger); }
   .items a { flex: none; color: var(--link); }
-  tr.combined td { font-weight: 700; background: var(--surface-sunken); }
 </style>

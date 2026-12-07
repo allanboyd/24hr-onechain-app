@@ -4,7 +4,7 @@
   // filterable list — by kind, provider, route and month of loading. Data: the trips (finance.trips), no extra call.
   import type { CostKind } from '@btw/api';
   import { fmtDate, fmtNum } from '@btw/ui';
-  import { FilterBar, ChipGroup, EmptyState } from '../page';
+  import { FilterBar, ChipGroup, EmptyState, DataTable, ts, type Column } from '../page';
   import { companyLabel } from '../../lib/companies';
   import SearchX from '@lucide/svelte/icons/search-x';
   import { COST_KINDS, providerName, providerOfTruck, routeName, tripLoadedAt, truckReg, type CostFilters, type Trip } from './costs';
@@ -38,6 +38,17 @@
   let kind = $state(untrack(() => f.values.kind));
   $effect(() => { if (kind !== f.values.kind) f.set('kind', kind); });
   const active = $derived((f.values.kind ? 1 : 0) + (f.values.provider ? 1 : 0) + (f.values.route ? 1 : 0) + (f.values.period ? 1 : 0));
+  // V3-43: the cost lines on the shared table (sort, density, columns, CSV, phone cards); filters stay in the bar above
+  const columns: Column<Line>[] = [
+    { key: 'at', label: 'Loaded', class: 'small nowrap', sortValue: (l) => ts(l.at), csv: (l) => l.at?.slice(0, 10) ?? '', cell: loadedCell },
+    { key: 'ref', label: 'Shipment', value: (l) => l.trip.shipment.ref, cell: shipCell, mobile: 'title' },
+    { key: 'truck', label: 'Truck · provider', class: 'small', value: (l) => `${truckReg(l.trip.shipment.legs[0]?.truckId)} · ${providerName(l.providerId)}`, cell: truckCell },
+    { key: 'route', label: 'Route', class: 'small', value: (l) => routeName(l.routeId), cell: routeCell },
+    { key: 'kind', label: 'Expense', value: (l) => l.item || l.kind, cell: kindCell },
+    { key: 'doc', label: 'Document', class: 'small', value: (l) => l.docRef },
+    { key: 'amount', label: 'Amount', align: 'right', class: 'nowrap', sortValue: (l) => l.usd, value: (l) => `${l.currency} ${fmtNum(l.amount, 2)}`, csv: (l) => l.amount },
+    { key: 'usd', label: 'USD', align: 'right', sortValue: (l) => l.usd, value: (l) => fmtNum(l.usd, 2), csv: (l) => l.usd },
+  ];
   function clearAll() { f.clear(['q', 'kind', 'provider', 'route', 'period']); search = ''; kind = ''; }
 </script>
 
@@ -57,42 +68,23 @@
   {:else}<EmptyState title="No trip expenses yet" hint="Record one with Trip expense above." {compact} />{/if}
 {/snippet}
 
-<div class="card flush table-wrap wide" style="max-height:70vh">
-  <table class="table" aria-label="Trip expenses">
-    <thead><tr><th>Loaded</th><th>Shipment</th><th>Truck · provider</th><th>Route</th><th>Expense</th><th>Document</th><th class="num">Amount</th><th class="num">USD</th></tr></thead>
-    <tbody>
-      {#if !trips}<tr><td colspan="8"><div class="skeleton"></div></td></tr>{/if}
-      {#each shown.slice(0, 500) as l (l.id)}
-        <tr class="clickable" onclick={() => onopen(l.trip.shipment.id)}>
-          <td class="small nowrap">{l.at ? fmtDate(l.at) : '—'}</td>
-          <td><button type="button" class="linkbtn mono nowrap" onclick={(e) => { e.stopPropagation(); onopen(l.trip.shipment.id); }}>{l.trip.shipment.ref}</button><div class="caption">{companyLabel(l.trip.shipment.entityId)}</div></td>
-          <td class="small">{truckReg(l.trip.shipment.legs[0]?.truckId)}<div class="caption">{providerName(l.providerId)}</div></td>
-          <td class="small">{routeName(l.routeId)}{#if l.leg}<div class="caption">leg {l.leg}</div>{/if}</td>
-          <td>{l.item || l.kind}{#if l.item}<div class="caption">{l.kind}</div>{/if}</td>
-          <td class="small">{l.docRef || '—'}</td>
-          <td class="num nowrap">{l.currency} {fmtNum(l.amount, 2)}</td>
-          <td class="num">{fmtNum(l.usd, 2)}</td>
-        </tr>
-      {:else}{#if trips}<tr><td colspan="8">{@render empty(true)}</td></tr>{/if}{/each}
-    </tbody>
-  </table>
-</div>
+{#snippet emptyTable()}{@render empty(true)}{/snippet}
+{#snippet loadedCell(l: Line)}{l.at ? fmtDate(l.at) : '-'}{/snippet}
+{#snippet shipCell(l: Line)}<button type="button" class="linkbtn mono nowrap" onclick={(e) => { e.stopPropagation(); onopen(l.trip.shipment.id); }}>{l.trip.shipment.ref}</button><div class="caption">{companyLabel(l.trip.shipment.entityId)}</div>{/snippet}
+{#snippet truckCell(l: Line)}{truckReg(l.trip.shipment.legs[0]?.truckId)}<div class="caption">{providerName(l.providerId)}</div>{/snippet}
+{#snippet routeCell(l: Line)}{routeName(l.routeId)}{#if l.leg}<div class="caption">leg {l.leg}</div>{/if}{/snippet}
+{#snippet kindCell(l: Line)}{l.item || l.kind}{#if l.item}<div class="caption">{l.kind}</div>{/if}{/snippet}
+{#snippet phoneCard(l: Line)}
+  <span class="row between"><strong>{l.item || l.kind}{#if l.item}<div class="caption">{l.kind}</div>{/if}</strong><strong class="num">{l.currency} {fmtNum(l.amount, 2)}</strong></span>
+  <span class="caption"><span class="mono">{l.trip.shipment.ref}</span> · {truckReg(l.trip.shipment.legs[0]?.truckId)} · {providerName(l.providerId)}</span>
+  <span class="caption">{routeName(l.routeId)}{l.leg ? ` · leg ${l.leg}` : ''} · {l.at ? fmtDate(l.at) : '-'}{l.docRef ? ` · ${l.docRef}` : ''}</span>
+{/snippet}
 
-<ul class="cards narrow" aria-label="Trip expenses">
-  {#each shown.slice(0, 500) as l (l.id)}
-    <li><button type="button" class="card rowcard" onclick={() => onopen(l.trip.shipment.id)}>
-      <span class="row between"><strong>{l.item || l.kind}{#if l.item}<div class="caption">{l.kind}</div>{/if}</strong><strong class="num">{l.currency} {fmtNum(l.amount, 2)}</strong></span>
-      <span class="caption"><span class="mono">{l.trip.shipment.ref}</span> · {truckReg(l.trip.shipment.legs[0]?.truckId)} · {providerName(l.providerId)}</span>
-      <span class="caption">{routeName(l.routeId)}{l.leg ? ` · leg ${l.leg}` : ''} · {l.at ? fmtDate(l.at) : '—'}{l.docRef ? ` · ${l.docRef}` : ''}</span>
-    </button></li>
-  {:else}{#if trips}<li>{@render empty(false)}</li>{/if}{/each}
-</ul>
+<DataTable id="trip-expenses" label="Trip expenses" noun="expenses" rows={trips ? shown : null} {columns} rowKey={(l) => l.id} onrowclick={(l) => onopen(l.trip.shipment.id)}
+  empty={emptyTable} card={phoneCard} maxHeight="70vh" filename="trip-expenses" />
 
 <style>
   .nowrap { white-space: nowrap; }
   .linkbtn { border: 0; background: none; padding: 0; color: var(--link); font: inherit; cursor: pointer; }
   .linkbtn:hover { text-decoration: underline; }
-  .cards { list-style: none; margin: 0; padding: 0; display: none; flex-direction: column; gap: var(--space-2); }
-  .rowcard { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; padding: var(--space-3) var(--space-4); text-align: left; font: inherit; color: inherit; cursor: pointer; }
-  @media (max-width: 760px) { .wide { display: none; } .cards { display: flex; } }
 </style>

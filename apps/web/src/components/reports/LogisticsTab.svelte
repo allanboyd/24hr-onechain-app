@@ -5,11 +5,20 @@
   import { watch } from '../../lib/load.svelte';
   import ErrorState from '../ErrorState.svelte';
   import { pct, points } from './fmt';
+  import DataTable from '../page/DataTable.svelte';
+  import type { Column } from '../page/datatable';
   let { filter }: { filter: ReportFilter } = $props();
   let r = $state<LogisticsReport | null>(null);
   const w = watch(async () => { r = await reports.logistics(filter); }, () => JSON.stringify(filter));
   const days = (n: number) => `${n.toFixed(1)} d`;
   const hours = (n: number) => `${Math.round(n)} h`;
+  type Driver = LogisticsReport['drivers'][number];
+  const driverCols: Column<Driver>[] = [
+    { key: 'name', label: 'Driver', value: (d) => d.name },
+    { key: 'trips', label: 'Trips', align: 'right', value: (d) => d.trips },
+    { key: 'onTime', label: 'On time', align: 'right', value: (d) => pct(d.onTimePct), sortValue: (d) => d.onTimePct },
+    { key: 'lost', label: 'Cases short or damaged', align: 'right', value: (d) => d.lostCases },
+  ];
 </script>
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
@@ -39,10 +48,7 @@
       <BarChart label="Truck utilisation" horizontal categories={r.trucks.map((t) => `${t.reg} · ${t.provider}`)} series={[{ name: 'Days on the road', values: r.trucks.map((t) => t.daysOnRoad), slot: 5 }]} format={(n) => `${n.toFixed(0)} d`} />
     </ChartCard>
     <ChartCard span={2} title="Drivers" filename="drivers" rows={() => [['Driver', 'Trips', 'On time', 'Cases lost (short + damaged)'], ...r!.drivers.map((d) => [d.name, d.trips, pct(d.onTimePct), d.lostCases])]}>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Driver</th><th class="num">Trips</th><th class="num">On time</th><th class="num">Cases short or damaged</th></tr></thead>
-        <tbody>{#each r.drivers as d}<tr><td>{d.name}</td><td class="num">{d.trips}</td><td class="num">{pct(d.onTimePct)}</td><td class="num">{d.lostCases}</td></tr>{:else}<tr><td colspan="4" class="empty">No deliveries in this period.</td></tr>{/each}</tbody>
-      </table></div>
+      <DataTable plain label="Drivers" rows={r.drivers} columns={driverCols} rowKey={(d) => d.driverId} emptyTitle="No deliveries in this period." />
     </ChartCard>
   </div>
 {/if}

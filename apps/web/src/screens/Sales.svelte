@@ -157,6 +157,24 @@
   $effect(() => { if (kind === 'Cash') paid = saleTotal; });
   // V3-12 step 2: Record payment on a sale that still owes money (paid amount and status follow; Cash counts it on its date)
   const METHODS: ClientPaymentMethod[] = ['Cash', 'Mobile money', 'Bank'];
+  // V3-43: the payment history and the new sale lines on DataTable (plain)
+  const payCols: Column<ClientPayment>[] = [
+    { key: 'at', label: 'Paid before', sortValue: (x) => ts(x.at), value: (x) => fmtDateTime(x.at), class: 'small' },
+    { key: 'how', label: 'How', value: (x) => [x.method ?? '-', x.reference].filter(Boolean).join(' · '), class: 'small' },
+    { key: 'usd', label: 'USD', align: 'right', sortValue: (x) => x.amount, value: (x) => fmtNum(x.amount, 2), class: 'small' },
+  ];
+  type Line = (typeof lines)[number];
+  const lineIds = new WeakMap<Line, string>();
+  let lineN = 0;
+  const lineKey = (l: Line) => { let k = lineIds.get(l); if (!k) lineIds.set(l, (k = String(++lineN))); return k; };
+  const lineCols: Column<Line>[] = [
+    { key: 'product', label: 'Brand · Package', sortable: false, cell: lineProduct },
+    { key: 'avail', label: 'Available', align: 'right', sortable: false, cell: lineAvail },
+    { key: 'qty', label: 'Qty', align: 'right', sortable: false, cell: lineQty },
+    { key: 'price', label: 'Price', align: 'right', sortable: false, cell: linePrice },
+    { key: 'amount', label: 'Amount', align: 'right', sortable: false, value: (l) => fmtNum(amount(l.qty || 0, l.price || 0), 2), total: () => fmtNum(saleTotal, 2) },
+    { key: 'remove', label: '', sortable: false, cell: lineRemove },
+  ];
   const balanceOf = (s: Sale) => Math.max(0, Math.round((total(s) - s.paid) * 100) / 100);
   const canPay = (s: Sale) => open(s) && user.roles.some((r) => r === 'director' || r === 'accounts' || r === 'sales' || r === 'admin' || (r === 'receiver' && user.warehouseIds.includes(s.warehouseId)));
   let payDialog = $state<HTMLDialogElement>();
@@ -236,6 +254,12 @@
 {#snippet statusCell(s: Sale)}<Badge status={s.status} />{/snippet}
 {#snippet payCell(s: Sale)}{#if canPay(s)}<button class="btn btn-ghost btn-sm nowrap" onclick={(e) => { e.stopPropagation(); openPay(s); }} aria-label="Record payment for {s.ref}">Record payment</button>{/if}{/snippet}
 
+{#snippet lineProduct(l: Line)}<select class="select" style="min-width:180px" aria-label="Brand · Package" bind:value={l.productId} onchange={() => (l.price = sellPrice(l.productId))}>{#each inStock as x}<option value={x.productId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select>{/snippet}
+{#snippet lineAvail(l: Line)}<span class:muted={l.qty <= avail(l.productId)} class:accent-text={l.qty > avail(l.productId)}>{fmtNum(avail(l.productId))}</span>{/snippet}
+{#snippet lineQty(l: Line)}<input class="input num" type="number" min="0" step="1" bind:value={l.qty} style="width:80px" aria-label="Qty" aria-invalid={l.qty > avail(l.productId)} />{/snippet}
+{#snippet linePrice(l: Line)}<input class="input num" type="number" step="0.01" bind:value={l.price} style="width:84px" aria-label="Price" disabled={!fullAccess(user.roles)} />{/snippet}
+{#snippet lineRemove(l: Line)}<button type="button" class="btn btn-ghost btn-sm" onclick={() => lines.splice(lines.indexOf(l), 1)} aria-label="Remove"><Trash size={16} /></button>{/snippet}
+
 <dialog class="sheet" bind:this={payDialog} style="width:min(520px,calc(100vw - 32px))" aria-labelledby="pay-h">
   {#if paying}
   <form class="body stack" onsubmit={savePay}>
@@ -248,8 +272,7 @@
       <label class="field"><span>Reference</span><input class="input" bind:value={pf.reference} placeholder="Receipt, transaction or slip number" autocomplete="off" /></label>
     </div>
     {#if payHist.length}
-      <div class="table-wrap"><table class="table small"><thead><tr><th>Paid before</th><th>How</th><th class="num">USD</th></tr></thead>
-        <tbody>{#each payHist as x (x.id)}<tr><td>{fmtDateTime(x.at)}</td><td>{x.method ?? '-'}{#if x.reference} · {x.reference}{/if}</td><td class="num">{fmtNum(x.amount, 2)}</td></tr>{/each}</tbody></table></div>
+      <DataTable plain label="Payments before" rows={payHist} columns={payCols} rowKey={(x) => x.id} />
     {/if}
     {#if payError}<div class="error" role="alert">{payError}</div>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => payDialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Record payment</button></div>
@@ -267,22 +290,7 @@
       <label class="field"><span>Type</span><select class="select" bind:value={kind}><option>Cash</option><option>Credit</option></select></label>
     </div>
     <datalist id="clients">{#each pickable as c (c.id)}<option value={c.name}></option>{/each}</datalist>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Brand · Package</th><th class="num">Available</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th></th></tr></thead>
-      <tbody>
-        {#each lines as l, i}
-          <tr>
-            <td style="min-width:240px"><select class="select" bind:value={l.productId} onchange={() => (l.price = sellPrice(l.productId))}>{#each inStock as x}<option value={x.productId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select></td>
-            <td class="num" class:muted={l.qty <= avail(l.productId)} class:accent-text={l.qty > avail(l.productId)}>{fmtNum(avail(l.productId))}</td>
-            <td class="num"><input class="input num" type="number" min="0" step="1" bind:value={l.qty} style="width:90px" aria-invalid={l.qty > avail(l.productId)} /></td>
-            <td class="num"><input class="input num" type="number" step="0.01" bind:value={l.price} style="width:90px" disabled={!fullAccess(user.roles)} /></td>
-            <td class="num">{fmtNum(amount(l.qty || 0, l.price || 0), 2)}</td>
-            <td><button type="button" class="btn btn-ghost btn-sm" onclick={() => lines.splice(i, 1)} aria-label="Remove"><Trash size={16} /></button></td>
-          </tr>
-        {/each}
-        <tr class="grand"><td colspan="4">Total (USD)</td><td class="num">{fmtNum(saleTotal, 2)}</td><td></td></tr>
-      </tbody>
-    </table></div>
+    <DataTable plain label="Sale lines" rows={lines} columns={lineCols} rowKey={lineKey} totalLabel="Total (USD)" />
     <div class="row between">
       <button type="button" class="btn btn-ghost btn-sm" onclick={addLine} disabled={!inStock.length}><Plus size={16} />Add line</button>
       <div class="row">

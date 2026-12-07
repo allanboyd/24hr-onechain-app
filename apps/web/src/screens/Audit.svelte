@@ -43,6 +43,12 @@
   const pages = $derived(data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1);
 
   // before → after: the keys that changed
+  type Diff = { key: string; before: string; after: string };
+  const diffCols: Column<Diff>[] = [
+    { key: 'key', label: 'Field', value: (x) => x.key, cell: fieldCell },
+    { key: 'before', label: 'Before', value: (x) => x.before, cell: beforeCell, sortable: false },
+    { key: 'after', label: 'After', value: (x) => x.after, cell: afterCell, sortable: false },
+  ];
   function diff(a: AuditEntry): { key: string; before: string; after: string }[] {
     const b = (a.before ?? {}) as Record<string, unknown>, c = (a.after ?? {}) as Record<string, unknown>;
     if (typeof b !== 'object' || typeof c !== 'object') return [{ key: 'value', before: JSON.stringify(a.before ?? null), after: JSON.stringify(a.after ?? null) }];
@@ -86,15 +92,19 @@
 {#snippet resultCell(a: AuditEntry)}<span class="status" class:bad={a.status >= 400}>{a.status >= 400 ? `Refused ${a.status}` : 'OK'}</span>{/snippet}
 {#snippet changeCell(a: AuditEntry)}{#if hasChange(a)}<button class="btn btn-ghost btn-sm nowrap" onclick={(e) => { e.stopPropagation(); show(a); }}>Before → after</button>{/if}{/snippet}
 
+{#snippet fieldCell(x: Diff)}<span class="mono small">{x.key}</span>{/snippet}
+{#snippet beforeCell(x: Diff)}<span class="small old wrap">{x.before}</span>{/snippet}
+{#snippet afterCell(x: Diff)}<span class="small new wrap">{x.after}</span>{/snippet}
+
 <dialog class="sheet" bind:this={dlg} style="width:min(720px,calc(100vw - 32px))" aria-labelledby="au-h">
   {#if open}
     <div class="body stack">
       <h3 id="au-h">{open.summary ?? `${verb(open.method)} · ${open.path}`}</h3>
       <p class="caption">{open.userName ?? open.userId ?? 'system'} · {open.channel} · {fmtDateTime(open.at)} · <span class="mono">{open.method} {open.path}</span>{#if open.recordType} · {open.recordType} <span class="mono">{open.recordId ?? ''}</span>{/if}</p>
       {#if hasChange(open)}
-        <table class="diff"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
-          <tbody>{#each diff(open) as d}<tr><td class="mono small">{d.key}</td><td class="small old">{d.before}</td><td class="small new">{d.after}</td></tr>{:else}<tr><td colspan="3" class="caption">No field changed.</td></tr>{/each}</tbody>
-        </table>
+        <DataTable plain label="Changed fields" rows={diff(open)} columns={diffCols} rowKey={(x) => x.key}>
+          {#snippet empty()}<p class="caption">No field changed.</p>{/snippet}
+        </DataTable>
       {:else}<p class="caption">This action has no record values to compare.</p>{/if}
       <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => dlg?.close()}>Close</button></div>
     </div>
@@ -115,8 +125,7 @@
   .status { font-weight: 600; color: var(--success); }
   .status.bad { color: var(--danger); }
   .tb { gap: 2px; }
-  .diff { border-collapse: collapse; width: 100%; }
-  .diff th, .diff td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+  .wrap { display: block; overflow-wrap: anywhere; }
   .old { color: var(--danger); text-decoration: line-through; }
   .new { color: var(--success); }
   .pager { justify-content: center; gap: var(--space-3); margin-top: var(--space-3); }
