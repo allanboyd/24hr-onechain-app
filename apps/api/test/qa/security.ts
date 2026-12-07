@@ -169,7 +169,8 @@ export async function securitySuite(env: Env) {
       view: (w) => (w === 'drv1' || w === 'drv2' ? { method: 'GET', path: '/field/driver' } : feat('fleet')), write: (w) => ({ method: 'POST', path: `/legs/${ownLeg(w).id}/issues`, body: { reason: '' } }), other: (w) => ({ method: 'POST', path: `/legs/${otherLeg(w).id}/issues`, body: { reason: '' } }) },
     { feature: 'Truck expenses', levels: L('F', '-', 'F', '-', '-', '-', '-', '-'),
       view: () => ({ method: 'GET', path: '/finance/trips' }), write: () => ({ method: 'POST', path: '/finance/costs', body: { shipmentId: kda.id, kind: 'Other', amount: -1, currency: 'USD' } }) },
-    { feature: 'Delivery acknowledgement', levels: L('V', 'V', '-', '-', '-', 'O', 'O', '-'),
+    // V3-46 (RC-1): directors (and the administrator) receive goods on the web at any warehouse
+    { feature: 'Delivery acknowledgement', levels: L('F', 'V', '-', '-', '-', 'O', 'O', '-'),
       view: (w) => ({ method: 'GET', path: `/shipments/${w === 'yonas' ? jubaAcked.id : acked.id}/acks` }),
       write: (w) => ({ method: 'POST', path: `/legs/${w === 'yonas' ? ubaLeg.id : kdaLeg.id}/acknowledgement`, body: { receiverName: '', lines: [] } }),
       other: (w) => ({ method: 'POST', path: `/legs/${w === 'yonas' ? kdaLeg.id : ubaLeg.id}/acknowledgement`, body: { receiverName: '', lines: [] } }) },

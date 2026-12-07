@@ -67,7 +67,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-42 | Role Homes for the truck follow-up officer, warehouse managers and loaders; Reports drop-down filters; 5,000 cases per truck by default (asked directly 5 Dec) ([plan](plans/V3-42.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-42-role-homes` | V3-41 | set in the plan | 5274 |
 | V3-43 | One table component: every table on DataTable (plain mode for small tables), white headers with darker bold titles (asked directly 6 and 7 Dec) ([plan](plans/V3-43.md)) | 👀 review (local, port 5276) | claude | `v3/V3-43-po-th` | V3-42 | set in the plan | 5276 |
 | V3-44 | Truck desk clean, transport costs only in the Truck desk (asked directly 7 Dec) ([plan](plans/V3-44.md)) | 👀 review (local) | claude | `v3/V3-44-truck-desk` | V3-43 | set in the plan | 5277 |
-| V3-46 | Receive on a computer, who hears about shortages, low stock warnings, part loads followed up, loaded amounts, queue only free trucks, order creator, full trucks with a minimum and maximum per truck (asked directly 7 Dec) ([plan](plans/V3-46.md)) | 🔄 in progress | claude | `v3/V3-46-receiving-fill` | V3-44 | set in the plan | 5290 |
+| V3-46 | Receive on a computer, who hears about shortages, low stock warnings, part loads followed up, loaded amounts, queue only free trucks, order creator, full trucks with a minimum and maximum per truck (asked directly 7 Dec) ([plan](plans/V3-46.md)) | 👀 review | claude | `v3/V3-46-receiving-fill` | V3-44 | set in the plan | 5290 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -109,6 +109,8 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 - **BUG-14** · Record loading keeps only the names of the supplier documents, the files are not uploaded (`trucks/RecordLoading.svelte` docs). Found by claude (V3-37).
 - **BUG-15** · `tests/design-v3/tables-trucks.mjs`: 2 checks still expect four parts in the Truck desk menu (Providers left in V3-19). Fails on unchanged design-v3. Found by claude (V3-39).
 - **BUG-16** · ✅ fixed in V3-40: Reports Overview and Performance showed profit before other costs (Home and the waterfall after); `dashboards.test.ts` failed from 1 Dec on.
+- **BUG-17** · QA suites `sync` (`qa/sync.ts:21`) and `rules` (`qa/rules.ts:160`) stop like BUG-10: the demo driver's trip has no next checkpoint. Fails the same on unchanged design-v3 (checked 7 Dec). Found by claude (V3-46).
+- **BUG-18** · Master data → Trucks (demo build): after Edit → Save, the row keeps the old values (capacity too) until the page is opened again; the saved values are used (loading sees them). Found by claude (V3-46).
 - **BUG-13** · Summary strips show an em dash for an empty figure (`SummaryStrip.svelte` fmt), the rule is `-`. Found by claude (V3-35).
 
 ## Requests
@@ -255,3 +257,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 5 Dec 2026 | claude | V3-41 merged into design-v3 and deployed (asked by the human); next: the order page as a report. |
 | 6 Dec 2026 | claude | V3-42 merged into design-v3 and deployed (asked by the human). |
 | 7 Dec 2026 | claude | V3-46 started (approved directly by the human): receiving on the web, discrepancy and low-stock notices, part loads, full-truck minimum and maximum. |
+| 7 Dec 2026 | claude | V3-46 in review on `v3/V3-46-receiving-fill` (not merged, not pushed): all 8 issues done, checks pass, QA passes except BUG-10/11/17 (same on design-v3). docs/12 §7 "Delivery acknowledgement" for Daniel, Michael should now read F (RC-1); left for the human. |

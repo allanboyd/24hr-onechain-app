@@ -20,7 +20,7 @@
   <button class="low" onclick={onopen} aria-label="Low stock, open the stock list">
     <TriangleAlert size={20} aria-hidden="true" />
     <span class="grow"><strong>Low stock: {low.length} {low.length === 1 ? 'product' : 'products'}</strong>
-      <span class="sub">{low.slice(0, 3).map((x) => `${name(x.r.productId)} ${lowLabel(x.l)}`).join(' · ')}{low.length > 3 ? ` · ${low.length - 3} more` : ''}</span></span>
+      <span class="sub">{low.slice(0, 3).map((x) => `${name(x.r.productId)}: ${lowLabel(x.l)}`).join('; ')}{low.length > 3 ? `; ${low.length - 3} more` : ''}</span></span>
     <ChevronRight size={18} aria-hidden="true" />
   </button>
 {/if}
