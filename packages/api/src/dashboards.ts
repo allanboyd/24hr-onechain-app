@@ -1785,3 +1785,44 @@ export function adminToday(x: AdminInput): AdminToday {
     coverage, master,
   };
 }
+
+/** V3-45: a change in the audit log in plain words, for rows the server saved without a summary: from the method and the
+ *  path, never the raw path or a record id; the feature name when the path is not known. */
+const AUDIT_ACTIONS: [RegExp, string][] = [
+  [/^POST pos\/[^/]+\/(send|sent)$/, 'Order sent to the supplier'], [/^POST pos\/[^/]+\/confirm$/, 'Order confirmed'],
+  [/^POST pos\/[^/]+\/decision$/, 'Order approved or declined'], [/^POST pos\/[^/]+\/delete$/, 'Order deleted'],
+  [/^POST pos\/[^/]+\/load-early$/, 'Order allowed to load early'], [/^POST pos\/[^/]+\/supplier-money$/, 'Supplier money recorded on an order'],
+  [/^POST pos$/, 'Order created'], [/^(PATCH|PUT) pos\/[^/]+$/, 'Order updated'],
+  [/^POST loadings\/[^/]+\/confirm$/, 'Loading confirmed'], [/^POST [^/]+\/[^/]+\/load$/, 'Truck loaded'],
+  [/^POST loading-points\/[^/]+\/waiting$/, 'Truck added to a loading queue'], [/^DELETE waiting\/[^/]+$/, 'Truck taken off a loading queue'],
+  [/^POST loading-points\/[^/]+\/market-trucks$/, 'Market truck added'],
+  [/^POST legs\/[^/]+\/acknowledgement$/, 'Delivery acknowledged'], [/^POST legs\/[^/]+\/dispatch$/, 'Truck dispatched'],
+  [/^POST legs\/[^/]+\/issues\/[^/]+\/fix$/, 'Truck issue fixed'], [/^POST legs\/[^/]+\/issues$/, 'Truck issue reported'],
+  [/^POST legs\/[^/]+\/passes\/[^/]+\/undo$/, 'Checkpoint pass undone'], [/^POST legs\/[^/]+\/passes$/, 'Checkpoint passed'],
+  [/^POST legs\/[^/]+\/split$/, 'Trip split'], [/^POST shipments\/[^/]+\/agreed-price$/, 'Agreed transport price recorded'],
+  [/^POST shipments\/[^/]+\/send-on$/, 'Goods sent on'], [/^POST shipments\/[^/]+\/legs$/, 'Trip leg added'],
+  [/^POST payments\/[^/]+\/approve$/, 'Payment approved'], [/^POST payments\/[^/]+\/cleared$/, 'Payment cleared'], [/^POST payments$/, 'Payment recorded'],
+  [/^POST costs$/, 'Truck cost recorded'], [/^POST sales\/[^/]+\/payments$/, 'Client payment recorded'], [/^POST sales$/, 'Sale recorded'],
+  [/^POST selling-prices$/, 'Selling price set'], [/^POST stock-adjustments$/, 'Stock adjusted'], [/^POST cash\/transfers$/, 'Cash transfer recorded'],
+  [/^POST supplier-entries\/[^/]+\/decision$/, 'Supplier entry approved or declined'],
+  [/^POST (users\/)?[^/]+\/secret$/, 'Password or PIN changed'], [/^POST me\/secret$/, 'Own password or PIN changed'], [/^PATCH me$/, 'Own profile updated'],
+  [/^POST devices\/[^/]+\/revoke$/, 'Device signed out'], [/^POST [^/]+\/[^/]+\/cancel$/, 'Cancelled'], [/^POST [^/]+\/[^/]+\/copy$/, 'Copied'],
+  [/^POST masterdata\/drivers\/[^/]+\/papers$/, 'Driver papers added'], [/^DELETE masterdata\/driver-papers\/[^/]+$/, 'Driver papers removed'],
+];
+const AUDIT_THING: Record<string, string> = {
+  users: 'User', 'period-plans': 'Period plan', reexports: 'Goods transfer', expenses: 'Warehouse expense', clients: 'Client', 'bank-accounts': 'Bank account',
+  drivers: 'Driver', entities: 'Company', products: 'Product', providers: 'Transport provider', 'receiving-companies': 'Receiving company',
+  routes: 'Route', suppliers: 'Supplier', trucks: 'Truck', warehouses: 'Warehouse', settings: 'Settings', shipments: 'Shipment', loadings: 'Loading', pos: 'Order',
+};
+export function auditText(x: { method: string; path: string; feature?: string | null }): string {
+  const path = x.path.split('?')[0].replace(/^\/?(v1\/)?/, '').replace(/^(finance|warehouse|reports)\//, '').replace(/\/$/, '');
+  const key = `${x.method.toUpperCase()} ${path}`;
+  const hit = AUDIT_ACTIONS.find(([re]) => re.test(key));
+  if (hit) return hit[1];
+  const segs = path.split('/').filter((s) => s !== 'masterdata');
+  const thing = AUDIT_THING[segs[0] ?? ''];
+  const verb = ({ POST: segs.length > 1 ? 'updated' : 'added', PATCH: 'updated', PUT: 'updated', DELETE: 'deleted' } as Record<string, string>)[x.method.toUpperCase()] ?? 'changed';
+  if (thing) return `${thing} ${verb}`;
+  const f = (x.feature ?? '').replace(/[-_]/g, ' ').trim();
+  return f ? `${f[0].toUpperCase()}${f.slice(1)} changed` : 'Change saved';
+}

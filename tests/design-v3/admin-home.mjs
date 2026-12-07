@@ -57,9 +57,15 @@ for (const u of users.split(',')) {
     ok(!(await p.locator('.fbar, .filters, [aria-label="Filters"]').count()), 'admin: no filter bar');
     const body = await p.locator('main').innerText();
     ok(!body.includes('—'), 'admin: no em dash on the page');
+    ok(!/\b(GET|POST|PATCH|PUT|DELETE) \/|\/v1\//.test(body), 'admin: changes in plain words, no raw request path');
+    const roleLabels = await texts(p, '.bars .rl');
+    ok(roleLabels.every((t) => !t.endsWith('…')) && await p.locator('.bars .rl').evaluateAll((xs) => xs.every((x) => x.scrollWidth <= x.clientWidth + 1)), 'admin: role names shown in full', roleLabels);
     await shot(p, 'admin-1440-light');
     await theme(p, 'dark'); await shot(p, 'admin-1440-dark');
     await theme(p, 'light'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(900);
+    const top = async (t) => p.locator(`.tc h3:text-is("${t}")`).first().evaluate((x) => x.getBoundingClientRect().top + scrollY);
+    const [st, act, ppl] = [await p.locator('.stat').last().evaluate((x) => x.getBoundingClientRect().bottom + scrollY), await top('To act on'), await top('People and access')];
+    ok(st < act && act < ppl, 'admin 390: To act on comes right after the stat cards, before People and access', { st, act, ppl });
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'admin 390: no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth));
     await shot(p, 'admin-390-light');
     await theme(p, 'dark'); await shot(p, 'admin-390-dark');

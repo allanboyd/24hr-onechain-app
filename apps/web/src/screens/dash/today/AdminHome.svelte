@@ -4,7 +4,7 @@
   // endpoints the server already has (users, reference data, audit, alerts, data completeness); the figures come from the
   // tested rule `adminToday` (@btw/api/dashboards).
   import { audit, dashboards, ref, users, type AuditPage, type DashFilter, type DashResult, type User, type UserAdmin } from '@btw/api';
-  import { adminToday, type AdminGap, type DashAlert } from '@btw/api/dashboards';
+  import { adminToday, auditText, type AdminGap, type DashAlert } from '@btw/api/dashboards';
   import { integrations, type IntegrationStatus } from '../../../lib/admin';
   import { watch } from '../../../lib/load.svelte';
   import { canOpen } from '../../../routes';
@@ -111,13 +111,13 @@
 {:else}
   <div class="hb-band" class:hb-busy={w.loading}>
     <div class="hb-side">
-      <h3 class="hb-h">Your platform</h3>
-      <div class="hb-stats">
+      <h3 class="hb-h first">Your platform</h3>
+      <div class="hb-stats first">
         <StatCard href="#/users" tone="success" icon={UserCheck} label="Signed in this week" value={count(a.users.recent)} unit={per(a.users.recent, 'person', 'people')} sub={`${count(a.users.active)} active ${per(a.users.active, 'account', 'accounts')}`} />
         <StatCard href="#/users" tone={a.users.chase.length ? 'warning' : 'success'} icon={UserX} label="Not signing in" value={count(a.users.chase.length)} unit={per(a.users.chase.length, 'person', 'people')} sub={a.users.never ? `${count(a.users.never)} never signed in` : 'None over 30 days'} />
         <StatCard href="#/notifications" tone={high.length ? 'danger' : 'success'} icon={Bell} label="Open alerts" value={count(al.length)} sub={high.length ? `${count(high.length)} high priority` : 'None high priority'} />
       </div>
-      <div class="hb-stats">
+      <div class="hb-stats first">
         <StatCard href={worst?.href ?? '#/notifications'} tone={dc?.score == null || dc.score >= 0.9 ? 'success' : 'warning'} icon={ListChecks} label="Records complete" value={dc?.score == null ? '-' : `${Math.round(dc.score * 100)}%`} sub={dc?.gaps ? `${count(dc.gaps)} ${per(dc.gaps, 'gap', 'gaps')} to close` : 'Nothing missing'} />
         <StatCard href="#/audit" tone="info" icon={History} label="Changes today" value={count(changesToday)} sub={page ? `${count(page.total)} in 30 days` : 'Audit log not available'} />
         <StatCard href="#/users" tone={placeNames.length || roleGap.count ? 'danger' : 'success'} icon={MapPinOff} label="Places with nobody" value={count(placeNames.length)} sub={roleGap.count ? `${roleGap.count} ${per(roleGap.count, 'role', 'roles')} with nobody` : 'Every role has someone'} />
@@ -153,7 +153,8 @@
     </div>
 
     <div class="hb-right">
-      <TodayCard title="To act on" tone="attention" caption="Yours to clear" rows={decRows} filename="admin-actions"><DecisionList items={decisions} /></TodayCard>
+      <!-- on phones the actions come right after the stat cards -->
+      <div class="act"><TodayCard title="To act on" tone="attention" caption="Yours to clear" rows={decRows} filename="admin-actions"><DecisionList items={decisions} /></TodayCard></div>
       <TodayCard title="System" caption="Services the platform runs on" drill={canOpen('/integrations', user) ? { label: 'Open integrations', href: '#/integrations' } : undefined}>
         <ul class="svc">
           <li><span>API</span><StatusBadge status={w.error ? 'bad' : 'good'} label={w.error ? 'Not answering' : apiMs == null ? 'Answering' : `Answered in ${apiMs} ms`} /></li>
@@ -161,10 +162,10 @@
         </ul>
         {#if !services}<p class="note">This server does not share the status of text messages, email and push.</p>{/if}
       </TodayCard>
-      <TodayCard title="Activity" caption="Changes in the last 30 days" drill={canOpen('/audit', user) ? { label: 'Open the audit log', href: '#/audit' } : undefined} empty={!page} emptyText="The audit log is not available" rows={() => [['Time', 'User', 'Change'], ...(page?.rows ?? []).map((x) => [x.at, x.userName ?? x.userId ?? 'system', x.summary ?? `${x.method} ${x.path}`])]} filename="latest-changes" updatedAt={page?.rows[0]?.at ?? null}>
+      <TodayCard title="Activity" caption="Changes in the last 30 days" drill={canOpen('/audit', user) ? { label: 'Open the audit log', href: '#/audit' } : undefined} empty={!page} emptyText="The audit log is not available" rows={() => [['Time', 'User', 'Change'], ...(page?.rows ?? []).map((x) => [x.at, x.userName ?? x.userId ?? 'system', x.summary || auditText(x)])]} filename="latest-changes" updatedAt={page?.rows[0]?.at ?? null}>
         {#if page}
           <div class="spark"><TrendLine values={spark} width={220} height={40} label="Changes per day, last 30 days" /><span class="dt">{count(page.total)} changes</span></div>
-          <ul class="people">{#each page.rows as x (x.id)}<li><b>{x.userName ?? x.userId ?? 'system'}</b><span>{dayTime(x.at)} · {x.summary ?? `${x.method} ${x.path}`}</span></li>{:else}<li><span>No change in 30 days</span></li>{/each}</ul>
+          <ul class="people">{#each page.rows as x (x.id)}<li><b>{x.userName ?? x.userId ?? 'system'}</b><span>{dayTime(x.at)} · {x.summary || auditText(x)}</span></li>{:else}<li><span>No change in 30 days</span></li>{/each}</ul>
         {/if}
       </TodayCard>
       {#if shortcuts.length}
@@ -186,7 +187,7 @@
   .pa > div > .sub:not(:first-child) { margin-top: var(--space-4); }
   ul { list-style: none; margin: 0; padding: 0; }
   .bars li { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 2.5em; align-items: center; gap: var(--space-2); padding: 4px 0; font-size: 13px; }
-  .bars .rl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars .rl { overflow-wrap: anywhere; line-height: 1.25; }
   .bars .bar { height: 8px; border-radius: var(--radius-sm); background: var(--surface-sunken); overflow: hidden; }
   .bars .bar i { display: block; height: 100%; border-radius: var(--radius-sm); background: var(--info); }
   .bars b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -208,4 +209,11 @@
   .sc a:hover span { text-decoration: underline; }
   .sc a :global(svg) { color: var(--text-muted); }
   @media (max-width: 700px) { .pa { grid-template-columns: 1fr; } }
+  /* phones and narrow windows: one column, the stat cards, then To act on, then the rest */
+  @media (max-width: 900px) {
+    .hb-band { display: flex; flex-direction: column; }
+    .hb-side, .hb-right { display: contents; }
+    .hb-side > :global(*), .hb-right > :global(*) { order: 2; }
+    .hb-side > .first { order: 0; } .hb-right > .act { order: 1; }
+  }
 </style>

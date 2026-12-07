@@ -1,6 +1,6 @@
 // docs/15 — P1 dashboards: catalogue and home screens per person (§10), scoping (each person sees only their records; no money
 // for loaders and receivers), filters, empty states (null, never fake zeros), freshness, and every builder over the mock data.
-import { DASHBOARDS, HOME, homeFor, adminToday, ADMIN_KEY_ROLES, canSeeDash, dashboardsFor, invalidKeys, narrow, scopeSource, buildDashboards, type DashKey, type DashSource } from '../src/dashboards';
+import { DASHBOARDS, HOME, homeFor, adminToday, auditText, ADMIN_KEY_ROLES, canSeeDash, dashboardsFor, invalidKeys, narrow, scopeSource, buildDashboards, type DashKey, type DashSource } from '../src/dashboards';
 import type { Role, Shipment, UserAdmin } from '../src/types';
 
 let fails = 0;
@@ -335,6 +335,19 @@ await rejects(api.dashboards.get(['mgmt-overview']), /not available|403|forbidde
   ok(g(a.master, 'trucks').names.join() === 'KBA 2' && g(a.master, 'trucks').of === 2 && g(a.master, 'products').count === 1 && g(a.master, 'drivers').names.join() === 'Moses', 'admin home: trucks without a driver, products without a price, drivers without the app', a.master);
   const open = adminToday({ now, users: [U('kab', ['planner'])], warehouses: [], suppliers: [{ id: 's9', name: 'Any' }] as never, trucks: [], drivers: [], products: [], priceList: [] });
   ok(g(open.coverage, 'suppliers').count === 0, 'admin home: a planner with no pair limit covers every supplier', open.coverage);
+}
+{
+  const cases: [string, string, string, string][] = [
+    ['POST', '/v1/pos/po-mxao1arg9db92af3/send', 'pos', 'Order sent to the supplier'],
+    ['PATCH', '/v1/masterdata/trucks/t-123', 'masterdata', 'Truck updated'],
+    ['POST', '/v1/masterdata/products', 'masterdata', 'Product added'],
+    ['POST', '/v1/users/u-9/secret', 'users', 'Password or PIN changed'],
+    ['POST', '/v1/legs/l-1/acknowledgement', 'shipments', 'Delivery acknowledged'],
+    ['POST', '/v1/finance/payments/p-1/approve', 'finance', 'Payment approved'],
+    ['POST', '/v1/something-new/x-1/do', 'quality-checks', 'Quality checks changed'],
+  ];
+  for (const [method, path, feature, want] of cases) ok(auditText({ method, path, feature }) === want, `audit in plain words: ${method} ${path} -> ${want}`, auditText({ method, path, feature }));
+  ok(cases.every(([method, path, feature]) => !/\/|\d/.test(auditText({ method, path, feature }))), 'audit in plain words: never a path or an id');
 }
 console.log(fails ? `\n${fails} dashboard check(s) FAILED` : '\nall dashboard checks passed');
 if (fails) process.exitCode = 1;
