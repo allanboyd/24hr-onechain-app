@@ -20,8 +20,11 @@ const read = (p: string) => readFileSync(path.join(root, p), 'utf8');
 const CASES: [string, string | null][] = [
   ['/inventory', '/stock'], ['/inventory?tab=list&level=Low&wh=w-goma', '/stock?level=Low&wh=w-goma'], ['/inventory?tab=overview', '/stock'],
   ['/warehouse-stock', '/stock'], ['/warehouse-stock?wh=w-juba', '/stock?wh=w-juba'],
-  ['/finance', '/transport-costs?tab=trips'], ['/finance?tab=list&q=SH-1', '/transport-costs?tab=trips&q=SH-1'],
-  ['/transport-fees', '/transport-costs'], ['/transport-fees?q=BTW-SH-2026-0001', '/transport-costs?q=BTW-SH-2026-0001'],
+  ['/finance', '/trucks?tab=costs&by=trips'], ['/finance?tab=list&q=SH-1', '/trucks?tab=costs&by=trips&q=SH-1'],
+  ['/transport-fees', '/trucks?tab=costs'], ['/transport-fees?q=BTW-SH-2026-0001', '/trucks?tab=costs&q=BTW-SH-2026-0001'],
+  // V3-44: transport costs live only on the Truck desk Costs tab; the old tabs map to its lists, the filters are kept
+  ['/transport-costs', '/trucks?tab=costs'], ['/transport-costs?tab=fees', '/trucks?tab=costs&by=fees'], ['/transport-costs?tab=trips', '/trucks?tab=costs&by=trips'],
+  ['/transport-costs?tab=expenses&kind=Storage', '/trucks?tab=costs&by=other&kind=Storage'], ['/transport-costs?q=BTW-SH-1', '/trucks?tab=costs&q=BTW-SH-1'], ['/transport-costs?show=red', '/trucks?tab=costs&show=red'],
   ['/loading', '/trucks?tab=queues'], ['/loading?lp=s-gbi', '/trucks?tab=queues&lp=s-gbi'], ['/loading?tab=overview', '/trucks?tab=queues'],
   ['/tracking', '/shipments?view=map'],
   ['/analytics', '/dashboards/warehouse'], ['/analytics?tab=list&cls=Slow', '/dashboards/warehouse'],
@@ -33,7 +36,7 @@ const CASES: [string, string | null][] = [
   ['/sales?tab=list&status=Unpaid', '/sales?status=Unpaid'], ['/sales?tab=overview', '/sales'], ['/pos?tab=list&stage=Created', '/pos?stage=Created'],
   ['/period-plans?tab=overview', '/period-plans'], ['/trucks?view=expenses', '/trucks?tab=costs'], ['/trucks?tab=overview', '/trucks'],
   // current routes are left alone
-  ['/', null], ['/stock', null], ['/stock?show=attention', null], ['/trucks?tab=queues&lp=s-gbi', null], ['/transport-costs?tab=fees', null], ['/shipments?show=delayed&view=map', null],
+  ['/', null], ['/stock', null], ['/stock?show=attention', null], ['/trucks?tab=queues&lp=s-gbi', null], ['/trucks?tab=costs&by=trips', null], ['/shipments?show=delayed&view=map', null],
   ['/dashboards/fleet', null], ['/pos/abc', null], ['/overview', null], ['/performance?tab=products', null],
 ];
 for (const [from, to] of CASES) ok(redirectOf(from) === to, `redirect ${from} → ${to ?? '(stays)'}`, redirectOf(from));
@@ -44,7 +47,7 @@ for (const [from] of CASES) { const t = redirectOf(from); if (t) ok(redirectOf(t
 const routes = [...read('apps/web/src/routes.ts').matchAll(/path: '([^']+)'/g)].map((m) => m[1]);
 const isRoute = (h: string) => { const p = h.replace(/^#/, '').split('?')[0].replace(/\$\{[^}]+\}/g, 'x'); return routes.some((r) => new RegExp('^' + r.replace(/:\w+/g, '[^/]+') + '/?$').test(p)); };
 for (const [from] of CASES) { const t = redirectOf(from); if (t) ok(isRoute(t), `target ${t} is a route`); }
-const RETIRED = ['/inventory', '/warehouse-stock', '/finance', '/transport-fees', '/loading', '/tracking', '/analytics', '/reports'];
+const RETIRED = ['/inventory', '/warehouse-stock', '/finance', '/transport-fees', '/transport-costs', '/loading', '/tracking', '/analytics', '/reports'];
 const files = (dir: string): string[] => readdirSync(path.join(root, dir)).flatMap((f) => { const p = path.join(dir, f); return statSync(path.join(root, p)).isDirectory() ? (f === 'node_modules' || f === 'dist' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) ? [p] : []; });
 const shared = [...files('packages/api/src'), ...files('apps/api/src'), ...files('apps/web/src')].filter((f) => !f.endsWith('lib/redirects.ts'));
 let links = 0;
@@ -68,7 +71,7 @@ const hrefsIn = (from: string, to: string) => {
 // V3-17: one sidebar in process order (no Operations / Management switch); every report is on Reports & analytics
 const ops = hrefsIn('export const nav', 'const HIDDEN');
 const mgmt = REPORTS.filter((r) => r.href.startsWith('#/management/')).map((r) => r.href.slice(1));
-const OPS = ['/', '/period-plans', '/pos', '/trucks', '/shipments', '/re-exports', '/transport-costs', '/stock', '/warehouse-expenses', '/sales', '/dashboards', '/master', '/system/alerts'];
+const OPS = ['/', '/period-plans', '/pos', '/trucks', '/shipments', '/re-exports', '/stock', '/warehouse-expenses', '/sales', '/dashboards', '/master', '/system/alerts'];
 ok(JSON.stringify(ops) === JSON.stringify(OPS), `one sidebar in process order (${ops.length})`, ops);
 ok(mgmt.length === 7 && mgmt.every((h) => isRoute(h)), `reports: the 7 Management pages, all routes (${mgmt.length})`, mgmt);
 ok(REPORTS.every((r) => isRoute(r.href)), 'every report is a route');
@@ -94,7 +97,7 @@ ok(reportsFor({ roles: ['director'] } as User, true).some((r) => r.key === 'comp
 const hidden = nav.slice(nav.indexOf('const HIDDEN'), nav.indexOf('const visible'));
 for (const [seg, rule] of [['performance', "'performance'"], ['selling-prices', "'selling-prices'"]])
   ok(hidden.includes(`${seg.includes('-') ? `'${seg}'` : seg}: ${rule}`) && !ops.includes(`/${seg}`) && isRoute(`/${seg}`), `${seg}: off the menu, still a route, access rule kept`);
-ok(/'#\/transport-costs'[^\n]*feature: \['finance', 'transport-fees'\]/.test(nav), 'FX-5: Transport costs is in the menu with its access rule');
+ok(!/'#\/transport-costs'/.test(nav) && /'#\/trucks'[^\n]*feature: TRUCK_DESK_FEATURES/.test(nav) && !routes.includes('/transport-costs'), 'V3-44: no Transport costs menu entry or page; the Truck desk opens for transport money too');
 for (const r of RETIRED.concat(['/integrations'])) ok(![...ops, ...mgmt].includes(r), `sidebar has no ${r}`);
 for (const h of [...ops, ...mgmt]) ok(isRoute(h), `sidebar ${h} is a route`);
 
@@ -111,7 +114,7 @@ ok(DASHBOARDS.filter((d) => d.analysis).every((d) => d.client && d.link && isRou
 
 // ---- the phone maps the new links -----------------------------------------------------------------------------------------
 ok(parse('/trucks?tab=queues&lp=s-gbi').tab === 'queue', 'phone: #/trucks?tab=queues → queue');
-ok(parse('/transport-costs?tab=trips').tab === 'money' && parse('/stock?show=attention').tab === 'stock' && parse('/shipments?view=map').tab === 'trucks', 'phone: transport costs, stock and the map');
+ok(parse('/transport-costs?tab=trips').tab === 'money' && parse('/trucks?tab=costs&by=trips').tab === 'money' && parse('/stock?show=attention').tab === 'stock' && parse('/shipments?view=map').tab === 'trucks', 'phone: transport costs, stock and the map');
 ok(parse('/loading').tab === 'queue' && parse('/finance').tab === 'money' && parse('/warehouse-stock').tab === 'stock', 'phone: old links still land');
 
 console.log(`\n${checks - fails} / ${checks} route checks`);

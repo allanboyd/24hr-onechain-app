@@ -43,7 +43,7 @@
   const columns = $derived<Column<TransportFeeRow>[]>([
     { key: 'ref', label: 'Shipment', sticky: true, value: (r) => r.ref, cell: refCell },
     { key: 'truck', label: 'Truck · provider', value: (r) => `${truckReg(r.truckId)} · ${providerName(r.providerId)}`, cell: truckCell, class: 'small' },
-    { key: 'loaded', label: 'Loaded', sortValue: (r) => ts(r.loadedAt), value: (r) => (r.loadedAt ? fmtDate(r.loadedAt) : null), csv: (r) => r.loadedAt?.slice(0, 10) ?? '', class: 'small nowrap', hideBelow: 900 },
+    { key: 'loaded', label: 'Loaded', sortValue: (r) => ts(r.loadedAt), value: (r) => (r.loadedAt ? fmtDate(r.loadedAt) : null), csv: (r) => r.loadedAt?.slice(0, 10) ?? '', class: 'small nowrap', hideBelow: 1250 },
     { key: 'age', label: 'Age', align: 'right', sortValue: (r) => r.ageDays, csv: (r) => r.ageDays, cell: ageCell, title: `Days since loading (amber after ${amberDays}, red after ${redDays})` },
     { key: 'agreed', label: 'Agreed', align: 'right', sortValue: (r) => r.agreedUsd, csv: agreedText, cell: agreedCell, class: 'nowrap', total: sumBy((r) => r.agreedUsd) },
     { key: 'paid', label: 'Paid (USD)', align: 'right', sortValue: (r) => r.paidUsd, csv: (r) => r.paidUsd, cell: paidCell, total: sumBy((r) => r.paidUsd) },
@@ -51,7 +51,7 @@
     { key: 'status', label: 'Status', value: (r) => r.status, cell: statusCell },
     { key: 'provider', label: 'Provider', value: (r) => providerName(r.providerId), hidden: true, filter: 'select', filterValue: (r) => r.providerId ?? '', filterLabel: (id) => providerName(id) },
     { key: 'refs', label: 'References', value: (r) => r.references.join(' · ') || null, class: 'small refs', hideBelow: 1300 },
-    { key: 'act', label: '', sortable: false, csv: false, hideable: false, cell: actCell },
+    { key: 'act', label: '', sortable: false, csv: false, hideable: false, stickyEnd: true, cell: actCell },
   ]);
 </script>
 
@@ -70,7 +70,7 @@
 {/snippet}
 
 <DataTable id="fees" label="Transport fee per trip" noun="trips" rows={rows ? shown : null} {columns} rowKey={(r) => r.shipmentId} onrowclick={(r) => onopen(r.shipmentId)}
-  maxHeight="70vh" filename="transport-fees-list" empty={emptyTable} card={phoneCard}
+  maxHeight="70vh" empty={emptyTable} card={phoneCard}
   searchable searchPlaceholder="Shipment, truck, provider or reference" bind:search={tq.search.get, tq.search.set} bind:filters={tq.filters.get, tq.filters.set}>
   {#snippet toolbar()}
     <select class="select" aria-label="Status" value={f.values.status} onchange={(e) => f.set('status', e.currentTarget.value)}>
@@ -92,7 +92,7 @@
   {@const fl = flagLabel(r.flag)}
   <span class="row between"><strong>{truckReg(r.truckId)}</strong><StatusBadge status={STATUS_TONE[r.status]} label={r.status} size={12} /></span>
   <span class="caption"><span class="mono">{r.ref}</span> · {companyLabel(r.entityId)} · {providerName(r.providerId)}</span>
-  <span class="row between small"><span class:nr={!r.agreed}>Agreed {agreedText(r)}</span><span>Balance {r.balanceUsd === null ? '—' : `USD ${fmtNum(r.balanceUsd)}`}</span></span>
+  <span class="row between small"><span class:nr={!r.agreed}>Agreed {agreedText(r)}</span><span>Balance {r.balanceUsd === null ? '-' : `USD ${fmtNum(r.balanceUsd)}`}</span></span>
   <span class="row between"><StatusBadge status={fl.s} label={`${r.ageDays} d · ${fl.l}`} size={12} />{#if r.pendingUsd}<span class="caption">USD {fmtNum(r.pendingUsd)} waiting</span>{/if}</span>
   <span class="row acts">{@render acts(r)}</span>
 {/snippet}

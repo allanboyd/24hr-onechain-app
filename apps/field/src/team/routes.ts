@@ -17,7 +17,8 @@ export function parse(path: string): View {
   switch (s[0]) {
     case undefined: return { tab: 'home' };
     // web routes of docs/17 Phase 2: #/trucks?tab=queues = the queues, #/transport-costs = money, #/stock
-    case 'trucks': case 'shipments': case 'tracking': return /[?&]tab=queues/.test(path) ? { tab: 'queue' } : { tab: 'trucks', id: s[1] };
+    // V3-44: transport money lives on the Truck desk Costs tab (#/trucks?tab=costs)
+    case 'trucks': case 'shipments': case 'tracking': return /[?&]tab=queues/.test(path) ? { tab: 'queue' } : s[0] === 'trucks' && /[?&]tab=costs/.test(path) ? { tab: 'money' } : { tab: 'trucks', id: s[1] };
     case 'queue': case 'loading': return { tab: 'queue' };
     case 'load': return { tab: 'load' };
     case 'fleet': return { tab: 'fleet', id: s[1] };

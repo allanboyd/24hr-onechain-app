@@ -1,5 +1,6 @@
 import type { Role, User } from '@btw/api';
 import { canAny, type Feature } from './lib/features';
+import { TRUCK_DESK_FEATURES } from '@btw/api/rules';
 import type { RouteDef } from '@btw/ui';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import ChartPie from '@lucide/svelte/icons/chart-pie';
@@ -9,7 +10,6 @@ import FileText from '@lucide/svelte/icons/file-text';
 import Truck from '@lucide/svelte/icons/truck';
 import Boxes from '@lucide/svelte/icons/boxes';
 import ShoppingCart from '@lucide/svelte/icons/shopping-cart';
-import Wallet from '@lucide/svelte/icons/wallet';
 import Database from '@lucide/svelte/icons/database';
 // import ChartArea from '@lucide/svelte/icons/chart-area';
 import CalendarRange from '@lucide/svelte/icons/calendar-range';
@@ -46,12 +46,12 @@ export const routes: WebRoute[] = [
   { path: '/pos/:id', load: () => import('./screens/POView.svelte'), title: 'Purchase order' },
   { path: '/shipments', load: () => import('./screens/Shipments.svelte'), title: 'Shipments' },
   { path: '/shipments/:id', load: () => import('./screens/ShipmentDetail.svelte'), title: 'Shipment' },
-  // docs/17 Phase 2: Truck desk tabs Board · Queues (was Loading & waiting list) · Providers & trucks · Costs
+  // docs/17 Phase 2: Truck desk tabs Board · Queues (was Loading & waiting list) · Costs. V3-44: Costs is the one place for
+  // transport money; the Transport costs page is gone (#/transport-costs redirects to #/trucks?tab=costs, lib/redirects.ts)
   { path: '/trucks', load: () => import('./screens/TruckDesk.svelte'), title: 'Truck desk' },
-  // Stock = Inventory + Warehouse stock; Transport costs = Trip financials + Transport fees (docs/17 §4)
+  // Stock = Inventory + Warehouse stock (docs/17 §4)
   { path: '/stock', load: () => import('./screens/Stock.svelte'), title: 'Stock' },
   { path: '/sales', load: () => import('./screens/Sales.svelte'), title: 'Sales' },
-  { path: '/transport-costs', load: () => import('./screens/TransportCosts.svelte'), title: 'Transport costs' },
   { path: '/master', load: () => import('./screens/MasterData.svelte'), title: 'Master data' },
   { path: '/notifications', load: () => import('./screens/system/Workspace.svelte'), title: 'Alerts' },
   { path: '/users', load: () => import('./screens/system/Workspace.svelte'), title: 'Users & access' },
@@ -87,11 +87,10 @@ export const nav: NavGroup[] = [
     { href: '#/pos', label: 'Purchase orders', icon: FileText, feature: 'purchase-orders' },
   ] },
   { label: 'Logistics', items: [
-    { href: '#/trucks', label: 'Truck desk', icon: Container, feature: ['trucks', 'loading'] },
+    { href: '#/trucks', label: 'Truck desk', icon: Container, feature: TRUCK_DESK_FEATURES }, // V3-44: also transport money (Costs tab)
     { href: '#/shipments', label: 'Shipments', icon: Truck, feature: 'logistics' },
     // V3-15: the map lives on the Shipments page (Split / Map views); the separate entry is gone
     { href: '#/re-exports', label: 'Goods transfers', icon: ArrowRightLeft, feature: 're-export' },
-    { href: '#/transport-costs', label: 'Transport costs', icon: Wallet, feature: ['finance', 'transport-fees'] }, // back in the menu (FX-5)
   ] },
   { label: 'Stock & sales', items: [
     { href: '#/stock', label: 'Stock', icon: Boxes, feature: ['inventory', 'warehouse-stock'] },

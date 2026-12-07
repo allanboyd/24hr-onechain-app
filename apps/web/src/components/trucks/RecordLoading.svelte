@@ -38,7 +38,6 @@
     if (altFor && !(+qty[altFor] > 0)) qty[altFor] = 0;
     altOpen = false; altProduct = ''; altQty = 0; altFor = '';
   }
-  function missing(id: string) { qty[id] = 0; altFor = id; altQty = cur?.lines.find((x) => x.planLineId === id)?.orderedQty ?? 0; altOpen = true; }
   let transport = $state<number | ''>('');
   let transportCurrency = $state<'USD' | 'KES' | 'UGX' | 'TZS' | 'RWF'>('USD');
   let docs = $state<Record<string, string>>({ 'Delivery note': '', Invoice: '', 'Gate pass': '' });
@@ -73,7 +72,7 @@
     try {
       const sh = await withUnusualConfirm((confirmUnusual) => loading.confirm(cur!.id, { truckId, driverId, loadedQty: $state.snapshot(qty), alternatives: $state.snapshot(alts), ...(priceAtLoading && Number(transport) > 0 ? { agreedTransport: Number(transport), transportCurrency, confirmUnusual } : {}), documents: Object.entries(docs).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`) }));
       if (!sh) return;
-      recDlg?.close(); say(`Loading confirmed — ${sh.ref} created${check?.deviates && cur?.nextRevisionRef ? ` · PO revised → ${cur.nextRevisionRef}` : ''}`); router.go(`/shipments/${sh.id}`);
+      recDlg?.close(); say(`Loading confirmed, ${sh.ref} created${check?.deviates && cur?.nextRevisionRef ? ` · PO revised → ${cur.nextRevisionRef}` : ''}`); router.go(`/shipments/${sh.id}`);
     } catch (e) { recErr = (e as Error).message; } finally { busy = false; }
   }
 </script>
@@ -89,7 +88,6 @@
       <button class="btn btn-ghost btn-sm" aria-label="10 fewer cases" onclick={() => step(x.planLineId, -10)}><Minus size={14} /></button>
       <input class="input num" type="number" min="0" aria-label="Loaded cases of {lookup.product(x.productId)?.brand}" bind:value={qty[x.planLineId]} style="width:96px" />
       <button class="btn btn-ghost btn-sm" aria-label="10 more cases" onclick={() => step(x.planLineId, 10)}><Plus size={14} /></button></div>
-    {#if cfg.allowAlternatives && +qty[x.planLineId] > 0}<button class="btn btn-ghost btn-sm linkish" onclick={() => missing(x.planLineId)}>Item missing?</button>{/if}
   {:else if r.kind === 'alt'}<input class="input num" type="number" min="1" aria-label="Alternative cases" bind:value={r.a.qty} style="width:96px" />
   {:else}{fmtNum(total)}{/if}
 {/snippet}
@@ -105,7 +103,7 @@
       <div class="form-grid">
         <label class="field"><span>Truck</span>
           <select class="select" bind:value={truckId} onchange={() => (driverId = lookup.truck(truckId)?.defaultDriverId ?? driverId)}>
-            {#each queue as w}<option value={w.truckId}>#{w.position} in queue · {lookup.truck(w.truckId)?.reg}</option>{/each}
+            {#each queue as w}<option value={w.truckId}>#{w.position} in the queue, {lookup.truck(w.truckId)?.reg}</option>{/each}
             <optgroup label="Other trucks">{#each r.trucks.filter((t) => !queue.some((w) => w.truckId === t.id)) as t}<option value={t.id}>{t.reg}</option>{/each}</optgroup>
           </select></label>
         <label class="field"><span>Driver</span><select class="select" bind:value={driverId}>{#each r.drivers as d}<option value={d.id}>{d.name}</option>{/each}</select></label>
@@ -118,7 +116,7 @@
             <div class="form-grid">
               <label class="field"><span>Product</span><select class="select" bind:value={altProduct}><option value="">Choose…</option>{#each supplierProducts as p (p.id)}<option value={p.id}>{p.brand} · {p.pack}</option>{/each}</select></label>
               <label class="field"><span>Cases</span><input class="input num" type="number" min="1" bind:value={altQty} /></label>
-              <label class="field"><span>Replaces (optional)</span><select class="select" bind:value={altFor}><option value="">— nothing, extra</option>{#each cur.lines as x}<option value={x.planLineId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select></label>
+              <label class="field"><span>Replaces (optional)</span><select class="select" bind:value={altFor}><option value="">Nothing, an extra item</option>{#each cur.lines as x}<option value={x.planLineId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select></label>
             </div>
             <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost btn-sm" onclick={() => (altOpen = false)}>Cancel</button><button class="btn btn-secondary btn-sm" disabled={!altProduct || !(altQty > 0)} onclick={addAlt}>Add alternative</button></div>
           </div>
@@ -134,16 +132,16 @@
             <span class="fill" style:width="{Math.min(100, (check.loaded / span) * 100)}%"></span>
           </div>
           {#if check.error}<p class="small err">{check.error}</p>
-          {:else if check.deviates}<p class="small">Differs from the PO — this will create <strong class="mono">{cur.nextRevisionRef ?? 'a PO revision'}</strong> (no approval needed).</p>
-          {:else}<p class="small muted">Exactly as ordered — no PO revision.</p>{/if}
+          {:else if check.deviates}<p class="small">Differs from the PO, so this creates <strong class="mono">{cur.nextRevisionRef ?? 'a PO revision'}</strong> (no approval needed).</p>
+          {:else}<p class="small muted">Exactly as ordered, no PO revision.</p>{/if}
         </div>
       {/if}
       {#if priceAtLoading}
         <div class="form-grid">
-          <label class="field"><span>Agreed transport price (optional)</span><input class="input num" type="number" min="0" step="0.01" bind:value={transport} /><span class="help">Can be recorded later on the Truck desk (Costs).</span></label>
+          <label class="field"><span>Agreed transport price (optional)</span><input class="input num" type="number" min="0" step="0.01" bind:value={transport} /><span class="help">Can be recorded later in the Truck desk, Costs.</span></label>
           <label class="field"><span>Currency</span><select class="select" bind:value={transportCurrency}>{#each ['USD', 'KES', 'UGX', 'TZS', 'RWF'] as c}<option>{c}</option>{/each}</select></label>
         </div>
-      {:else}<p class="caption">No prices here — the agreed transport price is recorded after loading by the truck follow-up officer.</p>{/if}
+      {:else}<p class="caption">No prices here. The truck follow-up officer records the agreed transport price after loading.</p>{/if}
       <div class="stack-sm">
         <span class="label">Supplier documents</span>
         {#each Object.keys(docs) as k}
@@ -161,8 +159,8 @@
   .alert-err { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
   .mono { white-space: nowrap; }
   dialog.wide { width: min(720px, calc(100vw - 32px)); }
-  .stepper { display: inline-flex; align-items: center; gap: 2px; }
-  .linkish { font-size: 12px; }
+  /* V3-44: the stepper ends at the cell edge, under the right-aligned Loaded header */
+  .stepper { display: flex; justify-content: flex-end; align-items: center; gap: 2px; margin-right: -6px; }
   .alt { padding: var(--space-3) var(--space-4); background: var(--surface-sunken); }
   .meter { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .meter p { margin: 0; }

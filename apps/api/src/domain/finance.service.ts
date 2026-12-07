@@ -6,7 +6,7 @@ import type { CostSheetInput, Currency, TripCost, TripPayInfo } from '@btw/api/t
 import { canRecordPayment, seesShipment } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { fail, forbidden, notFound } from '../common/errors';
-import { hasFeature } from '@btw/api/rules';
+import { hasFeature, seesTrips } from '@btw/api/rules';
 import { iso, uid } from '../common/ids';
 import { assertEntity, canSeeEntity, has, type Principal } from '../auth/principal';
 import { saneAmount, usdOf } from './companies';
@@ -21,7 +21,7 @@ export class FinanceService {
   constructor(private ref: RefService, private notify: NotifyService) {}
   /** Roles document §7: trip financials (goods value, landed cost, payments approval) are the directors'; the truck
    *  follow-up officer reads the transport side (agreed price, expenses, payments against references) and adds expenses. */
-  private assert(p: Principal) { if (!hasFeature(p.roles, 'finance') && !hasFeature(p.roles, 'truck-expenses')) forbidden(); }
+  private assert(p: Principal) { if (!seesTrips(p.roles)) forbidden(); } // the Truck desk Costs tab (rules.transportMoney)
   private assertExpenses(p: Principal) { if (!hasFeature(p.roles, 'truck-expenses')) forbidden('Truck expenses are recorded by the truck follow-up officer and the directors'); }
 
   async trips(p: Principal) {
@@ -150,7 +150,7 @@ export class FinanceService {
     auditNote({ recordType: 'payment', recordId: row.id, entityId: s.entityId, summary: `${s.ref}: paid ${cost!.currency} ${input.amount} · ${row.reference}${unusualNote(check)}` });
     await db.transaction(async (tx) => {
       await tx.insert(t.tripPayments).values(row);
-      if (status === 'Pending approval') await this.notify.notify(tx, 'Payment needs approval', `${cost!.currency} ${input.amount} · ${input.reference} · ${s.ref}`, '#/transport-costs?tab=trips', ['director'], { email: true, entityId: s.entityId });
+      if (status === 'Pending approval') await this.notify.notify(tx, 'Payment needs approval', `${cost!.currency} ${input.amount} · ${input.reference} · ${s.ref}`, '#/trucks?tab=costs&by=trips', ['director'], { email: true, entityId: s.entityId });
     });
     return map.payment(row as typeof t.tripPayments.$inferSelect);
   }

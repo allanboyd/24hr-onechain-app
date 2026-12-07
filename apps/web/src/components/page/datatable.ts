@@ -23,6 +23,8 @@ export interface Column<T> {
   cell?: Snippet<[T]>;
   /** stick to the left edge while the table scrolls sideways (first column) */
   sticky?: boolean;
+  /** stick to the right edge while the table scrolls sideways (row actions) */
+  stickyEnd?: boolean;
   /** hide the column when the table is narrower than this many px (the column menu can still show it) */
   hideBelow?: number;
   /** header tooltip (what the figure means) */

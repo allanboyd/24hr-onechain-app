@@ -8,6 +8,7 @@
   import { canEditQueue, canRecordLoading } from '@btw/api/access';
   import { trucksToLoad } from '@btw/api/metrics';
   import { waitLabel } from '@btw/api/trucks';
+  import { loadBlockShort } from '@btw/api/po-steps';
   import { Badge, fmtDateTime, fmtNum, say } from '@btw/ui';
   import { SummaryStrip, ChipGroup, EmptyState, Tabs, DataTable, type Column, readQuery, writeQuery, takeIntent, type SummaryTile } from '../page';
   import RecordFor from '../RecordFor.svelte';
@@ -29,7 +30,12 @@
   const points = $derived(r.suppliers.filter((s) => (user.roles.some((x) => x === 'director' || x === 'admin') || seesLoadingPoint(user, s.id))
     && (!user.roles.includes('planner') || !user.pairs?.length || user.pairs.some((p) => p.supplierId === s.id)))
     .sort((a, b) => Number(user.loadingPointIds.includes(b.id)) - Number(user.loadingPointIds.includes(a.id))));
-  $effect(() => { if ((!lp || !points.some((p) => p.id === lp)) && points.length) lp = points[0].id; });
+  // V3-44: open on the loading point with trucks or work (most trucks waiting, then most lines to load), not the first one
+  $effect(() => {
+    if ((lp && points.some((p) => p.id === lp)) || !points.length || !ready) return;
+    const work = (id: string) => [waitingAt(id), allPending.filter((l) => l.loadingPointId === id).length];
+    lp = [...points].sort((a, b) => { const [wa, la] = work(a.id), [wb, lb] = work(b.id); return wb - wa || lb - la; })[0].id;
+  });
   $effect(() => { if (lp && readQuery('lp') !== lp) writeQuery({ lp }); });
 
   const LONG_WAIT_H = 24;
@@ -39,22 +45,27 @@
   // The agreed transport price is recorded after loading by the truck follow-up officer — never by a loader.
   const priceAtLoading = $derived(can(user, 'truck-expenses'));
 
-  let waiting = $state<WaitingEntry[]>([]);
-  let loadings = $state<Loading[]>([]);
+  // V3-44: every point's queue in one load (the chips show each point's count); the chosen point filters on screen
+  let allWaiting = $state<WaitingEntry[]>([]);
+  let allLoadings = $state<Loading[]>([]);
   let poList = $state<PurchaseOrder[]>([]);
   let shipList = $state<Shipment[]>([]);
   let ready = $state(false);
   async function load() {
-    if (!lp) return;
-    [waiting, loadings, poList, shipList] = await Promise.all([loading.waiting(lp), loading.list(lp), pos.list(), shipments.list()]);
+    [allWaiting, allLoadings, poList, shipList] = await Promise.all([loading.waiting(), loading.list(), pos.list(), shipments.list()]);
     ready = true;
   }
-  const w = watch(load, () => lp);
+  const w = watch(load);
+  const waiting = $derived(allWaiting.filter((x) => x.loadingPointId === lp));
+  const loadings = $derived(allLoadings.filter((l) => l.loadingPointId === lp));
+  const allPending = $derived.by(() => { const live = new Set(trucksToLoad(allLoadings, poList)); return allLoadings.filter((l) => live.has(l)); });
+  const waitingAt = (id: string) => allWaiting.filter((x) => x.loadingPointId === id && x.status === 'Waiting').length;
 
   const queue = $derived(waiting.filter((x) => x.status === 'Waiting'));
   // docs/18: "trucks to load" = pending lines of live orders (the registry), so the list equals the tile
   const pending = $derived.by(() => { const live = new Set(trucksToLoad(loadings, poList)); return loadings.filter((l) => live.has(l)); });
   const done = $derived(loadings.filter((l) => l.status === 'Loaded').slice(-5).reverse());
+  const readyLines = $derived(pending.filter((l) => !l.blocked).length);
   const shipmentFor = (l: Loading) => shipList.find((sh) => sh.poId === l.poId && sh.truckNo === l.truckNo);
   const poRef = (id: string) => poList.find((p) => p.id === id)?.ref ?? loadings.find((l) => l.poId === id)?.poRef ?? id;
   const poEntity = (l: { poId: string; entityId?: string }) => l.entityId ?? poList.find((p) => p.id === l.poId)?.entityId;
@@ -63,8 +74,9 @@
   const fig = $derived(queueTiles(waiting, loadings, poList));
   const tiles = $derived<SummaryTile[]>([
     { key: 'waiting', label: 'Trucks waiting', value: ready ? fig.waiting : null, sub: lpLabel ? `at ${lpLabel}` : undefined, filter: false, info: infoOf('trucksWaiting') },
-    { key: 'longest', label: 'Longest wait', value: ready ? fig.longest : null, format: (n) => (n ? waitLabel(n) : '—'), status: fig.longest > LONG_WAIT_H ? 'warn' : undefined, statusLabel: fig.longest > LONG_WAIT_H ? 'Long wait' : undefined, filter: false, info: infoOf('longestWait') },
-    { key: 'toLoad', label: 'Trucks to load', value: ready ? fig.toLoad : null, sub: 'PO truck lines', filter: false, info: infoOf('trucksToLoad') },
+    { key: 'longest', label: 'Longest wait', value: ready ? fig.longest : null, format: (n) => (n ? waitLabel(n) : '-'), status: fig.longest > LONG_WAIT_H ? 'warn' : undefined, statusLabel: fig.longest > LONG_WAIT_H ? 'Long wait' : undefined, filter: false, info: infoOf('longestWait') },
+    // V3-44: says how many of them can load now (the others wait for the order's pro-forma or payment)
+    { key: 'toLoad', label: 'Trucks to load', value: ready ? pending.length : null, sub: ready && pending.length ? (readyLines === pending.length ? 'all ready to load' : `${readyLines} ready to load`) : 'PO truck lines', status: ready && pending.length && !readyLines ? 'warn' : undefined, statusLabel: ready && pending.length && !readyLines ? 'None ready' : undefined, filter: false, info: infoOf('trucksToLoad') },
     { key: 'loadedToday', label: 'Loaded today', value: ready ? fig.loadedToday : null, filter: false, info: infoOf('loadedToday') },
   ]);
 
@@ -97,10 +109,10 @@
   }
 
   // ---- reorder ----
-  async function move(x: WaitingEntry, dir: -1 | 1) { await q.move(x.id, dir); say(`${lookup.truck(x.truckId)?.reg} moved ${dir < 0 ? 'up' : 'down'} — the loader is told`); }
+  async function move(x: WaitingEntry, dir: -1 | 1) { await q.move(x.id, dir); say(`${lookup.truck(x.truckId)?.reg} moved ${dir < 0 ? 'up' : 'down'}, the loader is told`); }
   async function moveTo(x: WaitingEntry, position: number) {
     if (!position || position === queue.indexOf(x) + 1) return;
-    try { await q.moveTo(x.id, position); say(`${lookup.truck(x.truckId)?.reg} is now #${position} — the loader is told`); } catch (e) { say((e as Error).message); }
+    try { await q.moveTo(x.id, position); say(`${lookup.truck(x.truckId)?.reg} is now #${position}, the loader is told`); } catch (e) { say((e as Error).message); }
   }
   // Drag a row onto another to put it in that place.
   let dragId = $state<string | null>(null); let overId = $state<string | null>(null);
@@ -111,9 +123,9 @@
   function drop(x: WaitingEntry) { rmEntry = x; rmReason = QUEUE_REMOVE_REASONS[0]; rmNote = ''; rmErr = ''; rmDlg?.showModal(); }
   async function confirmDrop(e: Event) {
     e.preventDefault();
-    const why = rmReason === 'Other' ? rmNote.trim() : `${rmReason}${rmNote.trim() ? ` — ${rmNote.trim()}` : ''}`;
+    const why = rmReason === 'Other' ? rmNote.trim() : `${rmReason}${rmNote.trim() ? `: ${rmNote.trim()}` : ''}`;
     if (!why) { rmErr = 'Say why the truck leaves the queue'; return; }
-    try { await q.remove(rmEntry!.id, why.slice(0, 200)); rmDlg?.close(); say('Removed from the waiting list — the loader sees why'); } catch (err) { rmErr = (err as Error).message; }
+    try { await q.remove(rmEntry!.id, why.slice(0, 200)); rmDlg?.close(); say('Removed from the waiting list, the loader sees why'); } catch (err) { rmErr = (err as Error).message; }
   }
 
   // V3-43: the truck lines to load on the shared table (plain)
@@ -121,7 +133,15 @@
     { key: 'po', label: 'PO', sortValue: (l) => poRef(l.poId), cell: poCell },
     { key: 'truck', label: 'Truck No.', align: 'right', sortValue: (l) => l.truckNo, cell: truckNoCell },
     { key: 'lines', label: 'Lines ordered', sortable: false, class: 'small', cell: linesCell },
-    { key: 'act', label: '', sortable: false, cell: recordCell },
+    { key: 'act', label: '', sortable: false, stickyEnd: true, cell: recordCell },
+  ];
+  // V3-44: recently loaded on the shared table (plain)
+  const doneCols: Column<Loading>[] = [
+    { key: 'po', label: 'PO', sortable: false, cell: poCell },
+    { key: 'truck', label: 'Truck', sortable: false, cell: doneTruckCell },
+    { key: 'shipment', label: 'Shipment', sortable: false, cell: shipCell },
+    { key: 'status', label: 'Status', sortable: false, cell: statusCell },
+    { key: 'at', label: 'Loaded at', sortable: false, class: 'small', value: (l) => (l.loadedAt ? fmtDateTime(l.loadedAt) : '-') },
   ];
   let rec = $state<RecordLoading>();
   // V3-15: the waiting list, the lines to load and the recently loaded trucks as tabs (no scrolling to find the next table)
@@ -130,26 +150,30 @@
 </script>
 
 {#snippet poCell(l: Loading)}<a class="mono" href="#/pos/{l.poId}">{poRef(l.poId)}</a>{/snippet}
+{#snippet doneTruckCell(l: Loading)}<strong>{lookup.truck(l.truckId)?.reg ?? '-'}</strong><div class="caption">Truck {l.truckNo}</div>{/snippet}
+{#snippet shipCell(l: Loading)}{@const sh = shipmentFor(l)}{#if sh}<a class="mono" href="#/shipments/{sh.id}">{sh.ref}</a>{:else}-{/if}{/snippet}
+{#snippet statusCell(l: Loading)}{@const sh = shipmentFor(l)}<Badge status={sh ? sh.status : 'Loaded'} />{/snippet}
 {#snippet truckNoCell(l: Loading)}<strong>{l.truckNo}</strong>{/snippet}
 {#snippet linesCell(l: Loading)}{#each l.lines as x}<div>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}: <span class="num">{fmtNum(x.orderedQty)}</span></div>{/each}{/snippet}
-{#snippet recordCell(l: Loading)}{@const ent = poEntity(l)}{#if l.blocked}<span class="caption">{l.blocked}</span>{:else if canRecord}{#if ent}<RecordFor entityId={ent} cue={false}><button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button></RecordFor>{:else}<button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button>{/if}{:else}<span class="caption">Recorded by the loader</span>{/if}{/snippet}
+{#snippet recordCell(l: Loading)}{@const ent = poEntity(l)}{#if l.blocked}<span title={l.blocked}><Badge tone="warning">{loadBlockShort(l.blocked)}</Badge></span>{:else if canRecord}{#if ent}<RecordFor entityId={ent} cue={false}><button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button></RecordFor>{:else}<button class="btn btn-accent btn-sm" onclick={() => rec?.open(l, queue)}>Record loading</button>{/if}{:else}<span class="caption">Recorded by the loader</span>{/if}{/snippet}
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 {#if points.length > 1}
-  <div class="points"><ChipGroup label="Loading point" allowEmpty={false} bind:value={lp} options={points.map((p) => ({ value: p.id, label: `${p.code} ${p.city}` }))} /></div>
+  <div class="points"><ChipGroup label="Loading point" allowEmpty={false} bind:value={lp} options={points.map((p) => ({ value: p.id, label: `${p.code} ${p.city}`, n: ready ? waitingAt(p.id) : undefined }))} /></div>
 {/if}
 <SummaryStrip {tiles} sync={false} label="Queue at {lpLabel || 'the loading point'}" />
 
 {#if !points.length}
   <EmptyState title="No loading point to show" hint="Your account is not linked to a loading point yet." />
 {:else}
-<Tabs label="Queue lists" tabs={[{ key: 'waiting', label: 'Waiting trucks', n: queue.length }, { key: 'load', label: 'To load', n: pending.length }, { key: 'done', label: 'Recently loaded', n: done.length }]} value={qtab} onselect={setQtab} />
+<Tabs label="Queue lists" tabs={[{ key: 'waiting', label: 'Waiting trucks', n: ready ? queue.length : null }, { key: 'load', label: 'To load', n: ready ? pending.length : null }, { key: 'done', label: 'Recently loaded', n: ready ? done.length : null }]} value={qtab} onselect={setQtab} />
 <div class="qwrap">
   {#if qtab === 'waiting'}
+  <!-- V3-44: no card title repeating the tab; one short rule -->
+  <p class="hint caption">First in, first loaded at {lpLabel}.{#if canQueue && queue.length > 1} Drag a row or pick a place to reorder.{/if}</p>
   <section class="card flush">
-    <header><div><h3>Truck waiting list</h3><div class="caption">Queue at {lpLabel} — first in, first loaded{#if canQueue && queue.length > 1} · drag a row or pick a place to reorder{/if}</div></div></header>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th class="num">#</th><th>Provider – Truck</th><th class="opt">Driver</th><th>Waiting</th>{#if canQueue}<th><span class="sr-only">Actions</span></th>{/if}</tr></thead>
+      <thead><tr><th class="num">#</th><th>Provider – Truck</th><th class="opt">Driver</th><th class="opt">Waiting</th>{#if canQueue}<th><span class="sr-only">Actions</span></th>{/if}</tr></thead>
       <tbody>
         {#each queue as x, i (x.id)}
           {@const t = lookup.truck(x.truckId)}
@@ -157,10 +181,11 @@
           {@const h = waitH(x)}
           <tr draggable={canQueue} class:dragging={dragId === x.id} class:over={overId === x.id && dragId !== x.id}
             ondragstart={(e) => { dragId = x.id; e.dataTransfer?.setData('text/plain', x.id); }} ondragover={(e) => { if (dragId) { e.preventDefault(); overId = x.id; } }} ondragleave={() => { if (overId === x.id) overId = null; }} ondrop={(e) => { e.preventDefault(); dropOn(x); }} ondragend={() => { dragId = null; overId = null; }}>
-            <td class="num">{#if canQueue}<span class="grip" aria-hidden="true"><GripVertical size={14} /></span>{/if}<strong>{i + 1}</strong></td>
-            <td><strong>{t?.reg}</strong> <span class="caption">/ {t?.trailer}</span><div class="caption">{pr?.name} {#if pr && !pr.regular}<Badge tone="warning">Market</Badge>{/if}</div><div class="caption phone">{lookup.driver(x.driverId)?.name}</div></td>
-            <td class="opt">{lookup.driver(x.driverId)?.name}{#if !lookup.driver(x.driverId)?.hasApp}<div class="caption">No app — SMS updates</div>{/if}</td>
-            <td class="small" title={fmtDateTime(x.arrivedAt)}><strong class:long={h > LONG_WAIT_H}>{waitLabel(h)}</strong>{#if h > LONG_WAIT_H} <Badge tone="warning">long wait</Badge>{/if}<div class="caption opt">since {fmtDateTime(x.arrivedAt)}</div></td>
+            <!-- V3-44: the place in the live queue, the same number as the board, the drawer and Record loading -->
+            <td class="num">{#if canQueue}<span class="grip" aria-hidden="true"><GripVertical size={14} /></span>{/if}<strong>{x.position}</strong></td>
+            <td><strong>{t?.reg}</strong> <span class="caption">/ {t?.trailer}</span><div class="caption">{pr?.name} {#if pr && !pr.regular}<Badge tone="warning">Market</Badge>{/if}</div><div class="caption phone">{lookup.driver(x.driverId)?.name}, waiting {waitLabel(h)}</div></td>
+            <td class="opt">{lookup.driver(x.driverId)?.name}{#if !lookup.driver(x.driverId)?.hasApp}<div class="caption">No app, SMS updates</div>{/if}</td>
+            <td class="small opt" title={fmtDateTime(x.arrivedAt)}><strong class:long={h > LONG_WAIT_H}>{waitLabel(h)}</strong>{#if h > LONG_WAIT_H}<span class="lw"><Badge tone="warning">long wait</Badge></span>{/if}<div class="caption opt">since {fmtDateTime(x.arrivedAt)}</div></td>
             {#if canQueue}<td><div class="acts">
               <button class="btn btn-ghost btn-sm" aria-label="Move {t?.reg} up" disabled={i === 0} onclick={() => move(x, -1)}><ArrowUp size={16} /></button>
               <button class="btn btn-ghost btn-sm" aria-label="Move {t?.reg} down" disabled={i === queue.length - 1} onclick={() => move(x, 1)}><ArrowDown size={16} /></button>
@@ -173,21 +198,16 @@
     </table></div>
   </section>
   {:else if qtab === 'load'}
+  <p class="hint caption">Truck lines from approved purchase orders. A line of an order that is not paid yet loads once its pro-forma is paid.</p>
   <section class="card flush">
-    <header><div><h3>Waiting to be loaded</h3><div class="caption">Truck lines from approved purchase orders</div></div></header>
-    <DataTable plain label="Waiting to be loaded" noun="truck lines" rows={ready ? pending : null} columns={loadCols} rowKey={(l) => l.id}>
+    <DataTable plain label="Truck lines to load" noun="truck lines" rows={ready ? pending : null} columns={loadCols} rowKey={(l) => l.id}>
       {#snippet empty()}<div class="empty">Nothing to load here. New lines appear when a plan for this supplier is approved.</div>{/snippet}
     </DataTable>
   </section>
   {:else}
+  <p class="hint caption">The last trucks loaded here, newest first.</p>
   <section class="card flush">
-    <header><div><h3>Recently loaded</h3><div class="caption">Trucks loaded here, newest first, with their shipment</div></div></header>
-    {#if !done.length}<p class="empty caption pad">No truck loaded here yet.</p>{/if}
-    {#if done.length}
-      <div class="recent stack-sm">
-        {#each done as l}{@const sh = shipmentFor(l)}<div class="row between small"><span><span class="mono">{poRef(l.poId)}</span> · Truck {l.truckNo} · {lookup.truck(l.truckId)?.reg}{#if sh} · <a href="#/shipments/{sh.id}" class="mono">{sh.ref}</a>{/if}</span>{#if sh}<Badge status={sh.status} />{:else}<Badge status="Loaded" />{/if}</div>{/each}
-      </div>
-    {/if}
+    <DataTable plain label="Recently loaded" noun="trucks" rows={ready ? done : null} columns={doneCols} rowKey={(l) => l.id} emptyTitle="No truck loaded here yet" />
   </section>
   {/if}
 </div>
@@ -197,7 +217,7 @@
 
 <dialog class="sheet" bind:this={addDlg} aria-labelledby="add-title">
   <div class="body stack">
-    <div><h3 id="add-title">Add truck to queue</h3><div class="caption">{lookup.supplier(lp)?.name}, {lookup.supplier(lp)?.city} — goes to the end of the line</div></div>
+    <div><h3 id="add-title">Add truck to queue</h3><div class="caption">{lookup.supplier(lp)?.name}, {lookup.supplier(lp)?.city}. The truck goes to the end of the line.</div></div>
     <div class="sel-seg two" role="radiogroup" aria-label="Which truck">
       <button type="button" role="radio" aria-checked={addMode === 'known'} onclick={() => (addMode = 'known')}>Regular / known truck</button>
       <button type="button" role="radio" aria-checked={addMode === 'market'} onclick={() => (addMode = 'market')}>New market truck</button>
@@ -205,7 +225,7 @@
     {#if addMode === 'known'}
       <label class="field"><span>Truck</span>
         <select class="select" bind:value={addTruck} onchange={() => (addDriver = lookup.truck(addTruck)?.defaultDriverId ?? addDriver)}>
-          {#each r.providers.filter((p) => p.active !== false) as p}<optgroup label="{p.name}{p.regular ? '' : ' — market'}">{#each r.trucks.filter((t) => t.providerId === p.id && t.active !== false) as t}<option value={t.id} disabled={queuedIds.has(t.id)}>{t.reg} / {t.trailer} · {fmtNum(t.capacityCases)} cases{queuedIds.has(t.id) ? ' (already queued)' : ''}</option>{/each}</optgroup>{/each}
+          {#each r.providers.filter((p) => p.active !== false) as p}<optgroup label="{p.name}{p.regular ? '' : ' (market)'}">{#each r.trucks.filter((t) => t.providerId === p.id && t.active !== false) as t}<option value={t.id} disabled={queuedIds.has(t.id)}>{t.reg} / {t.trailer} · {fmtNum(t.capacityCases)} cases{queuedIds.has(t.id) ? ' (already queued)' : ''}</option>{/each}</optgroup>{/each}
         </select></label>
       <label class="field"><span>Driver</span><select class="select" bind:value={addDriver}>{#each r.drivers.filter((d) => d.active !== false) as d}<option value={d.id}>{d.name} · {d.phone}{d.hasApp ? '' : ' · no app'}</option>{/each}</select></label>
     {:else}
@@ -238,7 +258,6 @@
 
 <style>
   .points { margin-bottom: var(--space-3); }
-  .recent { padding: var(--space-4) var(--space-5); }
   .alert-err { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
   .error { color: var(--danger); font-weight: 600; margin: 0; }
   .acts { display: flex; gap: 2px; justify-content: flex-end; align-items: center; }
@@ -248,6 +267,7 @@
   tr.dragging { opacity: 0.5; }
   tr.over td { box-shadow: inset 0 2px 0 var(--accent); }
   .long { color: var(--warning); }
+  .lw { margin-left: 6px; }
   .mono { white-space: nowrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   /* V3-6: keep the hidden header labels inside the table scroller (they widened the page in Safari) */
@@ -257,9 +277,10 @@
     .opt { display: none; }
     .phone { display: block; }
     .grip { display: none; }
-    .recent { padding: var(--space-3) var(--space-4); }
+    .select.pos { display: none; }
+    .acts .btn { padding-inline: 6px; }
   }
   .qwrap { margin-top: var(--space-3); }
-  .pad { padding: var(--space-4) var(--space-5); margin: 0; }
+  .hint { margin: 0 0 var(--space-2); }
   .two { display: flex; } .two > button { flex: 1; min-width: 0; white-space: normal; text-align: center; line-height: 1.2; }
 </style>

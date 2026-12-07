@@ -107,7 +107,7 @@
   <div class="stats four">
     <StatCard href={'#/pos'} tone={'info'} icon={FileText} label={'Issued POs'} value={stages.length ? count(poCount) : '-'} unit={'orders'} sub={onRoad ? `${count(onRoad)} on the road` : 'Open orders'} />
     <StatCard href={'#/shipments'} tone={'warning'} icon={Truck} label={'Trucks on the way'} value={d.trucks.value == null ? '-' : count(d.trucks.value)} unit={'trucks'} sub={`${d.trucks.arrivingToday} arrive today${d.trucks.delayed ? ` · ${d.trucks.delayed} delayed` : ''}`} />
-    <StatCard href={'#/transport-costs'} tone={'danger'} icon={CircleDollarSign} label={'Transport expenses'} value={d.spend.transport == null ? '-' : full(d.spend.transport)} unit={currency.code} sub={'Trucks loaded in this period'} />
+    <StatCard href={'#/trucks?tab=costs'} tone={'danger'} icon={CircleDollarSign} label={'Transport expenses'} value={d.spend.transport == null ? '-' : full(d.spend.transport)} unit={currency.code} sub={'Trucks loaded in this period'} />
     <StatCard href={'#/stock'} tone={'success'} icon={Warehouse} label={'Stock, incl. received'} value={d.stock ? count(d.stock.cases) : '-'} unit={'cases'} sub={d.stock?.value == null ? 'On hand' : `worth ${moneyVal(d.stock.value)}`} />
   </div>
   <div class="stats two">

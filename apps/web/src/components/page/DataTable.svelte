@@ -337,13 +337,13 @@
       {/if}
     </ul>
   {:else}
-    <div class="dt-frame" class:card={!plain} class:flush={!plain} class:plain class:fade-l={canL} class:fade-r={canR}>
+    <div class="dt-frame" class:card={!plain} class:flush={!plain} class:plain class:fade-l={canL} class:fade-r={canR} class:pin-r={visible.some((c) => c.stickyEnd)}>
       <div class="dt-scroll" bind:this={scroller} onscroll={edges} style:max-height={maxHeight || null}>
         <table class="table dt-table" aria-label={label} aria-rowcount={busy ? undefined : total}>
           {#if caption}<caption class="dt-sr">{caption}</caption>{/if}
           <thead><tr>
             {#each visible as c (c.key)}
-              <th scope="col" class:num={c.align === 'right'} class:center={c.align === 'center'} class:sticky={c.sticky} style:width={c.width || null} aria-sort={ariaSort(c)} title={c.title || null}>
+              <th scope="col" class:num={c.align === 'right'} class:center={c.align === 'center'} class:sticky={c.sticky} class:sticky-r={c.stickyEnd} style:width={c.width || null} aria-sort={ariaSort(c)} title={c.title || null}>
                 {#if sortable(c)}<button type="button" class="dt-sort" class:on={sort?.key === c.key} onclick={() => sortBy(c)}>
                   <span>{c.label}</span><span class="dt-ind" aria-hidden="true">{sort?.key === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : '▲'}</span>
                   <span class="dt-sr">{sort?.key === c.key ? (sort.dir === 'asc' ? ', sorted ascending' : ', sorted descending') : ', sort'}</span></button>
@@ -360,7 +360,7 @@
                 <tr class={rowClass?.(r) ?? ''} class:clickable={!!onrowclick} class:sel-row={!!onrowclick} class:on={isSel(r)} data-dt-row aria-current={isSel(r) ? 'true' : undefined}
                   tabindex={onrowclick ? (i === fi ? 0 : -1) : undefined} onclick={(e) => click(e, r)} onkeydown={(e) => key(e, r, i)} onfocus={() => (fi = i)}>
                   {#each visible as c (c.key)}
-                    <td class={c.class ?? ''} class:num={c.align === 'right'} class:center={c.align === 'center'} class:sticky={c.sticky}>{@render content(c, r)}</td>
+                    <td class={c.class ?? ''} class:num={c.align === 'right'} class:center={c.align === 'center'} class:sticky={c.sticky} class:sticky-r={c.stickyEnd}>{@render content(c, r)}</td>
                   {/each}
                 </tr>
               {:else}<tr><td colspan={visible.length}>{@render emptyState(true)}</td></tr>{/each}
@@ -370,7 +370,7 @@
             <tfoot><tr class="grand">
               {#each visible as c, i (c.key)}
                 {@const t = c.total?.(sorted)}
-                <td class:num={c.align === 'right'} class:sticky={c.sticky}>{#if t !== undefined && t !== null}{typeof t === 'number' ? fmtN(t) : t}{:else if i === 0}{totalLabel}{/if}</td>
+                <td class:num={c.align === 'right'} class:sticky={c.sticky} class:sticky-r={c.stickyEnd}>{#if t !== undefined && t !== null}{typeof t === 'number' ? fmtN(t) : t}{:else if i === 0}{totalLabel}{/if}</td>
               {/each}
             </tr></tfoot>
           {/if}
@@ -446,6 +446,7 @@
   .dt-frame.fade-l::before, .dt-frame.fade-r::after { opacity: 1; }
   /* V3-43: a plain table sits straight in its card (no card inside a card) and keeps only a thin scroll hint */
   .dt-frame.plain::before, .dt-frame.plain::after { width: 14px; }
+  .dt-frame.pin-r::after { display: none; } /* the pinned actions column carries its own edge shadow */
   .dt-scroll { overflow: auto; position: relative; overscroll-behavior-x: contain; }
   .dt-table { margin: 0; }
   .dt :global(.nowrap) { white-space: nowrap; }
@@ -459,6 +460,12 @@
   .dt-table tbody tr:last-child td { border-bottom: 0; }
   .dt-table tfoot td { border-bottom: 0; }
   .dt-table tfoot td.sticky { background: var(--primary-subtle); }
+  .dt-table th.sticky-r, .dt-table td.sticky-r { position: sticky; right: 0; z-index: 1; background: var(--surface); }
+  .dt-table th.sticky-r { z-index: 4; }
+  .fade-r .dt-table .sticky-r { box-shadow: -6px 0 8px -6px rgb(0 0 0 / .25); }
+  .dt-table tbody tr:hover td.sticky-r { background: var(--primary-subtle); }
+  .dt-table tbody tr.on td.sticky-r { background: var(--sel-bg); }
+  .dt-table tfoot td.sticky-r { background: var(--primary-subtle); }
   .dt-table tbody tr:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: -2px; }
   .dt-table tbody tr:focus-visible td { background: var(--primary-subtle); }
   .dt-sk td { height: 44px; }

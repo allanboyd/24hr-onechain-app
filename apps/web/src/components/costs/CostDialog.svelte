@@ -34,6 +34,12 @@
   const today = new Date().toISOString().slice(0, 10);
   let payKind = $state<TripPayKind>('Payment'), method = $state<TripPayMethod>('Bank transfer'), paidOn = $state(today), clearedOn = $state('');
   const TITLE: Record<CostAct, string> = { price: 'Record agreed price', expense: 'Trip expense', pay: 'Record payment' };
+  // V3-44: one line under the title says what the record does
+  const DESC: Record<CostAct, string> = {
+    price: 'The price agreed with the transporter after loading. It becomes the trip\'s transport cost.',
+    expense: 'A cost of this trip besides the agreed transport price.',
+    pay: `A payment to the transporter with its reference. Above USD ${PAY_THRESHOLD} it waits for a director.`,
+  };
   const SAVED: Record<CostAct, string> = { price: 'Agreed price recorded', expense: 'Truck expense added', pay: 'Payment recorded' };
 
   function reset() {
@@ -47,7 +53,7 @@
   }
   $effect(() => {
     if (!dlg) return;
-    if (open && !dlg.open) { pick = shipmentId || (trips.length === 1 ? trips[0].shipmentId : ''); reset(); dlg.showModal(); }
+    if (open && !dlg.open) { pick = shipmentId || (kind === 'price' || trips.length === 1 ? trips[0]?.shipmentId ?? '' : ''); reset(); dlg.showModal(); } // V3-44: the price opens on the first trip without one
     else if (!open && dlg.open) dlg.close();
   });
   function choose(id: string) { pick = id; reset(); }
@@ -80,7 +86,7 @@
 
 <dialog class="sheet" bind:this={dlg} onclose={() => (open = false)} aria-labelledby="cost-dlg-title">
   <form class="body stack" onsubmit={save}>
-    <h3 id="cost-dlg-title">{TITLE[kind]}</h3>
+    <div><h3 id="cost-dlg-title">{TITLE[kind]}</h3><p class="caption sub">{DESC[kind]}</p></div>
     {#if !shipmentId}
       <label class="field"><span>Trip</span>
         <select class="select" value={pick} onchange={(e) => choose(e.currentTarget.value)} aria-label="Trip">
@@ -95,9 +101,14 @@
         {#if kind === 'pay'}
           <label class="field"><span>Against cost</span><select class="select" bind:value={costId}>{#each trip.costs as c (c.id)}<option value={c.id}>{c.kind} · {c.currency} {fmtNum(c.amount, 2)}</option>{/each}</select></label>
         {/if}
-        <label class="field"><span>Amount ({kind === 'pay' ? payCost?.currency ?? 'USD' : currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={amount} aria-label={kind === 'price' ? 'Agreed price' : 'Amount'} /></label>
-        {#if kind !== 'pay'}<label class="field"><span>Currency</span><select class="select" bind:value={currency}>{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select></label>{/if}
-        <label class="field"><span>{kind === 'pay' ? 'Payment reference (M-Pesa, bank TT…)' : 'Document reference'}</span><input class="input" bind:value={docRef} maxlength="120" placeholder={kind === 'pay' ? 'M-Pesa / bank ref' : ''} /></label>
+        {#if kind === 'pay'}
+          <label class="field"><span>Amount ({payCost?.currency ?? 'USD'})</span><input class="input num" type="number" min="0" step="0.01" bind:value={amount} aria-label="Amount" /></label>
+        {:else}
+          <!-- V3-44: currency and amount on one row under one visible label -->
+          <div class="field money"><span id="cost-dlg-amt">{kind === 'price' ? 'Agreed price' : 'Amount'}</span>
+            <span class="cur-amt"><select class="select cur" bind:value={currency} aria-label="Currency">{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select><input class="input num" type="number" min="0" step="0.01" bind:value={amount} aria-labelledby="cost-dlg-amt" placeholder="0.00" /></span></div>
+        {/if}
+        <label class="field"><span>{kind === 'pay' ? 'Payment reference (M-Pesa, bank TT…)' : kind === 'price' ? 'Agreement reference (optional)' : 'Document reference'}</span><input class="input" bind:value={docRef} maxlength="120" placeholder={kind === 'pay' ? 'M-Pesa / bank ref' : kind === 'price' ? 'e.g. rate card Oct 2026, SMS from the provider' : ''} /></label>
         {#if kind === 'pay'}
           <label class="field"><span>Deposit or payment</span><select class="select" bind:value={payKind}>{#each PAY_KINDS as x}<option>{x}</option>{/each}</select></label>
           <label class="field"><span>Paid by</span><select class="select" bind:value={method}>{#each PAY_METHODS as x}<option>{x}</option>{/each}</select></label>
@@ -115,5 +126,8 @@
 
 <style>
   .error { color: var(--danger); margin: 0; }
+  .sub { margin: 2px 0 0; }
+  .money { grid-column: 1 / -1; }
+  .cur-amt { display: flex; gap: var(--space-2); } .cur-amt .cur { flex: 0 0 96px; width: 96px; } .cur-amt .input { flex: 1; min-width: 0; }
   .note.warn { background: var(--warning-subtle); color: var(--warning); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
 </style>

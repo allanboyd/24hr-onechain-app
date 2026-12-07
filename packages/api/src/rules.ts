@@ -336,6 +336,29 @@ export const FEATURES: Record<FeatureKey, Role[]> = {
 export const featuresFor = (roles: Role[]): FeatureKey[] => (Object.keys(FEATURES) as FeatureKey[]).filter((k) => FEATURES[k].some((r) => roles.includes(r)));
 export const hasFeature = (roles: Role[], f: FeatureKey) => FEATURES[f].some((r) => roles.includes(r));
 
+// ---- Truck desk (V3-44): transport money lives only on the Truck desk Costs tab ---------------------------------
+/** Features that handle transport money: trip costs and payments (finance), the fee list (transport-fees), agreed prices
+ *  and trip expenses (truck-expenses). Any of them opens the Costs tab; none of them is needed for the Board or Queues. */
+export const TRANSPORT_MONEY: FeatureKey[] = ['finance', 'transport-fees', 'truck-expenses'];
+/** Who may open the Truck desk at all (its menu entry and the route): the truck board, the queues, or transport money. */
+export const TRUCK_DESK_FEATURES: FeatureKey[] = ['trucks', 'loading', ...TRANSPORT_MONEY];
+export type TruckDeskTab = 'board' | 'queues' | 'costs';
+/** The Truck desk tabs a person sees, in order: Board ('trucks'), Queues ('loading'), Costs (any transport money).
+ *  A finance-only role opens the desk on Costs alone; the planner and the loader never get Costs. */
+export function truckDeskTabs(features: Iterable<FeatureKey>): TruckDeskTab[] {
+  const f = new Set(features);
+  return ([['board', f.has('trucks')], ['queues', f.has('loading')], ['costs', TRANSPORT_MONEY.some((k) => f.has(k))]] as const).filter((x) => x[1]).map((x) => x[0]);
+}
+/** What the Costs tab shows (the same rules the server checks): the fee list ('transport-fees', GET /finance/fees), the
+ *  trips with their cost lines and payments ('finance' or 'truck-expenses', GET /finance/trips), the trip financials list
+ *  with landing cost ('finance'), recording agreed prices and costs ('truck-expenses'). */
+export function transportMoney(features: Iterable<FeatureKey>) {
+  const f = new Set(features);
+  return { fees: f.has('transport-fees'), trips: f.has('finance') || f.has('truck-expenses'), financials: f.has('finance'), record: f.has('truck-expenses'), approve: f.has('finance.approve') };
+}
+/** Server and mock: may this person read the trips (cost lines and payments)? */
+export const seesTrips = (roles: Role[]) => hasFeature(roles, 'finance') || hasFeature(roles, 'truck-expenses');
+
 // ---- Period plans (§8.3 PL-06..PL-12) ------------------------------------------------------------------
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
@@ -842,6 +865,16 @@ export function validateDriver(d: Partial<import('./types').DriverInput>, ctx: {
 }
 /** Removing a truck from a queue: why (shown to the loader and kept in the audit log). */
 export const QUEUE_REMOVE_REASONS = ['Left the queue', 'Breakdown', 'Driver not available', 'Documents not in order', 'Sent to another loading point', 'Duplicate entry', 'Other'] as const;
+/** V3-44: the place of each waiting truck = its order in the live queue of its loading point (1 = next to load). Stored
+ *  positions can keep gaps after a truck loads or leaves, so every view (queue list, Truck desk board, drawer, Record
+ *  loading) reads this number instead. Entries that are not waiting keep their stored position. Returns new objects. */
+export function liveQueue<T extends { id: ID; loadingPointId: ID; status: string; position: number; arrivedAt: string }>(rows: T[]): T[] {
+  const place = new Map<ID, number>();
+  const byLp = new Map<ID, T[]>();
+  for (const w of rows) if (w.status === 'Waiting') { const a = byLp.get(w.loadingPointId) ?? []; a.push(w); byLp.set(w.loadingPointId, a); }
+  for (const q of byLp.values()) q.sort((a, b) => a.position - b.position || Date.parse(a.arrivedAt) - Date.parse(b.arrivedAt)).forEach((w, k) => place.set(w.id, k + 1));
+  return rows.map((w) => (place.has(w.id) ? { ...w, position: place.get(w.id)! } : { ...w }));
+}
 /** New queue order with `entryId` moved to `position` (1-based, clamped). Returns the ids in order. */
 export function reorderQueue(ids: ID[], entryId: ID, position: number): ID[] {
   const i = ids.indexOf(entryId);

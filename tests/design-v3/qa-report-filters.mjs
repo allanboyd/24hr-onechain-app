@@ -4,7 +4,7 @@
 import { chromium } from 'playwright';
 const [out = '/tmp/qa', user = 'michael', port = '5275'] = process.argv.slice(2);
 const base = `http://localhost:${port}/`;
-const headless = process.env.HEADLESS === '1';
+const headless = process.env.HEADED !== '1'; // hidden unless HEADED=1
 const b = await chromium.launch({ headless, slowMo: headless ? 0 : 150 });
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 const problems = []; let at = 'sign-in';

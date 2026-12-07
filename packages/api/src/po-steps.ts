@@ -13,6 +13,13 @@ export function loadBlock(base: Pick<PurchaseOrder, 'steps' | 'loadOverride'>, m
     ? 'This order cannot be loaded yet: the payment is waiting for a director'
     : 'This order cannot be loaded yet: the pro-forma is not fully paid';
 }
+/** V3-44: the short badge for a truck line that cannot be loaded yet (the full sentence of loadBlock goes in its title). */
+export function loadBlockShort(why: string): string {
+  if (/pro-forma is not recorded/.test(why)) return 'Waiting for pro-forma';
+  if (/waiting for a director/.test(why)) return 'Payment to approve';
+  if (/not fully paid/.test(why)) return 'Pro-forma not paid';
+  return 'Cannot load yet';
+}
 export type StepKey = 'sent' | 'confirmed' | 'revised' | 'proforma' | 'paid' | 'loading';
 export interface PoStep { key: StepKey; label: string; state: 'done' | 'now' | 'todo'; detail?: string }
 export function poSteps(x: { base: Pick<PurchaseOrder, 'sentAt' | 'confirmed' | 'steps' | 'loadOverride'>; revised: boolean; sent: boolean; money: { proforma: number; advances: number; pending: number }; loadedTrucks: number; trucks: number }): PoStep[] {

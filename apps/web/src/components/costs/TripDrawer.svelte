@@ -46,15 +46,15 @@
     <dl class="facts">
       <dt>Route</dt><dd>{#if legs.length}{#each legs as l, i (l.id)}{i ? ' · ' : ''}{routeName(l.routeId)}{/each}{:else}{#each fee?.legs ?? [] as l, i (l.id)}{i ? ' · ' : ''}{routeName(l.routeId)}{/each}{/if}</dd>
       {#if trip?.shipment.grn}<dt>GRN number</dt><dd>{trip.shipment.grn}</dd>{/if}
-      <dt>Loaded</dt><dd>{loaded ? fmtDate(loaded) : '—'}</dd>
+      <dt>Loaded</dt><dd>{loaded ? fmtDate(loaded) : '-'}</dd>
       <dt>Agreed price</dt><dd>{#if r.agreed}{r.agreed.currency} {fmtNum(r.agreed.amount, 2)}{#if fee?.agreedUsd != null && r.agreed.currency !== 'USD'} <span class="caption">(USD {fmtNum(fee.agreedUsd, 2)})</span>{/if}{:else}<span class="nr">not recorded yet</span>{/if}</dd>
       {#if fee}
         <dt>Paid</dt><dd>USD {fmtNum(fee.paidUsd, 2)}{#if fee.pendingUsd} <span class="caption">+ USD {fmtNum(fee.pendingUsd, 2)} waiting for approval</span>{/if}</dd>
       {:else if trip}
         <dt>Paid</dt><dd>USD {fmtNum(trip.paid, 2)}</dd>
       {/if}
-      <dt>Balance</dt><dd>{r.balanceUsd === null ? '—' : `USD ${fmtNum(r.balanceUsd, 2)}`}</dd>
-      {#if fee}<dt>References</dt><dd>{fee.references.join(' · ') || '—'}</dd>{/if}
+      <dt>Balance</dt><dd>{r.balanceUsd === null ? '-' : `USD ${fmtNum(r.balanceUsd, 2)}`}</dd>
+      {#if fee}<dt>References</dt><dd>{fee.references.join(' · ') || '-'}</dd>{/if}
     </dl>
 
     <section class="sec">
@@ -68,7 +68,7 @@
       <section class="sec card landing">
         <div class="overline">Landing cost · truck {trip.shipment.truckNo}</div>
         <div class="row between"><span class="muted">Goods (price × loaded qty)</span><span class="num">{fmtNum(trip.goods, 2)}</span></div>
-        {#each COST_KINDS as k}{@const v = byKind(k)}<div class="row between small"><span class="muted">+ {k}</span><span class="num" class:subtle={!v}>{v ? fmtNum(v, 2) : '—'}</span></div>{/each}
+        {#each COST_KINDS as k}{@const v = byKind(k)}<div class="row between small"><span class="muted">+ {k}</span><span class="num" class:subtle={!v}>{v ? fmtNum(v, 2) : '-'}</span></div>{/each}
         <div class="row between total"><span>Landing cost (USD)</span><span class="num">{fmtNum(trip.landing, 2)}</span></div>
         <div class="row between"><span class="muted">Cases</span><span class="num">{fmtNum(trip.cases)}</span></div>
         <div class="row between"><strong>Per case (USD)</strong><strong class="num">{fmtNum(trip.perCase, 2)}</strong></div>

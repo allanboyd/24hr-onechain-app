@@ -204,7 +204,7 @@
         {#if redirect}
           <div class="stack" aria-busy="true"><div class="skeleton" style="height:36px;width:35%"></div></div>
         {:else if matched && !canOpen(router.path, user)}
-          <div class="card empty" role="alert"><h2>Not available for your role</h2><p class="small">This page isn’t part of your work as {user.roles.join(', ')}. Ask an administrator if you need it.</p><p><a class="btn btn-secondary btn-sm" href="#{homeOf(user)}">Back to {homeOf(user) === '/' ? 'dashboard' : 'your home page'}</a></p></div>
+          <div class="card empty" role="alert"><h2>Not available for your role</h2><p class="small">This page isn’t part of your work as {roleText(user.roles)}. Ask an administrator if you need it.</p><p><a class="btn btn-secondary btn-sm" href="#{homeOf(user)}">Back to {homeOf(user) === '/' ? 'dashboard' : 'your home page'}</a></p></div>
         {:else if matched}
           {#key screenKey}
             {#if matched.route.load}
