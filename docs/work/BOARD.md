@@ -67,6 +67,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-42 | Role Homes for the truck follow-up officer, warehouse managers and loaders; Reports drop-down filters; 5,000 cases per truck by default (asked directly 5 Dec) ([plan](plans/V3-42.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-42-role-homes` | V3-41 | set in the plan | 5274 |
 | V3-43 | One table component: every table on DataTable (plain mode for small tables), white headers with darker bold titles (asked directly 6 and 7 Dec) ([plan](plans/V3-43.md)) | 👀 review (local, port 5276) | claude | `v3/V3-43-po-th` | V3-42 | set in the plan | 5276 |
 | V3-44 | Truck desk clean, transport costs only in the Truck desk (asked directly 7 Dec) ([plan](plans/V3-44.md)) | 👀 review (local) | claude | `v3/V3-44-truck-desk` | V3-43 | set in the plan | 5277 |
+| V3-45 | System administrator Home: the platform in general (people and access, activity, data quality, services), not sales and money (asked directly 7 Dec) ([plan](plans/V3-45.md)) | 🔄 in progress | claude | `v3/V3-45-admin-home` | V3-44 | set in the plan | 5280 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -253,3 +254,4 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 | 1 Dec 2026 | claude | Live data, human's yes: Kabonge's pairs cleared again (Michael and Daniel had set them back on 30 Nov 18:49 and 18:55). |
 | 5 Dec 2026 | claude | V3-41 merged into design-v3 and deployed (asked by the human); next: the order page as a report. |
 | 6 Dec 2026 | claude | V3-42 merged into design-v3 and deployed (asked by the human). |
+| 7 Dec 2026 | claude | V3-45 planned and started: a platform Home for the system administrator (asked by the human). |
