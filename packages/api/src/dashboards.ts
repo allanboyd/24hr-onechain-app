@@ -20,6 +20,7 @@ import { METRICS, type MetricSource } from './metric-registry';
 import type {
   ExpectedDays, Acknowledgement, AppConfig, CostKind, FeatureKey, ID, Leg, Plan, PurchaseOrder, ReexportOrder, Role, SellingPrice, Shipment, TransportFeeRow,
   UserAdmin, WaitingEntry, WarehouseExpense, ClientPayment, SupplierEntry, CashEntry,
+  Warehouse, Supplier, Truck, Driver, Product, PriceListItem,
 } from './types';
 
 // ======================================================================================================
@@ -39,10 +40,11 @@ export const DASH_GROUPS: { key: DashGroup; label: string; blurb: string }[] = [
   { key: 'sales', label: 'Sales', blurb: 'Cash and credit sales, top products and customers, balances' },
   { key: 'admin', label: 'Admin & alerts', blurb: 'Alerts centre, users and logins, audit log' },
 ];
-/** Audiences: dir = Daniel, Michael · kab = Kabonge (planner) · tf = Testfie (truck follow-up) · ld = loaders · rcv = Asie, Yonas · rx = Asie (re-export). */
-export type Who = 'dir' | 'kab' | 'tf' | 'ld' | 'rcv' | 'rx';
+/** Audiences: dir = Daniel, Michael · kab = Kabonge (planner) · tf = Testfie (truck follow-up) · ld = loaders · rcv = Asie, Yonas · rx = Asie (re-export)
+ *  · adm = a system administrator who is not a director (V3-45). */
+export type Who = 'dir' | 'kab' | 'tf' | 'ld' | 'rcv' | 'rx' | 'adm';
 export type DashKey =
-  | 'director-today' | 'warehouse-today' | 'order-this-week'
+  | 'director-today' | 'warehouse-today' | 'order-this-week' | 'admin-today'
   | 'exec-overview' | 'combined-performance' | 'profit-margin' | 'landed-product' | 'landed-truck' | 'selling-price' | 'fast-slow'
   | 'po-pipeline' | 'ordered-loaded-delivered' | 'open-orders' | 'plan-vs-actual'
   | 'loading-list' | 'loading-status' | 'dispatched-today'
@@ -76,6 +78,9 @@ export const DASHBOARDS: DashDef[] = [
   { key: 'mgmt-plans', id: 'M-03', title: 'Plans and orders', group: 'management', who: ['dir'], features: ['reports'], question: 'Are we ordering what we planned, by month and by brand?', visual: 'KPIs, planned vs PO issued by month, by brand', link: '#/management/plans' },
   { key: 'mgmt-overview', id: 'M-01', title: 'Overview', group: 'management', who: ['dir'], features: ['reports'], question: 'How does the company make profit, and what needs action first?', visual: 'KPI cards with sparklines, profit waterfall, act-on-these-first, sales and profit by month and warehouse, where each $100 went, best and weakest brands', link: '#/management/overview' },
   d('director-today', 'C-05', 'Today', 'home', ['dir'], 'What needs a director\'s decision today, and where does the business stand?', 'KPI strip with sparklines, daily sales and profit, decision list, stock health, sales by company / warehouse, top products'),
+  // V3-45: the system administrator's Home, about the platform (people, activity, data quality, services); built in the browser
+  // from the users, audit, alerts and data-completeness endpoints with `adminToday` below
+  d('admin-today', 'C-05d', 'Platform today', 'home', ['adm', 'dir'], 'Who uses the system, who is missing, and what needs fixing?', 'Stat cards, people and access, activity, data quality, services, actions', '#/users', true),
   d('warehouse-today', 'C-05b', 'Warehouse today', 'home', ['rcv', 'dir'], 'What do I sign, what arrives this week, and what is running out?', 'Tiles: to sign, arriving, stock at risk, losses; goods transfers for Asie', '#/shipments'),
   d('order-this-week', 'C-05c', 'Order this week', 'home', ['kab', 'dir'], 'What should we order this week, and by when?', 'Suggested orders by urgency with cases, supplier and order-by date', '#/pos/new'),
   d('exec-overview', 'C-P1-01', 'Executive overview', 'business', ['dir'], 'Where does the business stand today?', 'KPI scorecard + exception list', '#/notifications'),
@@ -136,6 +141,7 @@ export const dashDef = (k: string) => DASHBOARDS.find((x) => x.key === k);
 const has = (u: { roles: Role[] }, ...r: Role[]) => u.roles.some((x) => r.includes(x));
 const WHO: Record<Who, (u: { roles: Role[] }) => boolean> = {
   dir: (u) => A.isDirector(u), kab: (u) => has(u, 'planner'), tf: (u) => has(u, 'truck_planner'), ld: (u) => has(u, 'loader'), rcv: (u) => has(u, 'receiver'), rx: (u) => has(u, 'reexport'),
+  adm: (u) => has(u, 'admin') && !has(u, 'director'),
 };
 /** May this person open this dashboard? */
 export const canSeeDash = (u: { roles: Role[] }, key: string) => { const x = dashDef(key); return !!x && (x.who.some((w) => WHO[w](u)) || !!x.features?.some((f) => hasFeature(u.roles, f))); };
@@ -150,8 +156,11 @@ export const HOME: Record<Who, DashKey[]> = {
   ld: ['loading-list', 'dispatched-today'],
   rcv: ['warehouse-today', 'incoming'],
   rx: ['reexports'],
+  // V3-45: a system administrator who is not a director: the platform, not sales and money (a director who is also admin keeps Today)
+  adm: ['admin-today'],
 };
 export function homeFor(u: { roles: Role[] }): DashKey[] {
+  if (WHO.adm(u)) return HOME.adm.filter((k) => canSeeDash(u, k));
   const out: DashKey[] = [];
   for (const w of ['dir', 'kab', 'tf', 'ld', 'rcv', 'rx'] as Who[]) if (WHO[w](u)) for (const k of HOME[w]) if (!out.includes(k) && canSeeDash(u, k)) out.push(k);
   return out;
@@ -1705,3 +1714,74 @@ export function invalidKeys(u: { roles: Role[] }, keys: string[]): string[] { re
 /** Does a feature key give access to this group (for nav)? */
 export const hasAnyDashboard = (u: { roles: Role[] }) => dashboardsFor(u).length > 0;
 export { hasFeature };
+
+// ======================================================================================================
+// V3-45: SYSTEM ADMINISTRATOR HOME — the platform figures, from the user admin rows and the reference data
+// ======================================================================================================
+/** Signed in within this many days = using the system; no sign-in for INACTIVE days (or never) = to chase. */
+export const ADMIN_RECENT_DAYS = 7;
+export const ADMIN_INACTIVE_DAYS = 30;
+/** Roles the daily work needs at least one active person for. */
+export const ADMIN_KEY_ROLES: Role[] = ['director', 'planner', 'truck_planner', 'loader', 'receiver', 'driver'];
+export interface AdminInput {
+  now: number; users: UserAdmin[]; warehouses: Warehouse[]; suppliers: Supplier[]; trucks: Truck[]; drivers: Driver[]; products: Product[]; priceList: PriceListItem[];
+}
+/** One gap: how many of how many, the first names, and the page that fixes it. */
+export interface AdminGap { key: string; label: string; count: number; of: number; names: string[]; href: string }
+export interface AdminPerson { id: ID; name: string; roles: Role[]; lastLoginAt: string | null }
+export interface AdminToday {
+  users: {
+    total: number; active: number; deactivated: number;
+    /** active, signed in within ADMIN_RECENT_DAYS */ recent: number;
+    /** active, never signed in */ never: number;
+    /** active, last sign-in older than ADMIN_INACTIVE_DAYS */ quiet: number;
+    /** active, with neither a password nor a PIN: they cannot sign in */ noSecret: number;
+    byRole: { role: Role; n: number }[];
+    /** never or quiet, oldest first (never first) */ chase: AdminPerson[];
+    noSecretPeople: AdminPerson[];
+    lastSignIn: string | null;
+  };
+  /** places and roles with nobody assigned */ coverage: AdminGap[];
+  /** master data that is incomplete */ master: AdminGap[];
+}
+const live = <T extends { active?: boolean }>(xs: T[]) => xs.filter((x) => x.active !== false);
+export function adminToday(x: AdminInput): AdminToday {
+  const people = x.users.filter((u) => u.active);
+  const at = (u: UserAdmin) => (u.lastLoginAt ? Date.parse(u.lastLoginAt) : NaN);
+  const recent = people.filter((u) => at(u) >= x.now - ADMIN_RECENT_DAYS * DAY);
+  const never = people.filter((u) => !u.lastLoginAt);
+  const quiet = people.filter((u) => !!u.lastLoginAt && at(u) < x.now - ADMIN_INACTIVE_DAYS * DAY);
+  const noSecret = people.filter((u) => !u.hasPassword && !u.hasPin);
+  const person = (u: UserAdmin): AdminPerson => ({ id: u.id, name: u.name, roles: u.roles, lastLoginAt: u.lastLoginAt ?? null });
+  const roles = [...new Set(people.flatMap((u) => u.roles))];
+  const byRole = roles.map((role) => ({ role, n: people.filter((u) => u.roles.includes(role)).length })).sort((a, b) => b.n - a.n || a.role.localeCompare(b.role));
+  const withRole = (...r: Role[]) => people.filter((u) => u.roles.some((y) => r.includes(y)));
+  const gap = (key: string, label: string, all: { name: string }[], missing: { name: string }[], href: string): AdminGap => ({ key, label, count: missing.length, of: all.length, names: missing.map((m) => m.name), href });
+  // a warehouse is covered by an active warehouse manager (receiver) on it; a loading point (supplier) by a loader or a
+  // truck follow-up officer on it; a supplier by a purchase planner with no pair limit or a pair with that supplier
+  const whs = live(x.warehouses), sups = live(x.suppliers);
+  const receivers = withRole('receiver'), loaders = withRole('loader', 'truck_planner'), planners = withRole('planner');
+  const coverage = [
+    gap('warehouses', 'Warehouses with no warehouse manager', whs, whs.filter((w) => !receivers.some((u) => u.warehouseIds.includes(w.id))), '#/users'),
+    gap('loading-points', 'Loading points with no loader', sups, sups.filter((s) => !loaders.some((u) => u.loadingPointIds.includes(s.id))), '#/users'),
+    gap('suppliers', 'Suppliers with no purchase planner', sups, sups.filter((s) => !planners.some((u) => !u.pairs?.length || u.pairs.some((p) => p.supplierId === s.id))), '#/users'),
+    gap('roles', 'Roles with nobody', ADMIN_KEY_ROLES.map((r) => ({ name: r })), ADMIN_KEY_ROLES.filter((r) => !withRole(r).length).map((r) => ({ name: r })), '#/users'),
+  ];
+  const trucks = live(x.trucks), drivers = live(x.drivers), products = live(x.products);
+  const priced = new Set(x.priceList.map((p) => p.productId));
+  const master = [
+    gap('trucks', 'Trucks with no driver', trucks.map((t) => ({ name: t.reg })), trucks.filter((t) => !t.defaultDriverId).map((t) => ({ name: t.reg })), '#/master?tab=trucks'),
+    gap('products', 'Products with no price', products.map((p) => ({ name: p.brand })), products.filter((p) => !priced.has(p.id)).map((p) => ({ name: `${p.brand} ${p.pack}`.trim() })), '#/master?tab=products'),
+    gap('drivers', 'Drivers without the app', drivers, drivers.filter((d) => !d.hasApp), '#/master?tab=drivers'),
+  ];
+  const lastSignIn = people.map((u) => u.lastLoginAt).filter((v): v is string => !!v).sort().at(-1) ?? null;
+  return {
+    users: {
+      total: x.users.length, active: people.length, deactivated: x.users.length - people.length,
+      recent: recent.length, never: never.length, quiet: quiet.length, noSecret: noSecret.length, byRole,
+      chase: [...never.sort((a, b) => a.name.localeCompare(b.name)), ...quiet.sort((a, b) => at(a) - at(b))].map(person),
+      noSecretPeople: noSecret.map(person), lastSignIn,
+    },
+    coverage, master,
+  };
+}

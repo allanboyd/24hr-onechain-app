@@ -1,7 +1,7 @@
 // docs/15 — P1 dashboards: catalogue and home screens per person (§10), scoping (each person sees only their records; no money
 // for loaders and receivers), filters, empty states (null, never fake zeros), freshness, and every builder over the mock data.
-import { DASHBOARDS, HOME, homeFor, canSeeDash, dashboardsFor, invalidKeys, narrow, scopeSource, buildDashboards, type DashKey, type DashSource } from '../src/dashboards';
-import type { Role, Shipment } from '../src/types';
+import { DASHBOARDS, HOME, homeFor, adminToday, ADMIN_KEY_ROLES, canSeeDash, dashboardsFor, invalidKeys, narrow, scopeSource, buildDashboards, type DashKey, type DashSource } from '../src/dashboards';
+import type { Role, Shipment, UserAdmin } from '../src/types';
 
 let fails = 0;
 const ok = (c: unknown, m: string, detail?: unknown) => { if (!c) { fails++; console.log('FAIL', m, detail === undefined ? '' : JSON.stringify(detail)?.slice(0, 500)); } else console.log('ok  ', m); };
@@ -15,6 +15,12 @@ ok(['C-X-01', 'C-X-02', 'C-X-03'].every((id) => DASHBOARDS.some((d) => d.id === 
 ok(JSON.stringify(homeFor(R('director'))) === '["director-today"]', "directors: one curated home (Today); the other dashboards stay on their feature tabs", homeFor(R('director')));
 ok(canSeeDash(R('director'), 'director-today') && canSeeDash(R('admin'), 'director-today') && ['planner', 'truck_planner', 'loader', 'receiver', 'reexport', 'driver'].every((r) => !canSeeDash(R(r as Role), 'director-today')), 'Today: directors (and admins) only');
 ok(['exec-overview', 'profit-margin', 'stock-on-hand', 'sales-summary', 'alerts'].every((k) => canSeeDash(R('director'), k)), 'directors keep every feature dashboard (tabs)');
+// V3-45: a system administrator who is not a director gets the platform Home; a director (also with admin) keeps Today
+ok(JSON.stringify(homeFor(R('admin'))) === '["admin-today"]', 'admin only: the platform Home (V3-45)', homeFor(R('admin')));
+ok(JSON.stringify(homeFor(R('director', 'admin'))) === '["director-today"]' && JSON.stringify(homeFor(R('admin', 'director'))) === '["director-today"]', 'director and admin: Today, unchanged (V3-45)', homeFor(R('director', 'admin')));
+ok(JSON.stringify(homeFor(R('admin', 'planner'))) === '["admin-today"]', 'admin with another role: still the platform Home (V3-45)', homeFor(R('admin', 'planner')));
+ok(canSeeDash(R('admin'), 'admin-today') && canSeeDash(R('director'), 'admin-today') && ['planner', 'truck_planner', 'loader', 'receiver', 'driver', 'accounts'].every((r) => !canSeeDash(R(r as Role), 'admin-today')), 'admin-today: admins and directors may open it, nobody else (V3-45)');
+ok(invalidKeys(R('admin'), ['admin-today']).length === 1, 'admin-today is built in the browser, the server does not build it (V3-45)');
 ok(JSON.stringify(homeFor(R('planner'))) === JSON.stringify(HOME.kab), 'Kabonge: order this week, PO pipeline (V3-19)', homeFor(R('planner')));
 ok(JSON.stringify(homeFor(R('truck_planner'))) === JSON.stringify(HOME.tf), 'Testfie: live fleet board, fee payments (V3-19)');
 ok(JSON.stringify(homeFor(R('loader'))) === JSON.stringify(['loading-list', 'dispatched-today']), "loaders: today's loading list and dispatched today");
@@ -299,5 +305,36 @@ ok(buildDashboards(src, { id: 'u', roles: ['planner'], loadingPointIds: [], ware
 
 await as('u-kabonge');
 await rejects(api.dashboards.get(['mgmt-overview']), /not available|403|forbidden/i, 'Management Overview: not for a planner (no reports access)');
+// ---- V3-45: the platform figures for the system administrator's Home -------------------------------------------------
+{
+  const now = Date.parse('2026-12-07T12:00:00Z'); const ago = (d: number) => new Date(now - d * 86400000).toISOString();
+  const U = (id: string, roles: Role[], o: Partial<UserAdmin> = {}): UserAdmin => ({ id, name: id, phone: '+254700000000', username: id, roles, entityIds: [], loadingPointIds: [], warehouseIds: [], allowedEntityIds: [], canGroup: false, active: true, hasPassword: true, hasPin: false, lastLoginAt: ago(1), ...o });
+  const a = adminToday({
+    now,
+    users: [
+      U('dan', ['director']), U('kab', ['planner'], { pairs: [{ entityId: 'e1', supplierId: 's1' }], lastLoginAt: ago(10) }),
+      U('asie', ['receiver'], { warehouseIds: ['w1'], lastLoginAt: ago(40) }), U('joel', ['loader'], { loadingPointIds: ['s1'], lastLoginAt: null }),
+      U('drv', ['driver'], { hasPassword: false, hasPin: false, lastLoginAt: null }), U('old', ['receiver'], { warehouseIds: ['w2'], active: false }),
+    ],
+    warehouses: [{ id: 'w1', name: 'Kampala' }, { id: 'w2', name: 'Juba' }, { id: 'w3', name: 'Closed', active: false }] as never,
+    suppliers: [{ id: 's1', name: 'Kenya Wine' }, { id: 's2', name: 'Brewery' }] as never,
+    trucks: [{ id: 't1', reg: 'KBA 1', defaultDriverId: 'd1' }, { id: 't2', reg: 'KBA 2' }, { id: 't3', reg: 'KBA 3', active: false }] as never,
+    drivers: [{ id: 'd1', name: 'Eric', hasApp: true }, { id: 'd2', name: 'Moses', hasApp: false }] as never,
+    products: [{ id: 'p1', brand: 'Gilbeys', pack: '12x750' }, { id: 'p2', brand: 'Tusker', pack: '24x500' }] as never,
+    priceList: [{ productId: 'p1' }] as never,
+  });
+  const g = (xs: { key: string; count: number; of: number; names: string[] }[], k: string) => xs.find((x) => x.key === k)!;
+  ok(a.users.total === 6 && a.users.active === 5 && a.users.deactivated === 1, 'admin home: users, active, deactivated', a.users);
+  ok(a.users.recent === 1 && a.users.never === 2 && a.users.quiet === 1 && a.users.noSecret === 1, 'admin home: signed in within 7 days, never signed in, quiet over 30 days, no password or PIN', a.users);
+  ok(a.users.chase.map((p) => p.id).join() === 'drv,joel,asie', 'admin home: people to chase, never signed in first, then the longest quiet', a.users.chase);
+  ok(a.users.byRole.length === 5 && a.users.byRole.every((r) => r.n === 1) && !a.users.byRole.some((r) => r.role === ('receiver' as Role) && r.n !== 1), 'admin home: users by role count active people only', a.users.byRole);
+  ok(g(a.coverage, 'warehouses').count === 1 && g(a.coverage, 'warehouses').of === 2 && g(a.coverage, 'warehouses').names.join() === 'Juba', 'admin home: a warehouse whose only manager is deactivated has nobody; closed warehouses are left out', g(a.coverage, 'warehouses'));
+  ok(g(a.coverage, 'loading-points').names.join() === 'Brewery', 'admin home: loading points with no loader', g(a.coverage, 'loading-points'));
+  ok(g(a.coverage, 'suppliers').names.join() === 'Brewery', 'admin home: suppliers outside every planner pair', g(a.coverage, 'suppliers'));
+  ok(g(a.coverage, 'roles').names.join() === 'truck_planner' && g(a.coverage, 'roles').of === ADMIN_KEY_ROLES.length, 'admin home: key roles with nobody', g(a.coverage, 'roles'));
+  ok(g(a.master, 'trucks').names.join() === 'KBA 2' && g(a.master, 'trucks').of === 2 && g(a.master, 'products').count === 1 && g(a.master, 'drivers').names.join() === 'Moses', 'admin home: trucks without a driver, products without a price, drivers without the app', a.master);
+  const open = adminToday({ now, users: [U('kab', ['planner'])], warehouses: [], suppliers: [{ id: 's9', name: 'Any' }] as never, trucks: [], drivers: [], products: [], priceList: [] });
+  ok(g(open.coverage, 'suppliers').count === 0, 'admin home: a planner with no pair limit covers every supplier', open.coverage);
+}
 console.log(fails ? `\n${fails} dashboard check(s) FAILED` : '\nall dashboard checks passed');
 if (fails) process.exitCode = 1;
