@@ -17,10 +17,12 @@ import { canSeeEntity, canSeeWarehouse, has, isGlobal, writeEntity, type Princip
 import { RefService } from './ref.service';
 import { appConfig } from '../config/app-config';
 import { loadShipments, map } from './store';
+import { NotifyService } from './notify.service';
+import { lowSnap, notifyLowStock } from './low-stock';
 
 @Injectable()
 export class StockService {
-  constructor(private ref: RefService) {}
+  constructor(private ref: RefService, private notify: NotifyService) {}
 
   /** §7.5 rows. Moves are aggregated in SQL (opening = everything before the 30-day window), then the shared rule fills the rest. */
   async stock(p: Principal | null, now = Date.now()) {
@@ -205,6 +207,8 @@ export class StockService {
         const avail = st.find((r) => r.productId === l.productId)?.closing ?? 0;
         if (l.qty > avail && !override) fail(`Only ${avail} cases of ${bundle.products.find((x) => x.id === l.productId)?.brand} in stock`);
       }
+      const keys = input.lines.map((l) => ({ entityId, warehouseId: input.warehouseId, productId: l.productId }));
+      const before = await lowSnap(tx, keys); // V3-46 (RC-3)
       const n = (await tx.select({ c: sql<number>`count(*)::int` }).from(t.sales))[0].c;
       const cl = await this.clientForSale(tx, p, entityId, input);
       const sale: Sale = { ...input, customer: cl.name, clientId: cl.id, termsDays: cl.termsDays, entityId, counterpartyEntityId: cp || undefined, at: input.at ?? iso(), id: uid('sale'), ref: `SAL-${String(n + 1).padStart(5, '0')}`, salespersonId: p.id, status: saleStatus(input.lines, input.paid ?? 0), paid: input.paid ?? 0, currency: input.currency ?? 'USD' };
@@ -215,6 +219,7 @@ export class StockService {
       for (const l of sale.lines) await tx.insert(t.stockMoves).values({ entityId, warehouseId: sale.warehouseId, productId: l.productId, kind: 'sold', qty: l.qty, at: sale.at, ref: sale.ref });
       // intercompany: the buying sibling receives the goods in the same warehouse (eliminated in group totals)
       if (sale.counterpartyEntityId) for (const l of sale.lines) await tx.insert(t.stockMoves).values({ entityId: sale.counterpartyEntityId, warehouseId: sale.warehouseId, productId: l.productId, kind: 'transferIn', qty: l.qty, at: sale.at, ref: sale.ref });
+      await notifyLowStock(tx, this.notify, this.ref, keys, before);
       return sale;
     });
   }

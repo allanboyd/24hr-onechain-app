@@ -111,11 +111,13 @@ export interface Truck {
   id: ID; providerId: ID; reg: string; trailer: string; capacityCases: number; defaultDriverId?: ID; /** provider's fleet number */ fleetNo?: number | null; /** e.g. "capacity to confirm" */ note?: string | null;
   /** false = deactivated (sold, off the road): kept for history, not offered for queues */ active?: boolean;
   /** optional papers: insurance, inspection, transit goods licence … (file ids or names) */ documents?: DocumentRef[];
+  /** V3-46 (TF-1): this truck's own minimum / maximum cases; null or absent = the defaults in Settings */
+  minCases?: number | null; maxCases?: number | null;
 }
 export interface Driver { id: ID; name: string; /** international (E.164) */ phone: string; licence: string; providerId: ID; hasApp: boolean; /** as supplied by the client, local format */ localPhone?: string | null; /** e.g. "country code assumed +254 — to confirm" */ phoneNote?: string | null; active?: boolean }
 /** Onboarding forms (truck planner, fleet, planner, director, admin). */
 export interface ProviderInput { name: string; kind: ProviderKind; regular?: boolean; phone?: string; contactName?: string; email?: string; notes?: string; active?: boolean }
-export interface TruckInput { providerId: ID; reg: string; trailer?: string; capacityCases: number; defaultDriverId?: ID | null; active?: boolean; note?: string | null; documents?: DocumentRef[] }
+export interface TruckInput { providerId: ID; reg: string; trailer?: string; capacityCases: number; defaultDriverId?: ID | null; active?: boolean; note?: string | null; documents?: DocumentRef[]; /** V3-46: directors and the administrator only; null = the default */ minCases?: number | null; maxCases?: number | null }
 export interface DriverInput { providerId: ID; name: string; phone: string; licence?: string; hasApp?: boolean; active?: boolean }
 /** V3-24: a driver's paper (ID, licence …), kept as an uploaded file; it opens through a short link only. */
 export type DriverPaperKind = 'ID' | 'Licence' | 'Passport' | 'Other';
@@ -212,6 +214,8 @@ export interface MoneySettings {
   advanceApproval: boolean;
   /** V3-41: the most cases one truck may carry on a purchase order or at loading. 0 = no limit; 5,000 until changed. */
   maxTruckCases: number;
+  /** V3-46 (TF-1): the fewest cases a truck may carry, so the load does not move and the bottles do not break. 0 = none. */
+  minTruckCases: number;
 }
 /** V3-12: how a director hears about money records. In-app always; email and SMS when they turn them on. */
 export interface NotifyPrefs { email: boolean; sms: boolean }
@@ -280,6 +284,8 @@ export interface PurchaseOrder {
   deletedAt?: ISODate; deletedById?: ID; deleteReason?: string;
   /** Computed for lists: the original ref (revisions), cases and trucks of the effective version. */
   baseRef?: string; cases?: number; trucks?: number; amount?: number;
+  /** V3-46, computed: who created the original order (QO-2) and the cases loaded trucks took less than ordered (PL-1). */
+  createdById?: ID; notLoaded?: number;
   /** Revisions: base (original) PO id, revision number (1 → "-rev001"), what changed at loading and why. */
   revisionOf?: ID; revision?: number; changes?: PoRevisionChange[]; revisionReason?: string;
   /** Revisions are written by the system on behalf of the loader who recorded the loading. */
@@ -363,6 +369,7 @@ export interface Shipment {
   /** original destination when the goods were received at an intermediate warehouse instead */
   plannedWarehouseId?: ID | null;
   /** FX-4: goods received note number, typed on the cost sheet */ grn?: string | null;
+  /** V3-46 (PL-1), computed on GET /shipments/:id: cases of this truck's order lines that were not loaded */ notLoaded?: number;
 }
 export interface TruckIssue { id: ID; at: ISODate; checkpointId?: ID; place: string; reason: string; fixedAt?: ISODate; newDueDate?: ISODate }
 export interface EtaInfo { state: 'Early' | 'On time' | 'Late'; hours: number; eta: ISODate; nextCheckpointId?: ID }
@@ -533,7 +540,7 @@ export type FlagKind = 'slow-moving' | 'overstock' | 'stock-out-risk' | 'dead-st
 export interface Flag { id: ID; entityId: ID; kind: FlagKind; productId: ID; warehouseId: ID; text: string; at: ISODate }
 
 // ---- Notifications & offline outbox ---------------------------------------
-export interface Notification { id: ID; at: ISODate; title: string; body: string; link?: string; read: boolean; forRoles: Role[]; /** company the event belongs to; null = everyone allowed */ entityId?: ID | null }
+export interface Notification { id: ID; at: ISODate; title: string; body: string; link?: string; read: boolean; forRoles: Role[]; /** company the event belongs to; null = everyone allowed */ entityId?: ID | null; /** V3-46: a notice for one person (forRoles empty) */ forUserId?: ID | null }
 export interface OutboxItem { idempotencyKey: string; op: string; payload: unknown; createdAt: ISODate; tries: number; error?: string }
 
 // ---- Field app working sets (driver / giver / receiver) — same shape from mock and API ----------

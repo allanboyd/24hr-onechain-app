@@ -112,7 +112,9 @@ export async function adjust(c: Ctx, input: StockAdjustInput): Promise<StockAdju
   const at = new Date().toISOString();
   const ref = `ADJ-${at.slice(0, 10).replace(/-/g, '')}-${input.warehouseId.slice(2).toUpperCase()}`;
   const note = input.note?.trim() || null;
+  const low = m.lowStockWatch([{ entityId, warehouseId: input.warehouseId, productId: input.productId }]); // V3-46 (RC-3)
   m.db.stockMoves.push({ entityId, warehouseId: input.warehouseId, productId: input.productId, kind: mv.kind, qty: mv.qty, at, ref, reason: mv.reason, note, byUserId: c.current!.id });
+  if (mv.effect < 0) low();
   c.log('POST', '/warehouse/stock-adjustments', { recordType: 'stock', recordId: `${input.warehouseId}/${input.productId}`, entityId, summary: `${mv.reason}: ${mv.effect >= 0 ? '+' : ''}${mv.effect} ${seed.products.find((p) => p.id === input.productId)?.brand ?? ''}`, before: { held }, after: { held: held + mv.effect } });
   return c.commit({ entityId, warehouseId: input.warehouseId, productId: input.productId, kind: input.kind, qty: mv.effect, counted: input.kind === 'count' ? input.counted ?? null : null, reason: mv.reason, note, at, byUserId: c.current!.id, ref });
 }

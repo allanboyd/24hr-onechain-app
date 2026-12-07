@@ -403,6 +403,12 @@ interface PoFact {
   ordered: number; loaded: number | null; delivered: number | null; trucks: number; trucksLoaded: number; value: number | null;
   docs: number; photos: number; lastAt: string | null; daysWaiting: number | null; routeId?: ID | null;
 }
+/** V3-46 (PL-2): the cases a Home lane shows for an order: in line = ordered; loading now = loaded of ordered; loaded = loaded. */
+export function pipelineCases(lane: 'line' | 'now' | 'done', x: { cases: number; loaded?: number | null }): string {
+  const f = (n: number) => Math.round(n).toLocaleString('en-US');
+  if (lane === 'line' || x.loaded === null || x.loaded === undefined) return `${f(x.cases)} cases`;
+  return lane === 'now' && x.loaded !== x.cases ? `${f(x.loaded)} of ${f(x.cases)} cases loaded` : `${f(x.loaded)} cases loaded`;
+}
 function poFacts(c: Ctx): PoFact[] {
   return memo(c, 'po', () => {
     const rawPlans = new Map(c.raw.plans.map((p) => [p.id, p]));
@@ -1419,8 +1425,9 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     const awaiting = c.src.pos.filter((p) => p.status === 'Awaiting approval' && !p.supersededById).map((po) => ({ po, lines: c.src.plans.find((x) => x.id === po.planId)?.lines ?? [] }));
     const facts = poFacts(c).filter((p) => p.stage !== 'Delivered' || inPeriod(c, p.lastAt) || inPeriod(c, p.date));
     const price = !c.src.pricesHidden;
-    const stage = (label: string, items: { id: ID; ref: string; href: string; cases: number; value: number | null; pair: string; date: string }[]) => ({ label, count: items.length, value: price ? r2(sum(items, (x) => x.value ?? 0)) : null, items });
-    const of = (s: PoFact['stage']) => facts.filter((p) => p.stage === s).map((p) => ({ id: p.id, ref: p.ref, href: `#/pos/${p.id}`, cases: p.ordered, value: p.value, pair: `${n.entity(p.entityId)}–${n.supplier(p.supplierId)}`, date: p.date }));
+    const stage = (label: string, items: { id: ID; ref: string; href: string; cases: number; loaded?: number | null; value: number | null; pair: string; date: string }[]) => ({ label, count: items.length, value: price ? r2(sum(items, (x) => x.value ?? 0)) : null, items });
+    // V3-46 (PL-2): `loaded` = cases the loaded trucks took, shown on the Home lanes instead of the ordered amount
+    const of = (s: PoFact['stage']) => facts.filter((p) => p.stage === s).map((p) => ({ id: p.id, ref: p.ref, href: `#/pos/${p.id}`, cases: p.ordered, loaded: p.loaded, value: p.value, pair: `${n.entity(p.entityId)}–${n.supplier(p.supplierId)}`, date: p.date }));
     const stages = [
       ...(c.raw.config?.approvals?.purchaseOrders || awaiting.length ? [stage('Awaiting approval', awaiting.map(({ po: p, lines }) => ({ id: p.id, ref: p.ref, href: `#/pos/${p.id}`, cases: sum(lines, (l) => l.qty), value: price ? r2(sum(lines, (l) => l.qty * (l.price ?? 0))) : null, pair: `${n.entity(p.entityId)}–${n.supplier(p.supplierId)}`, date: p.date })))] : []),
       stage('Created', of('Created')), stage('Sent to supplier', of('Sent')), stage('Loading', of('Loading')), stage('On the road', of('On the road')), stage('Delivered', of('Delivered')),

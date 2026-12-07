@@ -594,6 +594,8 @@ export const revisionRef = (baseRef: string, suffix: string, n: number) => `${ba
 export interface LoadingCheck {
   ordered: number; loaded: number; diff: number; diffPct: number; allowancePct: number; min: number; max: number; capacity: number;
   within: boolean; overCapacity: boolean; deviates: boolean; changes: Omit<PoRevisionChange, 'truckNo'>[]; error?: string;
+  /** V3-46 (TF-1): the truck's own range (0 = none) and the range that applies: the stricter of the allowance and the truck. */
+  truckMin: number; truckMax: number; lo: number; hi: number;
 }
 /**
  * What the loader is about to record against the PO truck: the loaded total may differ from the ordered total by at most
@@ -603,7 +605,7 @@ export interface LoadingCheck {
 export function loadingCheck(
   lines: Pick<LoadingLine, 'planLineId' | 'productId' | 'orderedQty'>[], loadedQty: Record<ID, number> | undefined, alternatives: LoadingAlternative[] | undefined,
   capacity: number, cfg: AppConfig['loading'] = defaultConfig.loading,
-  opts: { supplierId?: ID; products?: Pick<Product, 'id' | 'supplierId' | 'brand' | 'pack'>[]; maxCases?: number } = {},
+  opts: { supplierId?: ID; products?: Pick<Product, 'id' | 'supplierId' | 'brand' | 'pack'>[]; maxCases?: number; minCases?: number } = {},
 ): LoadingCheck {
   const alts = (alternatives ?? []).filter((a) => a && Number(a.qty) > 0);
   let error: string | undefined;
@@ -626,13 +628,20 @@ export function loadingCheck(
   const min = Math.ceil(ordered * (1 - pct / 100)), max = Math.floor(ordered * (1 + pct / 100));
   const diff = loaded - ordered; const diffPct = ordered ? Math.round((diff / ordered) * 1000) / 10 : 0;
   const overCapacity = capacity > 0 && loaded > capacity;
-  const within = loaded >= min && loaded <= max;
+  // V3-46 (TF-1): the truck's minimum and maximum (its own or the defaults); the stricter of them and the allowance wins
+  const truckMin = Math.max(0, Number(opts.minCases) || 0), truckMax = Math.max(0, Number(opts.maxCases) || 0);
+  const lo = Math.max(min, truckMin), hi = truckMax > 0 ? Math.min(max, truckMax) : max;
+  const within = loaded >= lo && loaded <= hi;
   // V3-41 (client, 5 Dec): a truck's capacity no longer stops a loading (small packs fit many more cases); it is a note
   if (!error && loaded <= 0) error = 'Loaded quantity must be above zero';
-  if (!error && opts.maxCases! > 0 && loaded > opts.maxCases!) error = `Above the ${fmtN(opts.maxCases!)}-case limit`;
-  if (!error && loaded > max) error = `Over the ${pct}% loading allowance. Ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at most ${fmtN(max)})`;
-  if (!error && loaded < min) error = `Below the ${pct}% loading allowance. Ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at least ${fmtN(min)})`;
-  return { ordered, loaded, diff, diffPct, allowancePct: pct, min, max, capacity, within, overCapacity, deviates: changes.length > 0, changes, ...(error ? { error } : {}) };
+  if (!error && lo > hi) error = truckMin > max
+    ? `This truck needs at least ${fmtN(truckMin)} cases but the order allows at most ${fmtN(max)} (${pct}% allowance on ${fmtN(ordered)}). Ask the planner to change the PO`
+    : `This truck carries at most ${fmtN(truckMax)} cases but the order needs at least ${fmtN(min)} (${pct}% allowance on ${fmtN(ordered)}). Ask the planner to change the PO`;
+  if (!error && loaded > hi) error = truckMax > 0 && truckMax <= max ? `Above the ${fmtN(truckMax)}-case limit`
+    : `Over the ${pct}% loading allowance. Ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at most ${fmtN(max)})`;
+  if (!error && loaded < lo) error = truckMin > 0 && truckMin >= min ? `Below the ${fmtN(truckMin)}-case minimum for this truck: fill the truck so the load does not move`
+    : `Below the ${pct}% loading allowance. Ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at least ${fmtN(min)})`;
+  return { ordered, loaded, diff, diffPct, allowancePct: pct, min, max, capacity, within, overCapacity, deviates: changes.length > 0, changes, truckMin, truckMax, lo, hi, ...(error ? { error } : {}) };
 }
 /** "Tusker −200, Tusker Lite +200": net change per product of a revision. */
 export function revisionSummary(changes: Pick<PoRevisionChange, 'productId' | 'ordered' | 'loaded'>[], name: (productId: ID) => string) {
@@ -711,18 +720,65 @@ export const canSetCreditDays = (roles: Role[]) => roles.includes('director') ||
 
 // ---- V3-12 step 0: Management settings and money notifications -------------------------------------------------------
 // V3-42 (the human, 5 Dec): 5,000 cases per truck until a director or the administrator changes it
-export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 5000 };
+// V3-46 (TF-1): no default minimum (0) until a director or the administrator sets one, so orders made before keep loading
+export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 5000, minTruckCases: 0 };
 /** V3-41: the maximum cases per truck (Settings & alerts → Thresholds): a whole number, 0 = no limit. */
 export function maxTruckCasesError(v: unknown): string | undefined {
   const n = Number(v);
   if (v === null || v === '' || !Number.isInteger(n) || n < 0 || n > 1e5) return 'Enter whole cases, 0 for no limit';
 }
-/** V3-41: trucks of an order above the maximum cases per truck. On an update, a truck whose total did not change is
- *  left alone, so an older order can still be edited. */
-export function truckCasesError(lines: { truckNo: number; qty: number | string }[], max: number, prev: { truckNo: number; qty: number }[] = []): string | undefined {
+/** V3-46 (TF-1): a minimum and a maximum of cases per truck. `allowEmpty`: a truck's own value may be left empty (= the
+ *  default). 0 = no minimum / no limit. The minimum may not be above the maximum. */
+export function truckLimitsError(min: unknown, max: unknown, allowEmpty = false): string | undefined {
+  const empty = (v: unknown) => v === null || v === undefined || v === '';
+  for (const [v, what] of [[min, 'minimum'], [max, 'maximum']] as const) {
+    if (empty(v)) { if (allowEmpty) continue; return `Enter the ${what} in whole cases, 0 for none`; }
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 1e5) return `Enter the ${what} in whole cases, 0 for none`;
+  }
+  if (!empty(min) && !empty(max) && Number(max) > 0 && Number(min) > Number(max)) return `The minimum (${fmtN(Number(min))}) is above the maximum (${fmtN(Number(max))})`;
+}
+export interface TruckLimits { min: number; max: number; minFrom: 'truck' | 'default'; maxFrom: 'truck' | 'default' }
+/** V3-46 (TF-1): the cases one truck must and may carry: the truck's own minimum / maximum (Master data, Trucks) when set,
+ *  else the defaults (Settings). 0 = no minimum / no limit. */
+export function truckLimits(truck: { minCases?: number | null; maxCases?: number | null } | null | undefined, s: Partial<Pick<MoneySettings, 'maxTruckCases' | 'minTruckCases'>> = defaultMoneySettings): TruckLimits {
+  const own = (v: number | null | undefined) => v !== null && v !== undefined && Number.isFinite(Number(v));
+  const max = own(truck?.maxCases) ? Number(truck!.maxCases) : Number(s.maxTruckCases ?? defaultMoneySettings.maxTruckCases) || 0;
+  const min = own(truck?.minCases) ? Number(truck!.minCases) : Number(s.minTruckCases ?? 0) || 0;
+  return { min, max, minFrom: own(truck?.minCases) ? 'truck' : 'default', maxFrom: own(truck?.maxCases) ? 'truck' : 'default' };
+}
+/** V3-46 (TF-1): each truck of an order with its cases and how far it is from the range: `short` cases to add to reach the
+ *  minimum, `extra` cases above the maximum. Trucks in order of their number. */
+export function truckFill(lines: { truckNo: number; qty: number | string }[], lim: { min: number; max: number }) {
+  const nos = [...new Set(lines.map((l) => +l.truckNo))].sort((a, b) => a - b);
+  return nos.map((no) => {
+    const cases = lines.reduce((a, l) => a + (+l.truckNo === no ? +l.qty || 0 : 0), 0);
+    const short = lim.min > 0 && cases < lim.min ? lim.min - cases : 0;
+    const extra = lim.max > 0 && cases > lim.max ? cases - lim.max : 0;
+    return { truckNo: no, cases, short, extra };
+  });
+}
+/** "Truck 2: 3,200 cases, below the 4,900 minimum, add 1,700 cases or remove the truck" (TF-1). */
+export const truckShortText = (t: { truckNo: number; cases: number; short: number }, min: number) =>
+  `Truck ${t.truckNo}: ${fmtN(t.cases)} cases, below the ${fmtN(min)} minimum, add ${fmtN(t.short)} cases or remove the truck`;
+/** V3-46 (TF-1): how many whole trucks `cases` fill: as few trucks as the maximum allows; `fits` = each of them can be
+ *  filled to the minimum. Otherwise `add` cases fill one more truck to the minimum, or `remove` cases make one truck less. */
+export function trucksFor(cases: number, lim: { min: number; max: number }) {
+  if (!(cases > 0)) return { trucks: 0, fits: true, add: 0, remove: 0 };
+  const trucks = lim.max > 0 ? Math.ceil(cases / lim.max) : 1;
+  const fits = cases >= trucks * lim.min;
+  return { trucks, fits, add: fits ? 0 : trucks * lim.min - cases, remove: fits ? 0 : lim.max > 0 ? cases - (trucks - 1) * lim.max : 0 };
+}
+/** V3-41: trucks of an order above the maximum cases per truck; V3-46 (TF-1): and below the minimum (a truck that is not
+ *  full lets the bottles move and break). On an update, a truck whose total did not change is left alone, so an older
+ *  order can still be edited. */
+export function truckCasesError(lines: { truckNo: number; qty: number | string }[], max: number, prev: { truckNo: number; qty: number }[] = [], min = 0): string | undefined {
   const sum = (ls: typeof lines, no: number) => ls.reduce((a, l) => a + (+l.truckNo === no ? +l.qty || 0 : 0), 0);
-  const over = [...new Set(lines.map((l) => +l.truckNo))].filter((no) => sum(lines, no) > max && sum(prev, no) !== sum(lines, no));
+  const changed = (no: number) => sum(prev, no) !== sum(lines, no);
+  const over = [...new Set(lines.map((l) => +l.truckNo))].filter((no) => sum(lines, no) > max && changed(no));
   if (max > 0 && over.length) return `Truck ${over.join(', ')}: over the ${fmtN(max)}-case limit`;
+  const short = truckFill(lines, { min, max: 0 }).filter((t) => t.short > 0 && changed(t.truckNo));
+  if (min > 0 && short.length) return short.map((t) => truckShortText(t, min)).join('; ');
 }
 export const defaultNotifyPrefs: NotifyPrefs = { email: false, sms: false };
 /** Directors and the system administrator change the Management settings. */
@@ -884,3 +940,77 @@ export function reorderQueue(ids: ID[], entryId: ID, position: number): ID[] {
   rest.splice(to, 0, entryId);
   return rest;
 }
+
+// ---- V3-46: queues take free trucks only (QO-1) ------------------------------------------------------------------------
+/** Legs that keep a truck busy: loaded and not yet received (a truck waiting at the warehouse still carries the goods). */
+const BUSY_LEG = (status: string) => status !== 'Acknowledged' && status !== 'Cancelled';
+/** Trucks that may not join a loading queue: already waiting or assigned in a queue, or on a trip. */
+export function busyTrucks(waiting: { truckId: ID; status: string }[], legs: { truckId: ID; status: string }[]): Map<ID, 'queued' | 'trip'> {
+  const out = new Map<ID, 'queued' | 'trip'>();
+  for (const l of legs) if (l.truckId && BUSY_LEG(l.status)) out.set(l.truckId, 'trip');
+  for (const w of waiting) if (w.status === 'Waiting' || w.status === 'Assigned') out.set(w.truckId, 'queued');
+  return out;
+}
+/** Why a truck may not join a queue, or undefined. The server, the mock and the pickers use the same text. */
+export function queueAddError(truck: { id: ID; reg: string }, waiting: { truckId: ID; status: string }[], legs: { truckId: ID; status: string }[]): string | undefined {
+  const why = busyTrucks(waiting, legs).get(truck.id);
+  if (why === 'queued') return `${truck.reg} is already in a waiting list`;
+  if (why === 'trip') return `${truck.reg} is on a trip. It can join a queue once its goods are received`;
+}
+
+// ---- V3-46: part loads (PL-1) --------------------------------------------------------------------------------------------
+/** Cases ordered but not loaded, per truck: what each loaded truck took less than its order lines (a quantity cut, a
+ *  missing line; an alternative loaded instead counts as loaded). Pending trucks are not counted; only short trucks listed. */
+export function notLoaded(loadings: { truckNo: number; status: string; lines: { orderedQty: number; loadedQty: number }[] }[]): { total: number; byTruck: { truckNo: number; ordered: number; loaded: number; cases: number }[] } {
+  const byTruck = loadings.filter((l) => l.status === 'Loaded').map((l) => {
+    const ordered = l.lines.reduce((a, x) => a + x.orderedQty, 0), loaded = l.lines.reduce((a, x) => a + x.loadedQty, 0);
+    return { truckNo: l.truckNo, ordered, loaded, cases: ordered - loaded };
+  }).filter((x) => x.cases > 0).sort((a, b) => a.truckNo - b.truckNo);
+  return { total: byTruck.reduce((a, x) => a + x.cases, 0), byTruck };
+}
+/** "Truck 2 took 1,700 of 1,800 cases: 100 cases not loaded" for the planner's notice. */
+export const notLoadedText = (truckNo: number, ordered: number, loaded: number) =>
+  `Truck ${truckNo} took ${fmtN(loaded)} of ${fmtN(ordered)} cases: ${fmtN(ordered - loaded)} cases not loaded`;
+
+// ---- V3-46: receiving (RC-1) ------------------------------------------------------------------------------------------
+/** What stops a receipt from being sent, the same on the phone and on the web: received and damaged are whole cases,
+ *  damaged not above received; a line that is short or damaged needs the reason and what happened; the signer's name. */
+export function ackProblems(lines: { productId: ID; expected: number; received: number; damaged: number; reason?: string | null; remarks?: string | null }[], receiverName?: string): string[] {
+  const out: string[] = [];
+  for (const l of lines) {
+    if (![l.received, l.damaged].every((n) => Number.isInteger(n) && n >= 0) || l.damaged > l.received) { out.push('Received and damaged are whole cases, damaged not more than received'); break; }
+  }
+  if (lines.some((l) => (l.received !== l.expected || l.damaged > 0) && (!l.reason || !l.remarks?.trim()))) out.push('Pick the reason and say what happened for each line');
+  if (receiverName !== undefined && !receiverName.trim()) out.push('Write your name');
+  return out;
+}
+/** Cases that go into stock: received less damaged. */
+export const goodCases = (lines: { received: number; damaged: number }[]) => lines.reduce((a, l) => a + l.received - l.damaged, 0);
+/** The receipt as sent (server and mock): a name, at least one counted line, each a product on this truck, whole cases,
+ *  damaged not above received. The reasons are checked against money.ACK_REASONS where they are stored. */
+export function ackInputError(onTruck: { productId: ID }[], input: { receiverName?: unknown; lines?: { productId: ID; received: number; damaged: number }[] }): string | undefined {
+  if (typeof input?.receiverName !== 'string' || !input.receiverName.trim()) return 'Enter the name of the person signing';
+  if (!Array.isArray(input.lines) || !input.lines.length) return 'Count at least one line';
+  for (const l of input.lines) {
+    if (!onTruck.some((x) => x.productId === l.productId)) return `${l.productId} is not on this truck`;
+    if (![l.received, l.damaged].every((n) => Number.isInteger(n) && n >= 0) || l.damaged > l.received) return 'Received and damaged must be whole numbers ≥ 0, and damaged cannot exceed received';
+  }
+}
+/** The audit line of a Settings change (server and mock). */
+export function moneySettingsSummary(b: Partial<MoneySettings>, v: MoneySettings): string {
+  if (b.maxTruckCases !== undefined || b.minTruckCases !== undefined) return `Cases per truck: at least ${v.minTruckCases ? fmtN(v.minTruckCases) : 'no minimum'}, at most ${v.maxTruckCases ? fmtN(v.maxTruckCases) : 'no limit'}`;
+  return `Advance payments need director approval: ${v.advanceApproval ? 'on' : 'off'}`;
+}
+/** V3-46 (TF-1): a truck's own minimum / maximum (Master data, Trucks): only directors and the administrator change them
+ *  (planners and fleet still edit the rest of the truck); empty = the default; the minimum not above the maximum.
+ *  `cur` = the truck as stored. Returns the error and the status (403 or 422). */
+export function truckOverrideError(input: { minCases?: unknown; maxCases?: unknown }, cur: { minCases?: number | null; maxCases?: number | null } | null, roles: readonly Role[]): { error: string; status: 403 | 422 } | undefined {
+  const norm = (v: unknown) => (v === '' || v === undefined || v === null ? null : Number(v));
+  const touched = (['minCases', 'maxCases'] as const).filter((k) => input[k] !== undefined && norm(input[k]) !== (cur?.[k] ?? null));
+  if (!touched.length) return;
+  if (!fullAccess(roles)) return { error: "Only directors and the administrator set a truck's minimum and maximum", status: 403 };
+  const e = truckLimitsError(input.minCases !== undefined ? input.minCases : cur?.minCases ?? null, input.maxCases !== undefined ? input.maxCases : cur?.maxCases ?? null, true);
+  if (e) return { error: e, status: 422 };
+}
+/** The stored value of a truck's own minimum / maximum (null = the default). */
+export const truckOverride = (v: unknown, cur: number | null | undefined): number | null => (v === undefined ? cur ?? null : v === '' || v === null ? null : Math.round(Number(v)));

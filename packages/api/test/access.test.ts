@@ -76,7 +76,8 @@ trip = (await api.finance.trips()).find((x) => x.shipment.id === sh.id)!;
 ok(trip.agreedRecorded && trip.transport === 1650, 'Testfie records it after loading → the trip\'s Transport cost');
 
 // ---- acknowledgement: receivers only ------------------------------------------------------------------------------------
-await rejects(api.shipments.acknowledge(sh.legs[0].id, { receiverName: 'x', lines: [] }), /not coming|403/, 'a director cannot acknowledge (View)');
+// V3-46 (RC-1): directors may receive on a computer; the receipt is checked like anyone's (here: nothing counted)
+await rejects(api.shipments.acknowledge(sh.legs[0].id, { receiverName: 'x', lines: [] }), /Count at least one line/, 'a director may acknowledge, an empty receipt is refused');
 await as('u-testfie');
 ok((await api.tracking.acks(api.ref().warehouses.length ? (await api.shipments.list()).find((s) => s.status === 'Acknowledged')!.id : '')).length === 0, 'Testfie sees no acknowledgement records (§7 —)');
 

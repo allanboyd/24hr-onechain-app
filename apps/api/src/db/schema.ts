@@ -75,7 +75,9 @@ export const providers = pgTable('providers', { id: text('id').primaryKey(), nam
   active: boolean('active').notNull().default(true) });
 export const trucks = pgTable('trucks', { id: text('id').primaryKey(), providerId: text('provider_id').notNull(), reg: text('reg').notNull().unique(), trailer: text('trailer').notNull(), capacityCases: integer('capacity_cases').notNull(), defaultDriverId: text('default_driver_id'),
   fleetNo: integer('fleet_no'), note: text('note'),
-  active: boolean('active').notNull().default(true), documents: jsonb('documents').$type<DocumentRef[]>().notNull().default(sql`'[]'`) });
+  active: boolean('active').notNull().default(true), documents: jsonb('documents').$type<DocumentRef[]>().notNull().default(sql`'[]'`),
+  /** V3-46 (TF-1): this truck's own minimum / maximum cases; null = the defaults in Settings */
+  minCases: integer('min_cases'), maxCases: integer('max_cases') });
 export const drivers = pgTable('drivers', { id: text('id').primaryKey(), name: text('name').notNull(), phone: text('phone').notNull(), licence: text('licence').notNull().default(''), providerId: text('provider_id').notNull(), hasApp: boolean('has_app').notNull().default(false),
   localPhone: text('local_phone'), phoneNote: text('phone_note'), active: boolean('active').notNull().default(true) });
 

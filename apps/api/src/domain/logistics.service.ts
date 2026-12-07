@@ -1,11 +1,11 @@
 import { expectedFor, stopsForDays } from '@btw/api/money';
-import { expectedDays, loadBlocks, loadState, maxTruckCases } from './po-steps';
+import { expectedDays, loadBlocks, loadState, truckSettings } from './po-steps';
 import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H } from '@btw/api/rules';
-import { canAcknowledge, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
+import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H, ackInputError, queueAddError, truckLimits, notLoaded, notLoadedText } from '@btw/api/rules';
+import { canAcknowledge, discrepancyRecipients, pairPlanners, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { ACK_REASONS, validAckReason } from '@btw/api/money';
 import type { AckLine, CheckpointPass, Leg, Loading, LoadingAlternative, PurchaseOrder, Role, TruckIssue } from '@btw/api/types';
@@ -18,6 +18,7 @@ import { entityById, pdfEntity, saneAmount, usdOf } from './companies';
 import { unusualNote, type AmountCheck } from '@btw/api/amounts';
 import type { AckPdfData, InboundCheckin, InboundHandler } from '../integrations/ports';
 import { NotifyService } from './notify.service';
+import { lowSnap, notifyLowStock } from './low-stock';
 import { RefService } from './ref.service';
 import { loadShipment, loadShipments, map, publicShipment, saveShipment, shipmentIdOfLeg, toIso, type ShipmentRow } from './store';
 
@@ -99,8 +100,10 @@ export class LogisticsService implements InboundHandler {
     if (!bundle.drivers.some((x) => x.id === driverId)) notFound('Driver');
     if ((truck as { active?: boolean }).active === false || (bundle.providers.find((x) => x.id === truck.providerId) as { active?: boolean } | undefined)?.active === false) fail(`${truck.reg} is deactivated — reactivate it in master data first`, 409, 'inactive');
     return db.transaction(async (tx) => {
-      const [dup] = await tx.select().from(t.waitingEntries).where(and(eq(t.waitingEntries.truckId, truckId), eq(t.waitingEntries.status, 'Waiting')));
-      if (dup) fail(`${await this.ref.truckReg(truckId)} is already in a waiting list`, 409, 'duplicate');
+      // V3-46 (QO-1): only a free truck joins: not already in a queue, not on a trip (rules.queueAddError)
+      const queued = await tx.select({ truckId: t.waitingEntries.truckId, status: t.waitingEntries.status }).from(t.waitingEntries).where(eq(t.waitingEntries.truckId, truckId));
+      const onRoad = await tx.select({ truckId: t.legs.truckId, status: t.legs.status }).from(t.legs).where(eq(t.legs.truckId, truckId));
+      { const e = queueAddError({ id: truckId, reg: truck.reg }, queued, onRoad); if (e) fail(e, 409, queued.some((w) => w.status === 'Waiting' || w.status === 'Assigned') ? 'duplicate' : 'on-trip'); }
       const n = (await tx.select().from(t.waitingEntries).where(and(eq(t.waitingEntries.loadingPointId, loadingPointId), eq(t.waitingEntries.status, 'Waiting')))).length;
       const e = { id: uid('wl'), entityId: company, loadingPointId, truckId, driverId, arrivedAt: iso(), position: n + 1, status: 'Waiting' as const };
       await tx.insert(t.waitingEntries).values(e);
@@ -235,7 +238,9 @@ export class LogisticsService implements InboundHandler {
       if (input.alternatives !== undefined && !Array.isArray(input.alternatives)) fail('alternatives must be a list', 400, 'bad-request');
       const alternatives = (input.alternatives ?? []).slice(0, 20);
       // Loading against the PO: within ±allowance of the ordered total, never over capacity; any difference → PO revision.
-      const check = loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, appConfig.loading, { supplierId: po.supplierId, products: bundle.products, maxCases: await maxTruckCases() });
+      // V3-46 (TF-1): the truck's minimum and maximum (its own, else the defaults); the stricter of them and the allowance wins
+      const lim = truckLimits(truck as { minCases?: number | null; maxCases?: number | null }, await truckSettings());
+      const check = loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, appConfig.loading, { supplierId: po.supplierId, products: bundle.products, maxCases: lim.max, minCases: lim.min });
       if (check.error) fail(check.error);
       const total = check.loaded;
       const at = input.loadedAt ? Date.parse(input.loadedAt) : Date.now();
@@ -278,6 +283,10 @@ export class LogisticsService implements InboundHandler {
       await tx.update(t.loadings).set({ poId: ld.poId, truckId: ld.truckId, driverId: ld.driverId, agreedTransport: ld.agreedTransport, transportCurrency: ld.transportCurrency, loadedAt: ld.loadedAt, status: 'Loaded', lines: ld.lines, documents: ld.documents }).where(eq(t.loadings.id, id));
       if (revised) {
         await this.notify.notify(tx, 'PO revised at loading', `PO ${revised.from.ref} revised → ${revised.to.ref} at loading${revised.summary ? ` (${revised.summary})` : ''} · ${truck.reg}`, `#/pos/${revised.to.id}`, ['planner', 'director'], { email: true, entityId: po.entityId });
+        // V3-46 (PL-1): cases the truck did not take are not lost: the planner of the pair decides whether to order them again
+        const short = notLoaded([ld]).byTruck[0];
+        if (short) await this.notify.notifyUsers(tx, pairPlanners(await this.notify.people(tx), po.entityId, po.supplierId).map((u) => u.id), 'Cases not loaded',
+          `${revised.to.ref}: ${notLoadedText(short.truckNo, short.ordered, short.loaded)} (${truck.reg}). Order them again if they are still needed`, `#/pos/${revised.to.id}`, po.entityId);
       }
 
       const firstLoaded = ld.lines.find((l) => l.loadedQty > 0)?.planLineId;
@@ -333,7 +342,9 @@ export class LogisticsService implements InboundHandler {
     const sh = await loadShipment(db, id);
     assertEntity(p, sh.entityId);
     if (!(await this.canSeeShipment(p, sh))) forbidden();
-    return { ...publicShipment(await this.derive(sh)), poRef: (await this.poRefs()).get(sh.poId) ?? '' };
+    // V3-46 (PL-1): what this truck did not take of its order lines (first shipments only)
+    const lds = sh.fromWarehouseId ? [] : (await db.select().from(t.loadings).where(and(eq(t.loadings.poId, sh.poId), eq(t.loadings.truckNo, sh.truckNo)))).map(map.loading);
+    return { ...publicShipment(await this.derive(sh)), poRef: (await this.poRefs()).get(sh.poId) ?? '', notLoaded: notLoaded(lds).total };
   }
 
   async pass(p: Principal | null, legId: string, checkpointId: string, kind: 'arrived' | 'departed', source: CheckpointPass['source'] = 'driver', at = Date.now()) {
@@ -415,15 +426,12 @@ export class LogisticsService implements InboundHandler {
     const res = await db.transaction(async (tx) => {
       const { sh, leg } = await this.shipmentForLeg(tx, p, legId);
       const cps = await this.warehouseCheckpoints(p);
-      // §7 Delivery acknowledgement: the receiver of that warehouse (Asie, Yonas); directors and Kabonge view
+      // §7 Delivery acknowledgement: the receiver of that warehouse (Asie, Yonas); V3-46 (RC-1) directors too; Kabonge views
       if (!canAcknowledge(p, leg, cps)) forbidden('This truck is not coming to your warehouse');
       if (leg.status === 'Acknowledged') fail('Already acknowledged', 409, 'state');
-      if (typeof input?.receiverName !== 'string' || !input.receiverName.trim()) fail('Enter the name of the person signing');
-      if (!Array.isArray(input.lines) || !input.lines.length) fail('Count at least one line');
+      { const e = ackInputError(leg.lines, input ?? {}); if (e) fail(e); }
       const onTruck = new Map(leg.lines.map((l) => [l.productId, l.loadedQty]));
       for (const l of input.lines) {
-        if (!onTruck.has(l.productId)) fail(`${l.productId} is not on this truck`);
-        if (![l.received, l.damaged].every((n) => Number.isInteger(n) && n >= 0) || l.damaged > l.received) fail('Received and damaged must be whole numbers ≥ 0, and damaged cannot exceed received');
         // docs/14 B-08: why cases were short or damaged — one of the list (or none)
         if (!validAckReason(l.reason)) fail(`Pick a reason from the list: ${ACK_REASONS.join(', ')}`);
         if (!l.reason) delete l.reason;
@@ -448,7 +456,12 @@ export class LogisticsService implements InboundHandler {
       }
       await this.derive(sh); await saveShipment(tx, sh);
       auditNote({ recordType: 'ack', recordId: ack.id, summary: `${sh.ref} leg ${leg.seq} received at ${wh ? warehouseName(wh) : ''}`, entityId: sh.entityId });
-      if (hasDiscrepancy) await this.notify.notify(tx, 'Delivery discrepancy', `${sh.ref} leg ${leg.seq}: ${input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`, `#/shipments/${sh.id}`, ['director', 'operations', 'accounts'], { email: true, entityId: sh.entityId });
+      if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the truck follow-up officer, by name
+        const text = `${sh.ref} leg ${leg.seq}: ${input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`;
+        const to = discrepancyRecipients(await this.notify.people(tx), sh.entityId, sh.loadingPointId ?? null);
+        await this.notify.notify(tx, 'Delivery discrepancy', text, `#/shipments/${sh.id}`, to.roles, { email: true, entityId: sh.entityId });
+        await this.notify.notifyUsers(tx, to.userIds, 'Delivery discrepancy', text, `#/shipments/${sh.id}`, sh.entityId);
+      }
       else await this.notify.notify(tx, 'Delivery acknowledged', `${sh.ref} leg ${leg.seq} received in full at ${wh ? warehouseName(wh) : ''}`, `#/shipments/${sh.id}`, ['operations', 'fleet'], { entityId: sh.entityId });
       return { ...ack, signature: ack.signature ?? undefined, isFinal };
     });
@@ -502,7 +515,10 @@ export class LogisticsService implements InboundHandler {
         parentShipmentId: from.id, originShipmentId: from.originShipmentId ?? from.id, fromWarehouseId: fromWh!.id,
       };
       await tx.insert(t.shipments).values({ id: sh.id, ref: sh.ref, poId: sh.poId, truckNo: sh.truckNo, receivingCompanyId: sh.receivingCompanyId, warehouseId: sh.warehouseId, status: 'Loaded', entityId: sh.entityId, loadingPointId: sh.loadingPointId, parentShipmentId: sh.parentShipmentId, originShipmentId: sh.originShipmentId, fromWarehouseId: sh.fromWarehouseId });
+      const lowKeys = lines.map((l) => ({ entityId: sh.entityId, warehouseId: fromWh!.id, productId: l.productId }));
+      const lowBefore = await lowSnap(tx, lowKeys); // V3-46 (RC-3)
       for (const l of lines) await tx.insert(t.stockMoves).values({ entityId: sh.entityId, warehouseId: fromWh!.id, productId: l.productId, kind: 'transferOut', qty: l.loadedQty, at: iso(at), ref: sh.ref });
+      await notifyLowStock(tx, this.notify, this.ref, lowKeys, lowBefore);
       const leg = this.newLeg(sh, input.routeId, stops, input.truckId, input.driverId, at + 2 * H, lines);
       leg.status = 'Loaded';
       await this.derive(sh); await saveShipment(tx, sh);

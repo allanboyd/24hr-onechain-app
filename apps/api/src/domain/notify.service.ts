@@ -58,6 +58,24 @@ export class NotifyService {
     for (const phone of to.sms) await this.smsTo(phone, `${title}: ${body}`);
   }
 
+  /** V3-46: everyone who may be told by name (planners by pair, warehouse managers, truck follow-up officers). */
+  async people(q: typeof db | Tx = db) {
+    return (await q.select({ id: t.users.id, roles: t.users.roles, entityIds: t.users.entityIds, pairs: t.users.pairs, warehouseIds: t.users.warehouseIds, active: t.users.active }).from(t.users))
+      .map((u) => ({ ...u, roles: u.roles as Role[] }));
+  }
+  /** V3-46: one in-app row per person (forUserId), with push to their devices. */
+  async notifyUsers(q: typeof db | Tx, userIds: string[], title: string, body: string, link: string | undefined, entityId: string | null) {
+    const ids = [...new Set(userIds)];
+    for (const id of ids) await q.insert(t.notifications).values({ id: uid('n'), at: iso(), title, body, link: link ?? null, forRoles: [], forUserId: id, entityId });
+    if (ids.length) setImmediate(() => this.pushTo(ids, title, body, link).catch((e) => this.log.warn(`delivery failed: ${e?.message ?? e}`)));
+  }
+  private async pushTo(userIds: string[], title: string, body: string, link?: string) {
+    const devs = await db.select().from(t.devices).where(and(inArray(t.devices.userId, userIds), isNotNull(t.devices.pushToken), isNull(t.devices.revokedAt)));
+    if (!devs.length) return;
+    const res = await this.push.send(devs.map((d) => d.pushToken!), { title, body, data: link ? { link } : undefined });
+    if (res.failed?.length) await db.update(t.devices).set({ pushToken: null }).where(inArray(t.devices.pushToken, res.failed));
+  }
+
   /** In-app notification + push to a driver's phone(s) (hand-over done, trip assigned). Drivers without the app get SMS elsewhere. */
   async pushToDriver(driverId: string, title: string, body: string, link?: string) {
     try {

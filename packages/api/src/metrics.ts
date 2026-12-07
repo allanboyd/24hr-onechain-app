@@ -258,3 +258,16 @@ export const pricesBelowTarget = <L extends PriceLike>(lines: L[], target: numbe
 
 // The registry (key, label, definition, unit, compute) is in ./metric-registry.ts: kept out of this module so the
 // definitions' text never lands in an app entry chunk that only needs these functions (the mock imports this module lazily).
+
+// =====================================================================================================================
+// V3-46 (RC-3): low stock notices, on the same cover rule as the stock lists ("Low · N d")
+// =====================================================================================================================
+/** Out of stock, under 7 days (stock-out risk) or under 14 days of cover: what the stock lists show as Low. */
+export const isLow = (k: StockRisk) => k === 'out' || k === 'stock-out risk' || k === 'low';
+/** A stock drop (a sale, damage, a move out) that brings a product into Low: notify once. A product that was already Low
+ *  is not notified again until it recovers (a receipt lifts it out of Low, the next drop notifies again). */
+export function lowStockCrossed(before: { closing: number; perDay: number; daysSinceSale: number }, after: { closing: number; perDay: number; daysSinceSale: number }): boolean {
+  return !isLow(stockRisk(before.closing, before.perDay, before.daysSinceSale)) && isLow(stockRisk(after.closing, after.perDay, after.daysSinceSale));
+}
+/** Days of cover shown with a Low warning ("Low · 5 d"); null without recent sales. */
+export const coverDays = (closing: number, perDay: number) => (perDay > 0 ? Math.max(0, Math.round(closing / perDay)) : null);

@@ -1,10 +1,10 @@
 import { confirmationError, expectedDates, expectedFor, hasSteps, poSteps } from '@btw/api/money';
 import type { PoConfirmation, PoConfirmationInput, PoStepsView } from '@btw/api/types';
-import { expectedDays, loadState, maxTruckCases } from './po-steps';
+import { expectedDays, loadState, truckSettings } from './po-steps';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPlanLinks, approvalText, diffPoLines, fullAccess, hasFeature, lineChangeText, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef, truckCasesError } from '@btw/api/rules';
+import { applyPlanLinks, approvalText, diffPoLines, fullAccess, hasFeature, lineChangeText, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef, truckCasesError, notLoaded } from '@btw/api/rules';
 import type { Loading, PeriodPlan, Plan, PlanLine, PoActions, PoDetail, PoInput, PoUpdateInput, PoVersion, PurchaseOrder } from '@btw/api/types';
 import { fail, forbidden, notFound } from '../common/errors';
 import { isUsableImage } from '../common/images';
@@ -152,7 +152,7 @@ export class PlanningService implements OnModuleInit {
     const head = this.header(input);
     const date = typeof input.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : iso().slice(0, 10);
     const raw = await this.cleanLines(p, sup.id, input.lines);
-    { const e = truckCasesError(raw, await maxTruckCases()); if (e) fail(e, 422); }
+    { const ts = await truckSettings(); const e = truckCasesError(raw, ts.maxTruckCases, [], ts.minTruckCases); if (e) fail(e, 422); } // V3-46 (TF-1): full trucks
     const awaiting = appConfig.approvals.purchaseOrders;
     const result = await db.transaction(async (tx) => {
       const refs = (await tx.select({ ref: t.plans.ref }).from(t.plans)).map((r) => r.ref);
@@ -232,7 +232,7 @@ export class PlanningService implements OnModuleInit {
       const [planRow] = await tx.select().from(t.plans).where(eq(t.plans.id, cur.planId));
       const prev = map.plan(planRow);
       const lines0 = await this.cleanLines(p, cur.supplierId, input.lines, prev.lines);
-      { const e = truckCasesError(lines0, await maxTruckCases(), prev.lines); if (e) fail(e, 422); }
+      { const ts = await truckSettings(); const e = truckCasesError(lines0, ts.maxTruckCases, prev.lines, ts.minTruckCases); if (e) fail(e, 422); }
       const head = this.header(input, { title: prev.title, requiredBy: prev.requiredBy, currency: prev.currency, instruction: cur.instruction });
       const lds = (await tx.select().from(t.loadings).where(eq(t.loadings.poId, cur.id))).map(map.loading);
       const { loadedTrucks, loaded } = loadedOf(lds);
@@ -359,8 +359,11 @@ export class PlanningService implements OnModuleInit {
       const plan = plans.get(x.planId) ?? { entityId: x.entityId, supplierId: x.supplierId, lines: [] as PlanLine[] };
       if (!orderAccess(p, plan, rc)) return [];
       const lines = orderFor(p, { ...plan, lines: plan.lines } as Plan, rc).lines;
-      const stage = poStage(x, lds.filter((l) => l.poId === x.id), shs.filter((s) => s.poId === x.id));
+      const mineLds = lds.filter((l) => l.poId === x.id);
+      const stage = poStage(x, mineLds, shs.filter((s) => s.poId === x.id));
+      // V3-46: who created the original order (QO-2), cases loaded trucks did not take (PL-1)
       const out: PurchaseOrder = { ...x, stage, baseRef: x.revisionOf ? baseRef.get(x.revisionOf) ?? x.ref : x.ref, cases: lines.reduce((a, l) => a + l.qty, 0), trucks: new Set(lines.map((l) => l.truckNo)).size,
+        ...('createdById' in plan && plan.createdById ? { createdById: plan.createdById } : {}), notLoaded: notLoaded(mineLds).total,
         ...(money ? { amount: Math.round(lines.reduce((a, l) => a + l.qty * (l.price ?? 0), 0) * 100) / 100 } : { pricesHidden: true }) };
       if (!money) delete out.signature;
       return [out];
@@ -388,7 +391,7 @@ export class PlanningService implements OnModuleInit {
       ...(delBlock ? { deleteBlocked: delBlock } : {}), ...(updBlock ? { updateBlocked: updBlock } : {}) };
     const strip = (x: PurchaseOrder): PurchaseOrder => (money ? x : (({ signature: _s, ...rest }) => ({ ...rest, pricesHidden: true }))(x));
     return {
-      po: { ...strip(c.asked), stage },
+      po: { ...strip(c.asked), stage, createdById: c.plan.createdById, notLoaded: notLoaded(lds).total },
       plan: await this.out(p, plan), revisions: c.chain.length > 1 ? c.chain.map(strip) : [], versions: visibleVersions, effectiveId: c.effective.id,
       loaded, actions,
     };
