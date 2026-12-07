@@ -43,7 +43,7 @@
   const columns = $derived<Column<TransportFeeRow>[]>([
     { key: 'ref', label: 'Shipment', sticky: true, value: (r) => r.ref, cell: refCell },
     { key: 'truck', label: 'Truck · provider', value: (r) => `${truckReg(r.truckId)} · ${providerName(r.providerId)}`, cell: truckCell, class: 'small' },
-    { key: 'loaded', label: 'Loaded', sortValue: (r) => ts(r.loadedAt), value: (r) => (r.loadedAt ? fmtDate(r.loadedAt) : null), csv: (r) => r.loadedAt?.slice(0, 10) ?? '', class: 'small nowrap', hideBelow: 900 },
+    { key: 'loaded', label: 'Loaded', sortValue: (r) => ts(r.loadedAt), value: (r) => (r.loadedAt ? fmtDate(r.loadedAt) : null), csv: (r) => r.loadedAt?.slice(0, 10) ?? '', class: 'small nowrap', hideBelow: 1250 },
     { key: 'age', label: 'Age', align: 'right', sortValue: (r) => r.ageDays, csv: (r) => r.ageDays, cell: ageCell, title: `Days since loading (amber after ${amberDays}, red after ${redDays})` },
     { key: 'agreed', label: 'Agreed', align: 'right', sortValue: (r) => r.agreedUsd, csv: agreedText, cell: agreedCell, class: 'nowrap', total: sumBy((r) => r.agreedUsd) },
     { key: 'paid', label: 'Paid (USD)', align: 'right', sortValue: (r) => r.paidUsd, csv: (r) => r.paidUsd, cell: paidCell, total: sumBy((r) => r.paidUsd) },
@@ -51,7 +51,7 @@
     { key: 'status', label: 'Status', value: (r) => r.status, cell: statusCell },
     { key: 'provider', label: 'Provider', value: (r) => providerName(r.providerId), hidden: true, filter: 'select', filterValue: (r) => r.providerId ?? '', filterLabel: (id) => providerName(id) },
     { key: 'refs', label: 'References', value: (r) => r.references.join(' · ') || null, class: 'small refs', hideBelow: 1300 },
-    { key: 'act', label: '', sortable: false, csv: false, hideable: false, cell: actCell },
+    { key: 'act', label: '', sortable: false, csv: false, hideable: false, stickyEnd: true, cell: actCell },
   ]);
 </script>
 

@@ -133,7 +133,7 @@
     { key: 'po', label: 'PO', sortValue: (l) => poRef(l.poId), cell: poCell },
     { key: 'truck', label: 'Truck No.', align: 'right', sortValue: (l) => l.truckNo, cell: truckNoCell },
     { key: 'lines', label: 'Lines ordered', sortable: false, class: 'small', cell: linesCell },
-    { key: 'act', label: '', sortable: false, cell: recordCell },
+    { key: 'act', label: '', sortable: false, stickyEnd: true, cell: recordCell },
   ];
   // V3-44: recently loaded on the shared table (plain)
   const doneCols: Column<Loading>[] = [

@@ -55,7 +55,7 @@
     { key: 'pay', label: 'Payment', value: (t) => tripStatus(t), cell: payCell },
     { key: 'due', label: 'Follow-up', sortValue: (t) => (t.balance > 0 ? followUp(t) ?? null : null), csv: (t) => { const d = t.balance > 0 ? followUp(t) : undefined; return d ? new Date(d).toISOString().slice(0, 10) : ''; }, cell: dueCell, class: 'small' },
     ...(full ? [{ key: 'perCase', label: 'Landing cost / case (USD)', align: 'right' as const, sortValue: (t: Trip) => t.perCase ?? null, value: (t: Trip) => fmtNum(t.perCase ?? 0, 2), csv: (t: Trip) => t.perCase ?? '', hideBelow: 1200 }] : []),
-    { key: 'act', label: '', sortable: false, csv: false, hideable: false, cell: actCell, class: 'nowrap' },
+    { key: 'act', label: '', sortable: false, csv: false, hideable: false, stickyEnd: true, cell: actCell, class: 'nowrap' },
   ]);
 </script>
 
