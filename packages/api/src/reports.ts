@@ -1039,7 +1039,11 @@ export function groupReport(raw: ReportData, f: ReportFilter = {}): GroupReport 
 export type PvFlag = 'Behind plan' | 'On track' | 'Over plan' | 'Unplanned';
 export interface PvFilter extends ReportFilter { supplierId?: ID; planId?: ID }
 /** usedPct is a PERCENTAGE (ordered ÷ planned × 100, e.g. 68.75), here and in byBrand[].usedPct. */
-export interface PvMeasures { planned: number; ordered: number; variance: number; usedPct: number; expectedToDate: number; remaining: number }
+/** V3-49 (UI-A7): one definition of "plan used" on every screen: cases ordered against a plan line ÷ cases planned. Orders
+ *  that no plan covers are counted apart (`unplanned`), never in the percentage. */
+export interface PvMeasures { planned: number; ordered: number; variance: number; usedPct: number; expectedToDate: number; remaining: number; /** cases on orders no plan line covers */ unplanned?: number }
+/** Plan used, as a percentage (ordered ÷ planned × 100, one decimal); 0 when nothing is planned. */
+export const planUsedPct = (planned: number, ordered: number) => (planned ? r1((ordered / planned) * 100) : 0);
 export interface PvLine {
   planId: ID | null; planRef: string | null; lineId: ID | null; entityId: ID; supplierId: ID; productId: ID; destinationId: ID | null;
   planned: number; expectedToDate: number; ordered: number; remaining: number; variance: number; flag: PvFlag;
@@ -1086,8 +1090,9 @@ function pvFlag(planned: number, ordered: number, expected: number, th: PvThresh
   return 'On track';
 }
 const measuresOf = (rows: PvLine[]): PvMeasures => {
-  const planned = sum(rows, (r) => r.planned), ordered = sum(rows, (r) => r.ordered), expectedToDate = sum(rows, (r) => r.expectedToDate);
-  return { planned: Math.round(planned), ordered, variance: Math.round(ordered - planned), usedPct: planned ? r1((ordered / planned) * 100) : 0, expectedToDate: Math.round(expectedToDate), remaining: Math.round(planned - sum(rows.filter((r) => r.planId), (r) => r.ordered)) };
+  const onPlan = rows.filter((r) => r.planId);
+  const planned = sum(rows, (r) => r.planned), ordered = sum(onPlan, (r) => r.ordered), expectedToDate = sum(rows, (r) => r.expectedToDate);
+  return { planned: Math.round(planned), ordered, variance: Math.round(ordered - planned), usedPct: planUsedPct(planned, ordered), expectedToDate: Math.round(expectedToDate), remaining: Math.round(planned - ordered), unplanned: sum(rows.filter((r) => !r.planId), (r) => r.ordered) };
 };
 export function plannedVsActual(raw: ReportData, f: PvFilter = {}): PlannedVsActual {
   const dt = prep(raw, f);
@@ -1146,7 +1151,7 @@ export function plannedVsActual(raw: ReportData, f: PvFilter = {}): PlannedVsAct
   const series = months.map((m) => { cp += monthPlanned[m]; co += monthOrdered[m]; return { month: m, planned: Math.round(monthPlanned[m]), ordered: monthOrdered[m], cumPlanned: Math.round(cp), cumOrdered: co }; });
   const brands = new Map<ID, { planned: number; ordered: number; expected: number }>();
   for (const r of rows) { const b = brands.get(r.productId) ?? { planned: 0, ordered: 0, expected: 0 }; b.planned += r.planned; b.ordered += r.ordered; b.expected += r.expectedToDate; brands.set(r.productId, b); }
-  const byBrand = [...brands].map(([productId, b]) => ({ productId, planned: b.planned, ordered: b.ordered, usedPct: b.planned ? r1((b.ordered / b.planned) * 100) : 0, flag: pvFlag(b.planned, b.ordered, b.expected, th) }))
+  const byBrand = [...brands].map(([productId, b]) => ({ productId, planned: b.planned, ordered: b.ordered, usedPct: planUsedPct(b.planned, b.ordered), flag: pvFlag(b.planned, b.ordered, b.expected, th) }))
     .sort((a, b) => b.planned - a.planned);
   const ids = dt.scope?.entityIds ?? dt.entities.map((e) => e.id);
   const byEntity = ids.length > 1 ? Object.fromEntries(ids.map((e) => [e, measuresOf(rows.filter((r) => r.entityId === e))])) : undefined;

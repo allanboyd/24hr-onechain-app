@@ -192,8 +192,8 @@
   const selAdjs = $derived(sel ? adjs.filter((a) => keyOf(a) === sel!.key).slice(0, 20) : []);
 
   const name = (x: Pick<StockRow, 'productId'>) => `${lookup.product(x.productId)?.brand ?? x.productId} · ${lookup.product(x.productId)?.pack ?? ''}`;
-  const dash = (n: number | undefined | null) => (n ? fmtNum(n) : '—');
-  const signed = (n: number) => (n ? `${n > 0 ? '+' : ''}${fmtNum(n)}` : '—');
+  const dash = (n: number | undefined | null) => (n ? fmtNum(n) : '-');
+  const signed = (n: number) => (n ? `${n > 0 ? '+' : ''}${fmtNum(n)}` : '-');
   const exportRows = () => [['Company', 'Warehouse', 'SKU', 'Brand', 'Package', 'Opening', 'Received', 'Transfers in', 'Transfers out', 'Damaged', ...(whRows ? ['Short', 'Moved out'] : []), 'Adjustments', 'Sold', 'On hand', 'In transit', 'Cover (days)', 'Level', ...(whRows ? ['Last count'] : []), ...(money ? ['Landed cost/case (USD)', 'Value (USD)'] : [])],
     ...shown.map((x) => { const p = lookup.product(x.productId); return [companyLabel(x.entityId), lookup.warehouse(x.warehouseId)?.name ?? x.warehouseId, p?.sku ?? '', p?.brand ?? '', p?.pack ?? '', x.opening, x.received, x.transfersIn, x.transfersOut, x.damaged,
       ...(whRows ? [x.w?.short ?? 0, x.w?.movedOut ?? 0] : []), x.adjustments, x.sold, x.closing, x.inTransit, cover(x) >= 999 ? '' : cover(x), levelOf(x), ...(whRows ? [x.w?.lastCountAt?.slice(0, 10) ?? ''] : []),
@@ -207,7 +207,7 @@
   const columns = $derived<C[]>([
     { key: 'product', label: 'Brand · Package', sticky: true, value: (x) => name(x), cell: productCell },
     { key: 'wh', label: 'Warehouse', value: (x) => destinationLabel(x.warehouseId), class: 'nowrap' },
-    ...(group ? [{ key: 'company', label: 'Company', value: (x: Line) => companyLabel(x.entityId), cell: companyCell, hideBelow: 1000 }] : []),
+    ...(group ? [{ key: 'company', label: 'Company', value: (x: Line) => companyLabel(x.entityId), cell: companyCell, hideBelow: 1240 }] : []), // V3-49 (UI-A3): room for Count at 1440
     { key: 'opening', label: 'Opening', ...n((x) => x.opening), hideBelow: 1300, hidden: true },
     { key: 'received', label: 'Received', ...n((x) => x.received + x.transfersIn), hidden: true },
     { key: 'damaged', label: 'Damaged', ...n((x) => x.damaged, dash), cell: damagedCell, hideBelow: 900, hidden: true },
@@ -224,7 +224,7 @@
       { key: 'landed', label: 'Landed / case (USD)', align: 'right' as const, sortValue: (x: Line) => x.landedCostPerCase, value: (x: Line) => fmtNum(x.landedCostPerCase, 2), csv: (x: Line) => x.landedCostPerCase, hideBelow: 1300 },
       { key: 'value', label: 'Value (USD)', align: 'right' as const, sortValue: valueOf, value: (x: Line) => fmtNum(valueOf(x), 2), csv: (x: Line) => Math.round(valueOf(x) * 100) / 100, total: (l: Line[]) => fmtNum(l.reduce((a, x) => a + valueOf(x), 0), 2) },
     ] : []),
-    ...(recordable.length ? [{ key: 'act', label: '', sortable: false, csv: false as const, hideable: false, cell: actCell, mobile: 'actions' as const }] : []),
+    ...(recordable.length ? [{ key: 'act', label: '', sortable: false, csv: false as const, hideable: false, stickyEnd: true, cell: actCell, mobile: 'actions' as const }] : []),
   ]);
   // what the table shows (also the totals and the export): search + Level on top of the strip, in the usual order
   const shown = $derived(processRows({ rows: listed, columns, rowKey: (x) => x.key, sort: null, search: f.values.q, filters: tq.filters.get(), searchExtra }).rows);

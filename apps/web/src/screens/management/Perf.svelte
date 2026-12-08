@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmtUsd } from '@btw/ui';
   // Management · Warehouse performance on live data (V3-10 step 3b): the performance report by warehouse (mgmt-perf),
   // plans vs POs, margin and profit per case, and the price floor (the Selling prices helper), in the report's look.
   import { dashboards, type DashResult } from '@btw/api';
@@ -17,7 +18,7 @@
   let res = $state<DashResult | null>(null);
   const w = watch(async () => { res = (await dashboards.get(['mgmt-perf'], apiFilter(f))).results['mgmt-perf'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtPerf | undefined);
-  const usd = (n: number | null | undefined, dp = 0) => (n == null ? '-' : `$${n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
+  const usd = (n: number | null | undefined, dp = 0) => fmtUsd(n, dp); // V3-49 (UI-A11): -$8,972
   const pct = (n: number | null | undefined) => (n == null ? '-' : `${(n * 100).toFixed(1)}%`);
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   const whName = $derived(f.values.wh ? destinationLabel(f.values.wh) : 'All warehouses (combined)');

@@ -99,7 +99,7 @@
 </script>
 
 <PageHeader overline="Finance" title="Performance and margins" description="Landed cost, selling price and profit by product, warehouse, company or the whole business."
-  info="Landed cost = goods + truck + a share of the warehouse expenses of the month the goods were received (landed cost v2). Profit = revenue − cost of units sold − warehouse costs of months with nothing received.">
+  info="Landed cost = goods + truck + a share of the warehouse expenses of the month the goods were received. Profit = revenue − cost of units sold − warehouse costs of months with nothing received.">
   {#snippet secondary()}<a class="btn btn-secondary" href="#/selling-prices">Selling prices</a>{/snippet}
 </PageHeader>
 

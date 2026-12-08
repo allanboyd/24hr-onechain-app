@@ -87,7 +87,7 @@ export function deriveShipmentStatus(sh: Shipment, finalCheckpointId: ID | undef
   if (!sh.legs.length) return 'Planned';
   const last = sh.legs.at(-1)!;
   if (last.status === 'Acknowledged' && last.toId === finalCheckpointId) return 'Acknowledged';
-  if (sh.legs.some((l) => { if (l.status === 'Delayed') return true; if (l.status === 'Acknowledged') return false; const e = etaOf(l, stopsOf(l.routeId), now); return e.state === 'Late' && e.hours >= 6; })) return 'Delayed';
+  if (sh.legs.some((l) => { if (l.status === 'Delayed') return true; if (['Acknowledged', 'Arrived', 'Cancelled'].includes(l.status)) return false; /* V3-49 (UI-A2): an arrived truck is no longer late */ const e = etaOf(l, stopsOf(l.routeId), now); return e.state === 'Late' && e.hours >= 6; })) return 'Delayed';
   const active = sh.legs.find((l) => l.status !== 'Acknowledged') ?? last;
   return active.status;
 }

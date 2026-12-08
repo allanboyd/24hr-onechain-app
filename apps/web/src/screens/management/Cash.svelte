@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmtUsd } from '@btw/ui';
   // Management · Cash and closing on live data (V3-10 step 3d): money in and out from what we record (mgmt-cash), in the
   // report's look. Opening cash and transfers to the company account are not recorded yet: the net movement, not cash in hand.
   import { dashboards, type DashResult } from '@btw/api';
@@ -15,7 +16,7 @@
   let res = $state<DashResult | null>(null);
   const w = watch(async () => { res = (await dashboards.get(['mgmt-cash'], apiFilter(f))).results['mgmt-cash'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtCash | undefined);
-  const usd = (n: number | null | undefined) => (n == null ? '-' : `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`);
+  const usd = (n: number | null | undefined) => fmtUsd(n); // V3-49 (UI-A11): -$8,972
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   type WhRow = MgmtCash['byWarehouse'][number];
   type Transfer = MgmtCash['transfers'][number];

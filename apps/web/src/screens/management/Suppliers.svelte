@@ -3,7 +3,7 @@
   // in the report's look. Credit notes, advance payments and pro-forma invoices are not recorded yet (step 4).
   import { dashboards, type DashResult } from '@btw/api';
   import type { MgmtSuppliers } from '@btw/api/dashboards';
-  import { fmtDate } from '@btw/ui';
+  import { fmtDate, fmtUsd } from '@btw/ui';
   import { DataTable, ts, type Column } from '../../components/page';
   import GroupedBars from '../../components/charts/GroupedBars.svelte';
   import { compact } from '../../components/charts/scale';
@@ -16,7 +16,7 @@
   let res = $state<DashResult | null>(null);
   const w = watch(async () => { res = (await dashboards.get(['mgmt-suppliers'], apiFilter(f))).results['mgmt-suppliers'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtSuppliers | undefined);
-  const usd = (n: number | null | undefined) => (n == null ? '-' : `$${Math.round(n).toLocaleString('en-US')}`);
+  const usd = (n: number | null | undefined) => fmtUsd(n); // V3-49 (UI-A11): -$8,972
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   const whName = $derived(f.values.wh ? destinationLabel(f.values.wh) : 'Combined');
   type L = MgmtSuppliers['loads'][number];

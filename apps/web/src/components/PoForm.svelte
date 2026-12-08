@@ -107,7 +107,7 @@
     if (!form.lines.length) out.push('Add at least one truck.');
     if (form.lines.some((l) => !(Number(l.qty) > 0))) out.push('Every line needs a quantity above zero.');
     { const e = truckCasesError(form.lines, maxCases, editing ? original : undefined, minCases); if (e) out.push(...e.split('; ').map((x) => `${x}.`)); }
-    for (const l of form.lines) { const got = loadedQty(l.id); if (got !== undefined && Number(l.qty) < got) out.push(`Truck ${l.truckNo} already loaded ${fmtNum(got)} cases on ${lookup.product(l.productId)?.brand} — the quantity can't go below that.`); }
+    for (const l of form.lines) { const got = loadedQty(l.id); if (got !== undefined && Number(l.qty) < got) out.push(`Truck ${l.truckNo} already loaded ${fmtNum(got)} cases on ${lookup.product(l.productId)?.brand}, the quantity can't go below that.`); }
     if (editing && !changes.length && !headerChanged) out.push('Nothing changed yet.');
     return out;
   });
@@ -232,8 +232,11 @@
     <div class="tt"><h2 id="pof-h">{editing ? (mode === 'details' ? 'Edit order details' : mode === 'lines' ? 'Edit trucks and goods' : 'Update purchase order') : 'Create purchase order'}</h2>
       {#if editing && detail}<span class="mono ref">{detail.po.ref}</span><Badge tone="accent">saves as {revTag(nextRev)}</Badge>{:else if !editing && approvals}<span class="caption">It waits for a director before it goes to the supplier.</span>{/if}</div>
     <div class="row">
-      <button type="button" class="btn btn-ghost" onclick={onclose}>Cancel</button>
-      {#if canEdit && form && !(editing && detail && !detail.actions.update)}
+      <button type="button" class="btn btn-ghost cancel" onclick={onclose}>Cancel</button>
+      {#if canEdit && form && !editing && company.active === GROUP}
+        <!-- V3-49 (UI-A13): the company is chosen once, under Ordering company -->
+        <button class="btn btn-primary" disabled title="Choose the ordering company first">Create purchase order</button>
+      {:else if canEdit && form && !(editing && detail && !detail.actions.update)}
         <RecordFor entityId={entityId || undefined} what="a purchase order" cue={false}>
           {#if editing}<button class="btn btn-primary" onclick={askReason} disabled={busy}>Save update</button>
           {:else}<button class="btn btn-primary" onclick={create} disabled={busy || !entityId || !form.supplierId}>{busy ? 'Creating' : 'Create purchase order'}</button>{/if}
@@ -281,10 +284,11 @@
         <div class="lh"><h3>Trucks and goods{#if linesRO}<Lock size={13} aria-hidden="true" />{/if}</h3>
           {#if !linesRO}<button class="btn btn-secondary btn-sm" onclick={addTruck} disabled={!form.supplierId}><Plus size={16} />Add truck</button>{/if}</div>
         {#if editing && loadedTrucks.size && !linesRO}<p class="caption"><Lock size={12} /> Truck {[...loadedTrucks].sort().join(', ')} already loaded: kept at what was loaded.</p>{/if}
+        <!-- V3-49 (UI-A10): no empty table wider than a phone; the lines scroll sideways inside their own box -->
         <div class="lines">
-          <DataTable plain label="Trucks and goods" noun="lines" rows={lineRows} columns={lineCols} rowKey={(x) => x.l.id} rowClass={lineClass} totalLabel="">
-            {#snippet empty()}<div class="empty">No trucks yet. {#if !linesRO}<button class="btn btn-secondary btn-sm" onclick={addTruck} disabled={!form?.supplierId}><Plus size={16} />Add the first truck</button>{/if}</div>{/snippet}
-          </DataTable>
+          {#if lineRows.length}
+          <DataTable plain label="Trucks and goods" noun="lines" rows={lineRows} columns={lineCols} rowKey={(x) => x.l.id} rowClass={lineClass} totalLabel="" />
+          {:else}<div class="empty-lines">No trucks yet. {#if !linesRO}<button class="btn btn-secondary btn-sm" onclick={addTruck} disabled={!form?.supplierId}><Plus size={16} />Add the first truck</button>{/if}</div>{/if}
         </div>
 
         {#if editing && vsPlan.length}
@@ -335,5 +339,8 @@
   .lines :global(tr.changed td) { background: var(--warning-subtle); }
   .changes { padding: var(--space-3) var(--space-4); } .changes ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
   .error { color: var(--danger); }
+  .lines { max-width: 100%; overflow-x: auto; }
+  .empty-lines { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-6, 32px) var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-md); color: var(--text-muted); text-align: center; }
+  @media (max-width: 700px) { .top { padding: var(--space-3) var(--space-4); } .top .row { flex: 1; justify-content: flex-end; } .cancel { display: none; } }
   @media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } .details { border-right: 0; border-bottom: 1px solid var(--border); } }
 </style>

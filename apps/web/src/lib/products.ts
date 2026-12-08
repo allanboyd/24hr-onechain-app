@@ -29,7 +29,7 @@ export function categoryOf(p: Product): Category {
 
 export const packToConfirm = (p: Product) => (p as Extra).packConfirmed === false || (p as Extra).packToConfirm === true || !p.pack || /confirm/i.test(p.pack);
 export const priceToConfirm = (p: Product) => (p as Extra).priceToConfirm !== false; // the sheet has no prices yet
-export const sourceCode = (p: Product) => lookup.supplier(p.supplierId)?.code ?? '—';
+export const sourceCode = (p: Product) => lookup.supplier(p.supplierId)?.code ?? '-';
 export const productLabel = (p: Product) => (packToConfirm(p) ? `${p.brand} · pack to confirm` : `${p.brand} · ${p.pack}`);
 
 /** Group products as Source → Category → products (sorted by brand), for pickers and master data. */

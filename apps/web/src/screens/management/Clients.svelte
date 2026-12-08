@@ -3,7 +3,7 @@
   // in the report's look. Per-client credit terms are not recorded yet (one 14-day rule for every client until they are).
   import { dashboards, type DashResult } from '@btw/api';
   import type { MgmtClients } from '@btw/api/dashboards';
-  import { fmtDate } from '@btw/ui';
+  import { fmtDate, fmtUsd } from '@btw/ui';
   import { DataTable, ts, type Column } from '../../components/page';
   import { Donut } from '../../components/charts';
   import GroupedBars from '../../components/charts/GroupedBars.svelte';
@@ -17,7 +17,7 @@
   let res = $state<DashResult | null>(null);
   const w = watch(async () => { res = (await dashboards.get(['mgmt-clients'], apiFilter(f))).results['mgmt-clients'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtClients | undefined);
-  const usd = (n: number | null | undefined) => (n == null ? '-' : `$${Math.round(n).toLocaleString('en-US')}`);
+  const usd = (n: number | null | undefined) => fmtUsd(n); // V3-49 (UI-A11): -$8,972
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   const whName = $derived(f.values.wh ? destinationLabel(f.values.wh) : 'Combined');
   type R = MgmtClients['records'][number];

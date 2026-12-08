@@ -73,7 +73,7 @@
         <label class="field"><span>Product</span>
           <select class="select" value={key} onchange={(e) => pick(e.currentTarget.value)} disabled={!wh}>
             <option value="">{wh ? 'Choose…' : 'Pick a warehouse first'}</option>
-            {#each choices as l (keyOf(l))}<option value={keyOf(l)}>{name(l.productId)}{company.active === GROUP ? ` (${companyLabel(l.entityId)})` : ''} — {fmtNum(l.held)} held</option>{/each}
+            {#each choices as l (keyOf(l))}<option value={keyOf(l)}>{name(l.productId)}{company.active === GROUP ? ` (${companyLabel(l.entityId)})` : ''} · {fmtNum(l.held)} held</option>{/each}
           </select></label>
       </div>
     {/if}

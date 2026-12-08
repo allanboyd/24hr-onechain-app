@@ -71,7 +71,7 @@
   const base = $derived(versions[0]);
   const latest = $derived(data ? (data.revisions.find((x) => x.id === data!.effectiveId) ?? data.po) : undefined);
   const isLatest = $derived(!!data && data.po.id === data.effectiveId);
-  const pname = (id?: string) => { const p = id ? lookup.product(id) : undefined; return p ? `${p.brand} ${p.pack}` : '—'; };
+  const pname = (id?: string) => { const p = id ? lookup.product(id) : undefined; return p ? `${p.brand} ${p.pack}` : '-'; };
 
   // ---- Versions: compare any two snapshots side by side (default: original ↔ the version in force) ----
   let cmpA = $state(0), cmpB = $state(-1);
@@ -116,7 +116,7 @@
     busy = 'delete';
     actionError = await attempt(() => pos.remove(data!.effectiveId, delReason.trim()));
     busy = '';
-    if (!actionError) { delDialog?.close(); say(`${data!.po.ref} deleted — kept in the history with your reason`); w.retry(); }
+    if (!actionError) { delDialog?.close(); say(`${data!.po.ref} deleted. It stays in the history with your reason`); w.retry(); }
   }
   let decDialog = $state<HTMLDialogElement>();
   let decision = $state<'approved' | 'rejected'>('approved');
@@ -127,7 +127,7 @@
     busy = 'decide';
     actionError = await attempt(() => pos.decide(data!.effectiveId, decision, comment, signature));
     busy = '';
-    if (!actionError) { decDialog?.close(); say(decision === 'approved' ? 'Approved — the supplier can now be sent the PO' : 'Rejected — the planner was notified'); w.retry(); }
+    if (!actionError) { decDialog?.close(); say(decision === 'approved' ? 'Approved. The supplier can now be sent the PO' : 'Rejected. The planner was told'); w.retry(); }
   }
   // V3-41: one part of an update in the purchase order modal
   let formOpen = $state(false), formMode = $state<'details' | 'lines'>('details');
@@ -154,8 +154,8 @@
       <h1 class="row"><span class="mono">{data.po.ref}</span>
         <Badge tone={labelTone(data.po.stage ?? '')}>{stageLabel(data.po.stage)}</Badge>
         {#if data.po.revision}<Badge tone="accent">{revTag(data.po.revision)}</Badge>{/if}
-        {#if !deleted && !awaiting}{#if data.po.sentAt}<Badge tone="success">Sent {fmtDateTime(data.po.sentAt)}</Badge>{:else}<Badge tone="warning">Not sent</Badge>{/if}{/if}</h1>
-      <div class="caption">{approvalText(data.po, approverName || '—')}</div>
+        {#if !deleted && !awaiting}{#if data.po.sentAt}<Badge tone="success">Sent {fmtDateTime(data.po.sentAt)}</Badge>{/if}{/if}</h1>
+      <div class="caption">{approvalText(data.po, approverName || '-').replace(/\d{4}-\d{2}-\d{2}$/, fmtDate(data.po.approvedAt))}</div>
     </div>
     <div class="row">
       {#if !noPrice}<button class="btn btn-secondary" onclick={() => downloadPdf()} disabled={busy === 'pdf'}><Download size={16} />{busy === 'pdf' ? 'Preparing…' : 'Download PDF'}</button>{/if}
@@ -177,7 +177,7 @@
   </div>
   {#if actionError && !delDialog?.open && !decDialog?.open}<p class="error no-print" role="alert">{actionError}</p>{/if}
   {#if deleted}
-    <div class="card flag-danger note no-print" role="status"><strong>Deleted</strong>{#if data.po.deletedAt} by {lookup.user(data.po.deletedById ?? '')?.name ?? '—'} · {fmtDateTime(data.po.deletedAt)}{/if}{#if data.po.deleteReason} — “{data.po.deleteReason}”{/if}. Kept for the record; its reference is not reused.</div>
+    <div class="card flag-danger note no-print" role="status"><strong>Deleted</strong>{#if data.po.deletedAt} by {lookup.user(data.po.deletedById ?? '')?.name ?? '-'} · {fmtDateTime(data.po.deletedAt)}{/if}{#if data.po.deleteReason}: “{data.po.deleteReason}”{/if}. Kept for the record; its reference is not reused.</div>
   {:else if awaiting}
     <div class="card flag-warning note no-print" role="status">Awaiting a director's approval. Nothing is loaded until it is approved.</div>
   {/if}
@@ -194,15 +194,15 @@
   {#if !noPrice && !deleted}<SupplierMoneyCard poId={data.po.id} issued={!awaiting} />{/if}
 
   <section class="card versions no-print" aria-labelledby="ver-h">
-    <header class="row between"><h3 id="ver-h" class="row"><History size={18} />Versions</h3><span class="caption">{versions.length === 1 ? 'Original only — an update or a difference at loading adds a revision' : `${versions.length - 1} revision${versions.length > 2 ? 's' : ''} · one counter for office updates and loading`}</span></header>
+    <header class="row between"><h3 id="ver-h" class="row"><History size={18} />Versions</h3><span class="caption">{versions.length === 1 ? 'Original only. An update or a difference at loading adds a revision' : `${versions.length - 1} revision${versions.length > 2 ? 's' : ''} · one counter for office updates and loading`}</span></header>
     <ol class="vlist">
       {#each versions as v, i (v.poId)}
         <li class:current={v.poId === data.effectiveId} class:here={v.poId === data.po.id}>
           <div class="vhead">
-            <span class="mono strong">{v.revision ? revTag(v.revision) : 'original'}</span>
+            {#if v.revision}<span class="mono strong">{revTag(v.revision)}</span>{/if}
             <Badge tone={v.kind === 'original' ? 'neutral' : v.kind === 'updated' ? 'info' : 'accent'}>{versionKind(v)}</Badge>
             {#if v.poId === data.effectiveId}<Badge tone="success">in force</Badge>{/if}
-            <span class="caption">{lookup.user(v.byUserId)?.name ?? (v.byUserId === 'system' ? 'System' : '—')} · {fmtDateTime(v.at)} · {fmtNum(sum(v))} cases</span>
+            <span class="caption">{lookup.user(v.byUserId)?.name ?? (v.byUserId === 'system' ? 'System' : '-')} · {fmtDateTime(v.at)} · {fmtNum(sum(v))} cases</span>
             <span class="grow"></span>
             {#if v.poId !== data.po.id}<a class="btn btn-ghost btn-sm" href="#/pos/{v.poId}">Open</a>{/if}
             {#if !noPrice}<button class="btn btn-ghost btn-sm" onclick={() => downloadPdf(v.poId, v.ref)} title="Letter of this version"><Download size={14} />PDF</button>{/if}
@@ -217,9 +217,9 @@
     {#if versions.length > 1 && A && B}
       <div class="cmp">
         <div class="row cmp-pick">
-          <label class="field"><span>Left</span><select class="select" bind:value={cmpA}>{#each versions as v, i}<option value={i}>{v.revision ? revTag(v.revision) : 'original'} · {versionKind(v)}</option>{/each}</select></label>
+          <label class="field"><span>Left</span><select class="select" bind:value={cmpA}>{#each versions as v, i}<option value={i}>{v.revision ? revTag(v.revision) : 'v1'} · {versionKind(v)}</option>{/each}</select></label>
           <span aria-hidden="true">↔</span>
-          <label class="field"><span>Right</span><select class="select" bind:value={cmpB}>{#each versions as v, i}<option value={i}>{v.revision ? revTag(v.revision) : 'original'} · {versionKind(v)}</option>{/each}</select></label>
+          <label class="field"><span>Right</span><select class="select" bind:value={cmpB}>{#each versions as v, i}<option value={i}>{v.revision ? revTag(v.revision) : 'v1'} · {versionKind(v)}</option>{/each}</select></label>
           <span class="caption">Changed cells are highlighted; added lines green, removed lines red.</span>
         </div>
         <div class="table-wrap"><table class="table side">
@@ -231,10 +231,10 @@
             {#each cmpRows as r (r.id)}
               <tr class:added={!r.a} class:removed={!r.b}>
                 <td class="num">{r.truckNo}</td>
-                {#if r.a}<td class:chg={diff(r, 'productId')}>{pname(r.a.productId)}</td><td class="num" class:chg={diff(r, 'qty')}>{fmtNum(r.a.qty)}</td>{#if !noPrice}<td class="num" class:chg={diff(r, 'price')}>{fmtNum(r.a.price ?? 0, 2)}</td>{/if}<td class="small" class:chg={diff(r, 'routeId') || diff(r, 'deliveredToId')}>{lookup.route(r.a.routeId)?.code ?? '—'} → {destinationLabel(lineWarehouseId(r.a))}</td>
-                {:else}<td colspan={noPrice ? 3 : 4} class="caption">— not on this version</td>{/if}
-                {#if r.b}<td class:chg={diff(r, 'productId')}>{pname(r.b.productId)}</td><td class="num" class:chg={diff(r, 'qty')}>{fmtNum(r.b.qty)}</td>{#if !noPrice}<td class="num" class:chg={diff(r, 'price')}>{fmtNum(r.b.price ?? 0, 2)}</td>{/if}<td class="small" class:chg={diff(r, 'routeId') || diff(r, 'deliveredToId')}>{lookup.route(r.b.routeId)?.code ?? '—'} → {destinationLabel(lineWarehouseId(r.b))}</td>
-                {:else}<td colspan={noPrice ? 3 : 4} class="caption">— removed</td>{/if}
+                {#if r.a}<td class:chg={diff(r, 'productId')}>{pname(r.a.productId)}</td><td class="num" class:chg={diff(r, 'qty')}>{fmtNum(r.a.qty)}</td>{#if !noPrice}<td class="num" class:chg={diff(r, 'price')}>{fmtNum(r.a.price ?? 0, 2)}</td>{/if}<td class="small" class:chg={diff(r, 'routeId') || diff(r, 'deliveredToId')}>{lookup.route(r.a.routeId)?.code ?? '-'} → {destinationLabel(lineWarehouseId(r.a))}</td>
+                {:else}<td colspan={noPrice ? 3 : 4} class="caption">Not on this version</td>{/if}
+                {#if r.b}<td class:chg={diff(r, 'productId')}>{pname(r.b.productId)}</td><td class="num" class:chg={diff(r, 'qty')}>{fmtNum(r.b.qty)}</td>{#if !noPrice}<td class="num" class:chg={diff(r, 'price')}>{fmtNum(r.b.price ?? 0, 2)}</td>{/if}<td class="small" class:chg={diff(r, 'routeId') || diff(r, 'deliveredToId')}>{lookup.route(r.b.routeId)?.code ?? '-'} → {destinationLabel(lineWarehouseId(r.b))}</td>
+                {:else}<td colspan={noPrice ? 3 : 4} class="caption">Removed</td>{/if}
               </tr>
             {/each}
             <tr class="grand"><td></td><td>Total</td><td class="num">{fmtNum(sum(A))}</td>{#if !noPrice}<td></td>{/if}<td></td><td>Total</td><td class="num">{fmtNum(sum(B))}</td>{#if !noPrice}<td></td>{/if}<td></td></tr>
@@ -261,7 +261,7 @@
       <div>{fmtDate(data.po.date)}</div>
       <div class="to">The Export Section – {supplier?.code},<br />{supplier?.city}, {supplier?.country}</div>
       <div class="re"><strong>Re: {data.po.title || 'Order'} / <span class="mono">{data.po.ref}</span></strong></div>
-      {#if data.po.revisionOf && base}<div class="small rev-note"><strong>Revision {data.po.revision} of <span class="mono">{base.ref}</span></strong> — {data.po.revisionKind === 'updated' ? `updated ${fmtDate(data.po.approvedAt)}${data.po.revisionReason ? ` (${data.po.revisionReason})` : ''}` : `revised at loading ${fmtDate(data.po.approvedAt)}`}; replaces the earlier version.
+      {#if data.po.revisionOf && base}<div class="small rev-note"><strong>Revision {data.po.revision} of <span class="mono">{base.ref}</span></strong>: {data.po.revisionKind === 'updated' ? `updated ${fmtDate(data.po.approvedAt)}${data.po.revisionReason ? ` (${data.po.revisionReason})` : ''}` : `revised at loading ${fmtDate(data.po.approvedAt)}`}; replaces the earlier version.
         {#if (data.po.lineChanges ?? []).length}<ul>{#each data.po.lineChanges ?? [] as c}<li>{lineChangeText(c, pname)}</li>{/each}</ul>{/if}</div>{/if}
       <p>{data.po.instruction}</p>
     </div>
@@ -285,7 +285,7 @@
         <div class="stamp issued">
           <div class="overline">{co?.shortName ?? entity?.code}</div>
           <div class="small" style="font-weight:700">{data.po.approval === 'issued' ? 'APPROVED AUTOMATICALLY' : data.po.approval === 'update' ? `REVISION ${data.po.revision} · UPDATED` : 'ISSUED'} {fmtDate(data.po.approvedAt).toUpperCase()}</div>
-          <div class="caption">by {approverName || '—'}</div>
+          <div class="caption">by {approverName || '-'}</div>
         </div>
       {:else}
       <div>
@@ -310,7 +310,7 @@
       {#if data.actions.delete}
         <h3 id="del-title">Delete {data.po.ref}?</h3>
         <p class="muted small">Nothing has been loaded yet. The purchase order is kept in the history with your reason (status Deleted), its pending trucks are taken off the loading list, and its reference is never reused.</p>
-        <label class="field"><span>Reason (required)</span><textarea class="textarea" bind:value={delReason} placeholder="e.g. Raised twice — duplicate of BTW-PO-2026-0010"></textarea></label>
+        <label class="field"><span>Reason (required)</span><textarea class="textarea" bind:value={delReason} placeholder="e.g. Raised twice, duplicate of BTW-PO-2026-0010"></textarea></label>
         {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
         <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => delDialog?.close()}>Cancel</button><button class="btn btn-danger" onclick={remove} disabled={busy === 'delete' || !delReason.trim()}>{busy === 'delete' ? 'Deleting…' : 'Delete purchase order'}</button></div>
       {:else}
@@ -325,7 +325,7 @@
       <h3 id="dec-title">{decision === 'approved' ? 'Approve & sign' : 'Reject purchase order'}</h3>
       <p class="muted small"><span class="mono">{data.po.ref}</span> · {data.po.title} · {fmtNum(totalQty)} cases</p>
       {#if decision === 'approved'}<SignaturePad bind:value={signature} /><p class="caption">Your signature and today's date go on the purchase order; its trucks then appear on the loading list.</p>{/if}
-      <label class="field"><span>Comment {decision === 'approved' ? '(optional)' : '(required — the PO is deleted)'}</span><textarea class="textarea" bind:value={comment}></textarea></label>
+      <label class="field"><span>Comment {decision === 'approved' ? '(optional)' : '(required, the PO is deleted)'}</span><textarea class="textarea" bind:value={comment}></textarea></label>
       {#if actionError}<p class="error" role="alert">{actionError}</p>{/if}
       <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => decDialog?.close()}>Cancel</button><button class="btn {decision === 'approved' ? 'btn-accent' : 'btn-danger'}" onclick={decide} disabled={busy === 'decide'}>{decision === 'approved' ? 'Approve & sign' : 'Reject'}</button></div>
     </div>
@@ -360,8 +360,9 @@
   .versions { margin-bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
   .versions h3 { gap: var(--space-2); margin: 0; }
   .vlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .vlist li { border: 1px solid var(--border); border-left: 3px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
-  .vlist li.current { border-left-color: var(--success); }
+  .vlist li { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  /* V3-49 (UI-A5): the version in force has a light green wash, no coloured left bar */
+  .vlist li.current { background: var(--success-subtle); border-color: var(--success-subtle); }
   .vlist li.here { background: var(--surface-sunken); }
   .vhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .grow { flex: 1; }

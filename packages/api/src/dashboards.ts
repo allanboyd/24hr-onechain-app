@@ -390,6 +390,9 @@ const months = (now: number, n: number) => {
 };
 
 /** Desk rows (truck state, where, ETA) for trucks on visible, unfinished trips. */
+/** V3-49 (UI-A9): trips loaded in the period with no agreed transport price yet (goods transfers have none). One count for
+ *  the Fees KPI and the footnote under the trip expenses. */
+const noAgreedPrice = (c: Ctx) => (c.src.fees ?? []).filter((x) => inPeriod(c, x.loadedAt) && !x.reexport && x.agreedUsd === null).length;
 function desk(c: Ctx): TruckRow[] {
   return memo(c, 'desk', () => {
     const n = names(c.src);
@@ -622,7 +625,7 @@ function mgmtOverview(c: Ctx): Out {
     brands: { best: [...ranked].sort((a, b) => b.margin - a.margin).slice(0, 5), weakest: [...ranked].sort((a, b) => a.margin - b.margin).slice(0, 5) },
   };
   return out(data, {
-    definition: `${PERFORMANCE_METHOD} Figures for ${c.period.label}, compared with ${c.prev.label}; the same builders as Live dashboards (landed cost v2, metric registry).`,
+    definition: `${PERFORMANCE_METHOD} Figures for ${c.period.label}, compared with ${c.prev.label}. The same figures as the other reports.`,
     currency: 'USD', unit: 'USD · cases', period: c.period,
     freshness: newest(c.usd.sales.map((s) => s.at)),
     empty: !T || (!T.revenue && !T.landedCost),
@@ -644,7 +647,7 @@ function mgmtPlans(c: Ctx): Out {
     months: pv.months.map((m) => ({ month: m.month, planned: Math.round(m.planned), ordered: Math.round(m.ordered) })),
     byBrand: pv.byBrand.map((b) => ({ ...b, label: n.product(b.productId) })).sort((a, b) => b.planned - a.planned),
   };
-  return out(data, { definition: `${PV_METHOD} Cases; planned = period plans, PO issued = purchase orders. The same report as Live dashboards → Purchasing.`, unit: 'cases', currency: null, period: c.period,
+  return out(data, { definition: `${PV_METHOD} Cases; planned = period plans, PO issued = purchase orders. The same figures as Plans and orders.`, unit: 'cases', currency: null, period: c.period,
     freshness: newest((c.src.periodPlans ?? []).map((p) => (p as { updatedAt?: string }).updatedAt ?? null), c.src.pos.map((p) => (p as { date?: string }).date ?? null)),
     empty: !pv.measures.planned && !pv.measures.ordered });
 }
@@ -925,7 +928,7 @@ export interface MgmtExec {
 function mgmtExec(c: Ctx): Out {
   const ov = mgmtOverview(c).data as MgmtOverview, pf = mgmtPerf(c).data as MgmtPerf, cl = mgmtClients(c).data as MgmtClients;
   const pl = mgmtPlans(c).data as MgmtPlans, sp = mgmtSuppliers(c).data as MgmtSuppliers;
-  const usd = (x: number) => `$${Math.round(x).toLocaleString('en-US')}`;
+  const usd = (x: number) => `${Math.round(x) < 0 ? '-' : ''}$${Math.abs(Math.round(x)).toLocaleString('en-US')}`; // V3-49 (UI-A11): -$8,972
   const pct = (x: number, d = 1) => `${(x * 100).toFixed(d)}%`;
   const ch = (v: number | null, p: number | null) => (v !== null && p !== null && p !== 0 ? (v - p) / Math.abs(p) : null);
   const k = ov.kpis, tm = pf.targetMargin;
@@ -938,7 +941,7 @@ function mgmtExec(c: Ctx): Out {
   if (topWh && topWh.profit > 0) good.push({ key: 'best-warehouse', tone: 'good', text: `${topWh.label} made the most profit: ${usd(topWh.profit)} at a ${topWh.margin === null ? '-' : pct(topWh.margin)} margin.`, href: '#/management/perf' });
   const bestB = ov.brands.best[0];
   if (bestB && bestB.margin >= tm) good.push({ key: 'best-brand', tone: 'good', text: `${bestB.label} has the best margin: ${pct(bestB.margin)}.` });
-  if (pl.measures.planned > 0 && pl.measures.usedPct >= 90) good.push({ key: 'plans-ordered', tone: 'good', text: `Purchase orders cover ${Math.round(pl.measures.usedPct)}% of the plans.`, href: '#/management/plans' });
+  if (pl.measures.planned > 0 && pl.measures.usedPct >= 90) good.push({ key: 'plans-ordered', tone: 'good', text: `${Math.round(pl.measures.usedPct)}% of the cases planned for this period are ordered.`, href: '#/management/plans' });
   if (cl.kpis.owed !== null && cl.kpis.owed > 0 && (cl.kpis.overdue ?? 0) === 0) good.push({ key: 'no-overdue', tone: 'good', text: `No client is past the ${cl.terms}-day credit time.` });
 
   if (k.margin.value !== null && k.margin.value < tm) {
@@ -951,7 +954,7 @@ function mgmtExec(c: Ctx): Out {
     const top = cl.balances.top.filter((x) => x.overdue > 0).slice(0, 2).map((x) => x.customer);
     dec.push({ key: 'overdue', tone: 'warn', text: `Collect ${usd(cl.kpis.overdue!)} overdue (over ${cl.terms} days)${top.length ? `, starting with ${top.join(' and ')}` : ''}.`, href: '#/management/clients' });
   }
-  if (pl.measures.planned > 0 && pl.measures.usedPct < 90) dec.push({ key: 'plans-behind', tone: 'warn', text: `Plans are ${Math.round(pl.measures.usedPct)}% ordered: ${Math.round(pl.measures.remaining).toLocaleString('en-US')} cases still to order.`, href: '#/management/plans' });
+  if (pl.measures.planned > 0 && pl.measures.usedPct < 90) dec.push({ key: 'plans-behind', tone: 'warn', text: `${Math.round(pl.measures.usedPct)}% of the cases planned for this period are ordered: ${Math.round(Math.max(0, pl.measures.remaining)).toLocaleString('en-US')} cases still to order.`, href: '#/management/plans' });
   if (sp.kpis.held > 0) dec.push({ key: 'supplier-cash', tone: 'warn', text: `${usd(sp.kpis.held)} of our money is with suppliers from short loads${sp.bySupplier[0] ? `, most with ${sp.bySupplier[0].label} (${usd(sp.bySupplier[0].held)})` : ''}. Use it on the next orders.`, href: '#/management/suppliers' });
   for (const d of ov.decisions.filter((x) => (x.count ?? 0) > 0 && (x.severity === 'critical' || x.severity === 'high')))
     dec.push({ key: `today-${d.key}`, tone: 'bad', text: `${d.label} (${d.count}): ${d.detail}.`.replace('..', '.'), href: d.href });
@@ -963,7 +966,7 @@ function mgmtExec(c: Ctx): Out {
       ...(h.revenue !== null ? [{ key: 'combined', label: 'Combined', revenue: h.revenue, profit: h.profit ?? 0, margin: h.margin, cases: h.cases ?? 0, profitPerCase: h.profitPerCase, combined: true }] : []),
     ],
   };
-  return out(data, { definition: `Sentences written by fixed rules from the Management figures for ${c.period.label} (compared with ${c.prev.label}): Overview, Warehouse performance, Sales and clients, Plans and orders, Supplier balances. A sentence shows only when its figure says so.`,
+  return out(data, { definition: `Each sentence comes from the report figures for ${c.period.label} (compared with ${c.prev.label}): Overview, Warehouse performance, Sales and clients, Plans and orders, Supplier balances. A sentence shows only when its figure says so.`,
     currency: 'USD', unit: 'USD', period: c.period, freshness: newest(c.usd.sales.map((x) => x.at)), empty: !good.length && !dec.length && !data.table.length });
 }
 
@@ -1349,7 +1352,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     ];
     const exceptions = al.filter((a) => a.kind === 'Delay' || a.severity === 'critical' || a.severity === 'high').slice(0, 12);
     return out({ kpis, bullets, exceptions, previous: c.prev }, {
-      definition: `Each figure separate. Sales, profit (after truck, warehouse and other costs, landed cost v2) and margin compare with the previous period of the same length; the other figures are as of now. Margin, on-time share and days of cover are also shown against their targets (${Math.round(targetMargin * 100)} % margin, ${Math.round(ON_TIME * 100)} % on time, ${COVER.min} days of cover). ${METRICS.onRoad.label}: ${METRICS.onRoad.definition} ${METRICS.ordersToLoad.label}: ${METRICS.ordersToLoad.definition} ${METRICS.stockValue.label}: ${METRICS.stockValue.definition} ${METRICS.onTime.label}: ${METRICS.onTime.definition} Exceptions = delayed trucks and high-priority alerts.`,
+      definition: `Each figure separate. Sales, profit (after truck, warehouse and other costs) and margin compare with the previous period of the same length; the other figures are as of now. Margin, on-time share and days of cover are also shown against their targets (${Math.round(targetMargin * 100)} % margin, ${Math.round(ON_TIME * 100)} % on time, ${COVER.min} days of cover). ${METRICS.onRoad.label}: ${METRICS.onRoad.definition} ${METRICS.ordersToLoad.label}: ${METRICS.ordersToLoad.definition} ${METRICS.stockValue.label}: ${METRICS.stockValue.definition} ${METRICS.onTime.label}: ${METRICS.onTime.definition} Exceptions = delayed trucks and high-priority alerts.`,
       currency: 'USD', unit: 'USD · trucks · orders', freshness: newest(c.usd.sales.map((s) => s.at), rows.map((r) => r.lastMoveAt), al.map((a) => a.at)), empty: false,
     });
   },
@@ -1368,7 +1371,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     const ms = months(c.now, 6).map((m) => { const q = perf(c, m.from, m.to); const tt = q?.totals; return { month: m.key, revenue: tt?.revenue ?? 0, goods: tt ? tt.cogsGoods : 0, expenses: q ? r2(tt!.cogsTruck + tt!.cogsWarehouse + q.otherCosts) : 0, profit: q?.netProfit ?? 0, margin: tt && tt.revenue ? r2(q!.netProfit / tt.revenue) : null }; });
     const byCompany = perf(c, c.from, c.to, 'company')?.rows.map((r) => ({ entityId: r.entityId, revenue: r.revenue, profit: r.profit, margin: r.margin })) ?? [];
     return out({ waterfall: p?.waterfall ?? [], months: ms, byCompany, estimated: !!p?.totals.estimated }, {
-      definition: 'Sales less cost of units sold (goods, truck, warehouse share at landed cost v2) and other warehouse costs not in any landed cost = profit. Margin = profit ÷ sales. Monthly columns: goods cost, truck + warehouse + other, profit; line = margin %.',
+      definition: 'Sales less cost of units sold (goods, truck and a share of the warehouse costs) and other warehouse costs not in any landed cost = profit. Margin = profit ÷ sales. Monthly columns: goods cost, truck + warehouse + other, profit; line = margin %.',
       currency: 'USD', unit: 'USD', freshness: newest(c.usd.sales.map((s) => s.at)), empty: !p || !p.totals.revenue,
     });
   },
@@ -1578,7 +1581,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
       const actual = r2(sum(x.costs.filter((k) => !NOT_TRANSPORT.includes(k.kind)), (k) => k.amountUsd));
       return { shipmentId: x.shipmentId, ref: x.ref, truck: n.truck(x.truckId), provider: n.provider(x.providerId), agreed: x.agreedUsd, actual: x.costs.length ? actual : null, variance: x.agreedUsd !== null && x.costs.length ? r2(actual - x.agreedUsd) : null, legs: x.legs.length };
     });
-    return out({ rows }, { definition: 'Agreed = the transport price Testfie recorded after loading. Actual = what moving the truck cost: transport on every leg + loading / offloading, storage and other charges (taxes, duties and clearing are not transport and are left out). Variance red when actual is over agreed. "Not recorded" = no agreed price yet (never zero).', currency: 'USD', unit: 'USD per trip', freshness: newest((c.src.fees ?? []).map((x) => x.loadedAt)), empty: !rows.length });
+    return out({ rows, noAgreed: noAgreedPrice(c) }, { definition: 'Agreed = the transport price Testfie recorded after loading. Actual = what moving the truck cost: transport on every leg + loading / offloading, storage and other charges (taxes, duties and clearing are not transport and are left out). Variance red when actual is over agreed. "Not recorded" = no agreed price yet (never zero).', currency: 'USD', unit: 'USD per trip', freshness: newest((c.src.fees ?? []).map((x) => x.loadedAt)), empty: !rows.length });
   },
   // C-P1-16 ----------------------------------------------------------------------------------------------------
   'fee-payments': (c) => {
@@ -1609,7 +1612,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
       return { shipmentId: x.shipmentId, ref: x.ref, truck: n.truck(x.truckId), byKind, total: r2(sum(kinds, (k) => byKind[k])), legs, agreedRecorded: x.agreedUsd !== null };
     });
     const totals = Object.fromEntries(kinds.map((k) => [k, r2(sum(rows, (r) => r.byKind[k]))]));
-    return out({ kinds, rows, totals }, { definition: 'Every cost recorded on trips loaded in the period, per category, in USD at the approved month rate. Legs: costs recorded against each leg (costs without a leg count on leg 1).', currency: 'USD', unit: 'USD per trip', freshness: newest((c.src.fees ?? []).map((x) => x.loadedAt)), empty: !rows.length });
+    return out({ kinds, rows, totals, noAgreed: noAgreedPrice(c) }, { definition: 'Every cost recorded on trips loaded in the period, per category, in USD at the approved month rate. Legs: costs recorded against each leg (costs without a leg count on leg 1).', currency: 'USD', unit: 'USD per trip', freshness: newest((c.src.fees ?? []).map((x) => x.loadedAt)), empty: !rows.length });
   },
   // C-P1-19 ----------------------------------------------------------------------------------------------------
   'incoming': (c) => {

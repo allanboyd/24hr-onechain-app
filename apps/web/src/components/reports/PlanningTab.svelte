@@ -18,7 +18,7 @@
   const tone = { overdue: 'danger', 'this week': 'warning', soon: 'info' } as const;
   async function draft(items: PlanningReport['suggestions'], key: string) {
     busy = key;
-    const err = await attempt(async () => { const n = await openPrefilledPos(items.map((s) => ({ supplierId: s.supplierId, productId: s.productId, warehouseId: s.warehouseId, trucks: s.trucks, capacity: Math.round(s.cases / s.trucks), routeIds: s.routeIds })), 'Replenishment (from planning report)'); say(`${n} purchase order${n === 1 ? '' : 's'} prefilled — check the lines and create`); });
+    const err = await attempt(async () => { const n = await openPrefilledPos(items.map((s) => ({ supplierId: s.supplierId, productId: s.productId, warehouseId: s.warehouseId, trucks: s.trucks, capacity: Math.round(s.cases / s.trucks), routeIds: s.routeIds })), 'Replenishment (from planning report)'); say(`${n} purchase order${n === 1 ? '' : 's'} prefilled, check the lines and create`); });
     busy = ''; if (err) say(err);
   }
   const risky = $derived((r?.forecasts ?? []).filter((f) => f.daysToStockOut !== null && f.daysToStockOut <= horizon));
@@ -70,7 +70,7 @@
           <div class="grow"><div><b>{s.text}</b></div><div class="caption">{s.lane} · lead time {s.leadTimeDays} days · arrives by {day(s.arriveBy)} · ≈ {usd(s.estValue)}</div></div>
           {#if canPlan}<button class="btn btn-secondary btn-sm" disabled={!!busy} onclick={() => draft([s], String(i))}>{busy === String(i) ? 'Opening…' : 'Order this'}</button>{/if}
         </li>
-      {:else}<li class="empty">No orders needed in the next 4 weeks — stock and trucks on the road cover expected demand.</li>{/each}
+      {:else}<li class="empty">No orders needed in the next 4 weeks, stock and trucks on the road cover expected demand.</li>{/each}
     </ul>
     {#if !canPlan}<p class="caption">Planners can turn a suggestion into a purchase order with one click.</p>{/if}
   </section>

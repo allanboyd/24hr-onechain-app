@@ -53,7 +53,7 @@
     const b = (a.before ?? {}) as Record<string, unknown>, c = (a.after ?? {}) as Record<string, unknown>;
     if (typeof b !== 'object' || typeof c !== 'object') return [{ key: 'value', before: JSON.stringify(a.before ?? null), after: JSON.stringify(a.after ?? null) }];
     const keys = [...new Set([...Object.keys(b ?? {}), ...Object.keys(c ?? {})])];
-    const show = (v: unknown) => (v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v));
+    const show = (v: unknown) => (v === undefined ? '-' : typeof v === 'string' ? v : JSON.stringify(v));
     return keys.filter((k) => JSON.stringify(b?.[k]) !== JSON.stringify(c?.[k])).map((k) => ({ key: k, before: show(b?.[k]), after: show(c?.[k]) }));
   }
   const hasChange = (a: AuditEntry) => a.before !== undefined && a.before !== null || a.after !== undefined && a.after !== null;

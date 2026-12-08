@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmtUsd } from '@btw/ui';
   // Management · Overview on live data (V3-10 step 1b). Same look and indicators as the directors' report
   // (docs/design-v3/reference/management-room-report.html), numbers from GET /v1/dashboards?keys=mgmt-overview, i.e. the
   // same builders as Live dashboards (packages/api/src/dashboards.ts mgmtOverview; parity checked in dashboards.test.ts).
@@ -14,6 +15,9 @@
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Info from '@lucide/svelte/icons/info';
   import { destinationLabel } from '../../lib/planning';
 
   const f = reportFilters();
@@ -23,7 +27,7 @@
     res = r.results['mgmt-overview'] ?? null;
   }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtOverview | undefined);
-  const usd = (n: number | null | undefined) => (n == null ? '-' : `$${Math.round(n).toLocaleString('en-US')}`);
+  const usd = (n: number | null | undefined) => fmtUsd(n); // V3-49 (UI-A11): -$8,972
   const pct = (n: number | null | undefined, dp = 1) => (n == null ? '-' : `${(n * 100).toFixed(dp)}%`);
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   function delta(v: number | null, p: number | null, pts = false) {
@@ -76,7 +80,7 @@
         <h3 class="ct">Act on these first<span class="chip bad">{d.decisions.filter((x) => (x.count ?? 0) > 0).length} items</span></h3>
         <ul class="acts">
           {#each d.decisions.filter((x) => (x.count ?? 0) > 0) as x (x.key)}
-            <li class="sev-{x.severity}"><i aria-hidden="true"></i><div class="grow"><b>{x.label}</b><span>{x.detail}</span></div><span class="n">{x.count}</span><a href={x.href} aria-label="Open: {x.label}"><ArrowRight size={16} /></a></li>
+            <li class="sev-{x.severity}"><span class="ic" aria-hidden="true">{#if x.severity === 'critical' || x.severity === 'high'}<TriangleAlert size={18} />{:else if x.severity === 'medium'}<CircleAlert size={18} />{:else}<Info size={18} />{/if}</span><div class="grow"><b>{x.label}</b><span>{x.detail}</span></div><span class="n">{x.count}</span><a href={x.href} aria-label="Open: {x.label}"><ArrowRight size={16} /></a></li>
           {:else}<li class="muted">Nothing needs action now.</li>{/each}
         </ul>
       </div>
@@ -128,9 +132,10 @@
   .acts { list-style: none; margin: 0; padding: 0; }
   .acts li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
   .acts li:first-child { border-top: 0; }
-  .acts i { width: 4px; align-self: stretch; border-radius: 4px; background: var(--text-subtle); flex: none; }
-  .acts .sev-critical i, .acts .sev-high i { background: var(--danger); }
-  .acts .sev-medium i { background: var(--warning-solid); }
+  /* V3-49 (UI-A5): the state is the icon in its colour, no coloured left bar */
+  .acts .ic { display: inline-flex; flex: none; color: var(--text-subtle); }
+  .acts .sev-critical .ic, .acts .sev-high .ic { color: var(--danger); }
+  .acts .sev-medium .ic { color: var(--warning-solid); }
   .acts b { display: block; } .acts span { color: var(--text-muted); font-size: 12.5px; }
   .acts .n { font: 700 15px/1 var(--ff-body); color: var(--text); font-variant-numeric: tabular-nums; }
   .brands { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }

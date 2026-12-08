@@ -132,7 +132,7 @@
   <div class="fieldonly">
     <div class="card stack">
       <h2>Use the BTW field app</h2>
-      <p class="muted">Hi {user.name.split(' ')[0]}. Drivers check in, report problems and see their trip in the field app on their phone — sign in there with your phone number and PIN.</p>
+      <p class="muted">Hi {user.name.split(' ')[0]}. Drivers check in, report problems and see their trip in the field app on their phone, sign in there with your phone number and PIN.</p>
       <a class="btn btn-primary btn-lg" href={fieldAppUrl}>Open the field app</a>
       <button class="btn btn-ghost" onclick={logout} aria-label="Sign out">Sign out</button>
     </div>

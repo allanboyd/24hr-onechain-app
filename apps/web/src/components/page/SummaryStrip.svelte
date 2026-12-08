@@ -41,7 +41,7 @@
     /** names of filter values that are not tiles (set from the page's own Show select), e.g. { delivered: 'Delivered' } */ labels?: Record<string, string>;
   } = $props();
   const shownTiles = $derived(tiles.slice(0, 4));
-  const fmt = (t: SummaryTile) => (t.value === null || t.value === undefined ? '—' : typeof t.value === 'number' ? (t.format ?? ((n: number) => n.toLocaleString('en-US')))(t.value) : t.value);
+  const fmt = (t: SummaryTile) => (t.value === null || t.value === undefined ? '-' : typeof t.value === 'number' ? (t.format ?? ((n: number) => n.toLocaleString('en-US')))(t.value) : t.value);
   const filtered = $derived(!!value && value !== allValue);
   const activeLabel = $derived(tiles.find((t) => t.key === value)?.label ?? labels[value] ?? value);
   const count = (n: number | null) => (n === null || n === undefined ? '' : n.toLocaleString('en-US'));
@@ -69,7 +69,7 @@
           {@render foot(t, m, Icon, empty)}
         </div>
       {:else}
-        <button type="button" class="face sel-card" aria-pressed={on} title={on ? `Showing ${t.label.toLowerCase()} — click to show all` : `Show ${t.label.toLowerCase()} only`} onclick={() => toggle(t)}>
+        <button type="button" class="face sel-card" aria-pressed={on} title={on ? `Showing ${t.label.toLowerCase()}, click to show all` : `Show ${t.label.toLowerCase()} only`} onclick={() => toggle(t)}>
           <span class="top"><span class="lbl">{t.label}</span></span>
           <span class="vrow"><span class="val" class:none={empty}>{fmt(t)}</span>{#if on}<span class="sel-tag">Showing</span>{/if}</span>
           {@render foot(t, m, Icon, empty)}

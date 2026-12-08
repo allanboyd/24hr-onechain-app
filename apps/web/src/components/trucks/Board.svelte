@@ -53,7 +53,7 @@
     if (l.key === 'road') return { key: l.key, label: l.label, value: loaded ? n : null, sub: `${xs.filter((x) => x.state === 'At border').length} at a border`, info: 'Trucks that left the loading point and are moving or at a border, on time. Delayed trucks are counted under Delayed.' };
     if (l.key === 'late') { const iss = xs.reduce((a, x) => a + x.issues.length, 0);
       return { key: l.key, label: l.label, value: loaded ? n : null, status: n ? 'bad' : undefined, statusLabel: n ? 'Needs action' : undefined, sub: iss ? `${iss} open issue${iss === 1 ? '' : 's'}` : undefined, info: infoOf('delayed') }; }
-    return { key: l.key, label: l.label, value: loaded ? n : null, sub: 'waiting for the receiver', info: 'Trucks at the warehouse whose delivery is not signed for yet.' };
+    return { key: l.key, label: l.label, value: loaded ? n : null, sub: 'waiting for the receiver', info: 'Deliveries at the warehouse that are not signed for yet, even when the truck has left on a new trip.' };
   }));
 
   const tone = (s: TruckState) => TRUCK_STATES.find((x) => x.state === s)!.tone;

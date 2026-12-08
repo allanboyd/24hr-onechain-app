@@ -35,9 +35,9 @@ export function journeySteps(chain: ChainShipment[], current: ID, ackFor: (legId
     const a = ackFor(l.id);
     return {
       key: `${s.id}-${l.id}`, shipmentId: s.id, ref: chain.length > 1 || s.legs.length === 1 ? s.ref : `${s.ref} · leg ${l.seq}`, legId: l.id,
-      truck: lookup.truck(l.truckId)?.reg ?? '—', driver: lookup.driver(l.driverId)?.name ?? '—', status: s.legs.length > 1 ? l.status : s.status,
-      from: s.fromWarehouseId && l.seq === 1 ? destinationLabel(s.fromWarehouseId) : (lookup.checkpoint(l.fromId)?.name ?? '—'),
-      to: lookup.checkpoint(l.toId)?.name ?? '—', loaded: l.lines.reduce((x, y) => x + y.loadedQty, 0),
+      truck: lookup.truck(l.truckId)?.reg ?? '-', driver: lookup.driver(l.driverId)?.name ?? '-', status: s.legs.length > 1 ? l.status : s.status,
+      from: s.fromWarehouseId && l.seq === 1 ? destinationLabel(s.fromWarehouseId) : (lookup.checkpoint(l.fromId)?.name ?? '-'),
+      to: lookup.checkpoint(l.toId)?.name ?? '-', loaded: l.lines.reduce((x, y) => x + y.loadedQty, 0),
       received: a?.received, damaged: a?.damaged, current: s.id === current,
     };
   }));
@@ -46,7 +46,7 @@ export function journeySteps(chain: ChainShipment[], current: ID, ackFor: (legId
 /** Where a shipment starts: its source warehouse (chain model) or the first leg's loading point. */
 export const fromLabel = (s: Shipment) => {
   const c = s as ChainShipment;
-  return c.fromWarehouseId ? destinationLabel(c.fromWarehouseId) : (lookup.checkpoint(s.legs[0]?.fromId ?? '')?.name ?? '—');
+  return c.fromWarehouseId ? destinationLabel(c.fromWarehouseId) : (lookup.checkpoint(s.legs[0]?.fromId ?? '')?.name ?? '-');
 };
 
 /** Send goods on from an intermediate warehouse: a NEW shipment (chain model) or the older next-leg call. */

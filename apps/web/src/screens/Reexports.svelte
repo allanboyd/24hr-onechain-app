@@ -83,7 +83,7 @@
     if (!draft.to) { err = 'Pick the warehouse the goods go to.'; return; }
     const lines = draft.lines.filter((l) => l.productId && l.qty).map((l) => ({ productId: l.productId, qty: Number(l.qty) }));
     busy = true; err = await attempt(() => reexports.create({ fromWarehouseId: draft!.from, toWarehouseId: draft!.to, entityId: draft!.entityId, lines, note: draft!.note || undefined })); busy = false;
-    if (!err) { say('Goods transfer raised — load it when the truck is there'); draft = null; }
+    if (!err) { say('Goods transfer raised, load it when the truck is there'); draft = null; }
   }
   // load
   let loading = $state<{ o: ReexportOrder; mode: 'list' | 'market'; truckId: string; driverId: string; reg: string; company: string; driverName: string; driverPhone: string; qty: Record<string, number> } | null>(null);
@@ -96,7 +96,7 @@
     const l = loading;
     const input = l.mode === 'market' ? { market: { company: l.company, reg: l.reg, driverName: l.driverName, driverPhone: l.driverPhone }, loadedQty: l.qty } : { truckId: l.truckId, driverId: l.driverId, loadedQty: l.qty };
     busy = true; err = await attempt(() => reexports.load(l.o.id, input)); busy = false;
-    if (!err) { say(`${l.o.ref} loaded — hand it over to the driver`); loading = null; }
+    if (!err) { say(`${l.o.ref} loaded, hand it over to the driver`); loading = null; }
   }
   async function cancel(o: ReexportOrder) { if (!(await ask({ title: `Cancel ${o.ref}`, message: 'The goods transfer is cancelled. It stays in the history.', ok: 'Cancel the transfer', cancel: 'Keep it', danger: true }))) return; const e = await attempt(() => reexports.cancel(o.id, 'Cancelled from the web')); say(e || `${o.ref} cancelled`); }
 </script>
@@ -119,7 +119,7 @@
     </div>
     {#each draft.lines as l, i (i)}
       <div class="line">
-        <label class="field grow"><span>Product</span><select class="select" bind:value={l.productId}>{#each here.filter((r) => r.entityId === draft!.entityId) as r (r.productId)}<option value={r.productId}>{pname(r.productId)} — {fmtNum(r.held)} held</option>{/each}</select></label>
+        <label class="field grow"><span>Product</span><select class="select" bind:value={l.productId}>{#each here.filter((r) => r.entityId === draft!.entityId) as r (r.productId)}<option value={r.productId}>{pname(r.productId)}, {fmtNum(r.held)} held</option>{/each}</select></label>
         <label class="field"><span>Cases</span><input class="input num" type="number" min="1" max={heldOf(draft.entityId, l.productId)} bind:value={l.qty} /></label>
         {#if draft.lines.length > 1}<button class="btn btn-ghost btn-sm" onclick={() => draft!.lines.splice(i, 1)}>Remove</button>{/if}
       </div>
@@ -134,7 +134,7 @@
 
 {#if loading}
   <section class="card form-card" aria-label="Load and hand over">
-    <h2 class="h4">Load {loading.o.ref} <span class="caption">no prices — the agreed transport price is recorded by Testfie after loading</span></h2>
+    <h2 class="h4">Load {loading.o.ref} <span class="caption">no prices, the agreed transport price is recorded by Testfie after loading</span></h2>
     <div class="kinds"><label class="sel-chip"><input type="radio" value="list" bind:group={loading.mode} />Truck from the list</label><label class="sel-chip"><input type="radio" value="market" bind:group={loading.mode} />Market truck</label></div>
     <div class="form-grid">
       {#if loading.mode === 'list'}
@@ -149,7 +149,7 @@
       {#each loading.o.lines as l (l.productId)}<label class="field"><span>{pname(l.productId)} (ordered {fmtNum(l.qty)})</span><input class="input num" type="number" min="0" bind:value={loading.qty[l.productId]} /></label>{/each}
     </div>
     {#if err}<p class="error small" role="alert">{err}</p>{/if}
-    <div class="row"><button class="btn btn-primary" disabled={busy} onclick={load}>Loaded — create the shipment</button><button class="btn btn-ghost" onclick={() => (loading = null)}>Cancel</button></div>
+    <div class="row"><button class="btn btn-primary" disabled={busy} onclick={load}>Loaded, create the shipment</button><button class="btn btn-ghost" onclick={() => (loading = null)}>Cancel</button></div>
   </section>
 {/if}
 

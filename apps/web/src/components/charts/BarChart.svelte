@@ -10,10 +10,10 @@
     onselect?: (category: string, seriesName: string) => void;
     /** d3 format for the value axis; default picks SI units only for values ≥ 1,000. */ tickformat?: string;
   } = $props();
-  const h = $derived(height ?? (horizontal ? Math.max(160, categories.length * (categories.some((c) => c.includes(' — ')) ? 42 : 34) + 40) : 260));
+  const h = $derived(height ?? (horizontal ? Math.max(160, categories.length * (categories.some((c) => c.includes(' · ')) ? 42 : 34) + 40) : 260));
   const cut = (c: string, n: number) => (c.length > n ? `${c.slice(0, n - 1)}…` : c);
   /** "A — B" labels go on two lines when narrow, so the distinguishing half isn't truncated away. */
-  const short = (c: string, n: number, narrow: boolean) => (narrow && c.includes(' — ') ? c.split(' — ').map((x) => cut(x, n)).join('<br>') : cut(c, n));
+  const short = (c: string, n: number, narrow: boolean) => (narrow && c.includes(' · ') ? c.split(' · ').map((x) => cut(x, n)).join('<br>') : cut(c, n));
   function spec(t: any, ctx: { narrow: boolean }) {
     const tip = labels && series.length === 1;
     const data = series.map((s, i) => ({

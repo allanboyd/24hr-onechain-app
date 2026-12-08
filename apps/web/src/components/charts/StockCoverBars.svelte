@@ -34,7 +34,7 @@
       data.push({
         type: 'bar', orientation: 'h', name: `${STATUS[s].glyph} ${coverStatus(items[idx[0]]).label}`, y: idx.map((i) => cats[i]), x: idx.map((i) => items[i].days ?? 0), width: 0.62,
         marker: { color: statusFill(t, s) },
-        text: idx.map((i) => (items[i].days == null ? 'No data yet' : `${STATUS[s].glyph} ${Math.round(items[i].days!)} d`)), textposition: 'none', customdata: idx.map((i) => [items[i].min, items[i].max ?? '—', i]),
+        text: idx.map((i) => (items[i].days == null ? 'No data yet' : `${STATUS[s].glyph} ${Math.round(items[i].days!)} d`)), textposition: 'none', customdata: idx.map((i) => [items[i].min, items[i].max ?? '-', i]),
         hovertemplate: `<b>%{text}</b>  %{y}<br>Minimum %{customdata[0]} d · slow above %{customdata[1]} d<extra></extra>`,
       });
     }

@@ -39,7 +39,7 @@ export const users = {
 };
 
 export const FIELD_ROLES: { role: Role; label: string; hint: string }[] = [
-  { role: 'loader', label: 'Loader', hint: 'Records loadings at a supplier loading point — quantities and documents, no prices' },
+  { role: 'loader', label: 'Loader', hint: 'Records loadings at a supplier loading point, quantities and documents, no prices' },
   { role: 'driver', label: 'Driver', hint: 'Updates trip status on the field app, also offline' },
   { role: 'receiver', label: 'Warehouse', hint: 'Acknowledges deliveries, records warehouse stock and expenses (Asie is the warehouse-manager demo)' },
   { role: 'reexport', label: 'Goods transfer planner', hint: 'Raises and loads onward orders from their own warehouse (e.g. Rwanda → Juba)' },

@@ -6,7 +6,8 @@
   import { watch } from '../../lib/load.svelte';
   import ErrorState from '../ErrorState.svelte';
   import CompanyMark from '../CompanyMark.svelte';
-  import { BarChart, ChartCard, Donut, LineChart, StatTile, compact, usd } from '../charts';
+  import { BarChart, ChartCard, Donut, LineChart, StatTile, compact } from '../charts';
+  import { fmtUsd } from '@btw/ui';
   import { pct } from '../reports/fmt';
   import PlanUsedTile from '../PlanUsedTile.svelte';
   import { can } from '../../lib/features';
@@ -17,6 +18,8 @@
   let { user, embedded = false }: { user: User; embedded?: boolean } = $props();
 
   type Kpis = GroupReport['total'];
+  // V3-49 (UI-A4, UI-A21): reports show dollars as $ (short, so the tiles and the table do not wrap); minus in front
+  const usd = (n: number) => (Math.abs(n) < 10_000 ? fmtUsd(n) : `${n < 0 ? '-' : ''}$${compact(Math.abs(n))}`);
   let period = $state<PeriodKey>(DEFAULT_PERIOD);
   const periodShort = $derived(PERIODS.find((p) => p.key === period)!.short);
   let g = $state<GroupReport | null>(null);
@@ -37,7 +40,7 @@
     { label: 'Stock value', get: (k) => k.stockValue, fmt: usd },
     { label: 'Stock turns', get: (k) => k.stockTurns, fmt: (v) => `${v.toFixed(1)}×` },
     { label: 'Owed by customers', get: (k) => k.receivables, fmt: usd, low: true },
-    { label: 'Landing / case', get: (k) => k.landingCostPerCase, fmt: (v) => `USD ${v.toFixed(2)}`, low: true },
+    { label: 'Landing / case', get: (k) => k.landingCostPerCase, fmt: (v) => fmtUsd(v, 2), low: true },
   ];
   // End the trend at the last complete month (a 10-day-old month would look like a collapse).
   const trend = $derived(g ? g.trend.filter((m) => m.key.slice(0, 7) !== new Date().toISOString().slice(0, 7)) : []);
@@ -52,7 +55,9 @@
 </script>
 
 {#if embedded}
-  <div class="fbar"><p class="caption">BTW Global · Nihna Unique · Kivu combined{g ? ` · ${g.fxBasis}` : ''}</p>
+  <!-- V3-49 (UI-A4): a title and a description first, as on the other report tabs, then the period -->
+  <header class="hd"><h1>Companies</h1><p class="muted">BTW Global, Nihna Unique and Kivu side by side · {PERIODS.find((p) => p.key === period)?.label}</p></header>
+  <div class="fbar"><p class="caption">{g ? g.fxBasis : ''}</p>
     <label>Period <select class="select" bind:value={period}>{#each PERIODS as p}<option value={p.key}>{p.label}</option>{/each}</select></label></div>
 {:else}
 <div class="page-head">
@@ -82,7 +87,7 @@
   <section class="card flush" style="margin-top:var(--space-4)">
     <header class="pad"><h3>How the companies compare</h3><p class="caption">ranked by sales · best in each column in bold green · click a company to work in it</p></header>
     <div class="table-wrap"><table class="table league">
-      <thead><tr><th>#</th><th>Company</th>{#each cols as c}<th class="num">{c.label}</th>{/each}<th class="num">Share</th><th class="num">vs previous</th></tr></thead>
+      <thead><tr><th>#</th><th>Company</th>{#each cols as c}<th class="num">{c.label}</th>{/each}<th class="num">Share</th><th class="num">Change</th></tr></thead>
       <tbody>
         {#each league as c, i (c.entityId)}
           <tr class="clickable" onclick={() => go(c.entityId)}>
@@ -90,11 +95,11 @@
             <td><span class="co"><CompanyMark entityId={c.entityId} size={22} /><strong>{c.shortName}</strong></span></td>
             {#each cols as col}{@const v = col.get(c)}<td class="num" class:best={best(col, v)}>{v == null ? '-' : col.fmt(v)}</td>{/each}
             <td class="num">{pct(c.share)}</td>
-            <td class="num">{c.revenueChange == null ? '-' : `${c.revenueChange >= 0 ? '+' : '−'}${Math.abs(Math.round(c.revenueChange * 100))}%`}</td>
+            <td class="num">{c.revenueChange == null ? '-' : `${c.revenueChange >= 0 ? '+' : '-'}${Math.abs(Math.round(c.revenueChange * 100))}%`}</td>
           </tr>
         {/each}
         <tr class="subtotal"><td></td><td>Sum of companies</td><td class="num">{usd(sumRev)}</td><td colspan={cols.length + 1}></td></tr>
-        <tr class="subtotal"><td></td><td>Less intercompany</td><td class="num">− {usd(g.lessIntercompany.revenue)}</td><td colspan={cols.length + 1} class="caption">{g.lessIntercompany.sales ? `${g.lessIntercompany.sales} sales between the sibling companies (${compact(g.lessIntercompany.cases)} cases)` : 'no sales between the sibling companies in this period'}</td></tr>
+        <tr class="subtotal"><td></td><td>Less intercompany</td><td class="num">{usd(-g.lessIntercompany.revenue)}</td><td colspan={cols.length + 1} class="caption">{g.lessIntercompany.sales ? `${g.lessIntercompany.sales} ${g.lessIntercompany.sales === 1 ? 'sale' : 'sales'} between the sibling companies (${compact(g.lessIntercompany.cases)} cases)` : 'no sales between the sibling companies in this period'}</td></tr>
         <tr class="grand"><td></td><td><strong>Group (consolidated)</strong></td>{#each cols as col}{@const v = col.get(T)}<td class="num">{v == null ? '-' : col.fmt(v)}</td>{/each}<td class="num">100%</td><td></td></tr>
       </tbody>
     </table></div>
@@ -132,6 +137,12 @@
 
 <style>
   .pad { padding: var(--space-4) var(--space-5); }
+  .hd { margin-bottom: var(--space-3); } .hd h1 { font-size: 24px; line-height: 30px; } .hd p { margin: 2px 0 0; }
+  /* the KPI tiles read as on the other report tabs: sentence-case labels, one-line values */
+  .tiles :global(.overline) { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--text-muted); }
+  .tiles :global(.value) { white-space: nowrap; font-size: 25px; }
+  .league th, .league td { padding-inline: 10px; white-space: nowrap; }
+  .league .subtotal td.caption { white-space: normal; }
   .co { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
   .league td.best { font-weight: 700; color: var(--success); }
   .att { list-style: none; margin: 0; padding: 0; }

@@ -19,7 +19,7 @@
     <StatTile label="Landing cost (total)" value={usd(r.totals.landing)} hint="goods {usd(r.totals.goods)} + costs {usd(r.totals.expenses)}" />
     <StatTile label="Owed to transporters" value={usd(r.payments.dueAmount)} upIsGood={false} hint="{r.payments.dueTrips} trips · {r.payments.overdueTrips} over 30 days ({usd(r.payments.overdueAmount)})" onclick={() => drill('/trucks', { tab: 'costs', by: 'trips' })} />
     <StatTile label="Payments awaiting approval" value={String(r.payments.pendingCount)} hint={r.payments.pendingCount ? usd(r.payments.pendingApproval) : 'nothing waiting'} onclick={() => drill('/trucks', { tab: 'costs', by: 'trips' })} />
-    <StatTile label="Agreed price not recorded" value={String(r.totals.agreedMissing ?? 0)} upIsGood={false} hint={(r.totals.agreedMissing ?? 0) ? 'trucks loaded without an agreed transport price — counted, not as zero' : 'every truck has its agreed price'} onclick={() => drill('/trucks', {})} />
+    <StatTile label="Agreed price not recorded" value={String(r.totals.agreedMissing ?? 0)} upIsGood={false} hint={(r.totals.agreedMissing ?? 0) ? 'trucks loaded without an agreed transport price, counted, not as zero' : 'every truck has its agreed price'} onclick={() => drill('/trucks', {})} />
   </div>
   <div class="charts-grid">
     <ChartCard title="Landing cost per case by month" subtitle="goods + transport + duties + clearing + handling, per case" filename="landing-trend" rows={() => [['Month', 'Landing cost per case (USD)', 'Transport per case (USD)', 'Trucks'], ...r!.trend.map((x) => [x.label, x.perCase ?? '', x.transportPerCase ?? '', x.trips])]}>

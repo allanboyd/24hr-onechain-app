@@ -14,7 +14,8 @@ const TONES: Record<string, Tone> = {
 export const labelTone = (label: string): Tone => TONES[label] ?? 'neutral';
 /** Status chips of the Purchase orders list (Awaiting approval only when approval is switched on). */
 export const STAGES = (): PoStage[] => [...(poApprovals() ? ['Awaiting approval' as const] : []), 'Created', 'Sent', 'Loading', 'On the road', 'Delivered', 'Deleted'];
-export const stageLabel = (s?: PoStage) => (s === 'Sent' ? 'Sent to supplier' : s ?? '—');
+/** The words for a PO stage on every screen (V3-49, UI-A12: "Created" reads "Not sent" in the table, cards and the PO view). */
+export const stageLabel = (s?: PoStage) => (s === 'Sent' ? 'Sent to supplier' : s === 'Created' ? 'Not sent' : s ?? '-');
 /** 1 → "rev001". */
 export const revTag = (n?: number) => `rev${String(n ?? 0).padStart(3, '0')}`;
 /** "Original" / "Updated by office" / "Revised at loading". */
