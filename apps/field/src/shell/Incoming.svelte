@@ -17,7 +17,7 @@
   <h1>Incoming</h1>
   {#if incoming}
     {#await import('../team/warehouse/WarehouseGlance.svelte') then m}
-      <m.default {user} {incoming} onreceive={open} ontool={(_t: 'expense' | 'stock' | 'reexport') => { location.hash = '#/'; }} />
+      <m.default {user} {incoming} onreceive={open} ontool={(t: 'expense' | 'stock' | 'reexport') => { focus.tool = t; location.hash = '#/'; }} />
     {/await}
   {/if}
   {#if !incoming}

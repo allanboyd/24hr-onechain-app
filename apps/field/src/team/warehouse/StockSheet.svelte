@@ -54,7 +54,7 @@
       {#each shown as r (`${r.entityId}|${r.productId}`)}
         <li><button onclick={() => open(r)}>
           <CompanyDot entityId={r.entityId} />
-          <span class="grow"><strong>{name(r.productId)}</strong><span class="caption"> · {lookup.product(r.productId)?.pack}</span>
+          <span class="grow"><strong>{name(r.productId)}</strong><span class="caption">{' · '}{lookup.product(r.productId)?.pack}</span>
             <span class="caption block">in {r.received + r.transfersIn} · damaged {r.damaged} · short {r.short} · out {r.movedOut + r.transfersOut} (30 days){r.lastCountAt ? ` · counted ${r.lastCountAt.slice(5, 10)}` : ''}</span></span>
           <span class="right"><strong class="num">{r.held.toLocaleString('en-US')}</strong>{#if lv(r).low}<span class="low">{lowLabel(lv(r))}</span>{/if}</span>
         </button></li>

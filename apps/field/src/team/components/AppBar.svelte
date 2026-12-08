@@ -42,7 +42,7 @@
   .ib { width: 48px; height: 48px; border: 0; border-radius: 50%; background: transparent; color: var(--text); display: grid; place-items: center; cursor: pointer; flex: none; position: relative; }
   .ib:active { background: var(--surface-sunken); }
   .title { flex: 1; min-width: 0; margin: 0; font: 700 19px/24px var(--ff-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
-  .co { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 4px; border-radius: 999px; border: 1px solid var(--t-line); background: var(--surface); color: var(--text); font: 700 13px var(--ff-body); cursor: pointer; box-shadow: inset 3px 0 0 var(--t-accent); }
+  .co { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px 0 4px; border-radius: 999px; border: 1px solid var(--t-line); background: var(--surface); color: var(--text); font: 700 13px var(--ff-body); cursor: pointer; box-shadow: inset 3px 0 0 var(--t-accent); }
   .co:disabled { cursor: default; opacity: 1; }
   .title { display: flex; align-items: center; gap: 8px; }
   .sync { display: inline-flex; align-items: center; gap: 4px; font: 600 11.5px/1 var(--ff-body); color: var(--success); flex: none; }

@@ -164,6 +164,7 @@
     { reason: 'Police or weighbridge', icon: Scale },
     { reason: 'Accident', icon: Siren },
   ];
+  $effect(() => { focus.smsHelp = smsHelp; });
   const smsHelp = $derived(pass && truck ? `${action?.kind === 'departed' ? 'DEP' : 'ARR'} ${cps.get(pass.checkpointId)?.code ?? cpShort(pass.checkpointId).split(' ')[0].toUpperCase()} ${truck.reg.replace(/\s/g, '')}` : '');
 </script>
 
@@ -194,7 +195,7 @@
     {#if wait}
       <div class="note" class:over={wait.over}>
         {#if cp?.kind === 'border'}<Shield size={18} />{:else}<Clock size={18} />{/if}
-        <span>{cp?.kind === 'border' ? 'Waiting at the border' : 'Stopped here'} <strong>{since(wait.hours)}</strong>{#if wait.planned} · usually {hoursLabel(wait.planned)}{/if}</span>
+        <span>{cp?.kind === 'border' ? 'Waiting at the border' : 'Stopped here'} <strong>{since(wait.hours)}</strong>{#if wait.planned}{' · '}usually {hoursLabel(wait.planned)}{/if}</span>
       </div>
     {:else if pass && !pass.arrivedAt && !starting}
       <div class="note"><MapPin size={18} /><span>Expected {fmtTime(pass.plannedAt)} · {cases(leg.lines.reduce((a, l) => a + l.loadedQty, 0))} on board</span></div>
@@ -202,7 +203,7 @@
 
     {#if openIssue}
       <div class="note issue"><Triangle size={18} /><span class="grow">Problem reported: {openIssue.reason} · {ago(openIssue.at)}</span></div>
-      <button class="btn btn-primary btn-lg btn-block" onclick={moving}>Fixed, moving again</button>
+      <button class="btn btn-primary btn-lg btn-block" onclick={moving}>{atDestination ? 'Sorted, the problem is fixed' : 'Fixed, moving again'}</button>
     {:else if pendingCheck}
       <div class="undo" role="status" aria-live="polite">
         <div class="bar"><span style="width:{(pendingCheck.left / UNDO_SECONDS) * 100}%"></span></div>

@@ -18,3 +18,6 @@ body { font-size: var(--fs-body-lg); line-height: var(--lh-body-lg); overscroll-
 .kv-row > :first-child { color: var(--text-muted); }
 .text-btn { border: 0; background: none; color: var(--link); font: 600 15px var(--ff-body); cursor: pointer; min-height: 44px; padding: 0 4px; }
 .text-btn.danger { color: var(--danger); }
+/* FA-12: toasts sit at the top, under the status bar and the top controls, so they never cover the slider, the bottom
+   nav or a sheet's form. Taps pass through. */
+.toast { top: calc(env(safe-area-inset-top) + 68px); bottom: auto; pointer-events: none; text-align: center; }

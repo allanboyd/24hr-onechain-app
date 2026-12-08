@@ -23,7 +23,7 @@
 <div class="hint" role="dialog" aria-label="Install the app">
   <img src="./icons/icon-192.png" alt="" width="48" height="48" />
   <div class="grow">
-    <strong>Put BTW Team on your home screen</strong>
+    <strong>Put this app on your home screen</strong>
     {#if prompt}
       <p>Opens full screen like an app, works with a weak signal.</p>
     {:else if ios}
@@ -37,7 +37,8 @@
 </div>
 
 <style>
-  .hint { position: fixed; z-index: 70; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; display: flex; gap: 12px; align-items: flex-start;
+  /* FA-13: at the top, under the top controls, so the bottom nav and the main action stay free */
+  .hint { position: fixed; z-index: 70; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 68px); max-width: 480px; margin: 0 auto; display: flex; gap: 12px; align-items: flex-start;
     padding: 14px 10px 14px 14px; border-radius: 20px; background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); box-shadow: 0 18px 40px -12px rgb(4 21 43 / .45); animation: rise 320ms var(--motion-easing); }
   img { border-radius: 12px; flex: none; }
   strong { font: 700 16px/22px var(--ff-display); display: block; }
@@ -45,5 +46,5 @@
   p :global(svg) { vertical-align: -3px; }
   .install { margin-top: 10px; min-height: 44px; border-radius: 12px; }
   .x { flex: none; width: 44px; height: 44px; margin: -8px 0 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); display: grid; place-items: center; cursor: pointer; }
-  @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+  @keyframes rise { from { transform: translateY(-24px); opacity: 0; } }
 </style>

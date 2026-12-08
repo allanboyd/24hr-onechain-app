@@ -11,10 +11,15 @@
   let s = $state<OutboxState>({ online: true, pending: [], syncing: false });
   $effect(() => outbox.subscribe((v) => (s = v)));
   let offline = $state(outbox.forcedOffline);
+  // FA-21: removing a queued action (it is then never sent) takes a second tap
+  let removing = $state('');
   let theme = $state((() => { try { return localStorage.getItem('btw-theme') || ''; } catch { return ''; } })());
   $effect(() => { theme ? document.documentElement.setAttribute('data-theme', theme) : document.documentElement.removeAttribute('data-theme'); try { localStorage.setItem('btw-theme', theme); } catch {} });
   const role = $derived(fieldRole(user));
-  const opLabel: Record<string, string> = { 'leg.pass': 'Check-in', 'leg.issue': 'Problem report', 'leg.acknowledge': 'Delivery receipt', 'loading.confirm': 'Loading hand-over', 'sale.create': 'Sale' };
+  // FA-21: every queued action in plain words
+  const opLabel: Record<string, string> = { 'leg.pass': 'Check-in', 'leg.pass.undo': 'Check-in undone', 'leg.issue': 'Problem report', 'leg.issue.fix': 'Moving again', 'issue.fix': 'Moving again', 'leg.acknowledge': 'Delivery receipt', 'leg.dispatch': 'Hand-over', 'loading.confirm': 'Loading hand-over', 'waiting.add': 'Truck arrived', 'sale.create': 'Sale', positions: 'Location' };
+  // FA-9: the SMS number comes from the build config (VITE_SMS_NUMBER); with none set, the SMS help is not shown.
+  const SMS_NUMBER = (import.meta.env.VITE_SMS_NUMBER as string | undefined)?.trim() ?? '';
 </script>
 {#snippet body()}
   <div class="me">
@@ -28,8 +33,8 @@
     {#if s.pending.length}
       <ul class="queue">
         {#each s.pending as it (it.idempotencyKey)}
-          <li><span class="grow">{opLabel[it.op] ?? it.op}<span class="caption"> · {ago(it.createdAt)}</span>{#if it.error}<span class="error"> · {it.error}</span>{/if}</span>
-            <button class="link" onclick={() => outbox.discard(it.idempotencyKey)}>Remove</button></li>
+          <li><span class="grow">{opLabel[it.op] ?? it.op}<span class="caption">{' · '}{ago(it.createdAt)}</span>{#if it.error}<span class="error">{' · '}{it.error}</span>{/if}</span>
+            <button class="link" class:danger={removing === it.idempotencyKey} onclick={() => (removing === it.idempotencyKey ? outbox.discard(it.idempotencyKey) : (removing = it.idempotencyKey))}>{removing === it.idempotencyKey ? 'Tap again to remove' : 'Remove'}</button></li>
         {/each}
       </ul>
       <button class="btn btn-secondary btn-block" onclick={() => outbox.flush()} disabled={!s.online || s.syncing}>{s.online ? 'Send now' : 'Waiting for signal'}</button>
@@ -37,8 +42,8 @@
     <label class="row between toggle"><span>Work offline (test)</span><input type="checkbox" class="switch" bind:checked={offline} onchange={() => outbox.setForcedOffline(offline)} /></label>
   </section>
 
-  {#if smsHelp}
-    <section class="block"><h3>No data?</h3><p class="small">Send an SMS to <strong>2xxxx</strong>:</p><code>{smsHelp}</code><p class="caption">Use DEP when you leave, FIX when moving again.</p></section>
+  {#if smsHelp && SMS_NUMBER}
+    <section class="block"><h3>No data?</h3><p class="small">Send an SMS to <strong>{SMS_NUMBER}</strong>:</p><code>{smsHelp}</code><p class="caption">Use DEP when you leave, FIX when moving again.</p></section>
   {/if}
 
   <section class="block">
@@ -63,6 +68,7 @@
   .block h3 { font-size: var(--fs-h4); line-height: var(--lh-h4); }
   .queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .queue li { display: flex; align-items: center; gap: var(--space-2); }
+  .link.danger { color: var(--danger); }
   .link { border: 0; background: none; color: var(--link); font: 600 14px var(--ff-body); cursor: pointer; padding: 8px 0; }
   .toggle { min-height: 48px; }
   code { display: block; font: 700 18px var(--ff-mono); background: var(--surface-sunken); padding: 10px 12px; border-radius: var(--radius-md); }

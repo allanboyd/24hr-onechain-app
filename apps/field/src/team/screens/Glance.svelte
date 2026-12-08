@@ -88,7 +88,7 @@
   .chips a { flex: none; height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--border-strong); background: var(--t-card); color: var(--text); font: 600 15px var(--ff-body); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; text-decoration: none; }
   /* chosen chip: the shared selection look (base.css "Selection states") — filled primary, tick, bold */
   .chips a.on { background: var(--sel-fill); color: var(--sel-on-fill); border-color: var(--sel-fill); font-weight: 700; }
-  .note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--sel-bg); box-shadow: inset 3px 0 0 var(--sel-line); font-size: 14px; }
+  .note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--sel-bg); font-size: 14px; }
   .note b { color: var(--sel-ink); }
   .note a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; color: var(--link); font-weight: 600; text-decoration: none; }
   .n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--surface-sunken); color: var(--text-muted); font: 700 12px/22px var(--ff-body); text-align: center; }

@@ -39,7 +39,9 @@
     reexport: () => import('../team/warehouse/ReexportSheet.svelte'),
     sale: () => import('../team/warehouse/SalesSheet.svelte'),
   } as const;
-  let tool = $state<keyof typeof TOOLS | null>(null);
+  // FA-8: a tool asked for from the Incoming tab opens here
+  let tool = $state<keyof typeof TOOLS | null>(focus.tool || null);
+  focus.tool = '';
   let toolRev = $state(0);
   // D-A1: Asie / Yonas home strip (to sign, on the way, stock low / over, expenses this month, re-exports) — lazy chunk.
   const glance = import('../team/warehouse/WarehouseGlance.svelte');
@@ -139,7 +141,8 @@
       <p class="subline">Arrives {fmtDateTime(eta.eta)} · {cases(total(leg))}</p>
       <button class="btn btn-secondary btn-lg btn-block" onclick={() => (receiving = job.item)}>It's here, receive now</button>
     {/if}
-    {#if toLoadMore.length && !shell}
+    <!-- FA-7: also in the 3-tab shell, so a goods transfer can be handed over while an arrival waits to be signed -->
+    {#if toLoadMore.length}
       <p class="eyebrow list-head">Ready to load here</p>
       <ul class="others">
         {#each toLoadMore.slice(0, 2) as o (o.leg.id)}
@@ -174,8 +177,9 @@
 
 <style>
   .row { display: flex; align-items: center; gap: var(--space-3); }
+  /* FA-6: up to four tools share the row at 360 px: icon above a label that may wrap */
   .tools { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
-  .tools button { flex: 1; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--text); font: 600 14px var(--ff-body); cursor: pointer; }
+  .tools button { flex: 1 1 0; min-width: 0; min-height: 56px; padding: 6px 4px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--text); font: 600 13px/16px var(--ff-body); text-align: center; cursor: pointer; }
   .grow { flex: 1; min-width: 0; }
   .list-head { margin: var(--space-3) 0 0; }
   .load { color: var(--accent-text, var(--accent)); font-weight: 600; }

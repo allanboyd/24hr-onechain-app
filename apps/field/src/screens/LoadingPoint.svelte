@@ -155,7 +155,7 @@
   {:else if !order}
     <p class="eyebrow">Nothing to load</p>
     <p class="headline">No open orders here</p>
-    <p class="subline">When a purchase order for {supplier?.code} is approved, its trucks appear here.{#if queue.length} {queue.length} truck{queue.length > 1 ? 's' : ''} waiting.{/if}</p>
+    <p class="subline">When a purchase order for {supplier?.code} is issued, its trucks appear here.{#if queue.length}{' '}{queue.length} truck{queue.length > 1 ? 's' : ''} waiting.{/if}</p>
   {:else if order.blocked}
     <CompanyChip entityId={order.entityId} />
     <p class="eyebrow">{orderRef} · truck {order.truckNo}</p>
@@ -208,7 +208,7 @@
         </div>
       {/if}
       <label class="field"><span>Driver</span>
-        <select class="select" bind:value={driverId}>{#each ref().drivers as d (d.id)}<option value={d.id}>{d.name}{d.hasApp ? '' : ' (SMS, no app)'}</option>{/each}</select></label>
+        <select class="select" bind:value={driverId}>{#each [...ref().drivers].sort((a, b) => a.name.localeCompare(b.name)) as d (d.id)}<option value={d.id}>{d.name}{d.hasApp ? '' : ' (SMS, no app)'}</option>{/each}</select></label>
     </section>
 
     <section class="group">
@@ -216,13 +216,13 @@
       {#each order.lines as l (l.planLineId)}
         {@const p = lookup.product(l.productId)}
         <div class="line">
-          <div class="line-name"><strong>{p?.brand}</strong><span class="caption">{p?.pack} · ordered {l.orderedQty}{#if qty[l.planLineId] === 0} · <span class="err">missing</span>{/if}</span></div>
+          <div class="line-name"><strong>{p?.brand}</strong><span class="caption">{p?.pack} · ordered {l.orderedQty}{#if qty[l.planLineId] === 0}{' · '}<span class="err">missing</span>{/if}</span></div>
           <Stepper bind:value={qty[l.planLineId]} label="{p?.brand} cases" step={10} invalid={!!check.error} />
         </div>
       {/each}
       {#each alts as a, i (i)}
         <div class="line">
-          <div class="line-name"><strong>{lookup.product(a.productId)?.brand} <span class="tag">alternative</span></strong><span class="caption">{lookup.product(a.productId)?.pack}{#if a.replacesPlanLineId} · for {name(order.lines.find((l) => l.planLineId === a.replacesPlanLineId)?.productId ?? '')}{/if} · <button type="button" class="text-btn" onclick={() => (alts = alts.filter((_, k) => k !== i))}>Remove</button></span></div>
+          <div class="line-name"><strong>{lookup.product(a.productId)?.brand} <span class="tag">alternative</span></strong><span class="caption">{lookup.product(a.productId)?.pack}{#if a.replacesPlanLineId}{' · '}for {name(order.lines.find((l) => l.planLineId === a.replacesPlanLineId)?.productId ?? '')}{/if} · <button type="button" class="text-btn" onclick={() => (alts = alts.filter((_, k) => k !== i))}>Remove</button></span></div>
           <Stepper bind:value={a.qty} label="{lookup.product(a.productId)?.brand} cases" step={10} min={1} invalid={!!check.error} />
         </div>
       {/each}
@@ -232,10 +232,10 @@
         <div class="band" style:left={pctOf(check.lo)} style:width="calc({pctOf(Math.max(check.lo, check.hi))} - {pctOf(check.lo)})"></div>
         <div class="fill" style:width={pctOf(check.loaded)}></div>
         <div class="tick" style:left={pctOf(check.ordered)}></div>
-        {#if check.capacity}<div class="cap" style:left={pctOf(check.capacity)}></div>{/if}
+        {#if check.capacity && !truckRangeText(lim)}<div class="cap" style:left={pctOf(check.capacity)}></div>{/if}
       </div>
       <p class="caption" class:err={!!check.error}>
-        {cases(check.loaded)} of {cases(check.ordered)} ordered ({check.diffPct > 0 ? '+' : ''}{check.diffPct}%) · allowed ±{check.allowancePct}%: {check.min}–{check.max}{#if truck} · truck holds {cases(truck.capacityCases)}{/if}
+        {cases(check.loaded)} of {cases(check.ordered)} ordered ({check.diffPct > 0 ? '+' : ''}{check.diffPct}%) · allowed ±{check.allowancePct}%: {check.min}–{check.max}{#if truck && !truckRangeText(lim)}{' · '}truck holds {cases(truck.capacityCases)}{/if}
       </p>
       {#if truck && truckRangeText(lim)}<p class="range"><strong>{truckRangeText(lim)}</strong>. Fill the truck so the load does not move.</p>{/if}
     </section>
@@ -312,8 +312,8 @@
   .err { color: var(--danger); font-weight: 600; }
   .alt-btn { min-height: 52px; border: 1px dashed var(--border-strong); background: var(--surface); color: var(--text); font-weight: 600; }
   .meter { position: relative; height: 14px; border-radius: 7px; background: var(--surface-sunken); overflow: hidden; margin-top: var(--space-2); }
-  .meter .band { position: absolute; top: 0; bottom: 0; background: var(--success-subtle, #d9f2e3); }
-  .meter .fill { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 3px; background: var(--success, #1f8a4c); }
+  .meter .band { position: absolute; top: 0; bottom: 0; background: var(--success-subtle); }
+  .meter .fill { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 3px; background: var(--success); }
   .meter.bad .fill { background: var(--danger); }
   .meter .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
   .meter .cap { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); }

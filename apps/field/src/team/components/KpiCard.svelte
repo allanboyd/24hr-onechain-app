@@ -27,8 +27,9 @@
 </a>
 <style>
   .kpi { display: flex; flex-direction: column; gap: 2px; padding: 14px 14px 12px; border-radius: var(--t-radius); background: var(--t-card); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); color: var(--text); text-decoration: none; min-width: 0; transition: transform var(--motion-fast); position: relative; overflow: hidden; }
-  .kpi::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--t-accent); opacity: .9; }
-  .kpi.tone-d::before { background: var(--danger-solid); } .kpi.tone-w::before { background: var(--warning-solid); }
+  /* FA-15: no coloured bar on the left (it looks curved in the card corner); a danger or warning card gets a light wash */
+  .kpi.tone-d { background: color-mix(in srgb, var(--danger) 10%, var(--t-card)); }
+  .kpi.tone-w { background: color-mix(in srgb, var(--warning) 10%, var(--t-card)); }
   .lbl { font: 600 13px/16px var(--ff-body); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .val { font: 800 26px/32px var(--ff-display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tone-d .val { color: var(--danger); }
