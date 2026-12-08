@@ -40,7 +40,10 @@ export function parse(path: string): View {
   }
 }
 /** Which bottom tab lights up for a view (sections without their own tab light up More). */
-export function tabOf(v: View, tabs: SectionId[]): SectionId {
+export function tabOf(v: View, tabs: SectionId[], path = ''): SectionId {
+  // FA-4: tabs that are a list with a query (Plans, Map) light up when that query is open
+  const alias: SectionId | '' = v.tab === 'orders' && /[?&]seg=period/.test(path) ? 'periods' : v.tab === 'trucks' && /[?&]view=map/.test(path) ? 'tracking' : '';
+  if (alias && tabs.includes(alias)) return alias;
   const t = v.tab as SectionId;
   return tabs.includes(t) ? t : v.tab === 'home' || v.tab === 'glance' ? 'home' : 'more';
 }
