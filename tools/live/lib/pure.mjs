@@ -5,8 +5,8 @@ export class LiveError extends Error {
   constructor(message, { code = 1, help = [] } = {}) { super(message); this.code = code; this.help = help; }
 }
 
-const BOOL = new Set(['yes', 'json', 'dry-run', 'skip-checks', 'rebuild', 'push', 'force', 'follow', 'help', 'even-if-down', 'allow-loss', 'run']);
-const VALUE = new Set(['ssh', 'server-dir', 'backup-dir', 'remote', 'source-branch', 'live-branch', 'app-url', 'api-url', 'local-url', 'lines', 'allow-failing']);
+const BOOL = new Set(['yes', 'json', 'dry-run', 'skip-checks', 'rebuild', 'push', 'force', 'follow', 'help', 'even-if-down', 'allow-loss', 'run', 'pull']);
+const VALUE = new Set(['ssh', 'server-dir', 'backup-dir', 'remote', 'source-branch', 'live-branch', 'app-url', 'api-url', 'local-url', 'lines', 'allow-failing', 'offsite', 'pull-dir']);
 
 /** `update --dry-run -y` → { command, args, flags }. Unknown flags are an error: a typo must never start a real update. */
 export function parseArgs(argv) {
@@ -55,8 +55,11 @@ export const DEFAULTS = {
   appUrl: 'https://app.btwglobal.org', apiUrl: 'https://api.btwglobal.org', localUrl: 'http://127.0.0.1:3101',
   image: 'btw-platform', appService: 'app', dbService: 'db', dbUser: 'btw', dbName: 'btw',
   buildArgs: { VITE_DEMO: '0' }, keepImages: 5, minFreeGb: 5, backupMaxAgeHours: 36, waitSeconds: 180,
+  // LH-2: where the app keeps uploaded files (the files volume), a copy target off the server ('' = none; gs://…, s3://…,
+  // rclone:<remote>:<path>) and where `pnpm live backup --pull` puts the copies on this computer ('' = ~/btw-backups).
+  filesPath: '/app/apps/api/var', offsite: '', pullDir: '',
 };
-export const FLAG_KEYS = { ssh: 'ssh', 'server-dir': 'serverDir', 'backup-dir': 'backupDir', remote: 'remote', 'source-branch': 'sourceBranch', 'live-branch': 'liveBranch', 'app-url': 'appUrl', 'api-url': 'apiUrl', 'local-url': 'localUrl' };
+export const FLAG_KEYS = { ssh: 'ssh', 'server-dir': 'serverDir', 'backup-dir': 'backupDir', remote: 'remote', 'source-branch': 'sourceBranch', 'live-branch': 'liveBranch', 'app-url': 'appUrl', 'api-url': 'apiUrl', 'local-url': 'localUrl', offsite: 'offsite', 'pull-dir': 'pullDir' };
 const PROTECTED = new Set(['main', 'master', 'HEAD']);
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
@@ -78,6 +81,9 @@ export function configProblems(c) {
   for (const k of ['appUrl', 'apiUrl', 'localUrl']) need(k, url, 'an http(s) address without a user or password');
   for (const k of ['keepImages', 'minFreeGb', 'backupMaxAgeHours', 'waitSeconds']) need(k, (v) => Number.isFinite(v) && v > 0, 'a number above 0');
   need('keepImages', (v) => v >= 2, '2 or more, so going back is possible');
+  need('filesPath', abs, 'the full path of the uploaded files inside the app container');
+  need('offsite', (v) => v === '' || (typeof v === 'string' && /^(gs:\/\/|s3:\/\/|rclone:)[A-Za-z0-9._:/-]+$/.test(v) && !v.includes('..')), 'empty, or gs://bucket/path, s3://bucket/path or rclone:<remote>:<path>');
+  need('pullDir', (v) => v === '' || abs(v), 'empty (~/btw-backups) or a full path on this computer');
   need('buildArgs', (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, x]) => /^[A-Z_][A-Z0-9_]*$/.test(k) && !/SECRET|PASSWORD|TOKEN|KEY/.test(k) && typeof x === 'string'), 'plain build settings (no secrets)');
   if (PROTECTED.has(c?.liveBranch)) p.push('liveBranch: must not be main, the human merges to main');
   if (c?.liveBranch && c.liveBranch === c?.sourceBranch) p.push('liveBranch: must differ from sourceBranch');

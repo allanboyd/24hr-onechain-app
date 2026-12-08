@@ -39,6 +39,6 @@ main() {
     if GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote "$REMOTE_NAME" >/dev/null 2>&1; then fact deployKey ok; else fact deployKey failed; fi
   fi
   [ -f "$HISTORY" ] && tail -n 50 "$HISTORY" | sed 's/^/@@H /'
-  find "$BACKUP_DIR" -maxdepth 1 -type f -name '*.dump' -printf '@@B %f %s %T@\n' 2>/dev/null | sed -E 's/\.[0-9]+$//' 
+  find "$BACKUP_DIR" -maxdepth 1 -type f \( -name '*.dump' -o -name '*.tar.gz' \) -printf '@@B %f %s %T@\n' 2>/dev/null | sed -E 's/\.[0-9]+$//' 
   return 0
 }

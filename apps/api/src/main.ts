@@ -6,7 +6,8 @@ import { NestFactory } from '@nestjs/core';
 import { auditStore } from './common/audit-context';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
-import { config } from './config/config';
+import { config, secretProblem } from './config/config';
+import { cacheControlFor, inlineScriptHashes, securityHeaders } from './common/http-headers';
 
 // Single point: when the apps are built (`pnpm start`), this server also serves them on the same origin:
 //   /        office web app      (apps/web/dist)
@@ -23,7 +24,15 @@ const STATIC: { prefix: string; dir: string }[] = [
 ];
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter({ bodyLimit: 15 * 1024 * 1024 }));
+  const bad = secretProblem(config);
+  if (bad) { console.error(`Refusing to start in production: ${bad}`); process.exit(1); }
+  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter({ bodyLimit: 15 * 1024 * 1024, trustProxy: config.TRUST_PROXY.split(',').map((x) => x.trim()).filter(Boolean) }));
+  const roots = process.env.SERVE_APPS !== '0' ? STATIC.map((s) => path.resolve(REPO, s.dir)).filter((r) => existsSync(r)) : [];
+  const headersFor = securityHeaders({ production: config.NODE_ENV === 'production', scriptHashes: inlineScriptHashes(roots), publicUrl: config.PUBLIC_URL });
+  app.getHttpAdapter().getInstance().addHook('onSend', (req: { url: string }, reply: { getHeader(k: string): unknown; header(k: string, v: string): unknown }, payload: unknown, done: (e: null, p: unknown) => void) => {
+    for (const [k, v] of Object.entries(headersFor(req.url, String(reply.getHeader('content-type') ?? '')))) reply.header(k, v);
+    done(null, payload);
+  });
   // docs/12 A-07: one audit note per request (services add before / after; the audit interceptor writes it)
   app.getHttpAdapter().getInstance().addHook('onRequest', (_req: unknown, _res: unknown, done: () => void) => auditStore.run({}, done));
   app.setGlobalPrefix('v1', { exclude: ['health'] });
@@ -34,7 +43,7 @@ async function bootstrap() {
     for (const s of STATIC) {
       const root = path.resolve(REPO, s.dir); // relative to the repo, or absolute
       if (!existsSync(root)) continue;
-      app.useStaticAssets({ root, prefix: s.prefix, decorateReply: first, index: ['index.html'] });
+      app.useStaticAssets({ root, prefix: s.prefix, decorateReply: first, index: ['index.html'], cacheControl: false, setHeaders: (res: { setHeader(k: string, v: string): void }, file: string) => res.setHeader('Cache-Control', cacheControlFor(file)) });
       first = false; served.push(`${s.prefix} → ${s.dir}`);
     }
   }

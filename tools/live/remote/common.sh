@@ -1,4 +1,4 @@
-# Parts shared by deploy.sh, backup.sh and restore.sh: output that survives a dropped connection, lock, backup, health.
+# Parts shared by deploy.sh, backup.sh, restore.sh and nightly-backup.sh: output that survives a dropped connection, lock, backup, health.
 trap '' HUP PIPE INT
 mkdir -p "$STATE/runs" && chmod 700 "$STATE"
 RUNLOG="$STATE/runs/$RUN_ID.log"
@@ -28,6 +28,49 @@ backup() {
   if ! mv "$f.part" "$f"; then return 1; fi
   BACKUP_FILE=$(basename "$f")
   say "  $BACKUP_FILE, $size bytes, $n tables with data"
+}
+
+# files_backup <label>: sets FILES_FILE. A tar of the uploaded files (photos, signatures, driver papers, PDFs) from the
+# volume mounted on the app at $FILES_PATH, read through a throwaway container of the database image (no download).
+# Fails unless tar can read the archive back.
+FILES_FILE=''
+files_backup() {
+  local f="$BACKUP_DIR/btw-files-$(date +%F-%H%M%S)-$1.tar.gz" c vol img size n
+  c=$(app_container)
+  [ -n "$c" ] || { say '  the app is not running, so where the files are is not known'; return 1; }
+  vol=$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$FILES_PATH\"}}{{.Name}}{{end}}{{end}}" "$c" 2>>"$RUNLOG")
+  [ -n "$vol" ] || { say "  nothing is mounted on $FILES_PATH in the app"; return 1; }
+  img=$(docker inspect -f '{{.Config.Image}}' "$(dc ps -q "$DB_SVC" 2>/dev/null | head -1)" 2>>"$RUNLOG")
+  [ -n "$img" ] || { say '  the database container is not running'; return 1; }
+  ( umask 077; : >"$f.part" ) || { say "  cannot write to $BACKUP_DIR"; return 1; }
+  if ! docker run --rm --network none -v "$vol:/data:ro" --entrypoint tar "$img" -C /data -czf - . 2>>"$RUNLOG" >"$f.part"; then rm -f "$f.part"; say '  tar of the files failed'; return 1; fi
+  tar -tzf "$f.part" >/dev/null 2>>"$RUNLOG" || { rm -f "$f.part"; say '  the files backup cannot be read back'; return 1; }
+  n=$(tar -tzf "$f.part" 2>/dev/null | grep -vc '/$' || true)
+  size=$(stat -c %s "$f.part")
+  mv "$f.part" "$f" || return 1
+  FILES_FILE=$(basename "$f")
+  say "  $FILES_FILE, $size bytes, $n files"
+}
+
+# offsite_copy <file>...: copies backups off this server when OFFSITE is set (gs://bucket/path with gcloud or gsutil,
+# s3://bucket/path with aws, rclone:<remote>:<path> with rclone). Sets OFFSITE_RESULT: copied, off (no target) or failed.
+OFFSITE_RESULT=off
+offsite_copy() {
+  local f ok=1
+  [ -n "${OFFSITE:-}" ] || { say '  not copied off the server (no target set; pnpm live backup --pull copies to your computer)'; OFFSITE_RESULT=off; return 0; }
+  for f in "$@"; do
+    [ -n "$f" ] || continue
+    case "$OFFSITE" in
+      gs://*) if command -v gcloud >/dev/null; then gcloud storage cp --quiet "$BACKUP_DIR/$f" "${OFFSITE%/}/$f" >>"$RUNLOG" 2>&1 || ok=0
+              elif command -v gsutil >/dev/null; then gsutil -q cp "$BACKUP_DIR/$f" "${OFFSITE%/}/$f" >>"$RUNLOG" 2>&1 || ok=0
+              else say '  gcloud or gsutil is needed for a gs:// target'; ok=0; fi ;;
+      s3://*) if command -v aws >/dev/null; then aws s3 cp --only-show-errors "$BACKUP_DIR/$f" "${OFFSITE%/}/$f" >>"$RUNLOG" 2>&1 || ok=0; else say '  aws is needed for an s3:// target'; ok=0; fi ;;
+      rclone:*) if command -v rclone >/dev/null; then rclone copyto "$BACKUP_DIR/$f" "${OFFSITE#rclone:}/$f" >>"$RUNLOG" 2>&1 || ok=0; else say '  rclone is needed for an rclone: target'; ok=0; fi ;;
+      *) say "  OFFSITE must start with gs://, s3:// or rclone:"; ok=0 ;;
+    esac
+  done
+  if [ $ok = 1 ]; then OFFSITE_RESULT=copied; say "  copied to $OFFSITE"; else OFFSITE_RESULT=failed; say "  ✗ the copy to $OFFSITE failed (the backup on this server is fine)"; fi
+  [ $ok = 1 ]
 }
 
 # http_public <url>: the public address asked on this machine, through the HTTPS server.

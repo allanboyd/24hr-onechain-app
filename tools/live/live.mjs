@@ -6,7 +6,10 @@
 import { createInterface } from 'node:readline/promises';
 import { configPath, detect, loadConfig, saveConfig, withFlags } from './lib/config.mjs';
 import { assertPushable, fmtAge, fmtBytes, fmtSecs, LiveError, migrationAdvice, parseArgs, redact, rollbackTarget, short } from './lib/pure.mjs';
-import { git, newRunId, ssh, sshDown, who } from './lib/proc.mjs';
+import { download, git, newRunId, ssh, sshDown, who } from './lib/proc.mjs';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import { between, CHECKS, copyPlan, localChanges, makeCopy, pushArgs, pushCopy, runChecks, sha } from './lib/repo.mjs';
 
 const HELP = `pnpm live <command>
@@ -20,7 +23,8 @@ const HELP = `pnpm live <command>
   rollback [version]   back to the version before, or to a tag, commit or run id
   history              updates so far
   logs [--run] [--follow] [--lines 100]   app log, or with --run the log of the last update (logs --run <id> for another)
-  backup               make and check a database backup now
+  backup [--pull]      back up the database and the uploaded files now, copy them off the server when a target is set;
+                       --pull also copies both to this computer (pull-dir, default ~/btw-backups)
   backups              list the backups on the server
   restore <backup>     put a database backup back (asks you to type the name, never automatic)
 
@@ -35,7 +39,8 @@ Options
   --even-if-down       update although the live version is not healthy now
   --allow-loss         update although the server has commits that the new version does not have
 
-setup values: --ssh --server-dir --backup-dir --remote --source-branch --live-branch --app-url --api-url --local-url`;
+setup values: --ssh --server-dir --backup-dir --remote --source-branch --live-branch --app-url --api-url --local-url
+              --offsite gs://bucket/path | s3://bucket/path | rclone:<remote>:<path> | none   --pull-dir <folder> | none`;
 
 const { command, args, flags } = (() => { try { return parseArgs(process.argv.slice(2)); } catch (e) { console.error(`✗ ${e.message}\n\npnpm live help`); process.exit(2); } })();
 const TTY = Boolean(process.stdin.isTTY && process.stdout.isTTY) && !flags.json;
@@ -167,8 +172,12 @@ async function checks(cfg, L, deep) {
   if (k.lock) add('bad', `another update is running: ${k.lock}`);
   if (k.deployKey) add(k.deployKey === 'ok' ? 'ok' : 'bad', k.deployKey === 'ok' ? 'server can read GitHub (deploy key)' : 'the server cannot read GitHub', k.deployKey === 'ok' ? '' : `ssh ${cfg.ssh} 'git -C ${cfg.serverDir} ls-remote ${cfg.remote}'`);
   add(k.backupWritable ? 'ok' : 'bad', k.backupWritable ? `backups in ${cfg.backupDir}` : `cannot write to ${cfg.backupDir}`);
-  const b = s.backups[0], fresh = b && Number(k.now) * 1000 - b.at < cfg.backupMaxAgeHours * 3.6e6 && b.size > 10_000;
+  const b = s.backups.find((x) => x.name.endsWith('.dump')), fresh = b && Number(k.now) * 1000 - b.at < cfg.backupMaxAgeHours * 3.6e6 && b.size > 10_000;
   add(fresh ? 'ok' : 'warn', b ? `last backup ${b.name}, ${fmtBytes(b.size)}, ${fmtAge(b.at)}` : 'no backups', fresh ? '' : 'pnpm live backup');
+  // LH-2: the uploaded files are backed up too, and a copy leaves the server
+  const fb = s.backups.find((x) => x.name.endsWith('.tar.gz')), ffresh = fb && Number(k.now) * 1000 - fb.at < cfg.backupMaxAgeHours * 3.6e6;
+  add(ffresh ? 'ok' : 'warn', fb ? `last files backup ${fb.name}, ${fmtBytes(fb.size)}, ${fmtAge(fb.at)}` : 'no backup of the uploaded files', ffresh ? '' : 'pnpm live backup   (and the nightly job, docs/25)');
+  add(cfg.offsite ? 'ok' : 'warn', cfg.offsite ? `backups copied to ${cfg.offsite}` : 'backups stay on the server only', cfg.offsite ? '' : 'pnpm live backup --pull   or   pnpm live setup --offsite gs://<bucket>/btw');
   if (k.reboot) add('warn', 'the server waits for a reboot (system updates)', 'Plan a quiet moment: the site is down while it restarts.');
   for (const p of await probes(cfg)) add(p.ok ? 'ok' : 'bad', p.ok ? `${p.url} ok (${p.ms} ms)` : `${p.url}: ${p.answered ? `answered ${p.status}` : p.error}`);
   if (!target) add('bad', `branch ${cfg.sourceBranch} is not in this repo`, 'pnpm live setup --source-branch <branch>');
@@ -390,13 +399,28 @@ async function logs() {
 
 async function backup() {
   const cfg = await needConfig();
-  if (flags['dry-run']) return say(`Would lock, run pg_dump into ${cfg.backupDir}, and check it with pg_restore --list. Nothing was changed.`);
+  const dir = cfg.pullDir || path.join(homedir(), 'btw-backups');
+  if (flags['dry-run']) return say(`Would lock, run pg_dump into ${cfg.backupDir} and check it with pg_restore --list, tar the uploaded files and read them back, ${cfg.offsite ? `copy both to ${cfg.offsite}` : 'not copy them off the server (no target set)'}${flags.pull ? `, then copy both to ${dir}` : ''}. Nothing was changed.`);
   const r = await ssh(cfg, 'backup', { RUN_ID: newRunId(), BY: who() }, { onLine: say });
   if (r.down) throw sshDown(cfg, r);
   if (r.kv.result === 'locked') throw new LiveError('An update is running. It makes its own backup.', { code: 75 });
-  if (r.kv.result !== 'ok') throw new LiveError('The backup failed.');
-  if (flags.json) return out({ backup: r.kv.backup });
-  say(`✓ ${r.kv.backup}`);
+  if (r.kv.result !== 'ok') throw new LiveError('The backup failed.', { help: ['pnpm live logs --run'] });
+  const pulled = [];
+  if (flags.pull) {
+    const s = await inspect(cfg);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    for (const name of [r.kv.backup, r.kv.files]) {
+      const b = s.backups.find((x) => x.name === name);
+      if (!b) throw new LiveError(`${name} is not in ${cfg.backupDir}.`);
+      say(`▸ Copy ${name} (${fmtBytes(b.size)}) to ${dir}`);
+      pulled.push(await download(cfg, name, b.size, dir));
+    }
+  }
+  if (flags.json) return out({ backup: r.kv.backup, files: r.kv.files, offsite: r.kv.offsite, pulled });
+  say(`✓ ${r.kv.backup}\n✓ ${r.kv.files}`);
+  if (r.kv.offsite === 'failed') say(`! The copy to ${cfg.offsite} failed. The backups on the server are fine.`);
+  pulled.forEach((p) => say(`✓ on this computer: ${p}`));
+  if (r.kv.offsite !== 'copied' && !pulled.length) say('! The backups are only on the server. Copy them off: pnpm live backup --pull, or set a target: pnpm live setup --offsite gs://<bucket>/btw');
 }
 async function backups() {
   const cfg = await needConfig();
@@ -414,7 +438,7 @@ async function restore() {
   if (!b) throw new LiveError(`${name} is not in ${cfg.backupDir}.`, { code: 2, help: ['pnpm live backups'] });
   say(`Restore ${name} (${fmtBytes(b.size)}, ${fmtAge(b.at)}) over the live database.`);
   say('Everything entered after that backup disappears from the app. The database of now is backed up, and kept in Postgres under another name.');
-  say('Uploaded photos and files are not part of it. The app code stays as it is: roll back first if the backup is older than the last migrations.');
+  say('Uploaded photos and files are not part of it (docs/25 "Restore the uploaded files"). The app code stays as it is: roll back first if the backup is older than the last migrations.');
   if (flags['dry-run']) return say('\n✓ Dry run done. Nothing was changed.');
   if (!TTY) throw new LiveError('A restore needs a person at a terminal. --yes does not work here.', { code: 3 });
   if (await ask(`\nType  restore ${name}  to go on: `) !== `restore ${name}`) throw new LiveError('Not the same. Nothing was changed.', { code: 3 });

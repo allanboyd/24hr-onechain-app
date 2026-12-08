@@ -1,7 +1,7 @@
 // Every route × junk bodies × unknown ids: the API must answer 2xx/4xx, never 5xx.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { client, ok, ROOT, section, type Env } from './harness';
+import { client, expectStatus, ok, ROOT, section, type Env } from './harness';
 
 function routes() {
   const out: { method: string; path: string }[] = [];
@@ -49,4 +49,13 @@ export async function fuzzSuite(env: Env) {
     }
   }
   ok(!bad.length, `${list.length} routes, ${n} junk requests — no 5xx, no SQL leaks`, bad.slice(0, 12).join(' | '));
+
+  section('Fuzz · wrong types where a token or a time is expected (CR-1, CR-2)');
+  for (const refreshToken of [{}, 42, ['x'], null]) expectStatus(await c.req('POST', '/auth/refresh', { body: { refreshToken } }), 401, `refresh with a ${Array.isArray(refreshToken) ? 'list' : typeof refreshToken} token`);
+  const trip = (await c.req('GET', '/field/driver', { token: drv })).body.trips[0];
+  const next = trip.leg.passes.find((x: any) => !x.arrivedAt);
+  expectStatus(await c.req('POST', `/legs/${trip.leg.id}/passes`, { token: drv, headers: { 'x-channel': 'app' }, body: { checkpointId: next.checkpointId, kind: 'arrived', at: 'not a date' } }), 400, 'check-in with a time that is not a date');
+  expectStatus(await c.req('POST', '/positions', { token: drv, headers: { 'x-channel': 'app' }, body: [{ legId: trip.leg.id, lat: -1, lng: 30, at: 'soon' }] }), 400, 'GPS point with a time that is not a date');
+  const after = (await c.req('GET', '/field/driver', { token: drv })).body.trips[0];
+  ok(!after.leg.passes.find((x: any) => x.checkpointId === next.checkpointId).arrivedAt, '… and nothing was recorded');
 }

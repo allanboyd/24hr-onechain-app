@@ -1,8 +1,11 @@
 // Security: auth, sessions, role × endpoint matrix, scope (IDOR), brute force, validation.
 import { createHmac } from 'node:crypto';
-import { client, expectStatus, ok, section, type Env } from './harness';
+import { spawnSync } from 'node:child_process';
+import { client, expectStatus, ok, ROOT, section, type Env } from './harness';
+import { cacheControlFor, securityHeaders } from '../../src/common/http-headers';
 
-export const JWT_SECRET = 'qa-secret-not-for-prod';
+// 32 characters or more: production refuses a shorter secret (SEC-5)
+export const JWT_SECRET = 'qa-secret-not-for-prod-0123456789abcdef';
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 export const signJwt = (payload: Record<string, unknown>, secret = JWT_SECRET, alg = 'HS256') => {
   const head = b64({ alg, typ: 'JWT' }); const body = b64(payload);
@@ -282,7 +285,56 @@ export async function securitySuite(env: Env) {
   ok(big.status === 413, `oversized body refused (${big.status})`, big.status);
   expectStatus(await c.req('GET', '/health'.replace('/health', '/me'), { token: tok.dir }), 200, 'server still healthy after oversized body');
 
+  await hardeningChecks(env, tok);
   return { kda, uba, rae, kdaLeg, ubaLeg, raeLeg, tok };
+}
+
+/** V3-50: staff contacts by role (SEC-2), sign-in limits (SEC-3), headers (SEC-4) and cache rules (PF-6). */
+async function hardeningChecks(env: Env, tok: Partial<Record<Who, string>>) {
+  const c = client(env.base);
+  section('Security · staff contacts by role (SEC-2)');
+  const ref = async (w: Who) => (await c.req('GET', '/ref', { token: tok[w] }));
+  const full = (await ref('dir')).body;
+  ok(full.users.some((u: any) => u.phone) && full.drivers.some((d: any) => d.licence), 'directors still get phones and licence numbers');
+  ok((await ref('testfie')).body.drivers.filter((d: any) => d.phone).length === full.drivers.filter((d: any) => d.phone).length, 'the truck planner still gets every driver phone');
+  for (const w of ['drv1', 'joel', 'eric', 'yonas'] as Who[]) {
+    const r = await ref(w); const b = r.body;
+    const me = (await c.req('GET', '/me', { token: tok[w] })).body;
+    const leak = [...b.users.filter((u: any) => u.phone || u.roles), ...b.drivers.filter((d: any) => d.id !== me.driverId && (d.phone || d.licence)), ...b.providers.filter((x: any) => x.phone || x.email)];
+    ok(r.status === 200 && b.users.length === full.users.length && !leak.length, `${w}: names only, no staff phones or roles, no driver licences, no provider contacts`, leak.slice(0, 2));
+    ok(r.headers.get('etag') !== (await ref('dir')).headers.get('etag'), `${w}: own ETag for the smaller bundle`);
+    const md = await c.req('GET', '/masterdata/users', { token: tok[w] });
+    ok(md.status === 200 && !md.body.some((u: any) => u.phone), `${w}: /masterdata/users without phones`);
+  }
+  const drvRef = (await ref('drv1')).body; const drvMe = (await c.req('GET', '/me', { token: tok.drv1 })).body;
+  ok(drvRef.drivers.find((d: any) => d.id === drvMe.driverId)?.phone, "a driver keeps the phone of their own record (the app finds the driver by it)");
+
+  section('Security · sign-in limits (SEC-3)');
+  const from = (ip: string) => ({ 'x-forwarded-for': ip });
+  const pinTry = (phone: string, pin: string, ip: string) => c.req('POST', '/auth/login', { body: { phone, pin }, headers: from(ip) });
+  const eric = '+254700000004';
+  for (let i = 0; i < 5; i++) await pinTry(eric, String(2000 + i), '203.0.113.7');
+  expectStatus(await pinTry(eric, '1234', '203.0.113.7'), 429, 'after 5 wrong PINs the account is locked from that address');
+  expectStatus(await pinTry(eric, '1234', '203.0.113.8'), 200, 'a stranger cannot lock the owner out: the right PIN from another address still signs in');
+  const moses = '+256700000005';
+  for (const ip of ['203.0.113.20', '203.0.113.21', '203.0.113.22']) for (let i = 0; i < 4; i++) await pinTry(moses, String(3000 + i), ip);
+  const paused = await pinTry(moses, '1234', '203.0.113.23');
+  ok(paused.status === 429 && paused.body.retryAfter > 0 && paused.body.retryAfter <= 60, `10 wrong PINs from many addresses: a short pause on the account (${paused.status}, ${paused.body?.retryAfter} s)`, paused.body);
+  const statuses: number[] = [];
+  for (let i = 0; i < 22; i++) statuses.push((await c.req('POST', '/auth/login', { body: { username: `nobody-${i}`, password: 'x' }, headers: from('203.0.113.50') })).status);
+  ok(statuses.slice(0, 20).every((x) => x === 401) && statuses.at(-1) === 429, `at most 20 sign-in tries a minute from one address (${statuses.slice(18).join(',')})`, statuses);
+  expectStatus(await c.req('POST', '/auth/login', { body: { username: 'nobody', password: 'x' }, headers: from('203.0.113.51') }), 401, 'another address is not affected');
+
+  section('Security · headers and caching (SEC-4, PF-6)');
+  const h = await c.req('GET', '/me', { token: tok.dir });
+  ok(h.headers.get('x-content-type-options') === 'nosniff' && h.headers.get('x-frame-options') === 'DENY' && /frame-ancestors 'none'/.test(h.headers.get('content-security-policy') ?? '') && h.headers.get('referrer-policy'), 'API answers: nosniff, no framing, CSP, referrer policy', Object.fromEntries(h.headers));
+  ok(!h.headers.get('strict-transport-security'), 'no HSTS outside production');
+  const page = securityHeaders({ production: true, scriptHashes: ["'sha256-abc='"], publicUrl: 'https://api.btwglobal.org' });
+  const ph = page('/', 'text/html; charset=utf-8');
+  ok(/script-src 'self' 'sha256-abc='/.test(ph['Content-Security-Policy']) && !/unsafe-eval|script-src[^;]*unsafe-inline/.test(ph['Content-Security-Policy']) && /connect-src 'self' https:\/\/api\.btwglobal\.org/.test(ph['Content-Security-Policy']) && /max-age=31536000/.test(ph['Strict-Transport-Security']), 'pages: scripts from this site and the theme script hash only, the API address allowed, HSTS in production', ph);
+  ok(page('/management/report.html', 'text/html')['X-Frame-Options'] === 'SAMEORIGIN', 'the management report may be framed by this site only');
+  ok(cacheControlFor('/srv/apps/web/dist/assets/index-BVaqhIhC.js') === 'public, max-age=31536000, immutable' && cacheControlFor('/srv/apps/field/dist/assets/Driver-a1B2c3D4.css') === 'public, max-age=31536000, immutable', 'hashed build files: cached a year, immutable');
+  ok(cacheControlFor('/srv/apps/web/dist/index.html') === 'no-cache' && cacheControlFor('/srv/apps/web/dist/sw.js') === 'no-cache' && cacheControlFor('/srv/apps/web/dist/manifest.webmanifest') === 'no-cache', 'index.html, sw.js and the manifest: checked on every visit');
 }
 
 export async function productionSuite(env: Env) {
@@ -294,6 +346,15 @@ export async function productionSuite(env: Env) {
   expectStatus(await c.req('POST', '/dev/reset', { token: dirTok }), 404, 'POST /dev/reset unavailable in production, even for a director');
   const wh = await c.req('POST', '/webhooks/sms', { form: { from: '+254702750019', text: 'ARR MBARARA KBV894T' } });
   ok(wh.status === 403 || wh.status === 503, `webhook refused in production without a configured secret (${wh.status})`, wh.body);
+  const hd = await c.req('GET', '/me', { token: dirTok });
+  ok(/max-age=31536000/.test(hd.headers.get('strict-transport-security') ?? ''), 'HSTS in production (SEC-4)', hd.headers.get('strict-transport-security'));
+  // SEC-5: production never starts with the public default secret or a short one
+  for (const [name, secret] of [['no', undefined], ['the default', 'dev-secret'], ['a short', 'short-secret']] as const) {
+    const e: Record<string, string | undefined> = { ...process.env, NODE_ENV: 'production', PORT: '1', DATABASE_URL: env.dbUrl, SERVE_APPS: '0', JWT_SECRET: secret };
+    if (secret === undefined) delete e.JWT_SECRET;
+    const r = spawnSync(process.execPath, ['-r', '@swc-node/register', 'src/main.ts'], { cwd: ROOT, env: e as NodeJS.ProcessEnv, encoding: 'utf8', timeout: 60_000 });
+    ok(r.status === 1 && /Refusing to start in production: JWT_SECRET/.test(r.stderr), `production refuses to start with ${name} JWT_SECRET (SEC-5)`, (r.stderr || r.stdout).slice(-300));
+  }
 }
 
 export async function webhookSecretSuite(env: Env, secret: string) {

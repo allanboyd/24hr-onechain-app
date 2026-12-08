@@ -491,12 +491,14 @@ export class PlanningService implements OnModuleInit {
     const data = await this.poLetterData(p, id);
     const { asked: po } = await this.chain(p, id, 'edit');
     if (po.status !== 'Issued') fail(po.status === 'Deleted' ? 'A deleted purchase order is not sent' : 'Approve the purchase order before sending it', 409, 'state');
-    const pdf = await this.pdf.render('po-letter', data);
+    // BUG-9 / QA-19: a PDF or mail service that is down is a clear 503, not an internal error; the PO stays unsent
+    const down = (what: string) => (e: unknown): never => { console.error(`sendPo ${id}: ${what}`, e); return fail(`The ${what} is not available right now. The purchase order was not sent. Try again later.`, 503, 'unavailable'); };
+    const pdf = await this.pdf.render('po-letter', data).catch(down('PDF service'));
     const supplier = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)!;
     const rev = data.revision ? `Revision ${data.revision.n} of ${data.revision.of} — ` : '';
     await this.mail.send({ to: supplier.email, subject: `${data.entity.name} — ${rev}${data.title} / ${data.ref}`,
       text: `Dear ${supplier.name},\n\n${data.revision ? `Please note our ${data.revision.kind === 'updated' ? 'updated' : 'revised'} order ${data.ref} (revision ${data.revision.n} of ${data.revision.of}); it replaces the earlier version.\n${data.revision.changes.map((c) => `• ${c}`).join('\n')}\n\n` : ''}${data.instruction}\n\nPlease find our order ${data.ref} attached.\n\n${data.entity.name}`,
-      attachments: [{ filename: `${data.ref}.pdf`, content: pdf, contentType: 'application/pdf' }] });
+      attachments: [{ filename: `${data.ref}.pdf`, content: pdf, contentType: 'application/pdf' }] }).catch(down('email service'));
     return this.markSent(p, id);
   }
 }

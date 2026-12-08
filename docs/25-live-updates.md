@@ -56,11 +56,58 @@ Back to deploying `main` the old way: `ssh btwGlobal 'bash ~/2-deploy.sh'`. It p
 `pnpm live logs` is the app log. `pnpm live logs --run` is the log of the last update. Secrets are hidden in both.
 
 ## Backups
-`pnpm live backup` makes one now, `pnpm live backups` lists them. Every update makes one first. They are in `/opt/btw-backups`; the nightly job deletes files older than 14 days there, also these.
+What is backed up: the database (`pg_dump`, checked with `pg_restore --list`) and the uploaded files (photos, signatures, driver papers and PDFs in the app's files volume, mounted at `/app/apps/api/var`; a `tar.gz` that is read back before it counts). Both go to `/opt/btw-backups` on the server, readable only by the owner.
 
-`pnpm live restore <backup>` puts a database back. It only works at a terminal and you must type the name. `--yes` does not answer it. It makes a backup first, restores into a new database, then swaps the names. The old database stays in Postgres as `btw_before_<time>` until somebody removes it. Everything entered after the backup is gone from the app. When the backup is older than the last migrations, roll back the code first, or the newer code runs them again.
+| Command | What it does |
+|---|---|
+| `pnpm live backup` | Backs up the database and the files now, and copies both off the server when a target is set |
+| `pnpm live backup --pull` | The same, then copies both to this computer over ssh (`~/btw-backups`, or `pnpm live setup --pull-dir <folder>`). Needs no other account |
+| `pnpm live backups` | Lists the backups on the server (`.dump` = database, `.tar.gz` = files) |
+| `pnpm live doctor` | Warns when the last database or files backup is older than 36 hours, and when nothing leaves the server |
 
-Not covered yet: backups are on the same server as the database, and uploaded photos and files (the `files` volume) are in no backup.
+Every update also makes a database backup first (files do not change with an update).
+
+**Off the server (not decided yet).** Copies leave the server only when a target is set. Until then, run `pnpm live backup --pull` from a computer at least once a week. Choose one target:
+- A Google Cloud Storage bucket in another region: `pnpm live setup --offsite gs://<bucket>/btw`. The VM needs write access to the bucket (its service account with the Storage Object Creator role, or `gcloud auth login` on the server). Put a lifecycle rule on the bucket (delete after 90 days).
+- An S3 bucket (`s3://<bucket>/btw`, needs `aws` on the server) or any rclone remote (`rclone:<remote>:<path>`).
+- `pnpm live setup --offsite none` turns it off again.
+
+**Nightly job.** It replaces the old database-only line in `/etc/cron.d/btw-backup` (installed once, by hand):
+```
+30 2 * * * <user> /opt/btw/tools/live/nightly-backup.sh >>/opt/btw-backups/nightly.log 2>&1
+```
+It backs up the database and the files, copies both off when `OFFSITE` is set in `/etc/btw-backup.env` (same values as above, for example `OFFSITE=gs://<bucket>/btw`), then removes backups older than 14 days (`KEEP_DAYS`). It removes nothing when that night's backup failed. Each night writes one line in the history.
+
+### Restore the database
+`pnpm live restore <backup>.dump` puts a database back. It only works at a terminal and you must type the name. `--yes` does not answer it. It makes a backup first, restores into a new database, then swaps the names. The old database stays in Postgres as `btw_before_<time>` until somebody removes it. Everything entered after the backup is gone from the app. When the backup is older than the last migrations, roll back the code first, or the newer code runs them again.
+
+A backup that is only on your computer or in the bucket: copy it to the server first, then restore it as above.
+```
+scp ~/btw-backups/btw-<date>.dump btwGlobal:/opt/btw-backups/      # or: gcloud storage cp gs://<bucket>/btw/btw-<date>.dump /opt/btw-backups/ (on the server)
+pnpm live restore btw-<date>.dump
+```
+
+### Restore the uploaded files
+By hand, on the server, after a database restore from the same night (file links in the database point to these files). Files added after the backup are kept: the archive only adds and replaces.
+```
+ssh btwGlobal
+cd /opt/btw
+f=/opt/btw-backups/btw-files-<date>.tar.gz
+tar -tzf "$f" | head                                    # the archive can be read
+vol=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/apps/api/var"}}{{.Name}}{{end}}{{end}}' $(docker compose ps -q app))
+docker run --rm -v "$vol":/data -v "$f":/backup.tar.gz:ro --entrypoint tar postgis/postgis:17-3.5 -C /data -xzf /backup.tar.gz
+```
+Then open a photo or a driver paper in the app. On a new server: create the stack first (`docker compose up -d`), restore the database, then the files.
+
+Test a restore once after the first off-server copy: restore into a scratch stack on another machine (`docker compose up -d db`, `pg_restore -d btw --no-owner` the dump, untar the files into the volume) and sign in.
+
+### Server settings to tidy (SEC-7)
+`TEST_LOGIN`, `TEST_LOGIN_KEY` and `TEST_LOGIN_UNTIL` are still in `/opt/btw/.env`. Test mode is off only because the date has passed. Remove the three lines (the "Off now" command below does it) so a later edit of the date cannot turn it back on.
+
+### Before the next update (V3-50)
+- `JWT_SECRET` must be 32 characters or more: in production the server now refuses to start without one (SEC-5). Live has a 64-character secret.
+- The server now sends security headers (HSTS, CSP, no framing) and caches `/assets/*` for a year. If Caddy also sets these headers, keep one place: remove them from Caddy or from the app (`apps/api/src/common/http-headers.ts`).
+- Sign-in limits use the address Caddy forwards (`X-Forwarded-For`). The app trusts it from loopback and private networks (`TRUST_PROXY`). Check after the update that two wrong sign-ins from your computer do not lock out a colleague.
 
 ## Tests
 `node --test tools/live/test/*.test.mjs` runs the tool against a fake server in a temporary folder (real git and bash; fake ssh, docker and curl).

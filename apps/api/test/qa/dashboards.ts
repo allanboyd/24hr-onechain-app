@@ -20,8 +20,9 @@ export async function dashboardsSuite(env: Env) {
     ok(Object.keys(r.body.results ?? {}).every((k) => homes[u].includes(k)), `${u}: builds only their own home dashboards`, Object.keys(r.body.results ?? {}));
   }
   ok(homes.daniel.join() === 'director-today', "Daniel: one curated home — Today (the other dashboards stay on the feature tabs)", homes.daniel);
-  ok(homes.kabonge.join() === 'order-this-week,po-pipeline,open-orders,plan-vs-actual,alerts', 'Kabonge: order this week, PO pipeline, open orders, plan vs actual, alerts', homes.kabonge);
-  ok(homes.testfie.includes('fleet-board') && homes.testfie.includes('fee-payments') && homes.testfie.includes('loading-list') && !homes.testfie.includes('profit-margin'), 'Testfie: fleet, fees, Mombasa loading list — no profit', homes.testfie);
+  // V3-19 / WA-19 to WA-23 (client, 28 Nov): Home holds what the person acts on, the rest is on Reports & analytics (BUG-11)
+  ok(homes.kabonge.join() === 'order-this-week,po-pipeline', 'Kabonge: order this week and PO pipeline', homes.kabonge);
+  ok(homes.testfie.join() === 'fleet-board,fee-payments' && !homes.testfie.includes('profit-margin'), 'Testfie: fleet and fees, no profit', homes.testfie);
   ok(homes.joel.join() === 'loading-list,dispatched-today', "Joel: today's loading list and dispatched today", homes.joel);
   ok(homes.asie.includes('reexports') && homes.asie[0] === 'warehouse-today' && !homes.yonas.includes('reexports') && homes.yonas[0] === 'warehouse-today', 'Asie: warehouse today + re-exports; Yonas: warehouse today, no re-exports', [homes.asie, homes.yonas]);
   expectStatus(await get('drv'), 403, 'a driver has no web dashboards');

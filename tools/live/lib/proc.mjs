@@ -1,10 +1,10 @@
 // Processes: always argument arrays, never a shell string on this machine. Server scripts go over ssh on stdin.
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { createWriteStream, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { userInfo, hostname } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LiveError, parseRemote, redact, shellVars, stamp } from './pure.mjs';
+import { LiveError, parseRemote, redact, shellVars, shq, stamp } from './pure.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = process.env.BTW_LIVE_REPO || path.resolve(HERE, '../../..');
@@ -43,7 +43,8 @@ export function buildScript(cfg, name, vars = {}) {
   const all = {
     SERVER_DIR: cfg.serverDir, BACKUP_DIR: cfg.backupDir, STATE_DIR: cfg.stateDir, REMOTE_NAME: cfg.remote, LIVE_BRANCH: cfg.liveBranch,
     IMAGE: cfg.image, APP_SVC: cfg.appService, DB_SVC: cfg.dbService, DB_USER: cfg.dbUser, DB_NAME: cfg.dbName,
-    APP_URL: cfg.appUrl, API_URL: cfg.apiUrl, LOCAL_URL: cfg.localUrl, WAIT_SECS: String(cfg.waitSeconds), ...vars,
+    APP_URL: cfg.appUrl, API_URL: cfg.apiUrl, LOCAL_URL: cfg.localUrl, WAIT_SECS: String(cfg.waitSeconds),
+    FILES_PATH: cfg.filesPath, OFFSITE: cfg.offsite ?? '', ...vars,
   };
   const files = ['lib', ...(['deploy', 'backup', 'restore'].includes(name) ? ['common'] : []), name];
   return `${[shellVars(all), ...files.map((f) => readFileSync(path.join(REMOTE, `${f}.sh`), 'utf8'))].join('\n')}\nmain </dev/null; exit $?\n`;
@@ -58,3 +59,22 @@ export async function ssh(cfg, name, vars, { onLine } = {}) {
 }
 
 export const sshDown = (cfg, r) => new LiveError(`Cannot reach the server: ${redact(r.err.trim().split('\n').pop() || `ssh code ${r.code}`)}`, { help: [`ssh ${cfg.ssh} true`, 'pnpm live doctor'] });
+
+/** LH-2: copy one backup from the server to this computer over ssh (no other account needed). Checks the size. */
+export function download(cfg, name, size, dir) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.(dump|tar\.gz)$/.test(name)) throw new LiveError(`Not a backup name: ${name}`, { code: 2 });
+  const dest = path.join(dir, name), part = `${dest}.part`;
+  return new Promise((resolve, reject) => {
+    const out = createWriteStream(part, { mode: 0o600 });
+    const c = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-T', cfg.ssh, `cat -- ${shq(`${cfg.backupDir}/${name}`)}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    c.stderr.setEncoding('utf8').on('data', (d) => { err += d; });
+    c.stdout.pipe(out);
+    c.on('error', (e) => { rmSync(part, { force: true }); reject(new LiveError(`ssh: ${e.message}`)); });
+    c.on('close', (code) => out.on('close', () => {
+      const got = (() => { try { return statSync(part).size; } catch { return -1; } })();
+      if (code !== 0 || got !== size) { rmSync(part, { force: true }); return reject(new LiveError(`Copying ${name} failed (${code !== 0 ? redact(err.trim().split('\n').pop() || `ssh code ${code}`) : `${got} of ${size} bytes`}).`)); }
+      renameSync(part, dest); resolve(dest);
+    }));
+  });
+}

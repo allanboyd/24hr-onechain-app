@@ -31,7 +31,7 @@ export function saveConfig(c) {
 
 export const withFlags = (c, flags) => {
   const out = { ...c };
-  for (const [flag, key] of Object.entries(FLAG_KEYS)) if (flags[flag] !== undefined) out[key] = flags[flag].replace(/(?<=.)\/$/, '');
+  for (const [flag, key] of Object.entries(FLAG_KEYS)) if (flags[flag] !== undefined) out[key] = ['offsite', 'pullDir'].includes(key) && flags[flag] === 'none' ? '' : flags[flag].replace(/(?<=.)\/$/, '');
   return out;
 };
 

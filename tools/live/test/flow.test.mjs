@@ -1,7 +1,9 @@
 // The whole tool against a fake server (test/fake.mjs). node --test tools/live/test/
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { fake } from './fake.mjs';
 
@@ -183,6 +185,57 @@ it('logs are redacted; unknown options and commands are refused', async (f) => {
 });
 
 it('backup and backups', async (f) => {
-  let r = await f.live('backup', '--json'); assert.equal(r.code, 0, r.all); const { backup } = JSON.parse(r.out);
-  r = await f.live('backups', '--json'); assert.ok(JSON.parse(r.out).some((b) => b.name === backup && b.size === 20000));
+  let r = await f.live('backup', '--json'); assert.equal(r.code, 0, r.all); const { backup, files, offsite } = JSON.parse(r.out);
+  assert.match(files, /^btw-files-.*-manual\.tar\.gz$/); assert.equal(offsite, 'off');
+  r = await f.live('backups', '--json'); const list = JSON.parse(r.out);
+  assert.ok(list.some((b) => b.name === backup && b.size === 20000)); assert.ok(list.some((b) => b.name === files && b.size > 0));
+  assert.equal(statSync(f.p('backups', files)).mode & 0o777, 0o600);
+  const names = execFileSync('tar', ['-tzf', f.p('backups', files)], { encoding: 'utf8' });
+  assert.match(names, /photos\/a\.jpg/); assert.match(names, /papers\.pdf/);
+  r = await f.live('backup'); assert.match(r.all, /only on the server/);
+});
+
+it('backup --pull copies the database and the files to this computer (LH-2)', async (f) => {
+  f.writeConfig({ pullDir: f.p('pulled') });
+  const r = await f.live('backup', '--pull', '--json'); assert.equal(r.code, 0, r.all);
+  const { backup, files, pulled } = JSON.parse(r.out);
+  assert.deepEqual(pulled, [f.p('pulled', backup), f.p('pulled', files)]);
+  assert.equal(readFileSync(f.p('pulled', backup)).length, statSync(f.p('backups', backup)).size);
+  assert.deepEqual(readFileSync(f.p('pulled', files)), readFileSync(f.p('backups', files)));
+  assert.equal(readdirSync(f.p('pulled')).filter((x) => x.endsWith('.part')).length, 0);
+});
+
+it('backup with an off-server target copies both, and says when the copy fails (LH-2)', async (f) => {
+  mkdirSync(f.p('bucket'));
+  writeFileSync(f.p('bin', 'gcloud'), `#!/usr/bin/env bash\n[ -e "$FAKE/bucket-down" ] && exit 1\n[ "$1 $2" = "storage cp" ] && cp "$4" "$FAKE/bucket/$(basename "$5")"\n`); chmodSync(f.p('bin', 'gcloud'), 0o755);
+  f.writeConfig({ offsite: 'gs://btw-backups/live' });
+  let r = await f.live('backup', '--json'); assert.equal(r.code, 0, r.all);
+  const { backup, files, offsite } = JSON.parse(r.out);
+  assert.equal(offsite, 'copied'); assert.deepEqual(readdirSync(f.p('bucket')).sort(), [backup, files].sort());
+  f.flag('bucket-down');
+  r = await f.live('backup'); assert.equal(r.code, 0, r.all); assert.match(r.all, /copy to gs:\/\/btw-backups\/live failed/);
+  r = await f.live('setup', '--offsite', 'ftp://x'); assert.equal(r.code, 2);
+});
+
+it('files backup fails cleanly when the files volume cannot be read (LH-2)', async (f) => {
+  f.flag('docker/tar-fails');
+  const r = await f.live('backup'); assert.equal(r.code, 1); assert.match(r.all, /tar of the files failed/);
+  assert.equal(readdirSync(f.p('backups')).filter((x) => x.endsWith('.part')).length, 0);
+});
+
+it('nightly backup: database, files, retention only after a good backup (LH-2)', async (f) => {
+  const nightly = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../nightly-backup.sh');
+  writeFileSync(f.p('nightly.env'), `SERVER_DIR=${f.p('server')}\nBACKUP_DIR=${f.p('backups')}\nKEEP_DAYS=14\n`);
+  const old = f.p('backups', 'btw-2026-01-01-023000-nightly.dump'); writeFileSync(old, 'x'.repeat(20000)); utimesSync(old, new Date('2026-01-01'), new Date('2026-01-01'));
+  const env = { ...process.env, PATH: `${f.p('bin')}:${process.env.PATH}`, FAKE: f.dir, HOME: f.p('home'), BTW_BACKUP_ENV: f.p('nightly.env') };
+  f.flag('docker/tar-fails');
+  let r = spawnSync('bash', [nightly], { env, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(existsSync(old), 'a failed night keeps the old backups');
+  f.flag('docker/tar-fails', false);
+  r = spawnSync('bash', [nightly], { env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /nightly backup done/);
+  assert.ok(!existsSync(old), 'backups older than 14 days are removed');
+  const now = readdirSync(f.p('backups'));
+  assert.ok(now.some((x) => /^btw-.*-nightly\.dump$/.test(x)) && now.some((x) => /^btw-files-.*-nightly\.tar\.gz$/.test(x)), now.join(' '));
+  assert.ok(f.history().some((h) => h.type === 'backup' && h.result === 'ok'));
 });

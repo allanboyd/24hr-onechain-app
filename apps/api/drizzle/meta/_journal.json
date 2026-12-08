@@ -183,6 +183,13 @@
       "when": 1796653255719,
       "tag": "0025_truck_range_2500_4000",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796725169327,
+      "tag": "0026_indexes",
+      "breakpoints": true
     }
   ]
 }
