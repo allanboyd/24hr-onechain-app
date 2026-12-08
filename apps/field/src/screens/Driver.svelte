@@ -35,14 +35,20 @@
   let problem = $state<null | { reason: string; note: string; due: string }>(null);
   let sheetEl = $state<HTMLElement>();
   let sheetH = $state(300);
-  let pendingCheck = $state<{ kind: 'arrived' | 'departed'; checkpointId: string; left: number } | null>(null);
+  let pendingCheck = $state<{ kind: 'arrived' | 'departed'; checkpointId: string; legId: string; left: number } | null>(null);
   let timer: ReturnType<typeof setInterval> | undefined;
 
   // One call returns the driver's working set (trips with route, checkpoints + SMS codes, truck, ETA) — cached offline later.
   async function load() { const w = await field.driver(); driver = w.driver; trips = w.trips; }
   $effect(() => live(load));
   $effect(() => outbox.subscribe((s) => (sync = s)));
-  $effect(() => { const t = setInterval(() => (now = Date.now()), 30_000); return () => { clearInterval(t); clearInterval(timer); }; });
+  // FA-1: leaving Now (another tab, phone locked, app closed) during the undo sends the check-in at once, never drops it.
+  $effect(() => {
+    const t = setInterval(() => (now = Date.now()), 30_000);
+    const hide = () => { if (document.visibilityState === 'hidden') flushPending(); };
+    document.addEventListener('visibilitychange', hide); addEventListener('pagehide', flushPending);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', flushPending); untrack(flushPending); };
+  });
   $effect(() => { if (!sheetEl) return; const ro = new ResizeObserver(() => (sheetH = sheetEl!.offsetHeight)); ro.observe(sheetEl); return () => ro.disconnect(); });
 
   const current = $derived(trips?.find((t) => t.leg.id === focus.legId) ?? trips?.find((t) => !['Loaded', 'Planned'].includes(t.leg.status)) ?? trips?.[0]);
@@ -119,19 +125,24 @@
 
   function slide() {
     if (!action || !pass) return;
-    pendingCheck = { kind: action.kind, checkpointId: pass.checkpointId, left: UNDO_SECONDS };
+    pendingCheck = { kind: action.kind, checkpointId: pass.checkpointId, legId: leg!.id, left: UNDO_SECONDS };
     clearInterval(timer);
     timer = setInterval(() => {
       if (!pendingCheck) return clearInterval(timer);
       pendingCheck.left -= 1;
-      if (pendingCheck.left <= 0) { const p = pendingCheck; pendingCheck = null; clearInterval(timer); send(p.kind, 'driver', p.checkpointId); }
+      if (pendingCheck.left <= 0) flushPending();
     }, 1000);
   }
+  function flushPending() {
+    clearInterval(timer);
+    const p = pendingCheck; if (!p) return;
+    pendingCheck = null; send(p.kind, 'driver', p.checkpointId, p.legId);
+  }
   function undo() { clearInterval(timer); pendingCheck = null; haptic('tap'); say('Cancelled, nothing was recorded'); }
-  async function send(kind: 'arrived' | 'departed', source: 'driver' | 'geofence', checkpointId: string) {
-    if (!leg) return;
+  async function send(kind: 'arrived' | 'departed', source: 'driver' | 'geofence', checkpointId: string, legId = leg?.id) {
+    if (!legId) return;
     try {
-      const r = await outbox.send('leg.pass', { legId: leg.id, checkpointId, kind, source });
+      const r = await outbox.send('leg.pass', { legId, checkpointId, kind, source });
       say(r.queued ? 'Saved on the phone, sends when there is signal' : kind === 'arrived' ? `Arrived at ${cpShort(checkpointId)}` : 'On the road. Safe journey');
     } catch (e) { say((e as Error).message); }
   }
