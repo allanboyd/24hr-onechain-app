@@ -622,7 +622,8 @@ function mgmtOverview(c: Ctx): Out {
       { label: 'Goods', value: share(T.cogsGoods) }, { label: 'Transport', value: share(T.cogsTruck) }, { label: 'Warehouse', value: share(T.cogsWarehouse) },
       ...(otherCosts ? [{ label: 'Other costs', value: share(otherCosts) }] : []), { label: 'Profit', value: share(T.profit - otherCosts) },
     ] : [],
-    brands: { best: [...ranked].sort((a, b) => b.margin - a.margin).slice(0, 5), weakest: [...ranked].sort((a, b) => a.margin - b.margin).slice(0, 5) },
+    // V3-49 (UI-A23): a brand is in one list only; with few brands each list takes its half
+    brands: (() => { const byM = [...ranked].sort((a, b) => b.margin - a.margin), k = Math.min(5, Math.ceil(byM.length / 2)); return { best: byM.slice(0, k), weakest: byM.slice(k).reverse().slice(0, 5) }; })(),
   };
   return out(data, {
     definition: `${PERFORMANCE_METHOD} Figures for ${c.period.label}, compared with ${c.prev.label}. The same figures as the other reports.`,
@@ -1094,7 +1095,7 @@ function directorToday(c: Ctx): Out {
     { key: 'fees', label: `Fees unpaid > ${redDays} days`, count: redFees ? redFees.length : null, value: redFees?.length ? r2(sum(redFees, (x) => Math.max(0, x.balanceUsd ?? 0))) : null, detail: redFees === null ? 'No fee data' : redFees.length ? [...new Set(redFees.map((x) => n.provider(x.providerId)))].slice(0, 2).join(', ') : 'No old balances', owner: 'Directors · accounts', href: '#/trucks?tab=costs&show=red', severity: redFees?.length ? 'high' : 'low' },
     { key: 'stock', label: `Stock under ${COVER.min} days`, count: c.src.moves.length ? risk.length : null, value: null, detail: risk.length ? risk.slice(0, 2).map((x) => `${x.label} ${x.cover} d`).join(' · ') : c.src.moves.length ? 'Cover above the minimum' : 'No stock records', owner: c.src.people?.find((p) => p.roles.includes('planner'))?.name ?? 'Purchasing', href: '#/stock?show=attention', severity: risk.some((x) => (x.cover ?? 99) <= 7) ? 'high' : risk.length ? 'medium' : 'low' },
     { key: 'acks', label: 'Not signed for > 24 h', count: noAck.length, value: null, detail: noAck.length ? noAck.slice(0, 2).map((a) => a.detail.split(' · ')[0]).join(', ') : 'Every arrival signed', owner: [...new Set(noAck.map((a) => a.owner).filter(Boolean))].join(', ') || 'Receivers', href: '#/shipments', severity: noAck.some((a) => a.severity === 'high') ? 'high' : noAck.length ? 'medium' : 'low' },
-    { key: 'prices', label: 'Top sellers below target', count: cur ? badPrice.length : null, value: null, detail: badPrice.length ? `${badPrice.filter((r) => r.sellingPrice === null).length} no price · ${badPrice.filter((r) => r.sellingPrice !== null).length} under ${Math.round(target * 100)} % margin` : cur ? `Top ${sellers.length} priced at target` : 'No sales yet', owner: 'Directors', href: '#/selling-prices', severity: badPrice.length ? 'medium' : 'low' },
+    { key: 'prices', label: 'Top sellers below target', count: cur ? badPrice.length : null, value: null, detail: badPrice.length ? `${badPrice.filter((r) => r.sellingPrice === null).length} no price · ${badPrice.filter((r) => r.sellingPrice !== null).length} under ${Math.round(target * 100)} % margin` : cur && sellers.length ? `Top ${sellers.length} priced at target` : 'No sales yet', owner: 'Directors', href: '#/selling-prices', severity: badPrice.length ? 'medium' : 'low' },
   ];
   const rank = { critical: 0, high: 1, medium: 2, low: 3 };
   decisions.sort((a, b) => Number(!(a.count ?? 0)) - Number(!(b.count ?? 0)) || rank[a.severity] - rank[b.severity]);

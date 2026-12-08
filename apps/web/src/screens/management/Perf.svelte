@@ -8,7 +8,7 @@
   import Waterfall from '../../components/charts/Waterfall.svelte';
   import GroupedBars from '../../components/charts/GroupedBars.svelte';
   import ColumnsLine from '../../components/charts/ColumnsLine.svelte';
-  import { compact } from '../../components/charts/scale';
+  import { compact, monthLabel } from '../../components/charts/scale';
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
   import { destinationLabel } from '../../lib/planning';
@@ -74,18 +74,18 @@
     <div class="g2">
       <div class="card">
         <h3 class="ct">Plan vs actual: purchase orders issued<span class="chip">Planned {num(d.plan.planned)} · PO issued {num(d.plan.ordered)}</span></h3>
-        {#if d.plan.months.length}<GroupedBars label="Planned and PO issued by month, cases" categories={d.plan.months.map((x) => x.month)} series={[{ name: 'Planned', values: d.plan.months.map((x) => x.planned) }, { name: 'PO issued', values: d.plan.months.map((x) => x.ordered) }]} unit="cases" height={260} />
+        {#if d.plan.months.length}<GroupedBars label="Planned and PO issued by month, cases" categories={d.plan.months.map((x) => monthLabel(x.month))} series={[{ name: 'Planned', values: d.plan.months.map((x) => x.planned) }, { name: 'PO issued', values: d.plan.months.map((x) => x.ordered) }]} unit="cases" height={260} />
         {:else}<p class="muted">No plans in this period.</p>{/if}
       </div>
       <div class="card">
         <h3 class="ct">Profit margin and profit by month</h3>
-        <ColumnsLine label="Profit by month with the profit margin" categories={d.months.map((x) => x.month)} parts={[{ name: 'Profit', values: d.months.map((x) => x.profit) }]} line={{ name: 'Profit margin', values: d.months.map((x) => x.margin) }} format={(n) => `$${compact(n)}`} height={260} />
+        <ColumnsLine label="Profit by month with the profit margin" categories={d.months.map((x) => monthLabel(x.month))} parts={[{ name: 'Profit', values: d.months.map((x) => x.profit) }]} line={{ name: 'Profit margin', values: d.months.map((x) => x.margin) }} format={(n) => `$${compact(n)}`} height={260} />
       </div>
     </div>
 
     <div class="card">
       <h3 class="ct">Profit per case (USD, all brands) by month</h3>
-      <GroupedBars label="Profit per case by month" categories={d.months.map((x) => x.month)} series={[{ name: 'Profit per case', values: d.months.map((x) => x.profitPerCase) }]} format={(n) => `$${n.toFixed(2)}`} gaps={false} height={220} />
+      <GroupedBars label="Profit per case by month" categories={d.months.map((x) => monthLabel(x.month))} series={[{ name: 'Profit per case', values: d.months.map((x) => x.profitPerCase) }]} format={(n) => `$${n.toFixed(2)}`} gaps={false} height={220} />
     </div>
 
     <div class="card">

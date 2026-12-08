@@ -5,7 +5,7 @@
   import { dashboards, type DashResult } from '@btw/api';
   import type { MgmtCash } from '@btw/api/dashboards';
   import GroupedBars from '../../components/charts/GroupedBars.svelte';
-  import { compact } from '../../components/charts/scale';
+  import { compact, monthLabel } from '../../components/charts/scale';
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
   import { destinationLabel } from '../../lib/planning';
@@ -76,7 +76,7 @@
 
     <div class="card">
       <h3 class="ct">Month by month (cash received − bills = net movement)</h3>
-      <GroupedBars label="Cash received, bills and net movement by month" categories={d.byMonth.map((x) => x.month)} series={[{ name: 'Received', values: d.byMonth.map((x) => x.received) }, { name: 'Bills', values: d.byMonth.map((x) => x.bills) }, { name: 'Net', values: d.byMonth.map((x) => x.net) }]} format={(n) => `$${compact(n)}`} gaps={false} height={280} />
+      <GroupedBars label="Cash received, bills and net movement by month" categories={d.byMonth.map((x) => monthLabel(x.month))} series={[{ name: 'Received', values: d.byMonth.map((x) => x.received) }, { name: 'Bills', values: d.byMonth.map((x) => x.bills) }, { name: 'Net', values: d.byMonth.map((x) => x.net) }]} format={(n) => `$${compact(n)}`} gaps={false} height={280} />
     </div>
 
     <div class="card">

@@ -10,7 +10,7 @@
   import Waterfall from '../../components/charts/Waterfall.svelte';
   import GroupedBars from '../../components/charts/GroupedBars.svelte';
   import SparkArea from '../../components/charts/SparkArea.svelte';
-  import { compact } from '../../components/charts/scale';
+  import { compact, monthLabel } from '../../components/charts/scale';
   import { PERIODS } from '../dash/period';
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
@@ -93,7 +93,7 @@
 
     <div class="card">
       <h3 class="ct">Sales and profit by month<span class="chip">Total sales {usd(d.byMonth.reduce((a, x) => a + x.sales, 0))}</span></h3>
-      <GroupedBars label="Sales and profit by month" categories={d.byMonth.map((x) => x.month)} series={[{ name: 'Sales', values: d.byMonth.map((x) => x.sales) }, { name: 'Profit', values: d.byMonth.map((x) => x.profit) }]} format={(n) => `$${compact(n)}`} gaps={false} />
+      <GroupedBars label="Sales and profit by month" categories={d.byMonth.map((x) => monthLabel(x.month))} series={[{ name: 'Sales', values: d.byMonth.map((x) => x.sales) }, { name: 'Profit', values: d.byMonth.map((x) => x.profit) }]} format={(n) => `$${compact(n)}`} gaps={false} />
     </div>
 
     <div class="g2">

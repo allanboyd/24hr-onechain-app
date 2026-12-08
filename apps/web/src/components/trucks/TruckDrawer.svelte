@@ -45,7 +45,7 @@
         <div><span class="caption">Where now</span><strong>{sel.where}</strong>{#if sel.position?.at}<span class="caption">{sel.position.source === 'gps' ? 'GPS' : 'last check-in'} {ago(sel.position.at)}</span>{/if}</div>
         {#if sel.eta && !['Waiting', 'Idle'].includes(sel.state)}<div><span class="caption">ETA</span><strong>{fmtDateTime(sel.eta.eta)}</strong><span class="caption">{eta(sel)}</span></div>{/if}
         {#if sel.state === 'Waiting'}<div><span class="caption">Queue</span><strong>#{sel.queuePosition} at {lpName(sel.loadingPointId)}</strong><span class="caption">waiting {waitLabel(sel.waitingHours)}</span></div>{/if}
-        <div><span class="caption">Last moved</span><strong>{sel.lastMoveAt ? fmtDateTime(sel.lastMoveAt) : '-'}</strong><span class="caption">{sel.daysSinceMove == null ? '-' : `${sel.daysSinceMove} days ago`}</span></div>
+        <div><span class="caption">Last moved</span><strong>{sel.lastMoveAt ? fmtDateTime(sel.lastMoveAt) : '-'}</strong><span class="caption">{sel.lastMoveAt ? ago(sel.lastMoveAt) : '-'}</span></div>
       </div>
       {#if sel.issues.length}<div class="issues">{#each sel.issues as i}<div class="row small"><TriangleAlert size={16} /><span><strong>{i.reason}</strong> · {i.place} · {fmtDateTime(i.at)}{#if i.newDueDate} · new due {fmtDate(i.newDueDate)}{/if}</span></div>{/each}</div>{/if}
       {#if selCosts && anyMoney}

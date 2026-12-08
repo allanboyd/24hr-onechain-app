@@ -150,7 +150,7 @@
 <div class="qwrap">
   {#if qtab === 'waiting'}
   <!-- V3-44: no card title repeating the tab; one short rule -->
-  <p class="hint caption">First in, first loaded at {lpLabel}.{#if canQueue && queue.length > 1} Drag a row or pick a place to reorder.{/if}</p>
+  <p class="hint caption">First in, first loaded at {lpLabel}.{#if canQueue && queue.length > 1}{' '}Drag a row or pick a place to reorder.{/if}</p>
   <section class="card flush">
     <div class="table-wrap"><table class="table">
       <thead><tr><th class="num">#</th><th>Provider – Truck</th><th class="opt">Driver</th><th class="opt">Waiting</th>{#if canQueue}<th><span class="sr-only">Actions</span></th>{/if}</tr></thead>

@@ -70,7 +70,7 @@ export const METRICS = {
   planUsed: /* @__PURE__ */ def('plan-used', 'Plan used', 'share', true, 'Cases ordered on purchase orders in the period ÷ cases planned on the period plans for it (this quarter), compared with the share expected by today if orders were spread evenly.', (s) => planUsed(s.pv)),
   trucksWaiting: /* @__PURE__ */ def('trucks-waiting', 'Trucks waiting', 'trucks', false, 'Trucks in a loading point queue now: arrived and registered, not yet given an order to load.', (s) => has(s.waiting, (x) => trucksWaiting(x).length)),
   longestWait: /* @__PURE__ */ def('longest-wait', 'Longest wait', 'hours', false, 'Hours since the truck that has waited longest in a loading queue arrived (0 when nobody waits).', (s) => has(s.waiting, (x) => longestWaitHours(x, s.now))),
-  loadedToday: /* @__PURE__ */ def('loaded-today', 'Loaded today', 'trucks', false, 'Trucks whose loading was completed today (UTC day).', (s) => has(s.loaded, (x) => loadedToday(x, s.now))),
+  loadedToday: /* @__PURE__ */ def('loaded-today', 'Loaded today', 'trucks', false, 'Trucks whose loading was completed today.', (s) => has(s.loaded, (x) => loadedToday(x, s.now))),
   rxOpen: /* @__PURE__ */ def('reexports-open', 'Open', 'orders', false, 'Goods transfers raised and not loaded yet.', (s) => has(s.reexports, (x) => reexportsAt(x, 'Open'))),
   rxLoaded: /* @__PURE__ */ def('reexports-loaded', 'Loaded', 'orders', false, 'Goods transfers loaded on a truck that has not left yet.', (s) => has(s.reexports, (x) => reexportsAt(x, 'Loaded'))),
   rxInTransit: /* @__PURE__ */ def('reexports-in-transit', 'In transit', 'orders', false, 'Goods transfers on the road to the destination warehouse, not signed for yet.', (s) => has(s.reexports, (x) => reexportsAt(x, 'In transit'))),

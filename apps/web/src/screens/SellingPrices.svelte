@@ -134,7 +134,7 @@
 </DashboardPanel>
 
 {#snippet productCell(l: Line)}{#if !l.warehouseId || f.values.show}<strong>{lookup.product(l.productId)?.brand}</strong> <span class="caption">{lookup.product(l.productId)?.pack}</span>{/if}{/snippet}
-{#snippet appliesCell(l: Line)}{l.warehouseId ? lookup.warehouse(l.warehouseId)?.name : 'All warehouses'}{#if l.warehouseId && !l.own}<span class="caption"> · company price</span>{/if}{/snippet}
+{#snippet appliesCell(l: Line)}{l.warehouseId ? lookup.warehouse(l.warehouseId)?.name : 'All warehouses'}{#if l.warehouseId && !l.own}{' '}<span class="caption">· company price</span>{/if}{/snippet}
 {#snippet marginCell(l: Line)}
   {@const m = marginOf(l)}
   <StatusBadge status={status(m)} label={m === null ? 'No data' : `${fmtNum(m * 100, 1)} %`} size={12} />

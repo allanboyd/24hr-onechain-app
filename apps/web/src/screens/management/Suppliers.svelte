@@ -6,7 +6,7 @@
   import { fmtDate, fmtUsd } from '@btw/ui';
   import { DataTable, ts, type Column } from '../../components/page';
   import GroupedBars from '../../components/charts/GroupedBars.svelte';
-  import { compact } from '../../components/charts/scale';
+  import { compact, monthLabel } from '../../components/charts/scale';
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
   import { destinationLabel } from '../../lib/planning';
@@ -61,7 +61,7 @@
     <div class="g2">
       <div class="card">
         <h3 class="ct">Money with suppliers by month<span class="chip">Now {usd(k.held)}</span></h3>
-        <GroupedBars label="Cash held by suppliers: added each month and the total" categories={d.byMonth.map((x) => x.month)} series={[{ name: 'Added (short loads)', values: d.byMonth.map((x) => x.added) }, { name: 'Still with suppliers', values: d.byMonth.map((x) => x.total) }]} format={(n) => `$${compact(n)}`} gaps={false} height={260} />
+        <GroupedBars label="Cash held by suppliers: added each month and the total" categories={d.byMonth.map((x) => monthLabel(x.month))} series={[{ name: 'Added (short loads)', values: d.byMonth.map((x) => x.added) }, { name: 'Still with suppliers', values: d.byMonth.map((x) => x.total) }]} format={(n) => `$${compact(n)}`} gaps={false} height={260} />
       </div>
       <div class="card">
         <h3 class="ct">Money still with each supplier<span class="chip">Total {usd(k.held)}</span></h3>
