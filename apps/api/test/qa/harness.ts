@@ -1,5 +1,5 @@
 // QA harness: isolated database + API process, raw HTTP helpers and a tiny assertion reporter.
-// Never touches the user's `btw` database or the server on :3101.
+// Never touches the user's `btw` database or the server on :3101. QA_DB_SUFFIX / QA_PORT_OFFSET run two suites side by side.
 import { spawn, execSync, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import postgres from 'postgres';
@@ -11,6 +11,9 @@ export interface Env { base: string; port: number; dbUrl: string; sql: postgres.
 
 /** Fresh database `name`, migrated + seeded, and an API process on `port` with extra env. */
 export async function boot(name: string, port: number, env: Record<string, string> = {}, opts: { seed?: boolean } = {}): Promise<Env> {
+  // Two runs at once (two worktrees): QA_DB_SUFFIX=_a QA_PORT_OFFSET=100 keeps their databases and ports apart.
+  name = `${name}${(process.env.QA_DB_SUFFIX ?? '').replace(/[^a-z0-9_]/gi, '')}`;
+  port += Number(process.env.QA_PORT_OFFSET ?? 0) || 0;
   try { await fetch(`http://localhost:${port}/health`); throw new Error(`port ${port} is already in use — refusing to test someone else's server`); } catch (e) { if (/already in use/.test(String(e))) throw e; }
   const dbUrl = ADMIN_URL.replace(/\/[^/]+$/, `/${name}`);
   const admin = postgres(ADMIN_URL, { onnotice: () => {} });

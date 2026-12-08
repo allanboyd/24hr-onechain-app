@@ -261,7 +261,11 @@ export function buildHistory(d: HistoryTarget, now = Date.now()) {
     // a) a leg with missing check-ins at expected checkpoints
     for (const s of [rec[0], rec[3]]) { const l = s.legs[0]; const mid = Math.floor(l.passes.length / 2); l.passes[mid] = { checkpointId: l.passes[mid].checkpointId, plannedAt: l.passes[mid].plannedAt }; }
     // b) truck arrived but never acknowledged
-    { const s = rec[1]; const l = s.legs.at(-1)!; const a = histAcks.findIndex((x) => x.id === l.ackId);
+    // BUG-17: never a truck or driver on a live demo trip, whatever today's date is, so a
+    // driver's current trip stays first in the field app and the QA suites find it.
+    const busy = new Set(['t1', 't3', 't5', 't8', 't9', 't10', 'd1', 'd2', 'd4', 'd5', 'd7']);
+    const bIdx = [1, ...[...rec.keys()].filter((i) => i >= 8), 2, 3, 4, 5, 6, 7].find((i) => !rec[i].legs.some((l) => busy.has(l.truckId) || busy.has(l.driverId))) ?? 1;
+    { const s = rec[bIdx]; const l = s.legs.at(-1)!; const a = histAcks.findIndex((x) => x.id === l.ackId);
       histAcks.splice(a, 1); l.ackId = undefined; l.status = 'Arrived'; s.status = 'Arrived';
       for (let i = d.stockMoves.length - 1; i >= 0; i--) if (d.stockMoves[i].ref === s.ref) d.stockMoves.splice(i, 1); }
     // c) discrepancies without any explanation

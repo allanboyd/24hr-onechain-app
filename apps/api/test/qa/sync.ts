@@ -42,9 +42,13 @@ export async function syncSuite(env: Env) {
   r = await batch(T.drv1, [{ op: 'positions', payload: { items: [{ legId: leg.id, lat: -0.9, lng: 30.9 }] } }]);
   ok(r.body[0].status === 'applied' && r.body[0].result.accepted === 1, 'positions applied', r.body[0]);
   // waiting.add + loading.confirm by the loading point (Joel at KBL)
-  const freeTruck = ref.trucks.find((t: any) => t.reg === 'KCX 220D') ?? ref.trucks.find((t: any) => t.providerId === 'pr-joly');
   const queue = (await c.req('GET', '/waiting?loadingPointId=s-kbl', { token: T.joel })).body as any[];
-  const qTruck = ref.trucks.find((t: any) => !queue.some((w) => w.truckId === t.id && w.status === 'Waiting') && t.reg === 'SSD 410K') ?? ref.trucks.find((t: any) => !queue.some((w) => w.truckId === t.id));
+  // V3-46 (QO-1): only a free truck joins a queue (not queued anywhere, not on a trip), so pick one, whatever the seed date
+  const legs = ((await c.req('GET', '/shipments', { token: T.dir })).body as any[]).flatMap((s) => s.legs);
+  const allWaiting = (await c.req('GET', '/waiting', { token: T.dir })).body as any[];
+  const busy = (t: any) => legs.some((l) => l.truckId === t.id && !['Acknowledged', 'Cancelled'].includes(l.status)) || [...queue, ...allWaiting].some((w) => w.truckId === t.id && ['Waiting', 'Assigned'].includes(w.status));
+  const freeTruck = ref.trucks.find((t: any) => t.reg === 'KCX 220D' && !busy(t)) ?? ref.trucks.find((t: any) => t.providerId === 'pr-joly' && !busy(t)) ?? ref.trucks.find((t: any) => t.active !== false && !busy(t));
+  const qTruck = ref.trucks.find((t: any) => t.reg === 'SSD 410K' && !busy(t)) ?? ref.trucks.find((t: any) => t.id !== freeTruck?.id && t.active !== false && !busy(t));
   r = await batch(T.joel, [{ op: 'waiting.add', payload: { loadingPointId: 's-kbl', truckId: qTruck.id, driverId: 'd7' } }]);
   ok(['applied', 'rejected'].includes(r.body[0].status) && (r.body[0].status === 'applied' || /already/.test(r.body[0].error?.title)), 'waiting.add applied (or truck already queued)', r.body[0]);
   const pending = ((await c.req('GET', '/loadings?loadingPointId=s-kbl', { token: T.joel })).body as any[]).find((l) => l.status === 'Pending');
