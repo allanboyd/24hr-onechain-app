@@ -68,17 +68,40 @@ const expiredSubs = new Set<() => void>();
 /** `conflicts`: on a period-plan overlap (409 'overlap') the Active plans already covering the period. */
 export class ApiError extends Error { conflicts?: import('./types').PeriodPlanConflict[]; constructor(message: string, public status: number, public code?: string, extra?: { conflicts?: import('./types').PeriodPlanConflict[] }) { super(message); if (extra?.conflicts) this.conflicts = extra.conflicts; } }
 let refreshing: Promise<boolean> | null = null;
-async function refresh(): Promise<boolean> {
+/** SEC-1: every tab of the office app shares one session in localStorage, and refresh tokens rotate (reusing an old one
+ *  ends the session on the server). So a tab first adopts a newer session another tab stored, and only one tab at a time
+ *  refreshes (Web Locks where the browser has them). `sent` is the access token of the request that came back 401. */
+async function refresh(sent?: string): Promise<boolean> {
   if (!session?.refreshToken) return false;
   refreshing ??= (async () => {
     try {
-      const r = await fetch(`${BASE}/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json', 'ngrok-skip-browser-warning': '1' }, body: JSON.stringify({ refreshToken: session!.refreshToken }) });
-      if (!r.ok) return false;
-      const s = await r.json() as Session; session = { ...s, user: s.user }; write('btw-session', session); return true;
+      return await oneTab(async () => {
+        const cur = read<Session>('btw-session') ?? session;
+        if (!cur?.refreshToken) return false;
+        if (sent && cur.accessToken !== sent) { session = cur; return true; } // another tab refreshed already
+        const r = await fetch(`${BASE}/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json', 'ngrok-skip-browser-warning': '1' }, body: JSON.stringify({ refreshToken: cur.refreshToken }) });
+        if (!r.ok) return false;
+        const s = await r.json() as Session; session = { ...s, user: s.user }; write('btw-session', session); return true;
+      });
     } catch { return false; } finally { setTimeout(() => (refreshing = null), 0); }
   })();
   return refreshing;
 }
+type Locks = { request<T>(name: string, fn: () => Promise<T>): Promise<T> };
+const oneTab = <T>(fn: () => Promise<T>): Promise<T> => {
+  const locks = (globalThis as { navigator?: { locks?: Locks } }).navigator?.locks;
+  return locks?.request ? locks.request('btw-refresh', fn) : fn();
+};
+// SEC-1: another tab refreshed, signed in or signed out: follow it (the storage event fires only in the other tabs).
+(globalThis as { addEventListener?: (t: string, f: (e: { key: string | null }) => void) => void }).addEventListener?.('storage', (e) => {
+  if (e.key !== null && e.key !== 'btw-session') return;
+  const s = read<Session>('btw-session');
+  if (s?.accessToken === session?.accessToken) return;
+  const had = !!session;
+  session = s; restoreEntity();
+  if (had && !s) expiredSubs.forEach((f) => f());
+  emit();
+});
 function expire() { session = null; activeEntity = null; write('btw-session', null); expiredSubs.forEach((f) => f()); emit(); }
 
 async function call<T>(method: string, path: string, body?: unknown, opts: { idem?: string; blob?: boolean; retry?: boolean } = {}): Promise<T> {
@@ -91,7 +114,7 @@ async function call<T>(method: string, path: string, body?: unknown, opts: { ide
   if (activeEntity && session) headers['x-entity-id'] = activeEntity;
   const res = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (res.status === 401 && session && opts.retry !== false && !path.startsWith('/auth/')) {
-    if (await refresh()) return call<T>(method, path, body, { ...opts, retry: false });
+    if (await refresh(headers.authorization?.slice(7))) return call<T>(method, path, body, { ...opts, retry: false });
     expire();
   }
   if (!res.ok) {
