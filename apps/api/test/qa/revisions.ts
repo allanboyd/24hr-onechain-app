@@ -76,12 +76,13 @@ export async function revisionsSuite(env: Env) {
   section('Rule 3 · loading allowance, alternatives and automatic PO revisions');
   const lds = ((await c.req('GET', '/loadings?loadingPointId=s-kbl', { token: T.joel })).body as any[]).filter((l) => l.poId === poId).sort((a, b) => a.truckNo - b.truckNo);
   ok(lds.length === 3 && lds.every((l) => l.nextRevisionRef === `${o.ref}-rev001`), 'loadings exactly as on approval; each says which revision a change would create', lds.map((l) => l.nextRevisionRef));
-  const truck = ref.trucks.find((x: any) => x.capacityCases >= 2400) ?? ref.trucks[0];
+  // V3-47 (QA-9): a truck on a trip cannot load again, so each loading takes a truck that is free at that moment
+  const freeTruck = async () => { const busy = new Set(((await c.req('GET', '/trucks/busy', { token: T.joel })).body as any[]).map((b) => b.truckId)); return ref.trucks.find((x: any) => x.capacityCases >= 2400 && x.active !== false && !busy.has(x.id)) ?? ref.trucks.find((x: any) => !busy.has(x.id)); };
   const altProduct = ref.products.find((x: any) => x.supplierId === 's-kbl' && !['p-a300', 'p-b500'].includes(x.id)) ?? ref.products.find((x: any) => x.id === 'p-b500');
   const foreign = ref.products.find((x: any) => x.supplierId !== 's-kbl');
   const [t1, t2, t3] = lds;
   const a300 = t1.lines.find((l: any) => l.productId === 'p-a300').planLineId;
-  const confirm = (ld: any, loadedQty: Record<string, number>, alternatives?: unknown[]) => c.req('POST', `/loadings/${ld.id}/confirm`, { token: T.joel, body: { truckId: truck.id, driverId: 'd3', loadedQty, agreedTransport: 700, documents: ['dn.jpg'], ...(alternatives ? { alternatives } : {}) } });
+  const confirm = async (ld: any, loadedQty: Record<string, number>, alternatives?: unknown[]) => c.req('POST', `/loadings/${ld.id}/confirm`, { token: T.joel, body: { truckId: (await freeTruck()).id, driverId: 'd3', loadedQty, agreedTransport: 700, documents: ['dn.jpg'], ...(alternatives ? { alternatives } : {}) } });
   await payPo(c, T.dir, 'e-btw', poId);
   r = await confirm(t1, { [a300]: 1300 });
   ok(r.status === 422 && /Over the 10% loading allowance. Ask the planner to change the PO/.test(r.body.title), 'over the ±10 % allowance refused with a clear message', r.body);
@@ -162,7 +163,7 @@ export async function revisionsSuite(env: Env) {
   const uLds = ((await c.req('GET', '/loadings?loadingPointId=s-kbl', { token: T.joel })).body as any[]).filter((l) => l.poId === u2.id).sort((a, b) => a.truckNo - b.truckNo);
   ok(uLds.length === 3, 'the added truck got a loading');
   await payPo(c, T.dir, 'e-btw', u2.id);
-  r = await c.req('POST', `/loadings/${uLds[0].id}/confirm`, { token: T.joel, body: { truckId: truck.id, driverId: 'd3', loadedQty: { [uLds[0].lines[0].planLineId]: 950 }, documents: [] } });
+  r = await c.req('POST', `/loadings/${uLds[0].id}/confirm`, { token: T.joel, body: { truckId: (await freeTruck()).id, driverId: 'd3', loadedQty: { [uLds[0].lines[0].planLineId]: 950 }, documents: [] } });
   ok(r.status === 201, 'truck 1 loads 950 of 1,000', r.body);
   d = (await c.req('GET', `/pos/${r.body.poId}`, { token: T.plan })).body;
   ok(d.po.ref === `${base}-rev003` && d.versions.map((v: any) => v.kind).join() === 'original,updated,updated,revised at loading' && d.versions[3].lineChanges[0].kind === 'revised at loading', 'loading revision interleaves → rev003 (one counter from the original ref)', d.versions.map((v: any) => [v.ref, v.kind]));

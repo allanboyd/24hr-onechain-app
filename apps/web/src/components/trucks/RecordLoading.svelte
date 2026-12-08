@@ -4,6 +4,7 @@
   import { withUnusualConfirm } from '@btw/api/amounts';
   import { loading, lookup, ref, settings, type Loading, type LoadingAlternative, type WaitingEntry } from '@btw/api';
   import { defaultConfig, loadingCheck, truckLimits, truckRangeText } from '@btw/api/rules';
+  import { PART_LOAD_REASONS } from '@btw/api/checks';
   import type { MoneySettings } from '@btw/api';
   import { Badge, fmtNum, say, router } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
@@ -33,7 +34,9 @@
   let altOpen = $state(false);
   let altProduct = $state(''); let altQty = $state(0); let altFor = $state('');
   const supplierProducts = $derived(cur ? r.products.filter((p) => p.supplierId === cur!.loadingPointId) : []);
-  const check = $derived(cur ? loadingCheck(cur.lines, qty, alts, lookup.truck(truckId)?.capacityCases ?? 0, cfg, { supplierId: cur.loadingPointId, products: r.products, maxCases: lim.max, minCases: lim.min }) : null);
+  // V3-47 (QA-14): below the truck minimum loads once the loader says why; the planner is told
+  let partReason = $state('');
+  const check = $derived(cur ? loadingCheck(cur.lines, qty, alts, lookup.truck(truckId)?.capacityCases ?? 0, cfg, { supplierId: cur.loadingPointId, products: r.products, maxCases: lim.max, minCases: lim.min, partLoadReason: partReason || undefined }) : null);
   const step = (id: string, d: number) => { qty[id] = Math.max(0, (+qty[id] || 0) + d); };
   function addAlt() {
     if (!altProduct || !(altQty > 0)) return;
@@ -46,14 +49,17 @@
   let docs = $state<Record<string, string>>({ 'Delivery note': '', Invoice: '', 'Gate pass': '' });
   let busy = $state(false);
   let recErr = $state('');
+  // V3-47 (QA-9): a truck still on a trip (any company) cannot be loaded; the list says so and does not offer it first
+  let onTrip = $state(new Set<string>());
   export function open(l: Loading, waiting: WaitingEntry[]) {
     cur = l; queue = waiting;
     const top = waiting[0];
     truckId = top?.truckId ?? r.trucks[0].id;
+    loading.busyTrucks().then((b) => { onTrip = new Set(b.filter((x) => x.why === 'trip').map((x) => x.truckId)); if (!top && onTrip.has(truckId)) { const t = r.trucks.find((x) => !onTrip.has(x.id)); if (t) { truckId = t.id; driverId = t.defaultDriverId ?? driverId; } } }).catch(() => {});
     driverId = top?.driverId ?? lookup.truck(truckId)?.defaultDriverId ?? r.drivers[0].id;
     qty = Object.fromEntries(l.lines.map((x) => [x.planLineId, x.orderedQty]));
     alts = []; altOpen = false; altProduct = ''; altQty = 0; altFor = '';
-    recErr = ''; transport = ''; transportCurrency = 'USD'; docs = { 'Delivery note': '', Invoice: '', 'Gate pass': '' };
+    recErr = ''; partReason = ''; transport = ''; transportCurrency = 'USD'; docs = { 'Delivery note': '', Invoice: '', 'Gate pass': '' };
     recDlg?.showModal();
   }
   const total = $derived(check?.loaded ?? 0);
@@ -73,7 +79,7 @@
     if (check?.error) { recErr = check.error; return; }
     busy = true;
     try {
-      const sh = await withUnusualConfirm((confirmUnusual) => loading.confirm(cur!.id, { truckId, driverId, loadedQty: $state.snapshot(qty), alternatives: $state.snapshot(alts), ...(priceAtLoading && Number(transport) > 0 ? { agreedTransport: Number(transport), transportCurrency, confirmUnusual } : {}), documents: Object.entries(docs).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`) }));
+      const sh = await withUnusualConfirm((confirmUnusual) => loading.confirm(cur!.id, { truckId, driverId, loadedQty: $state.snapshot(qty), alternatives: $state.snapshot(alts), ...(check?.underMin && partReason ? { partLoadReason: partReason } : {}), ...(priceAtLoading && Number(transport) > 0 ? { agreedTransport: Number(transport), transportCurrency, confirmUnusual } : {}), documents: Object.entries(docs).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`) }));
       if (!sh) return;
       recDlg?.close(); say(`Loading confirmed, ${sh.ref} created${check?.deviates && cur?.nextRevisionRef ? ` · PO revised → ${cur.nextRevisionRef}` : ''}`); router.go(`/shipments/${sh.id}`);
     } catch (e) { recErr = (e as Error).message; } finally { busy = false; }
@@ -107,7 +113,7 @@
         <label class="field"><span>Truck</span>
           <select class="select" bind:value={truckId} onchange={() => (driverId = lookup.truck(truckId)?.defaultDriverId ?? driverId)}>
             {#each queue as w}<option value={w.truckId}>#{w.position} in the queue, {lookup.truck(w.truckId)?.reg}</option>{/each}
-            <optgroup label="Other trucks">{#each r.trucks.filter((t) => !queue.some((w) => w.truckId === t.id)) as t}<option value={t.id}>{t.reg}</option>{/each}</optgroup>
+            <optgroup label="Other trucks">{#each r.trucks.filter((t) => !queue.some((w) => w.truckId === t.id)) as t}<option value={t.id} disabled={onTrip.has(t.id)}>{t.reg}{onTrip.has(t.id) ? ', on a trip' : ''}</option>{/each}</optgroup>
           </select></label>
         <label class="field"><span>Driver</span><select class="select" bind:value={driverId}>{#each r.drivers as d}<option value={d.id}>{d.name}</option>{/each}</select></label>
       </div>
@@ -138,6 +144,9 @@
           {#if check.error}<p class="small err">{check.error}</p>
           {:else if check.deviates}<p class="small">Differs from the PO, so this creates <strong class="mono">{cur.nextRevisionRef ?? 'a PO revision'}</strong> (no approval needed).</p>
           {:else}<p class="small muted">Exactly as ordered, no PO revision.</p>{/if}
+          {#if check.underMin && (check.needsReason || check.partLoadReason)}
+            <label class="field"><span>Why does it load less?</span><select class="select" bind:value={partReason} aria-invalid={!partReason}><option value="">Pick the reason</option>{#each PART_LOAD_REASONS as x}<option value={x}>{x}</option>{/each}</select><span class="help">Below the truck minimum. The planner is told.</span></label>
+          {/if}
         </div>
       {/if}
       {#if priceAtLoading}

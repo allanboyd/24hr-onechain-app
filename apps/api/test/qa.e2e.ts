@@ -1,6 +1,6 @@
 // QA suite: security, cross-company isolation, business rules, offline sync, integrations and a light load test against
 // isolated databases (btw_qa_*) and API processes (:3290–3298). Never touches the `btw` database or :3101.
-// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,load]  (needs `docker compose up -d`)
+// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,load]  (needs `docker compose up -d`)
 import { boot, summary } from './qa/harness';
 import { JWT_SECRET, productionSuite, securitySuite, webhookSecretSuite } from './qa/security';
 import { rulesSuite } from './qa/rules';
@@ -15,6 +15,7 @@ import { trucksSuite } from './qa/trucks';
 import { accessSuite } from './qa/access';
 import { moneySuite } from './qa/money';
 import { dashboardsSuite } from './qa/dashboards';
+import { serverRulesSuite } from './qa/server-rules';
 import path from 'node:path';
 
 /** config.toml for the approval-flow suites: director approval on, ±5 % allowance, no alternatives. */
@@ -42,6 +43,8 @@ async function main() {
   if (want('money')) { const e = await boot('btw_qa_money', 3286, { JWT_SECRET }); try { await moneySuite(e); } finally { await e.stop(); } }
   // docs/15: P1 dashboards scoped by the caller (homes, pairs, loading points, warehouses, no values for loaders / receivers)
   if (want('dashboards')) { const e = await boot('btw_qa_dash', 3284, { JWT_SECRET }); try { await dashboardsSuite(e); } finally { await e.stop(); } }
+  // V3-47: rules the server enforces itself, with double submits at the same time (approvals on)
+  if (want('server-rules')) { const e = await boot('btw_qa_srv', 3283, { JWT_SECRET, CONFIG_FILE: APPROVALS_ON }); try { await serverRulesSuite(e); } finally { await e.stop(); } }
   if (want('trucks')) { const e = await boot('btw_qa_trucks', 3288, { JWT_SECRET }); try { await trucksSuite(e); } finally { await e.stop(); } }
   if (want('security')) {
     const prod = await boot('btw_qa_prod', 3292, { JWT_SECRET, NODE_ENV: 'production', WEBHOOK_SECRET: '' });

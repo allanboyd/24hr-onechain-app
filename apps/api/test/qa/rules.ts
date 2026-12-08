@@ -83,7 +83,7 @@ export async function rulesSuite(env: Env) {
   ok(gomaBefore.inTransit >= 1000, 'in-transit stock shows at the final warehouse before arrival (IN-01)', gomaBefore);
   expectStatus(await c.req('POST', `/legs/${leg1.id}/split`, { token: T.tf, body: { checkpointId: 'cp-gisenyi-wh' } }), 200, 'the truck follow-up officer makes the Gisenyi warehouse the first destination');
   await c.req('POST', `/legs/${leg1.id}/dispatch`, { token: T.joel, body: {} });
-  const lines1 = [{ productId: 'p-a300', expected: 1, received: 990, damaged: 4, remarks: '10 short' }, { productId: 'p-b500', expected: 1, received: 880, damaged: 0 }];
+  const lines1 = [{ productId: 'p-a300', expected: 1, received: 990, damaged: 4, reason: 'Breakage in transit', remarks: '10 short' }, { productId: 'p-b500', expected: 1, received: 880, damaged: 0 }];
   r = await c.req('POST', `/legs/${leg1.id}/acknowledgement`, { token: T.asie, body: { receiverName: 'QA Uwase', lines: lines1, signature: SIG } });
   ok(r.status === 201 && r.body.isFinal === false && r.body.lines[0].expected === 1000, 'acknowledgement short of the planned destination; expected taken from the loading (not the client)', r.body);
   const kglMid = await stockAt('w-kgl', 'p-a300');
@@ -93,7 +93,8 @@ export async function rulesSuite(env: Env) {
   const notes = (await c.req('GET', '/notifications', { token: T.dir })).body as any[];
   ok(notes.some((x) => x.title === 'Delivery discrepancy' && x.body.includes(sh.ref)), 'discrepancy alert raised (AK-04)');
   expectStatus(await c.req('POST', `/legs/${leg1.id}/acknowledgement`, { token: T.asie, body: { receiverName: 'again', lines: lines1 } }), 409, 'cannot acknowledge twice');
-  const t8 = ref.trucks.find((x: any) => x.reg === 'RAE 551F') ?? ref.trucks[0];
+  // V3-47 (QA-9): the onward truck must be free; RAE 551F is on a trip in the seed, the truck that just delivered goes on
+  const t8 = ref.trucks.find((x: any) => x.id === leg1.truckId);
   expectStatus(await c.req('POST', `/shipments/${sh.id}/send-on`, { token: T.asie, body: { routeId: 'r-nbo-kgl', truckId: t8.id, driverId: 'd5' } }), 422, 'onward route must start at the warehouse where the goods were received');
   expectStatus(await c.req('POST', `/shipments/${sh.id}/send-on`, { token: T.asie, body: { routeId: 'r-kgl-goma', truckId: t8.id, driverId: 'd5', lines: [{ productId: 'p-a300', loadedQty: 10_000_000 }] } }), 422, 'cannot send on more than is in stock');
   r = await c.req('POST', `/shipments/${sh.id}/send-on`, { token: T.asie, body: { routeId: 'r-kgl-goma', truckId: t8.id, driverId: 'd5' } });
@@ -103,7 +104,7 @@ export async function rulesSuite(env: Env) {
   ok((await stockAt('w-kgl', 'p-a300')).closing === kglMid.closing - 986, 'stock leaves Gisenyi at dispatch (transfer out 986)');
   await c.req('POST', `/legs/${leg2.id}/dispatch`, { token: T.asie, body: {} });
   await c.req('POST', `/legs/${leg2.id}/passes`, { token: T.tf, body: { checkpointId: 'cp-goma', kind: 'arrived' } });
-  r = await c.req('POST', `/legs/${leg2.id}/acknowledgement`, { token: T.asie, body: { receiverName: 'QA Goma', lines: [{ productId: 'p-a300', expected: 0, received: 986, damaged: 1 }, { productId: 'p-b500', expected: 0, received: 880, damaged: 0 }], signature: SIG } });
+  r = await c.req('POST', `/legs/${leg2.id}/acknowledgement`, { token: T.asie, body: { receiverName: 'QA Goma', lines: [{ productId: 'p-a300', expected: 0, received: 986, damaged: 1, reason: 'Poor stacking', remarks: '1 crushed' }, { productId: 'p-b500', expected: 0, received: 880, damaged: 0 }], signature: SIG } });
   ok(r.status === 201 && r.body.isFinal === true, 'final acknowledgement at Goma', r.body);
   const gomaAfter = await stockAt('w-goma', 'p-a300');
   ok(gomaAfter.transfersIn - (gomaBefore.transfersIn ?? 0) === 986 && gomaAfter.closing - gomaBefore.closing === 985, 'stock posts into Goma on acknowledgement: +986 transfer in, 1 damaged (AK-05)', { gomaBefore, gomaAfter });

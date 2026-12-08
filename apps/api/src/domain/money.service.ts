@@ -20,7 +20,7 @@ import { canSeeEntity, isGlobal, writeEntity, type Principal } from '../auth/pri
 import { appConfig } from '../config/app-config';
 import { fxRates, saneAmount, usdOf } from './companies';
 import { unusualNote } from '@btw/api/amounts';
-import { LogisticsService } from './logistics.service';
+import { assertNotOnTrip, LogisticsService } from './logistics.service';
 import { NotifyService } from './notify.service';
 import { RefService } from './ref.service';
 import { ReportsService } from './reports.service';
@@ -253,13 +253,17 @@ export class MoneyService {
       const loaded = lines.filter((l) => l.qty > 0);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'stock:' + o.fromWarehouseId}))`);
       await this.checkLines(tx, o.entityId, o.fromWarehouseId, loaded);
+      if (!input?.market) await assertNotOnTrip(tx, bundle.trucks.find((x) => x.id === truckId)!); // V3-47 (QA-9)
       const to = bundle.warehouses.find((w) => w.id === o.toWarehouseId)!;
       const stops = bundle.routes.find((x) => x.id === o.routeId)?.stops ?? [];
       if (!stops.length) fail('Route not found');
       const at = Date.now();
       const sh: ShipmentRow = { id: uid('shp'), ref: o.ref, poId: o.id, truckNo: 1, receivingCompanyId: to.receivingCompanyId, warehouseId: to.id, legs: [], status: 'Loaded', entityId: o.entityId, loadingPointId: o.fromWarehouseId, parentShipmentId: null, originShipmentId: null, fromWarehouseId: o.fromWarehouseId };
       await tx.insert(t.shipments).values({ id: sh.id, ref: sh.ref, poId: sh.poId, truckNo: 1, receivingCompanyId: sh.receivingCompanyId, warehouseId: sh.warehouseId, status: 'Loaded', entityId: sh.entityId, loadingPointId: sh.loadingPointId, fromWarehouseId: sh.fromWarehouseId });
+      const lowKeys = loaded.map((l) => ({ entityId: o.entityId, warehouseId: o.fromWarehouseId, productId: l.productId }));
+      const lowBefore = await lowSnap(tx, lowKeys); // V3-47 (QA-10): a transfer out can bring stock into Low, like a sale
       for (const l of loaded) await tx.insert(t.stockMoves).values({ entityId: o.entityId, warehouseId: o.fromWarehouseId, productId: l.productId, kind: 'transferOut', qty: l.qty, at: iso(at), ref: o.ref, byUserId: p.id });
+      await notifyLowStock(tx, this.notify, this.ref, lowKeys, lowBefore);
       const leg = this.logistics.newLeg(sh, o.routeId, stops, truckId!, driverId!, at + 2 * H, loaded.map((l) => ({ productId: l.productId, loadedQty: l.qty })));
       leg.status = 'Loaded';
       await this.logistics.derive(sh); await saveShipment(tx, sh);

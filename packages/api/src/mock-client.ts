@@ -359,23 +359,28 @@ export const loading = {
     if (!seed.suppliers.some((x) => x.id === loadingPointId)) throw httpErr('Loading point not found', 404);
     const truck = m.db.trucks.find((x) => x.id === truckId); if (!truck) throw httpErr('Truck not found', 404);
     if (!m.db.drivers.some((x) => x.id === driverId)) throw httpErr('Driver not found', 404);
-    if (truck.active === false || m.db.providers.find((p) => p.id === truck.providerId)?.active === false) throw httpErr(`${truck.reg} is deactivated — reactivate it in master data first`, 409);
+    if (truck.active === false || m.db.providers.find((p) => p.id === truck.providerId)?.active === false) throw httpErr(`${truck.reg} is deactivated. Reactivate it in master data first`, 409);
     { const e = R.queueAddError(truck, m.db.waiting, m.db.shipments.flatMap((s) => s.legs)); if (e) throw httpErr(e, 409); } // V3-46 (QO-1)
     const pos = queueAt(loadingPointId).length + 1;
     const e = { id: m.uid('wl'), entityId: company, loadingPointId, truckId, driverId, arrivedAt: new Date().toISOString(), position: pos, status: 'Waiting' as const };
     m.db.waiting.push(e); log('POST', `/loading-points/${loadingPointId}/waiting`, { recordType: 'waiting', recordId: e.id, entityId: company }); return commit(e);
   },
+  /** V3-47 (UI-A1, FA-2): trucks in a queue or on a trip in any company, only where they are (the API's GET /trucks/busy). */
+  async busyTrucks(): Promise<import('./checks').BusyTruck[]> { ensure(); return wait((await money()).busyTrucks(current?.roles ?? [])); },
   async list(loadingPointId?: ID) { ensure(); if (!current || !R.hasFeature(current.roles, 'loading')) return wait([]); return wait(m.db.loadings.filter((l) => inScope(l.entityId) && seesLp(l.loadingPointId, l.entityId) && (!loadingPointId || l.loadingPointId === loadingPointId)).map(withNextRevision).map((l) => loadingOut({ ...l, poRef: lookup.poRef(l.poId), ...blockedOf(l) }))); },
   /** Loading against the PO: per-line quantities and (config loading.allowAlternatives) substitutes from the supplier's
    *  price list; the total must stay within ±allowancePct of the order and the truck's capacity. Any difference writes
    *  a PO revision (…-rev001, -rev002 …) that every truck of the order then follows. */
   /** docs/12 A-04: no price at hand-over — the agreed transport price is recorded afterwards (finance.setAgreedPrice).
    *  `agreedTransport` is accepted only from someone with truck expenses (Testfie loading at GBI); from a loader it is ignored. */
-  async confirm(id: ID, input: { truckId: ID; driverId: ID; loadedQty: Record<ID, number>; agreedTransport?: number | null; transportCurrency?: string; documents: string[]; alternatives?: LoadingAlternative[]; confirmUnusual?: boolean }) {
+  async confirm(id: ID, input: { truckId: ID; driverId: ID; loadedQty: Record<ID, number>; agreedTransport?: number | null; transportCurrency?: string; documents: string[]; loadedAt?: string; alternatives?: LoadingAlternative[]; confirmUnusual?: boolean; partLoadReason?: string }) {
     ensure(); const ld = m.db.loadings.find((l) => l.id === id)!; assertScope(ld?.entityId);
     if (!A.canRecordLoading(me(), ld.loadingPointId)) throw forbid('Only the loaders of this loading point record its loadings');
     if (ld.status === 'Loaded') throw Object.assign(new Error('This truck is already loaded'), { status: 409 });
-    const truck = m.db.trucks.find((t) => t.id === input.truckId)!;
+    const truck = m.db.trucks.find((t) => t.id === input.truckId);
+    if (!truck) throw httpErr('Truck not found', 404);
+    const C = await checks(); // V3-47 (QA-9, QA-6, QA-14): the same checks as the API
+    { const e = C.loadingInputError(input, truck, { drivers: m.db.drivers, providers: m.db.providers, legs: m.db.shipments.flatMap((s) => s.legs) }); if (e) throw httpErr(e.error, e.status); }
     const price = R.hasFeature(current!.roles, 'truck-expenses') && Number(input.agreedTransport) > 0 ? Number(input.agreedTransport) : null;
     // docs/17 F4: a price always comes with its currency and must be plausible for it
     const priceNote = price === null ? '' : (await import('./mock/sanity')).mockSane('transport', price, input.transportCurrency, Date.now(), input.confirmUnusual).note;
@@ -383,17 +388,15 @@ export const loading = {
     const po = m.db.pos.find((p) => p.id === ld.poId)!;
     const alternatives = (input.alternatives ?? []).slice(0, 20);
     const lim = R.truckLimits(truck, { maxTruckCases: maxTruck(), minTruckCases: minTruck() }); // V3-46 (TF-1)
-    const check = R.loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, mockConfig.loading, { supplierId: po.supplierId, products: seed.products, maxCases: lim.max, minCases: lim.min });
-    if (check.error) throw Object.assign(new Error(check.error), { status: 422 });
+    const check = R.loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, mockConfig.loading, { supplierId: po.supplierId, products: seed.products, maxCases: lim.max, minCases: lim.min, partLoadReason: input.partLoadReason });
+    if (check.error) throw Object.assign(new Error(check.error), { status: 422, code: check.needsReason ? 'part-load-reason' : undefined });
     for (const l of ld.lines) { const v = input.loadedQty?.[l.planLineId]; l.loadedQty = v === undefined || v === null || !Number.isFinite(Number(v)) ? l.orderedQty : Math.max(0, Math.round(Number(v))); }
     if (po.status === 'Deleted' || po.status === 'Awaiting approval') throw httpErr(po.status === 'Deleted' ? 'This purchase order was deleted — nothing to load' : 'This purchase order is awaiting approval — load it once a director has approved it', 409);
     { const { blocked } = blockedOf(ld); if (blocked) throw httpErr(blocked, 409); }
     const rev = check.deviates ? PO.reviseAtLoading(poCtx(), ld, { loadedQty: input.loadedQty, alternatives }, check, truck.reg) : null; // same counter as office updates
     ld.documents = input.documents.map((n) => ({ id: m.uid('doc'), kind: 'delivery-note', name: n }));
     const sh = m.completeLoading(ld, input.truckId, input.driverId, price);
-    // V3-46 (PL-1): cases the truck did not take are not lost: the planner of the pair decides whether to order them again
-    { const short = R.notLoaded([ld]).byTruck[0];
-      if (rev && short) m.notifyUsers(A.pairPlanners(m.people(), po.entityId, po.supplierId).map((u) => u.id), 'Cases not loaded', `${rev.ref}: ${R.notLoadedText(short.truckNo, short.ordered, short.loaded)} (${truck.reg}). Order them again if they are still needed`, `#/pos/${rev.id}`, po.entityId); }
+    (await money()).loadNotices(po, ld, truck.reg, rev, check); // V3-46 (PL-1) / V3-47 (QA-14): the planner of the pair is told
     m.notify('Truck loaded', `${truck.reg} · ${check.loaded} cases · ${sh.ref}${price === null ? ' · agreed price not recorded yet' : ''}`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'director', 'truck_planner'], sh.entityId);
     log('POST', `/loadings/${id}/confirm`, { recordType: 'loading', recordId: id, entityId: ld.entityId, summary: `${truck.reg} loaded · ${sh.ref}${price === null ? '' : ` · agreed ${ld.transportCurrency} ${price}${priceNote}`}` });
     return commit(sh);
@@ -429,10 +432,12 @@ const shipments0 = {
     ensure(); const { sh, leg } = tripLeg(legId);
     if (!A.canAcknowledge(me(), leg, myWhCps())) throw forbid('This truck is not coming to your warehouse');
     if (leg.status === 'Acknowledged') throw httpErr('Already acknowledged', 409);
-    { const e = R.ackInputError(leg.lines, input ?? {}); if (e) throw httpErr(e, 422); } // V3-46: the same checks as the API
-    input = { ...input, lines: input.lines.map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
+    const C = await checks();
+    { const e = C.ackInputError(leg.lines, input ?? {}); if (e) throw httpErr(e, 422); } // V3-46/47: the same checks as the API
+    // V3-47 (QA-3): a product left off the receipt is short
+    input = { ...input, lines: (C.withMissingLines(leg.lines, input.lines) as AckLine[]).map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
-    const ack = m.acknowledge(legId, { ...input, photos: (input.photos ?? []).map((n) => ({ id: m.uid('doc'), kind: 'photo' as const, name: n })) });
+    const ack = m.acknowledge(legId, { ...input, note: C.discrepancyText(input.lines, (pid) => lookup.product(pid)?.brand ?? pid), photos: (input.photos ?? []).map((n) => ({ id: m.uid('doc'), kind: 'photo' as const, name: n })) });
     log('POST', `/legs/${legId}/acknowledgement`, { recordType: 'ack', recordId: ack.id, entityId: sh.entityId, summary: `${sh.ref} received` });
     return commit(ack);
   },
@@ -442,6 +447,7 @@ const shipments0 = {
     if (!from) throw new Error('Shipment not found');
     const fromWh = seed.warehouses.find((w) => w.checkpointId === from.legs.at(-1)?.toId);
     if (!A.canSendOn(me(), fromWh?.id ?? '')) throw forbid('Only the truck follow-up officer (or the goods transfer planner of that warehouse) sends goods on');
+    (await money()).freeTruck({ httpErr }, input?.truckId); // V3-47 (QA-9)
     const out = m.sendOn(from.id, input, Date.now() + 2 * 36e5);
     log('POST', `/shipments/${fromShipmentId}/send-on`, { recordType: 'shipment', recordId: out.id, entityId: out.entityId, summary: `${out.ref} from ${fromWh?.name ?? ''}` });
     return commit(out);
@@ -690,6 +696,8 @@ export const sales = {
       input = { ...input, salespersonId: current.id, currency: 'USD' }; override = false;
     }
     if (input.counterpartyEntityId && (input.counterpartyEntityId === entityId || !ALL_ENTITIES.includes(input.counterpartyEntityId))) throw new Error('An intercompany sale must name a different sibling company');
+    // V3-47 (QA-6, QA-11, QA-12): the same checks as the API
+    { const C = await checks(); const e = C.eventDateError(input.at, Date.now(), 'sale date') ?? C.saleCurrencyError(input.currency, fx(), input.at ?? Date.now()) ?? C.salePaidError(input.lines, input.paid); if (e) throw httpErr(e, 422); }
     const st = m.stock();
     for (const l of input.lines) {
       // a sale draws only its own company's stock, even in a shared warehouse
@@ -1087,6 +1095,8 @@ type UserScopeInput = { entityIds?: ID[]; loadingPointIds?: ID[]; warehouseIds?:
 const admin = () => import('./mock/admin');
 // docs/14: warehouse money lives in a lazy chunk too; `mo(name)` forwards a call to it with the mock's context.
 const money = () => import('./mock/money');
+/** V3-47: write-time checks, loaded when the demo records something (keeps the web entry in budget). */
+const checks = () => import('./checks');
 type MoneyMod = typeof import('./mock/money');
 type MoneyFn<K extends keyof MoneyMod> = MoneyMod[K] extends (c: never, ...a: infer A) => infer T ? (...a: A) => T : never;
 function mo<K extends keyof MoneyMod>(k: K): MoneyFn<K> {

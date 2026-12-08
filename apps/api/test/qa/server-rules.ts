@@ -1,0 +1,148 @@
+// V3-47: business rules the server enforces itself (audit 8 Dec: QA-2..QA-15, UI-A1, FA-2), with double submits sent
+// at the same time. Booted with approvals on (config-approvals.toml: ±5 %, no alternatives).
+import { payPo } from './pay';
+import { client, expectStatus, ok, section, type Env } from './harness';
+
+const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+export async function serverRulesSuite(env: Env) {
+  const c = client(env.base);
+  const T = {
+    dir: (await c.login('daniel')).accessToken, plan: (await c.login('kabonge')).accessToken, joel: (await c.login('joel')).accessToken,
+    asie: (await c.login('asie')).accessToken, yonas: (await c.login('yonas')).accessToken, tf: (await c.login('testfie')).accessToken,
+  };
+  const req = (m: string, p: string, token: string, body?: unknown, headers: Record<string, string> = {}) => c.req(m, p, { token, body, headers });
+  const ref = (await req('GET', '/ref', T.dir)).body;
+  const line = (truckNo: number, productId: string, qty: number, routeId = 'r-nbo-goma', deliveredToId = 'rc-asie') => ({ truckNo, productId, qty, price: 999, routeId, deliveredToId });
+  const newPo = async (title: string, lines: any[]) => {
+    const r = await req('POST', '/pos', T.plan, { entityId: 'e-btw', supplierId: 's-kbl', title, lines });
+    if (r.status !== 201) throw new Error(`PO ${title}: ${r.status} ${JSON.stringify(r.body)}`);
+    return r.body;
+  };
+  const approve = (id: string) => req('POST', `/pos/${id}/decision`, T.dir, { action: 'approved', signature: SIG });
+  const pendingOf = async (poId: string) => ((await req('GET', '/loadings?loadingPointId=s-kbl', T.joel)).body as any[]).filter((l) => l.status === 'Pending' && l.poId === poId);
+  const busyNow = async () => (await req('GET', '/trucks/busy', T.joel)).body as { truckId: string; why: string; place: string }[];
+  const freeTrucks = async () => { const b = new Set((await busyNow()).map((x) => x.truckId)); return (ref.trucks as any[]).filter((t) => !b.has(t.id) && t.active !== false && !t.minCases && !t.maxCases); };
+  const notes = async (title: string, userId: string) => (await env.sql`select body from notifications where title = ${title} and (for_user_id = ${userId} or ${'planner'} = any(for_roles)) order by at desc`).map((x) => x.body as string);
+
+  section('V3-47 · QA-15 a PO decided twice at the same time');
+  { const a = await newPo('QA double approve', [line(1, 'p-a300', 3000)]);
+    const rs = await Promise.all([approve(a.id), approve(a.id), approve(a.id)]);
+    ok(rs.filter((r) => r.status === 200).length === 1 && rs.filter((r) => r.status === 409).length === 2, 'three approvals at once: one 200, two 409', rs.map((r) => r.status));
+    const lds = (await env.sql`select count(*)::int n from loadings where po_id = ${a.id}`)[0].n;
+    ok(lds === 1, 'the truck has one loading (not one per click)', lds);
+    const b = await newPo('QA approve and reject', [line(1, 'p-a300', 3000)]);
+    const [x, y] = await Promise.all([approve(b.id), req('POST', `/pos/${b.id}/decision`, T.dir, { action: 'rejected', comment: 'QA' })]);
+    const st = (await env.sql`select status from pos where id = ${b.id}`)[0].status;
+    ok([x.status, y.status].sort().join() === '200,409' && (st === 'Issued') === (x.status === 200), 'approve and reject at once: one wins, the other is told', { approve: x.status, reject: y.status, st }); }
+
+  section('V3-47 · UI-A1 / FA-2 busy trucks across companies');
+  const busy = await busyNow();
+  const mine = ((await req('GET', '/shipments', T.joel)).body as any[]).flatMap((s) => s.legs).filter((l: any) => !['Acknowledged', 'Cancelled'].includes(l.status)).map((l: any) => l.truckId);
+  ok(busy.some((b) => b.why === 'trip' && !mine.includes(b.truckId)), 'a loader is told about trucks on a trip for another company', { busy: busy.length, mine: mine.length });
+  ok(busy.every((b) => !/SHP-|PO-/.test(b.place)) && busy.some((b) => b.why === 'queued'), 'only where the truck is, no refs of another company', busy.slice(0, 3));
+  expectStatus(await req('GET', '/trucks/busy', T.yonas), 200, 'any signed-in user may ask (empty when queues are not their work)');
+
+  section('V3-47 · QA-8 one truck queued three times at once');
+  { const [t] = await freeTrucks();
+    const rs = await Promise.all([1, 2, 3].map(() => req('POST', '/loading-points/s-kbl/waiting', T.joel, { truckId: t.id, driverId: 'd3', entityId: 'e-btw' })));
+    ok(rs.filter((r) => r.status === 201).length === 1 && rs.filter((r) => r.status === 409).length === 2, 'three adds at once: one 201, two 409', rs.map((r) => r.status));
+    const n = (await env.sql`select count(*)::int n from waiting_entries where truck_id = ${t.id} and status in ('Waiting', 'Assigned')`)[0].n;
+    ok(n === 1, 'one waiting row for the truck', n);
+    const tripTruck = busy.find((b) => b.why === 'trip')!;
+    const r = await req('POST', '/loading-points/s-kbl/waiting', T.joel, { truckId: tripTruck.truckId, driverId: 'd3', entityId: 'e-btw' });
+    ok(r.status === 409 && /on a trip/.test(r.body.title), 'FA-2 a truck on a trip cannot join: a clear message for the phone', r.body); }
+
+  section('V3-47 · QA-9 / QA-6 / QA-14 loading');
+  const po = await newPo('QA server rules load', [line(1, 'p-a300', 1500, 'r-nbo-kgl'), line(1, 'p-b500', 1500, 'r-nbo-kgl')]); // to Gisenyi, so it can be sent on
+  expectStatus(await approve(po.id), 200, 'approved');
+  await payPo(c, T.dir, 'e-btw', po.id);
+  const [ld] = await pendingOf(po.id);
+  const [free1, free2] = await freeTrucks();
+  const tripTruck = (await busyNow()).find((b) => b.why === 'trip')!;
+  let r = await req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: tripTruck.truckId, driverId: 'd3', loadedQty: {} });
+  ok(r.status === 409 && /is on a trip/.test(r.body.title), 'QA-9 a truck still on a trip cannot be loaded', r.body);
+  expectStatus(await req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: free1.id, driverId: 'no-such-driver', loadedQty: {} }), 422, 'QA-9 an unknown driver is refused');
+  r = await req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: free1.id, driverId: 'd3', loadedQty: {}, loadedAt: 'not-a-date' });
+  ok(r.status === 422 && /not a valid date/.test(r.body.title), 'QA-6 a bad loading time is refused (no 500)', r.body);
+  r = await req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: free1.id, driverId: 'd3', loadedQty: {}, loadedAt: '2030-01-01T00:00:00Z' });
+  ok(r.status === 422 && /future/.test(r.body.title), 'QA-6 a loading time in the future is refused', r.body);
+  // QA-14: an order made before a higher minimum (here: the minimum goes up after the order)
+  const money0 = (await env.sql`select value from settings where key = 'money'`)[0]?.value ?? {};
+  await env.sql`insert into settings (key, value) values ('money', ${env.sql.json({ ...money0, minTruckCases: 3500, maxTruckCases: 4000 })}) on conflict (key) do update set value = excluded.value`;
+  r = await req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: free1.id, driverId: 'd3', loadedQty: {} });
+  ok(r.status === 422 && r.body.code === 'part-load-reason' && /Pick why it loads less/.test(r.body.title), 'QA-14 below the truck minimum: the loader is asked why', r.body);
+  expectStatus(await req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: free1.id, driverId: 'd3', loadedQty: {}, partLoadReason: 'Because' }), 422, 'QA-14 a reason not on the list is refused');
+  r = await req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: free1.id, driverId: 'd3', loadedQty: {}, partLoadReason: 'Order is less than a full truck' });
+  ok(r.status === 201, 'QA-14 with a reason the truck loads below its minimum', r.body);
+  const sh = r.body;
+  ok((await notes('Part load', 'u-kabonge')).some((b) => b.includes('below its 3,500-case minimum: Order is less than a full truck')), 'QA-14 the planner of the pair is told', await notes('Part load', 'u-kabonge'));
+  expectStatus(await req('POST', '/pos', T.plan, { entityId: 'e-btw', supplierId: 's-kbl', title: 'QA small', lines: [line(1, 'p-a300', 3000)] }), 422, 'QA-14 the minimum still applies when the order is planned');
+  await env.sql`update settings set value = ${env.sql.json(money0)} where key = 'money'`;
+
+  section('V3-47 · QA-2..QA-6 receiving on the server');
+  const leg = sh.legs[0];
+  const ack = (lines: any[], extra: Record<string, unknown> = {}) => req('POST', `/legs/${leg.id}/acknowledgement`, T.asie, { receiverName: 'QA Uwase', lines, ...extra });
+  const full = leg.lines.map((l: any) => ({ productId: l.productId, received: l.loadedQty, damaged: 0 }));
+  await req('POST', `/legs/${leg.id}/dispatch`, T.joel, {});
+  r = await ack([{ ...full[0], received: full[0].received - 5, damaged: 2 }, full[1]]);
+  ok(r.status === 422 && /reason/.test(r.body.title), 'QA-2 a short line without a reason → 422', r.body);
+  r = await ack([full[0], full[0], full[1]]);
+  ok(r.status === 422 && /once/.test(r.body.title), 'QA-4 the same product twice → 422', r.body);
+  r = await ack([{ ...full[0], received: 5000, reason: 'Other', remarks: 'x' }, full[1]]);
+  ok(r.status === 422 && /More received than loaded/.test(r.body.title), 'QA-5 more received than loaded → 422', r.body);
+  r = await ack(full, { at: 'not-a-date' });
+  ok(r.status === 422, 'QA-6 a bad receipt date → 422 (was 500)', r.body);
+  r = await ack(full, { at: '2030-01-01T00:00:00Z' });
+  ok(r.status === 422 && /future/.test(r.body.title), 'QA-6 a receipt date in the future → 422', r.body);
+  const kgl0 = (await env.sql`select coalesce(sum(qty), 0)::int n from stock_moves where ref = ${sh.ref} and kind = 'received'`)[0].n;
+  r = await ack([full[0]]);
+  ok(r.status === 201 && r.body.hasDiscrepancy === true && r.body.lines.length === 2 && r.body.lines.some((l: any) => l.productId === full[1].productId && l.received === 0 && l.remarks === 'Not on the receipt'), 'QA-3 a product left off is short (0 received) and flagged', r.body);
+  const kgl1 = (await env.sql`select coalesce(sum(qty), 0)::int n from stock_moves where ref = ${sh.ref} and kind = 'received'`)[0].n;
+  ok(kgl1 - kgl0 === full[0].received, 'only the counted cases go into stock', [kgl0, kgl1]);
+  const disc = await notes('Delivery discrepancy', 'u-kabonge');
+  ok(disc.some((b) => b.includes(sh.ref) && /not counted \(1,500 cases\)/.test(b)), 'QA-3 the planner is told which product was not counted', disc.slice(0, 2));
+
+  section('V3-47 · QA-9 send-on and re-export with a busy truck; QA-10 re-export raises Low stock');
+  const tripNow = (await busyNow()).find((b) => b.why === 'trip')!;
+  r = await req('POST', `/shipments/${sh.id}/send-on`, T.tf, { routeId: 'r-kgl-juba', truckId: tripNow.truckId, driverId: 'd5', lines: [{ productId: full[0].productId, loadedQty: 10 }] });
+  ok(r.status === 409 && /on a trip/.test(r.body.title), 'QA-9 send-on with a truck still on a trip → 409', r.body);
+  { const st = (await req('GET', '/warehouse/stock?warehouseId=w-kgl', T.asie)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
+    const o = (await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: st.held }], note: 'QA all out' })).body;
+    r = await req('POST', `/reexports/${o.id}/load`, T.asie, { truckId: tripNow.truckId, driverId: 'd3' });
+    ok(r.status === 409 && /on a trip/.test(r.body.title), 'QA-9 a re-export on a truck still on a trip → 409', r.body);
+    const low0 = (await env.sql`select count(*)::int n from notifications where title = 'Low stock'`)[0].n;
+    r = await req('POST', `/reexports/${o.id}/load`, T.asie, { truckId: free2.id, driverId: 'd3' });
+    ok(r.status === 200, 'the re-export loads on a free truck', r.body);
+    const low1 = (await env.sql`select count(*)::int n from notifications where title = 'Low stock'`)[0].n;
+    ok(low1 > low0, 'QA-10 moving all the stock out raises Low stock, like a sale', [low0, low1]); }
+
+  section('V3-47 · QA-7 a trip cost paid three times at once');
+  { const trips = (await req('GET', '/finance/trips', T.dir)).body as any[];
+    const pick = trips.flatMap((x) => x.costs.map((k: any) => ({ sh: x.shipment, k, bal: k.amount - x.payments.filter((p: any) => p.costId === k.id).reduce((a: number, p: any) => a + p.amount, 0) }))).find((x) => x.bal > 10);
+    const rs = await Promise.all([1, 2, 3].map((i) => req('POST', '/finance/payments', T.dir, { shipmentId: pick.sh.id, costId: pick.k.id, amount: Math.round(pick.bal * 100) / 100, reference: `QA race ${i}`, confirmUnusual: true })));
+    ok(rs.filter((x) => x.status === 201).length === 1 && rs.filter((x) => x.status === 422).length === 2, 'three full payments at once: one 201, two refused', rs.map((x) => x.status));
+    const paid = (await env.sql`select coalesce(sum(amount), 0)::float n from trip_payments where cost_id = ${pick.k.id}`)[0].n;
+    ok(paid <= pick.k.amount + 0.01, 'never more than the cost', { paid, cost: pick.k.amount }); }
+
+  section('V3-47 · QA-11 / QA-12 / QA-13 sales');
+  const stockAt = async (token: string, wh: string) => ((await req('GET', `/warehouse/stock?warehouseId=${wh}`, token)).body as any[]).find((x) => x.entityId === 'e-btw' && x.held > 20);
+  const kgl = await stockAt(T.asie, 'w-kgl'), juba = await stockAt(T.yonas, 'w-juba');
+  const sale = (token: string, s: any, x: Record<string, unknown> = {}) => req('POST', '/sales', token, { warehouseId: s.warehouseId, entityId: 'e-btw', kind: 'Cash', customer: 'QA walk-in', lines: [{ productId: s.productId, qty: 1, price: 10 }], paid: 0, currency: 'USD', ...x });
+  r = await sale(T.dir, kgl, { currency: 'XYZ' });
+  ok(r.status === 422 && /No approved exchange rate for XYZ/.test(r.body.title), 'QA-11 a sale in an unknown currency → 422 with a clear message', r.body);
+  r = await sale(T.dir, kgl, { paid: 500 });
+  ok(r.status === 422 && /more than the sale total/.test(r.body.title), 'QA-12 paid above the total → 422', r.body);
+  expectStatus(await sale(T.dir, kgl, { at: 'not-a-date' }), 422, 'QA-6 a bad sale date → 422');
+  const name = `QA new client ${Date.now()}`;
+  const rs = await Promise.all([sale(T.dir, kgl, { customer: name }), sale(T.dir, kgl, { customer: name }), sale(T.dir, juba, { customer: name }), sale(T.dir, juba, { customer: name })]);
+  ok(rs.every((x) => x.status === 201), 'QA-13 four sales at once at two warehouses, one new client: all go', rs.map((x) => [x.status, x.body?.title]));
+  const refs = rs.map((x) => x.body?.ref);
+  ok(new Set(refs).size === 4, 'QA-13 four different sale numbers', refs);
+  ok(new Set(rs.map((x) => x.body?.clientId)).size === 1, 'QA-13 one client, not two', rs.map((x) => x.body?.clientId));
+  // QA-11: a row in a currency with no rate (written before this check) does not take the money screens down
+  await env.sql`update sales set currency = 'XYZ' where ref = ${refs[0]}`;
+  for (const p of ['/analytics/summary', '/clients', '/reports/dashboard', '/reports/sales']) expectStatus(await req('GET', p, T.dir), 200, `QA-11 ${p} still opens with one bad row`);
+  await env.sql`update sales set currency = 'USD' where ref = ${refs[0]}`;
+  void ref;
+}

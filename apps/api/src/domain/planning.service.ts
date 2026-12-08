@@ -2,7 +2,7 @@ import { confirmationError, expectedDates, expectedFor, hasSteps, poSteps } from
 import type { PoConfirmation, PoConfirmationInput, PoStepsView } from '@btw/api/types';
 import { expectedDays, loadState, truckSettings } from './po-steps';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
 import { applyPlanLinks, approvalText, diffPoLines, fullAccess, hasFeature, lineChangeText, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef, truckCasesError, notLoaded } from '@btw/api/rules';
 import type { Loading, PeriodPlan, Plan, PlanLine, PoActions, PoDetail, PoInput, PoUpdateInput, PoVersion, PurchaseOrder } from '@btw/api/types';
@@ -155,6 +155,7 @@ export class PlanningService implements OnModuleInit {
     { const ts = await truckSettings(); const e = truckCasesError(raw, ts.maxTruckCases, [], ts.minTruckCases); if (e) fail(e, 422); } // V3-46 (TF-1): full trucks
     const awaiting = appConfig.approvals.purchaseOrders;
     const result = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('po-ref'))`); // V3-47 (QA-13): one new PO number at a time
       const refs = (await tx.select({ ref: t.plans.ref }).from(t.plans)).map((r) => r.ref);
       const ref = nextRef(refs, e.poPrefix, Number(date.slice(0, 4)));
       const k = await this.planLinks(entityId, tx);
@@ -200,6 +201,9 @@ export class PlanningService implements OnModuleInit {
   }
   /** Awaiting approval → Issued: the PO, its loadings and the "New trucks to load" notification (director or automatic). */
   private async approveTx(tx: Tx, po: PurchaseOrder, byUserId: string, signature: string | undefined, approval: 'director' | 'issued', comment?: string, byName = 'system') {
+    // V3-47 (QA-15): lock the order and check again, so a second click (or approve and reject at once) does nothing
+    const [now] = await tx.select({ status: t.pos.status }).from(t.pos).where(eq(t.pos.id, po.id)).for('update');
+    if (now?.status !== 'Awaiting approval') fail('This purchase order was already decided', 409, 'state');
     const [planRow] = await tx.select().from(t.plans).where(eq(t.plans.id, po.planId));
     const plan = map.plan(planRow);
     const at = iso();
@@ -286,6 +290,7 @@ export class PlanningService implements OnModuleInit {
     return db.transaction(async (tx) => {
       const [r] = await tx.select().from(t.pos).where(eq(t.pos.id, cur0.id)).for('update');
       const cur = map.po(r);
+      if (rejected && cur.status !== 'Awaiting approval') fail('This purchase order was already decided', 409, 'state'); // V3-47 (QA-15)
       const baseId = cur.revisionOf ?? cur.id;
       const ids = (await tx.select({ id: t.pos.id, planId: t.pos.planId }).from(t.pos).where(or(eq(t.pos.id, baseId), eq(t.pos.revisionOf, baseId))));
       const lds = (await tx.select().from(t.loadings).where(inArray(t.loadings.poId, ids.map((x) => x.id)))).map(map.loading);

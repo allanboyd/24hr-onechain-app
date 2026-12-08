@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, ne } from 'drizzle-orm';
-import { db, schema as t } from '../db/client';
+import { db, schema as t, type Tx } from '../db/client';
 import { costKindOf, costSheetError, paidDay, payInfoError, sheetAmount } from '@btw/api/money';
 import type { CostSheetInput, Currency, TripCost, TripPayInfo } from '@btw/api/types';
 import { canRecordPayment, seesShipment } from '@btw/api/access';
@@ -139,19 +139,26 @@ export class FinanceService {
     const s = await this.shipmentScope(p, input.shipmentId);
     const [cost] = await db.select().from(t.tripCosts).where(eq(t.tripCosts.id, input.costId ?? ''));
     if (!cost || cost.shipmentId !== input.shipmentId || cost.entityId !== s.entityId) fail('Pick a cost line of this trip');
-    const paidSoFar = (await db.select().from(t.tripPayments).where(eq(t.tripPayments.costId, cost!.id))).reduce((a, x) => a + x.amount, 0);
-    if (input.amount > cost!.amount - paidSoFar + 0.005) fail(`That is more than the balance of ${cost!.currency} ${(cost!.amount - paidSoFar).toFixed(2)} on this cost`);
+    const overBalance = async (q: typeof db | Tx, amt: number) => {
+      const paidSoFar = (await q.select().from(t.tripPayments).where(eq(t.tripPayments.costId, cost!.id))).reduce((a, x) => a + x.amount, 0);
+      if (input.amount > amt - paidSoFar + 0.005) fail(`That is more than the balance of ${cost!.currency} ${(amt - paidSoFar).toFixed(2)} on this cost`);
+    };
+    await overBalance(db, cost!.amount);
     const check = await saneAmount(db, 'payment', input.amount, cost!.currency, Date.now(), input.confirmUnusual);
     // paid in the cost's currency at the cost's rate; the approval threshold is in USD
     const fxRate = cost!.fxRate || 1, amountUsd = Math.round((input.amount / fxRate) * 100) / 100;
     const threshold = (await this.ref.get()).bundle.settings.paymentApprovalThreshold;
     const status = amountUsd > threshold ? 'Pending approval' : 'Paid';
     const row = { id: uid('pay'), entityId: s.entityId, fxRate, amountUsd, shipmentId: input.shipmentId, costId: input.costId, amount: input.amount, at: iso(), reference: input.reference.trim(), status, approvedById: null, receiptFileId: input.receiptFileId ?? null, kind: info.kind ?? null, method: info.method ?? null, paidOn: info.paidOn ?? null, clearedOn: info.clearedOn ?? null };
-    auditNote({ recordType: 'payment', recordId: row.id, entityId: s.entityId, summary: `${s.ref}: paid ${cost!.currency} ${input.amount} · ${row.reference}${unusualNote(check)}` });
     await db.transaction(async (tx) => {
+      // V3-47 (QA-7): the balance is read under a lock on the cost line, so two submits at once cannot both pay it
+      const [locked] = await tx.select().from(t.tripCosts).where(eq(t.tripCosts.id, cost!.id)).for('update');
+      if (!locked) fail('Pick a cost line of this trip');
+      await overBalance(tx, locked!.amount);
       await tx.insert(t.tripPayments).values(row);
       if (status === 'Pending approval') await this.notify.notify(tx, 'Payment needs approval', `${cost!.currency} ${input.amount} · ${input.reference} · ${s.ref}`, '#/trucks?tab=costs&by=trips', ['director'], { email: true, entityId: s.entityId });
     });
+    auditNote({ recordType: 'payment', recordId: row.id, entityId: s.entityId, summary: `${s.ref}: paid ${cost!.currency} ${input.amount} · ${row.reference}${unusualNote(check)}` });
     return map.payment(row as typeof t.tripPayments.$inferSelect);
   }
   /** V3-22: the day the bank cleared a payment (null takes it back). Does not change what is paid or owed. */
@@ -172,7 +179,9 @@ export class FinanceService {
     if (!x) return notFound('Payment');
     assertEntity(p, x.entityId);
     if (x.status !== 'Pending approval') fail('This payment is not waiting for approval', 409, 'state');
-    await db.update(t.tripPayments).set({ status: 'Paid', approvedById: p.id }).where(eq(t.tripPayments.id, paymentId));
+    // V3-47: a second click at the same time finds it already approved
+    const done = await db.update(t.tripPayments).set({ status: 'Paid', approvedById: p.id }).where(and(eq(t.tripPayments.id, paymentId), eq(t.tripPayments.status, 'Pending approval'))).returning({ id: t.tripPayments.id });
+    if (!done.length) fail('This payment is not waiting for approval', 409, 'state');
     return map.payment({ ...x, status: 'Paid', approvedById: p.id });
   }
 }

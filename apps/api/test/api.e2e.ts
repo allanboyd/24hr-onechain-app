@@ -102,12 +102,12 @@ async function main() {
     await api.auth.signIn({ username: 'asie', password: 'demo1234' });
     const mid = (await api.inventory.stock()).find((r) => r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!;
     ok(mid.received === before.received, 'no stock posted before acknowledgement (AK-05)');
-    await api.shipments.acknowledge(leg.id, { receiverName: 'Test', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4 }] });
+    await api.shipments.acknowledge(leg.id, { receiverName: 'Test', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4, reason: 'Breakage in transit', remarks: '10 short, 4 broken' }] });
     const after = (await api.inventory.stock()).find((r) => r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!;
     ok(after.received - before.received === 1770 && after.damaged - before.damaged === 4, 'stock posted on ack: +1770 received, 4 damaged');
     s2 = (await api.shipments.get(sh.id))!;
     ok(s2.status === 'Acknowledged', 'shipment status derived = Acknowledged');
-    await rejects(api.shipments.acknowledge(leg.id, { receiverName: 'Again', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4 }] }), /Already acknowledged/, 'second acknowledgement rejected (409)');
+    await rejects(api.shipments.acknowledge(leg.id, { receiverName: 'Again', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4, reason: 'Breakage in transit', remarks: '10 short, 4 broken' }] }), /Already acknowledged/, 'second acknowledgement rejected (409)');
     // doc 08 §2: onward move = a new shipment from the warehouse (stock out now, in on acknowledgement)
     const kgl0 = (await api.inventory.stock()).find((r) => r.entityId === sh.entityId && r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!.closing;
     const on = await api.shipments.sendOn(sh.id, { routeId: 'r-kgl-goma', truckId: 't8', driverId: 'd5', lines: [{ productId: 'p-e330', loadedQty: 100 }] });

@@ -6,6 +6,7 @@
   // Tap → hand-over sheet → slide "Hand over to driver" → loading confirmed, shipment created, driver's trip appears.
   import { field, lookup, pos, ref, settings, type GiverWork, type LoadingAlternative, type MoneySettings, type User } from '@btw/api';
   import { defaultConfig, loadingCheck, truckLimits, truckRangeText } from '@btw/api/rules';
+  import { PART_LOAD_REASONS } from '@btw/api/checks';
   import { outbox } from '@btw/api/outbox';
   import { ago, say } from '@btw/ui';
   import { cases } from '../lib';
@@ -65,10 +66,11 @@
   let alts = $state<LoadingAlternative[]>([]);
   let photos = $state<string[]>([]);
   let error = $state(''); let busy = $state(false);
+  let partReason = $state(''); // V3-47 (QA-14): why the truck loads below its minimum
   function openHandover() {
     if (!order) return;
     truckId = next?.truckId ?? ''; driverId = next?.driverId ?? ''; choosing = false;
-    qty = Object.fromEntries(order.lines.map((l) => [l.planLineId, l.orderedQty])); alts = []; photos = []; error = '';
+    qty = Object.fromEntries(order.lines.map((l) => [l.planLineId, l.orderedQty])); alts = []; photos = []; error = ''; partReason = '';
     handover = true;
   }
   const truck = $derived(lookup.truck(truckId));
@@ -76,7 +78,7 @@
   let money = $state<Partial<MoneySettings>>({});
   $effect(() => { settings.money().then((x) => (money = x)).catch(() => {}); });
   const lim = $derived(truckLimits(truck, money));
-  const check = $derived(order ? loadingCheck(order.lines, qty, alts, truck?.capacityCases ?? 0, cfg, { supplierId: order.loadingPointId, products: ref().products, maxCases: lim.max, minCases: lim.min }) : null);
+  const check = $derived(order ? loadingCheck(order.lines, qty, alts, truck?.capacityCases ?? 0, cfg, { supplierId: order.loadingPointId, products: ref().products, maxCases: lim.max, minCases: lim.min, partLoadReason: partReason || undefined }) : null);
   const meterMax = $derived(check ? Math.max(check.max, check.loaded, check.capacity || 0, check.truckMin, 1) : 1);
   const pctOf = (n: number) => `${Math.min(100, (n / meterMax) * 100)}%`;
   const name = (pid: string) => { const p = lookup.product(pid); return p ? `${p.brand} ${p.pack}` : pid; };
@@ -88,7 +90,7 @@
     busy = true;
     try {
       const alternatives = $state.snapshot(alts).filter((a) => a.qty > 0);
-      const r = await outbox.send('loading.confirm', { id: order.id, input: { truckId, driverId, loadedQty: $state.snapshot(qty), documents: $state.snapshot(photos), ...(alternatives.length ? { alternatives } : {}) } });
+      const r = await outbox.send('loading.confirm', { id: order.id, input: { truckId, driverId, loadedQty: $state.snapshot(qty), documents: $state.snapshot(photos), ...(alternatives.length ? { alternatives } : {}), ...(check.underMin && partReason ? { partLoadReason: partReason } : {}) } });
       handover = false; haptic('success');
       say(r.queued ? 'Saved on the phone — sends when there is signal' : `${lookup.truck(truckId)?.reg} handed over — the driver's trip has started`);
     } catch (e) { error = (e as Error).message; }
@@ -231,6 +233,9 @@
 
     <p class="note">Agreed price is recorded later by the truck follow-up officer.</p>
 
+    {#if check.underMin && (check.needsReason || check.partLoadReason)}
+      <label class="field"><span>Why does it load less?</span><select class="select" bind:value={partReason} aria-invalid={!partReason}><option value="">Pick the reason</option>{#each PART_LOAD_REASONS as x}<option value={x}>{x}</option>{/each}</select><span class="caption">Below the truck minimum. The planner is told.</span></label>
+    {/if}
     {#if check.error}<p class="error-box" role="alert">{check.error}</p>{:else if error}<p class="error-box" role="alert">{error}</p>{/if}
     {#if check.deviates && !check.error}<p class="note">Loaded differs from the PO — this will create <strong>{order.nextRevisionRef ?? 'a PO revision'}</strong> and tell the planner.</p>{/if}
     <SlideToConfirm label={busy ? 'Sending…' : 'Hand over to driver'} disabled={busy || !!check.error || !truckId} onconfirm={go} />

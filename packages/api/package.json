@@ -8,6 +8,7 @@
     "./outbox": "./src/outbox.ts",
     "./types": "./src/types.ts",
     "./rules": "./src/rules.ts",
+    "./checks": "./src/checks.ts",
     "./amounts": "./src/amounts.ts",
     "./access": "./src/access.ts",
     "./static-data": "./src/static-data.ts",

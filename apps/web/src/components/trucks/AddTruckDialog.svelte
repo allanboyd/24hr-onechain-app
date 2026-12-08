@@ -5,6 +5,7 @@
   // Picking a truck fills its usual driver; the driver can be changed with the same search. Lazy chunk (Queues).
   import { loading, lookup, queue as q, ref, settings, type Driver, type MoneySettings, type Shipment, type Truck, type WaitingEntry } from '@btw/api';
   import { busyTrucks, queueAddError, TRUCK_CASES, truckLimits } from '@btw/api/rules';
+  import type { BusyTruck } from '@btw/api/checks';
   import { Badge, fmtNum, say } from '@btw/ui';
   import { untrack } from 'svelte';
   import SearchList, { searchMatch } from '../page/SearchList.svelte';
@@ -24,18 +25,22 @@
 
   // ---- who is busy, and where ----
   const legs = $derived(ships.flatMap((sh) => sh.legs.map((l) => ({ ...l, sh }))));
-  const busy = $derived(busyTrucks(waiting, legs));
+  // V3-47 (UI-A1): trucks busy in another company count too (the API lists them, with only where they are)
+  let elsewhere = $state<BusyTruck[]>([]);
+  $effect(() => { loading.busyTrucks().then((x) => (elsewhere = x)).catch(() => {}); });
+  const busy = $derived.by(() => { const b = busyTrucks(waiting, legs); for (const x of elsewhere) if (!b.has(x.truckId)) b.set(x.truckId, x.why); return b; });
   const place = (cpId: string) => lookup.checkpoint(cpId)?.name?.split(' (')[0] ?? '';
   function why(t: Truck): string {
     const b = busy.get(t.id);
     if (b === 'queued') {
       const w = waiting.find((x) => x.truckId === t.id && (x.status === 'Waiting' || x.status === 'Assigned'));
       const s = w ? lookup.supplier(w.loadingPointId) : null;
-      return w?.loadingPointId === lp ? `#${w.position} in this queue` : `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' ');
+      if (!w) return elsewhere.find((x) => x.truckId === t.id)?.place ?? '';
+      return w.loadingPointId === lp ? `#${w.position} in this queue` : `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' ');
     }
     if (b === 'trip') {
       const l = legs.find((x) => x.truckId === t.id && x.status !== 'Acknowledged' && x.status !== 'Cancelled');
-      return l ? `${l.sh.ref} to ${place(l.toId)}` : '';
+      return l ? `${l.sh.ref} to ${place(l.toId)}` : elsewhere.find((x) => x.truckId === t.id)?.place ?? '';
     }
     return '';
   }
@@ -84,6 +89,7 @@
       if (mode === 'known') {
         if (!truck) { error = 'Pick a truck'; return; }
         const w = queueAddError(truck, waiting, legs); if (w) { error = w; return; }
+        { const b = elsewhere.find((x) => x.truckId === truck.id); if (b) { error = `${truck.reg} is busy, ${b.place}`; return; } }
         if (!driverId) { error = 'Pick the driver'; return; }
         await loading.addWaiting(lp, truck.id, driverId, scopeEntity());
         say(`${truck.reg} added to the end of the waiting list`);
