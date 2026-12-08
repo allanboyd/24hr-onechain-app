@@ -2,6 +2,7 @@
   // docs/14 B-03 on the phone (Asie): raise a goods transfer from one of their warehouses to any other, then load it — a truck from the
   // list or a market truck — no prices. Loading creates the shipment; the home card then shows "Load & hand over" for the
   // driver to leave. Lazy chunk opened from the receiver home.
+  import { NO_SIGNAL, failText, offline } from '../offline';
   import { lookup, ref, reexports, warehouse, type ReexportOrder, type User, type WarehouseStockRow } from '@btw/api';
   import { say } from '@btw/ui';
   import { canRaiseReexport } from '@btw/api/money';
@@ -34,9 +35,10 @@
   async function raise() {
     if (!pick || !from) return;
     if (!toId || toId === from.id) { error = 'Pick the warehouse the goods go to.'; return; }
+    if (offline()) { error = NO_SIGNAL; return; }
     busy = true; error = '';
     try { const o = await reexports.create({ fromWarehouseId: from.id, toWarehouseId: toId, entityId: pick.entityId, lines: [{ productId: pick.productId, qty }], note: note || undefined }); haptic('success'); say(`${o.ref} raised`); mode = 'list'; pick = null; load(); }
-    catch (x) { error = (x as Error).message; } finally { busy = false; }
+    catch (x) { error = failText(x); } finally { busy = false; }
   }
   // load
   let order = $state<ReexportOrder | null>(null);
@@ -49,11 +51,12 @@
   $effect(() => { if (truckId) driverId = lookup.truck(truckId)?.defaultDriverId ?? driverId; });
   async function doLoad() {
     if (!order) return;
+    if (offline()) { error = NO_SIGNAL; return; }
     busy = true; error = '';
     try {
       const o = await reexports.load(order.id, market ? { market: { reg, company, driverName, driverPhone }, loadedQty: loaded } : { truckId, driverId, loadedQty: loaded });
       haptic('success'); say(`${o.ref} loaded. Slide "Load & hand over" when the truck leaves`); onclose();
-    } catch (x) { error = (x as Error).message; } finally { busy = false; }
+    } catch (x) { error = failText(x); } finally { busy = false; }
   }
 </script>
 
