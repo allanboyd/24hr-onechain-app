@@ -47,10 +47,12 @@ case "$1" in
   images) ls -t "$S/tag" | sed 's/.*://';;
   inspect) id=$(cat "$S/running")
     case "$3" in
+      *Mounts*) [ -e "$S/no-files-volume" ] || echo btw_files;; *Config.Image*) echo postgis/postgis:17-3.5;;
       *RestartCount*Health*) if [ -e "$S/nostart-$(label "$id")" ]; then echo "1 starting"; else echo "0 healthy"; fi;;
       *btw.commit*) label "$id";; *Restarting*) echo "true false";; *Health*) echo healthy;; *StartedAt*) echo 2026-11-26T20:12:16.444580967Z;;
       *RestartCount*) echo 0;; *Image*) echo "$id";;
     esac;;
+  run) [ -e "$S/tar-fails" ] && exit 1; tar -C "$S/files" -czf - .;;
   build) [ -e "$S/build-fails" ] && { echo "ERROR: build exploded"; exit 1; }
     for a in "$@"; do case "$p" in -t) t=$a;; --label) l=\${a#btw.commit=};; esac; p=$a; done; dir=$a
     [ -e "$dir/.env" ] && echo leaked >"$S/env-leaked"
@@ -74,7 +76,8 @@ echo "$* in $(pwd) at $(git rev-parse HEAD)" >>"$FAKE/pnpm.calls"; [ -e "$FAKE/f
 export async function fake() {
   const dir = mkdtempSync(path.join(tmpdir(), 'btw-live-test-'));
   const p = (...a) => path.join(dir, ...a);
-  for (const d of ['bin', 'home', 'docker/tag', 'docker/label', 'docker/migs', 'backups']) mkdirSync(p(d), { recursive: true });
+  for (const d of ['bin', 'home', 'docker/tag', 'docker/label', 'docker/migs', 'docker/files/photos', 'backups']) mkdirSync(p(d), { recursive: true });
+  writeFileSync(p('docker/files/photos/a.jpg'), 'photo'); writeFileSync(p('docker/files/papers.pdf'), 'pdf');
   for (const [n, s] of Object.entries({ ssh: SSH, docker: DOCKER, curl: CURL, pnpm: PNPM })) { writeFileSync(p('bin', n), s); chmodSync(p('bin', n), 0o755); }
   const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', p('origin.git')]);

@@ -351,6 +351,7 @@ export class LogisticsService implements InboundHandler {
     return db.transaction(async (tx) => {
       const { sh, leg } = await this.shipmentForLeg(tx, p, legId);
       if (kind !== 'arrived' && kind !== 'departed') fail('kind must be "arrived" or "departed"', 400, 'bad-request');
+      if (!Number.isFinite(at)) fail('at must be a date and time', 400, 'bad-request'); // CR-2
       // dispatch (leaving the first checkpoint) is also the loader's / re-export planner's; every other check-in is follow-up's or the driver's
       const dispatching = kind === 'departed' && leg.passes[0]?.checkpointId === checkpointId && ['Planned', 'Loaded'].includes(leg.status);
       if (p && !(dispatching ? canDispatch(p, leg, await this.tripCtx(p)) : canUpdateTrip(p, leg))) forbidden(has(p, 'driver') ? 'Not your trip' : 'Your role can view trips but not change them');
@@ -599,6 +600,7 @@ export class LogisticsService implements InboundHandler {
     if (!has(p, 'admin', ...TRIP_ROLES, 'driver')) forbidden('Your role can view trips but not change them');
     if (items.length > 500) fail('At most 500 positions per request', 400, 'bad-request');
     for (const it of items) if (!it || !Number.isFinite(it.lat) || !Number.isFinite(it.lng) || Math.abs(it.lat) > 90 || Math.abs(it.lng) > 180) fail('Each position needs a valid lat (−90…90) and lng (−180…180)', 400, 'bad-request');
+    for (const it of items) if (it.at !== undefined && !Number.isFinite(Date.parse(it.at))) fail('Each position time (at) must be a date and time', 400, 'bad-request'); // CR-2
     const events: { legId: string; checkpointId: string; kind: 'arrived' | 'departed' }[] = [];
     for (const it of items) {
       const legId = it.legId ?? (await this.activeLegForTruck(it.truckId ?? ''))?.id;

@@ -7,8 +7,37 @@ import { appConfig } from '../config/app-config';
 import type { Checkpoint, ProviderKind, RouteStop } from '@btw/api/types';
 import { defaultThresholds, type Thresholds } from '@btw/api/rules';
 import { toEntity } from './companies';
+import { seesPrices } from '@btw/api/access';
+import type { Principal } from '../auth/principal';
 
 type RefBundle = Awaited<ReturnType<RefService['loadBundle']>>;
+
+/** SEC-2: people who only drive, load or receive (no office role) do not get the office staff directory. */
+const FIELD_ONLY = ['driver', 'loader', 'receiver'];
+export const fieldOnly = (p: Pick<Principal, 'roles'>) => p.roles.length > 0 && p.roles.every((r) => FIELD_ONLY.includes(r));
+const driverOnly = (p: Pick<Principal, 'roles'>) => p.roles.length > 0 && p.roles.every((r) => r === 'driver');
+
+/** The bundle this caller may read, and its ETag. Without prices for roles that do not see them (docs/12 A-04). SEC-2:
+ *  field-only roles get office staff as id and name only (no phone, roles or scopes; driver logins keep their phone, which
+ *  is also on the driver record). Loaders and receivers keep driver phones and licences: they check trucks in at the gate
+ *  and warehouse managers keep the driver papers. Drivers get other drivers without phone or licence (their own record
+ *  stays whole: the phone app finds the driver by phone) and providers without contact details. */
+export function bundleFor(p: Pick<Principal, 'roles' | 'driverId'>, bundle: RefBundle, etag: string) {
+  const money = seesPrices(p), field = fieldOnly(p), drv = driverOnly(p);
+  let b: RefBundle = money ? bundle : { ...bundle, priceList: [] };
+  if (field) b = {
+    ...b,
+    users: b.users.map((u) => (u.roles.includes('driver') && !drv
+      ? { id: u.id, name: u.name, phone: u.phone, roles: ['driver'], entityIds: [], loadingPointIds: [], warehouseIds: [] }
+      : { id: u.id, name: u.name, phone: '', roles: [], entityIds: [], loadingPointIds: [], warehouseIds: [] })),
+    ...(drv ? {
+      drivers: b.drivers.map((d) => (d.id === p.driverId ? d : { ...d, phone: '', licence: '', localPhone: null, phoneNote: null })),
+      providers: b.providers.map((x) => ({ ...x, phone: '', email: '', contactName: '', notes: '' })),
+    } : {}),
+  };
+  const tag = (money ? '' : '-np') + (drv ? `-d${(p.driverId ?? '').replace(/[^\w-]/g, '')}` : field ? '-f' : '');
+  return { bundle: b, etag: tag ? etag.replace(/"$/, `${tag}"`) : etag };
+}
 
 /** Master data cache (small, read on almost every request). Invalidate after any master-data write. */
 @Injectable()

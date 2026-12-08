@@ -20,7 +20,9 @@ const KEY = 'btw-mock-v8'; // v8: routes between every two warehouses (V3-21); v
 const ls = () => (globalThis as { localStorage?: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } }).localStorage;
 const H = 36e5;
 const iso = (t: number) => new Date(t).toISOString();
-let seq = Date.now() % 100000;
+// QA-1: the counter starts at the clock in ms, so new ids have 8 base-36 characters (e.g. sale-mjk2x0a1). They never equal
+// a seeded id (sale-1 … sale-5886, p-e330, …) and they keep growing across page loads.
+let seq = Date.now();
 export const uid = (p: string) => `${p}-${(++seq).toString(36)}`;
 
 export interface DB {

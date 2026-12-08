@@ -20,7 +20,7 @@ import { PlanningService } from '../domain/planning.service';
 import { PlatformService } from '../domain/platform.service';
 import { DriverPapersService } from '../domain/driver-papers.service';
 import type { DriverPaperInput } from '@btw/api/types';
-import { RefService } from '../domain/ref.service';
+import { bundleFor, RefService } from '../domain/ref.service';
 import { StockService } from '../domain/stock.service';
 import { SyncService, type SyncItem } from '../domain/sync.service';
 import { ReportsService } from '../domain/reports.service';
@@ -32,7 +32,6 @@ import { expectedDays } from '../domain/po-steps';
 import type { ExpectedDays, PoConfirmationInput } from '@btw/api/types';
 import type { ClientInput, ClientPaymentInput, MoneySettings, NotifyPrefs } from '@btw/api/types';
 import { auditNote } from '../common/audit-context';
-import { seesPrices } from '@btw/api/access';
 import { eq } from 'drizzle-orm';
 
 type Idem = string | undefined;
@@ -41,7 +40,7 @@ const sendPdf = (res: FastifyReply, name: string, pdf: Buffer) => res.header('Co
 @Controller('auth')
 export class AuthController {
   constructor(private auth: AuthService, private platform: PlatformService) {}
-  @Public() @Post('login') @HttpCode(200) login(@Body() b: LoginInput) { return this.auth.login(b ?? {}); }
+  @Public() @Post('login') @HttpCode(200) login(@Body() b: LoginInput, @Req() req: FastifyRequest) { return this.auth.login(b ?? {}, req.ip); } // SEC-3: limits per address
   /** Demo sign-in pickers (not in production). */
   @Public() @Get('demo-users') demoUsers() {
     if (process.env.NODE_ENV === 'production') fail('Not available', 404, 'not-found');
@@ -157,14 +156,13 @@ export class RefController {
   /** docs/12 A-04: loaders, receivers and drivers get the bundle without the price list (own ETag). */
   @Get('ref') async bundle(@Me() p: Principal, @Headers('if-none-match') inm: string | undefined, @Res() res: FastifyReply) {
     const { bundle, etag: e0 } = await this.ref.get();
-    const money = seesPrices(p);
-    const etag = money ? e0 : e0.replace(/"$/, '-np"');
+    const { bundle: b, etag } = bundleFor(p, bundle, e0); // SEC-2: prices and staff contacts by role
     if (inm === etag) return res.status(304).send();
-    return res.header('ETag', etag).header('Cache-Control', 'private, max-age=0, must-revalidate').send(money ? bundle : { ...bundle, priceList: [] });
+    return res.header('ETag', etag).header('Cache-Control', 'private, max-age=0, must-revalidate').send(b);
   }
   @Get('masterdata/:kind') async kind(@Me() p: Principal, @Param('kind') kind: string) {
-    const b0 = (await this.ref.get()).bundle;
-    const b = (seesPrices(p) ? b0 : { ...b0, priceList: [] }) as unknown as Record<string, unknown>;
+    const { bundle, etag } = await this.ref.get();
+    const b = bundleFor(p, bundle, etag).bundle as unknown as Record<string, unknown>;
     const key = kind.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     return b[key] ?? fail(`Unknown master data kind ${kind}`, 404, 'not-found');
   }

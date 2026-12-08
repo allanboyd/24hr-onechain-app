@@ -13,28 +13,20 @@ import type { Principal } from './principal';
 import { accessOf } from './entity-scope';
 import { config } from '../config/config';
 import { isTestDevice, TEST_DEVICE, testKeyOk, testLoginState } from './test-login';
+import { LoginLimits } from './login-limits';
 
 const ACCESS_TTL_S = 15 * 60;
 const REFRESH_TTL_MS = 30 * 864e5;
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 
-// Brute-force guard (a 4-digit PIN has 10,000 combinations): 5 failures within 15 min lock that account for 15 min.
-// In-memory per API process — move to Postgres/Redis when running more than one instance.
-const MAX_FAILS = 5, WINDOW_MS = 15 * 60_000, LOCK_MS = 15 * 60_000;
-const attempts = new Map<string, { fails: number[]; lockedUntil: number }>();
-function assertNotLocked(key: string) {
-  const a = attempts.get(key);
-  if (a && a.lockedUntil > Date.now()) fail(`Too many wrong attempts. Try again in ${Math.ceil((a.lockedUntil - Date.now()) / 60_000)} min or ask an administrator to reset your PIN.`, 429, 'too-many-attempts');
+// Brute-force guard (SEC-3): per address, per account and address, and a short pause per account (login-limits.ts).
+const limits = new LoginLimits({ perMinute: config.LOGIN_IP_PER_MIN, ipFails: config.LOGIN_IP_FAILS, exempt: config.LOGIN_IP_EXEMPT.split(',').map((x) => x.trim()).filter(Boolean) });
+function assertNotLocked(key: string, ip: string) {
+  const why = limits.check(key, ip);
+  if (why) fail(why.message, 429, 'too-many-attempts', { retryAfter: why.retryAfter });
 }
-function recordFailure(key: string) {
-  const now = Date.now();
-  const a = attempts.get(key) ?? { fails: [], lockedUntil: 0 };
-  a.fails = a.fails.filter((t) => now - t < WINDOW_MS).concat(now);
-  if (a.fails.length >= MAX_FAILS) { a.lockedUntil = now + LOCK_MS; a.fails = []; }
-  attempts.set(key, a);
-}
-/** Test hook and admin PIN reset: clear a lockout. */
-export const clearLoginLock = (key: string) => attempts.delete(key);
+/** Admin PIN reset: clear every lock on that account. */
+export const clearLoginLock = (key: string) => limits.clear(key);
 
 export type LoginInput = { username?: string; password?: string; phone?: string; pin?: string; deviceId?: string; platform?: string; appVersion?: string };
 
@@ -46,7 +38,7 @@ export class AuthService {
     return { id: u.id, name: u.name, phone: u.phone, roles: u.roles, entityIds: u.entityIds, loadingPointIds: u.loadingPointIds, warehouseIds: u.warehouseIds, pairs: u.pairs ?? [], routeIds: u.routeIds ?? [], username: u.username, driverId: u.driverId, features: featuresFor(u.roles as Role[]), ...(await accessOf(u)) };
   }
 
-  async login(input: LoginInput) {
+  async login(input: LoginInput, ip = '') {
     let u: typeof t.users.$inferSelect | undefined;
     if (typeof input !== 'object' || Array.isArray(input)) fail('Send {username, password} or {phone, pin}', 400, 'bad-request');
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
@@ -55,16 +47,16 @@ export class AuthService {
       const who = (phone ?? username ?? '').trim().toLowerCase();
       [u] = await db.select().from(t.users).where(or(eq(t.users.phone, normalizePhone(who)), eq(t.users.username, who), eq(t.users.id, who)));
       const key = `u:${u?.id ?? normalizePhone(who)}`;
-      assertNotLocked(key);
-      if (!u?.pinHash || !(await bcrypt.compare(pin, u.pinHash))) { recordFailure(key); fail('Wrong phone number or PIN', 401, 'unauthorized'); }
-      attempts.delete(key);
+      assertNotLocked(key, ip);
+      if (!u?.pinHash || !(await bcrypt.compare(pin, u.pinHash))) { limits.failed(key, ip); fail('Wrong phone number or PIN', 401, 'unauthorized'); }
+      limits.succeeded(key, ip);
     } else if (username && password) {
       const name = username.trim().toLowerCase();
       [u] = await db.select().from(t.users).where(or(eq(t.users.username, name), eq(t.users.id, name), eq(t.users.phone, normalizePhone(name))));
       const key = `u:${u?.id ?? name}`;
-      assertNotLocked(key);
-      if (!u?.passwordHash || !(await bcrypt.compare(password, u.passwordHash))) { recordFailure(key); fail('Wrong username or password', 401, 'unauthorized'); }
-      attempts.delete(key);
+      assertNotLocked(key, ip);
+      if (!u?.passwordHash || !(await bcrypt.compare(password, u.passwordHash))) { limits.failed(key, ip); fail('Wrong username or password', 401, 'unauthorized'); }
+      limits.succeeded(key, ip);
     } else fail('Send {username, password} or {phone, pin}', 400, 'bad-request');
     if (!u!.active) fail('This account is disabled', 403, 'forbidden');
     await db.update(t.users).set({ lastLoginAt: iso() }).where(eq(t.users.id, u!.id)); // docs/12 A-08
@@ -109,8 +101,9 @@ export class AuthService {
   }
 
   /** Rotating refresh: the old token is revoked; reuse of a revoked token revokes the whole device session. */
-  async refresh(refreshToken: string) {
-    const [rt] = await db.select().from(t.refreshTokens).where(eq(t.refreshTokens.tokenHash, hash(refreshToken ?? '')));
+  async refresh(refreshToken: unknown) {
+    if (typeof refreshToken !== 'string' || !refreshToken) fail('Session expired, sign in again', 401, 'unauthorized'); // CR-1
+    const [rt] = await db.select().from(t.refreshTokens).where(eq(t.refreshTokens.tokenHash, hash(refreshToken as string)));
     if (!rt) fail('Session expired, sign in again', 401, 'unauthorized');
     if (rt!.revokedAt) {
       await db.update(t.refreshTokens).set({ revokedAt: iso() }).where(and(eq(t.refreshTokens.deviceId, rt!.deviceId ?? ''), isNull(t.refreshTokens.revokedAt)));

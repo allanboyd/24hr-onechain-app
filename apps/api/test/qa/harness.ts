@@ -11,6 +11,8 @@ export interface Env { base: string; port: number; dbUrl: string; sql: postgres.
 
 /** Fresh database `name`, migrated + seeded, and an API process on `port` with extra env. */
 export async function boot(name: string, port: number, env: Record<string, string> = {}, opts: { seed?: boolean } = {}): Promise<Env> {
+  // V3-47: agents running the suite at the same time pick their own databases and ports (QA_DB_SUFFIX=_v347 QA_PORT_OFFSET=100)
+  name = `${name}${(process.env.QA_DB_SUFFIX ?? '').replace(/[^a-z0-9_]/g, '')}`; port += Number(process.env.QA_PORT_OFFSET) || 0;
   try { await fetch(`http://localhost:${port}/health`); throw new Error(`port ${port} is already in use — refusing to test someone else's server`); } catch (e) { if (/already in use/.test(String(e))) throw e; }
   const dbUrl = ADMIN_URL.replace(/\/[^/]+$/, `/${name}`);
   const admin = postgres(ADMIN_URL, { onnotice: () => {} });

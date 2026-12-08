@@ -171,7 +171,7 @@ export const legs = pgTable('legs', {
   passes: jsonb('passes').$type<CheckpointPass[]>().notNull(), lastPing: jsonb('last_ping').$type<{ lat: number; lng: number; at: string } | null>(),
   lines: jsonb('lines').$type<{ productId: string; loadedQty: number }[]>().notNull(), ackId: text('ack_id'),
   issues: jsonb('issues').$type<TruckIssue[]>().notNull().default(sql`'[]'`),
-}, (t) => [index('legs_shipment_idx').on(t.shipmentId), index('legs_driver_idx').on(t.driverId), index('legs_to_idx').on(t.toId)]);
+}, (t) => [index('legs_shipment_idx').on(t.shipmentId), index('legs_driver_idx').on(t.driverId), index('legs_to_idx').on(t.toId), index('legs_truck_idx').on(t.truckId)]); // PF-11: truck desk, GPS by truck
 export const acks = pgTable('acks', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), legId: text('leg_id').notNull(), shipmentId: text('shipment_id').notNull(), warehouseId: text('warehouse_id').notNull(),
   receiverName: text('receiver_name').notNull(), at: ts('at').notNull(), lines: jsonb('lines').$type<AckLine[]>().notNull(), signature: text('signature'),
@@ -301,11 +301,11 @@ export const idempotencyKeys = pgTable('idempotency_keys', {
 export const devices = pgTable('devices', {
   id: text('id').primaryKey(), userId: text('user_id').notNull(), pushToken: text('push_token'), platform: text('platform').notNull().default('web'),
   appVersion: text('app_version'), lastSeenAt: ts('last_seen_at').notNull().default(now()), revokedAt: ts('revoked_at'),
-});
+}, (t) => [index('devices_user_idx').on(t.userId)]); // PF-11
 export const refreshTokens = pgTable('refresh_tokens', {
   id: text('id').primaryKey(), userId: text('user_id').notNull(), deviceId: text('device_id'), tokenHash: text('token_hash').notNull(),
   expiresAt: ts('expires_at').notNull(), revokedAt: ts('revoked_at'), createdAt: ts('created_at').notNull().default(now()),
-}, (t) => [uniqueIndex('refresh_tokens_hash_idx').on(t.tokenHash)]);
+}, (t) => [uniqueIndex('refresh_tokens_hash_idx').on(t.tokenHash), index('refresh_tokens_device_idx').on(t.deviceId), index('refresh_tokens_user_idx').on(t.userId)]); // PF-11: sign-out and reuse checks
 export const files = pgTable('files', {
   id: text('id').primaryKey(), name: text('name').notNull(), contentType: text('content_type').notNull(), size: integer('size').notNull(),
   url: text('url').notNull(), byUserId: text('by_user_id'), at: ts('at').notNull().default(now()),
