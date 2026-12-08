@@ -4,8 +4,8 @@
   // Loading point = the giver (LD-01..04, §17.4 queue). One card: the next truck to load. Quantities and documents only —
   // no prices or payments (docs/12 A-04): the agreed transport price is recorded later by the truck follow-up officer.
   // Tap → hand-over sheet → slide "Hand over to driver" → loading confirmed, shipment created, driver's trip appears.
-  import { field, lookup, pos, ref, settings, type GiverWork, type LoadingAlternative, type MoneySettings, type User } from '@btw/api';
-  import { defaultConfig, loadingCheck, truckLimits, truckRangeText } from '@btw/api/rules';
+  import { field, loading, lookup, pos, ref, settings, shipments, type GiverWork, type LoadingAlternative, type MoneySettings, type User } from '@btw/api';
+  import { busyTrucks, defaultConfig, loadingCheck, truckLimits, truckRangeText } from '@btw/api/rules';
   import { outbox } from '@btw/api/outbox';
   import { ago, say } from '@btw/ui';
   import { cases } from '../lib';
@@ -112,13 +112,29 @@
   }
 
   // "Truck arrived": put a known truck at the back of the queue (§17.4). Market trucks are added in the web app.
-  const known = $derived(ref().trucks.filter((t) => !queue?.some((w) => w.truckId === t.id)));
+  // FA-2: like the web dialog (V3-46 QO-1), trucks on a trip or in a queue are greyed with the reason, free ones first.
+  // The loader only sees the queues and trips of its own loading points; the server refuses the rest, and says why.
+  let busyMap = $state<Map<string, 'queued' | 'trip'>>(new Map());
+  let arrivedError = $state('');
+  function openArrived() {
+    arrived = true; arrivedError = ''; pick = '';
+    Promise.all([loading.waiting().catch(() => []), shipments.list().catch(() => [])])
+      .then(([w, sh]) => (busyMap = busyTrucks(w, sh.flatMap((x) => x.legs))));
+  }
+  const BUSY_TEXT = { queued: 'in a queue', trip: 'on a trip' } as const;
+  const known = $derived(ref().trucks.filter((t) => t.active !== false && !queue?.some((w) => w.truckId === t.id))
+    .sort((a, b) => Number(busyMap.has(a.id)) - Number(busyMap.has(b.id))));
   let pick = $state('');
+  let adding = $state(false);
   async function addArrived() {
     const t = lookup.truck(pick); if (!t) return;
-    // The truck arrives for the order being loaded here, so it joins that order's company queue.
-    const r = await outbox.send('waiting.add', { loadingPointId: lp, truckId: t.id, driverId: t.defaultDriverId ?? ref().drivers[0].id, entityId: order?.entityId });
-    arrived = false; pick = ''; say(r.queued ? `${t.reg} saved, added when there is signal` : `${t.reg} added to the queue`);
+    arrivedError = ''; adding = true;
+    try {
+      // The truck arrives for the order being loaded here, so it joins that order's company queue.
+      const r = await outbox.send('waiting.add', { loadingPointId: lp, truckId: t.id, driverId: t.defaultDriverId ?? ref().drivers[0].id, entityId: order?.entityId });
+      arrived = false; pick = ''; say(r.queued ? `${t.reg} saved, added when there is signal` : `${t.reg} added to the queue`);
+    } catch (e) { arrivedError = (e as Error).message || 'Could not add the truck. Try again.'; haptic('warning'); }
+    finally { adding = false; }
   }
 </script>
 
@@ -145,13 +161,13 @@
     <p class="eyebrow">{orderRef} · truck {order.truckNo}</p>
     <p class="headline">Not to be loaded yet</p>
     <p class="subline">{order.blocked}.</p>
-    <button class="btn btn-secondary btn-lg btn-block" onclick={() => (arrived = true)}><Plus size={20} />Truck arrived</button>
+    <button class="btn btn-secondary btn-lg btn-block" onclick={openArrived}><Plus size={20} />Truck arrived</button>
   {:else if !next}
     <CompanyChip entityId={order.entityId} />
     <p class="eyebrow">Next to load · {orderRef} truck {order.truckNo}</p>
     <p class="headline">No truck waiting</p>
     <p class="subline">{cases(order.lines.reduce((a, l) => a + l.orderedQty, 0))} ready to load. Add the truck when it reaches the gate.</p>
-    <button class="btn btn-primary btn-lg btn-block" onclick={() => (arrived = true)}><Plus size={20} />Truck arrived</button>
+    <button class="btn btn-primary btn-lg btn-block" onclick={openArrived}><Plus size={20} />Truck arrived</button>
   {:else}
     <CompanyChip entityId={order.entityId} />
     <p class="eyebrow">Next truck · {orderRef} truck {order.truckNo}</p>
@@ -166,7 +182,7 @@
     <button class="btn btn-accent btn-lg btn-block" onclick={openHandover}>Load this truck</button>
     <div class="row-actions">
       <span class="caption">{queue.length > 1 ? `${queue.length - 1} more waiting` : 'No one else waiting'} · {pending.length} truck{pending.length > 1 ? 's' : ''} to load</span>
-      <button class="text-btn" onclick={() => (arrived = true)}>+ Truck arrived</button>
+      <button class="text-btn" onclick={openArrived}>+ Truck arrived</button>
     </div>
   {/if}
 </Sheet>
@@ -259,9 +275,10 @@
 {#if arrived}
   <Sheet modal title="Truck arrived" onclose={() => (arrived = false)}>
     <label class="field"><span>Which truck?</span>
-      <select class="select" bind:value={pick}><option value="">Choose a truck</option>{#each known as t (t.id)}<option value={t.id}>{t.reg} · {lookup.provider(t.providerId)?.name}</option>{/each}</select></label>
-    <p class="caption">A truck from the market (not in the list)? Ask the office to add it in the web app.</p>
-    <button class="btn btn-primary btn-lg btn-block" disabled={!pick} onclick={addArrived}>Add to queue</button>
+      <select class="select" bind:value={pick} onchange={() => (arrivedError = '')}><option value="">Choose a truck</option>{#each known as t (t.id)}{@const b = busyMap.get(t.id)}<option value={t.id} disabled={!!b}>{t.reg} · {lookup.provider(t.providerId)?.name}{b ? ` (${BUSY_TEXT[b]})` : ''}</option>{/each}</select></label>
+    <p class="caption">Trucks on a trip or in a queue can't be added. A truck from the market (not in the list)? Ask the office to add it in the web app.</p>
+    {#if arrivedError}<p class="error-box" role="alert">{arrivedError}</p>{/if}
+    <button class="btn btn-primary btn-lg btn-block" disabled={!pick || adding} onclick={addArrived}>{adding ? 'Adding…' : 'Add to queue'}</button>
   </Sheet>
 {/if}
 
