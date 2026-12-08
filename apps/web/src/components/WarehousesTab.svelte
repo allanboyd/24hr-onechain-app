@@ -34,7 +34,7 @@
   let pin: import('leaflet').Circle | null = null;
 
   function blank(): WarehouseInput { return { name: '', country: '', town: '', receivingCompanyId: r.receivingCompanies[0]?.id ?? '', lat: -1.95, lng: 30.06, radiusM: 500, active: true }; }
-  const companyName = (id: string) => r.receivingCompanies.find((c) => c.id === id)?.name ?? '—';
+  const companyName = (id: string) => r.receivingCompanies.find((c) => c.id === id)?.name ?? '-';
 
   async function open(w: WarehouseRow | null) {
     editing = w?.id ?? null; error = '';
@@ -62,7 +62,7 @@
     try {
       const { local } = await saveWarehouse(editing, { ...form, country: form.country.trim(), town: form.town.trim(), name: form.name.trim() });
       rows = listWarehouses(); dialog?.close();
-      say(local ? 'Saved in this session — warehouse storage on the server comes with the next API release' : `Saved: ${form.country} – ${form.town}`);
+      say(local ? 'Saved in this session, warehouse storage on the server comes with the next API release' : `Saved: ${form.country} – ${form.town}`);
     } catch (err) { error = (err as Error).message; }
   }
 </script>

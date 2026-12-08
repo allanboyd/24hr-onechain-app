@@ -138,7 +138,7 @@
             <td class="small nowrap">{#if l.planId}<a href="#/period-plans/{l.planId}" class="mono" onclick={(e) => e.stopPropagation()}>{l.planRef}</a>{:else}<span class="muted">none</span>{/if}</td>
             <td class="small">{lookup.supplier(l.supplierId)?.code}</td>
             <td>{brandName(l.productId)}</td>
-            <td class="small">{l.destinationId ? destinationLabel(l.destinationId) : '—'}</td>
+            <td class="small">{l.destinationId ? destinationLabel(l.destinationId) : '-'}</td>
             <td class="num">{fmtNum(l.planned)}</td>
             <td class="num">{fmtNum(l.expectedToDate)}</td>
             <td class="num"><strong>{fmtNum(l.ordered)}</strong></td>

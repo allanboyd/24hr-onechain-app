@@ -80,6 +80,10 @@
   .plot .skeleton { margin: 8px 0; border-radius: var(--radius-md); }
   .clickable :global(.plotly .cursor-crosshair), .clickable :global(.plotly .cursor-pointer) { cursor: pointer; }
   .plot :global(.modebar) { background: transparent !important; }
+  /* V3-49 (UI-A19): the download button shows only while the chart is pointed at, with no grey box behind it */
+  .plot :global(.modebar-group) { background: transparent !important; }
+  .plot :global(.modebar-container) { opacity: 0; transition: opacity .15s; }
+  .plot:hover :global(.modebar-container), .plot:focus-within :global(.modebar-container) { opacity: 1; }
   .plot :global(.modebar-btn path) { fill: var(--text-subtle) !important; }
   .plot :global(.modebar-btn:hover path), .plot :global(.modebar-btn.active path) { fill: var(--text) !important; }
   .plot :global(.rangeselector .button rect) { rx: 4; }

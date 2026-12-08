@@ -10,10 +10,10 @@
     onselect?: (category: string, seriesName: string) => void;
     /** d3 format for the value axis; default picks SI units only for values ≥ 1,000. */ tickformat?: string;
   } = $props();
-  const h = $derived(height ?? (horizontal ? Math.max(160, categories.length * (categories.some((c) => c.includes(' — ')) ? 42 : 34) + 40) : 260));
+  const h = $derived(height ?? (horizontal ? Math.max(160, categories.length * (categories.some((c) => c.includes(' · ')) ? 42 : 34) + 40) : 260));
   const cut = (c: string, n: number) => (c.length > n ? `${c.slice(0, n - 1)}…` : c);
   /** "A — B" labels go on two lines when narrow, so the distinguishing half isn't truncated away. */
-  const short = (c: string, n: number, narrow: boolean) => (narrow && c.includes(' — ') ? c.split(' — ').map((x) => cut(x, n)).join('<br>') : cut(c, n));
+  const short = (c: string, n: number, narrow: boolean) => (narrow && c.includes(' · ') ? c.split(' · ').map((x) => cut(x, n)).join('<br>') : cut(c, n));
   function spec(t: any, ctx: { narrow: boolean }) {
     const tip = labels && series.length === 1;
     const data = series.map((s, i) => ({
@@ -34,7 +34,7 @@
     const cat = { ...(horizontal ? lay.yaxis : lay.xaxis), type: 'category', showgrid: false, showline: !horizontal, fixedrange: true, automargin: true };
     const val: Record<string, any> = { ...(horizontal ? lay.xaxis : lay.yaxis), showgrid: true, gridcolor: t.grid, showline: false, tickformat: tickformat ?? autoTick(stacked ? categories.map((_, i) => series.reduce((a, x) => a + (x.values[i] ?? 0), 0)) : series.flatMap((x) => x.values)), rangemode: 'tozero', fixedrange: true };
     if (peak > 0) val.range = [0, peak * (tip ? (horizontal ? (ctx.narrow ? 1.45 : 1.22) : 1.12) : 1.06)];
-    const maxLen = ctx.narrow ? 16 : 34;
+    const maxLen = ctx.narrow ? 16 : 44; // V3-49 (UI-A22): full product names on wide charts
     if (categories.some((c) => c.length > maxLen)) Object.assign(cat, { tickmode: 'array', tickvals: categories, ticktext: categories.map((c) => short(c, maxLen, ctx.narrow)) });
     if (!horizontal && categories.length > 8) cat.tickangle = -40;
     if (horizontal) { lay.yaxis = { ...cat, autorange: 'reversed', ticks: '', ticklabelstandoff: 6 }; lay.xaxis = val; }

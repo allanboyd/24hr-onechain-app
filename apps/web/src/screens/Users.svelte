@@ -48,7 +48,7 @@
       ...(u.pairs ?? []).map((p) => `${code(p.entityId)}–${code(p.supplierId)}`),
       ...((u.routeIds ?? []).length ? [`${u.routeIds!.length} route${u.routeIds!.length > 1 ? 's' : ''}`] : []),
     ].filter(Boolean);
-    return parts.join(' · ') || '—';
+    return parts.join(' · ') || '-';
   }
 
   // ---- editor ----
@@ -159,7 +159,7 @@
         {#if devs === null}<div class="skeleton"></div>{/if}
         {#each devs ?? [] as d (d.id)}
           <div class="device row between">
-            <span class="row"><Smartphone size={16} /><span><strong class="cap">{d.platform}</strong><span class="caption"> · app {d.appVersion ?? '—'} · seen {ago(d.lastSeenAt)}{d.hasPush ? ' · push on' : ''}</span></span></span>
+            <span class="row"><Smartphone size={16} /><span><strong class="cap">{d.platform}</strong><span class="caption"> · app {d.appVersion ?? '-'} · seen {ago(d.lastSeenAt)}{d.hasPush ? ' · push on' : ''}</span></span></span>
             {#if d.revokedAt}<Badge tone="neutral">Signed out {ago(d.revokedAt)}</Badge>{:else}<button type="button" class="btn btn-secondary btn-sm" onclick={() => revoke(d.id)}>Sign out remotely</button>{/if}
           </div>
         {:else}{#if devs}<p class="small muted">No phone registered yet.</p>{/if}{/each}

@@ -5,6 +5,7 @@
   import { listWords, monthWords, openGroups, planYear } from '@btw/api/plan-year';
   import { Badge, fmtNum, router } from '@btw/ui';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import Plus from '@lucide/svelte/icons/plus';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ErrorState from '../components/ErrorState.svelte';
   import PlanCreateDialog from '../components/PlanCreateDialog.svelte';
@@ -53,8 +54,8 @@
   function add(ym: string, entityId: string) { start = { ym, entityId }; creating = true; }
 </script>
 
-<PageHeader overline="Procurement" title="Period plans">
-  {#snippet primary()}{#if canCreate}<button class="btn btn-primary" type="button" onclick={() => { start = null; creating = true; }}>New period plan</button>{/if}{/snippet}
+<PageHeader overline="Procurement" title="Period plans" description="What each company plans to order, month by month, and how much is ordered.">
+  {#snippet primary()}{#if canCreate}<button class="btn btn-primary" type="button" onclick={() => { start = null; creating = true; }}><Plus size={18} aria-hidden="true" />New period plan</button>{/if}{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 {#if tabs.length > 1}<Tabs label="Period plans" {tabs} value={tab} onselect={setTab} />{/if}

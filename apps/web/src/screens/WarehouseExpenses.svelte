@@ -58,7 +58,7 @@
   const fig = $derived(expenseTiles(recent ?? []));
   const tiles = $derived<SummaryTile[]>([
     { key: 'month', label: 'This month', value: recent ? fig.month : null, format: usd, info: infoOf('expensesMonth') },
-    { key: 'last', label: 'Last month', value: recent ? fig.last : null, format: usd, sub: fig.change === null ? undefined : `${fig.change > 0 ? '+' : ''}${Math.round(fig.change * 100)} % this month vs last`, info: infoOf('expensesLastMonth') },
+    { key: 'last', label: 'Last month', value: recent ? fig.last : null, format: usd, sub: fig.change === null ? undefined : `${fig.change > 0 ? '+' : ''}${Math.round(fig.change * 100)}% this month vs last`, info: infoOf('expensesLastMonth') },
     { key: 'top', label: 'Largest category', value: recent ? (fig.top?.category ?? null) : null, sub: fig.top ? `${usd(fig.top.usd)} this month` : undefined, info: infoOf('expensesTop') },
   ]);
   const inMonth = (x: WarehouseExpense, n: number) => x.date >= monthStart(n) && x.date < monthStart(n - 1);

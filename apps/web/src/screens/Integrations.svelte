@@ -34,12 +34,12 @@
     sending = false;
   }
   const PLANNED = [
-    ['SMS / USSD', "Africa's Talking — driver check-ins by SMS, alerts, PINs"],
-    ['Email', 'SMTP — PO letters to supplier export sections, digests'],
-    ['Push', 'Firebase Cloud Messaging — field app alerts'],
-    ['PDF', 'Typst — PO letter and acknowledgement PDFs'],
-    ['Files', 'Document store — photos, signatures, PDFs'],
-    ['Routing', 'OSRM — drive times that seed checkpoint plans'],
+    ['SMS / USSD', "Africa's Talking: driver check-ins by SMS, alerts, PINs"],
+    ['Email', 'SMTP: PO letters to supplier export sections, digests'],
+    ['Push', 'Firebase Cloud Messaging: field app alerts'],
+    ['PDF', 'Typst: PO letter and acknowledgement PDFs'],
+    ['Files', 'Document store: photos, signatures, PDFs'],
+    ['Routing', 'OSRM: drive times that seed checkpoint plans'],
   ];
 </script>
 
@@ -49,7 +49,7 @@
   {#if unavailable}
     <div class="card stack-sm calm">
       <div class="row"><PlugZap size={22} /><h3>{API_MODE === 'mock' ? 'Demo mode has no server' : 'Integration status isn’t on this server yet'}</h3></div>
-      <p class="small muted">{API_MODE === 'mock' ? 'This build uses data stored in your browser, so no messages, emails or PDFs leave it. Start the API and open the web app with VITE_API=http to see live status.' : 'The API doesn’t expose /dev/integrations. It is only enabled outside production.'}</p>
+      <p class="small muted">{API_MODE === 'mock' ? 'This build uses data stored in your browser, so no messages, emails or PDFs leave it. The live system shows the real status here.' : 'The API doesn’t expose /dev/integrations. It is only enabled outside production.'}</p>
       <ul class="planned">{#each PLANNED as [n, d]}<li><strong>{n}</strong><span class="small muted">{d}</span></li>{/each}</ul>
     </div>
   {:else}<ErrorState error={w.error} onretry={w.retry} />{/if}

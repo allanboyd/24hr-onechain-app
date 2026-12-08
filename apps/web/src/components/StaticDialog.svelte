@@ -124,7 +124,7 @@
         <label class="field"><span>Pack</span><input class="input" bind:value={f.pack} placeholder="24 x 330 ml cans" /></label>
         <label class="field"><span>Units per case</span><input class="input num" type="number" min="1" bind:value={f.unitsPerCase} /></label>
         <label class="field"><span>Size (ml)</span><input class="input num" type="number" min="1" bind:value={f.sizeMl} /></label>
-        <label class="field"><span>Category</span><select class="select" bind:value={f.category}><option value="">—</option>{#each PRODUCT_CATEGORIES as c}<option>{c}</option>{/each}</select></label>
+        <label class="field"><span>Category</span><select class="select" bind:value={f.category}><option value="">-</option>{#each PRODUCT_CATEGORIES as c}<option>{c}</option>{/each}</select></label>
         <label class="field"><span>Purchase price per case (USD, optional)</span><input class="input num" type="number" min="0" step="0.01" bind:value={f.price} /></label>
       {:else}
         <label class="field full"><span>Name</span><input class="input" bind:value={f.name} placeholder="Asie" /></label>

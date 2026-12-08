@@ -4,8 +4,9 @@
 
   const legNow = (sh: Shipment): Leg | undefined => sh.legs.find((l) => l.status !== 'Acknowledged' && l.status !== 'Cancelled') ?? sh.legs.at(-1);
   /** Green is on time, yellow is delayed. (V3-41: a truck may carry more than its usual capacity, so that is no longer flagged.) */
-  export function truckStanding(sh: Shipment): 'On time' | 'Delayed' {
-    return sh.status === 'Delayed' ? 'Delayed' : 'On time';
+  /** From the shipment status (rules.deriveShipmentStatus), the same status every screen shows (V3-49, UI-A2). */
+  export function truckStanding(sh: Shipment): 'On time' | 'Delayed' | 'Arrived' {
+    return sh.status === 'Delayed' ? 'Delayed' : sh.status === 'Arrived' ? 'Arrived' : 'On time';
   }
 </script>
 
@@ -44,7 +45,7 @@
     const where = arrived ? `Arrived at ${place(leg.toId)}` : hit ? `At ${place(hit.checkpointId)}` : 'Leaving the supplier';
     const cases = leg.lines.reduce((a, l) => a + l.loadedQty, 0).toLocaleString('en-US');
     const to = arrived ? '' : place(leg.toId);
-    const tone = standing === 'On time' ? '--success' : '--warning';
+    const tone = standing === 'Delayed' ? '--warning' : '--success';
     return `<div style="font:13px/1.45 var(--ff-body);min-width:200px;color:${css('--text')}">
       <a href="#/pos/${esc(sh.poId)}" style="font-weight:700;font-size:14px;color:${css('--link')}">${esc(lookup.poRef(sh.poId))}</a> <span style="color:${css('--text-muted')}">· truck ${sh.truckNo}</span>
       <div style="margin:6px 0 2px;font-weight:700">${esc(truck?.reg ?? 'Truck')}${truck?.trailer ? ` · ${esc(truck.trailer)}` : ''}</div>
@@ -58,7 +59,7 @@
     if (!L || !map) return;
     layer?.remove();
     layer = L.layerGroup().addTo(map);
-    const ink = { 'On time': css('--success'), Delayed: css('--warning-solid') };
+    const ink = { 'On time': css('--success'), Arrived: css('--success'), Delayed: css('--warning-solid') };
     const pins: { at: [number, number]; reg: string; standing: string; sh: Shipment; leg: Leg }[] = [];
     for (const sh of items) {
       const leg = legNow(sh);

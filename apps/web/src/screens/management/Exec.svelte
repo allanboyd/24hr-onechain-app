@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmtUsd } from '@btw/ui';
   // Management · Executive report on live data (V3-10 step 3e): sentences written by fixed rules from the other Management
   // figures (mgmt-exec), in the report's look: good news, decisions for the directors, warehouses and combined.
   import { dashboards, type DashResult } from '@btw/api';
@@ -8,13 +9,16 @@
   import { destinationLabel } from '../../lib/planning';
   import ReportFilters, { reportFilters, apiFilter } from './ReportFilters.svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { DataTable, type Column } from '../../components/page';
 
   const f = reportFilters();
   let res = $state<DashResult | null>(null);
   const w = watch(async () => { res = (await dashboards.get(['mgmt-exec'], apiFilter(f))).results['mgmt-exec'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtExec | undefined);
-  const usd = (n: number | null | undefined, dp = 0) => (n == null ? '-' : `$${n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
+  const usd = (n: number | null | undefined, dp = 0) => fmtUsd(n, dp); // V3-49 (UI-A11): -$8,972
   const pct = (n: number | null | undefined) => (n == null ? '-' : `${(n * 100).toFixed(1)}%`);
   type Row = MgmtExec['table'][number];
   const cols: Column<Row>[] = [
@@ -37,14 +41,14 @@
       <div class="card">
         <h3 class="ct">Good news<span class="chip good">{d.good.length}</span></h3>
         <ul class="items">
-          {#each d.good as x (x.key)}<li class="good"><i aria-hidden="true"></i><span class="grow">{x.text}</span>{#if x.href}<a href={x.href} aria-label="Open the details"><ArrowRight size={16} /></a>{/if}</li>
+          {#each d.good as x (x.key)}<li class="good"><span class="ic" aria-hidden="true"><CircleCheck size={18} /></span><span class="grow">{x.text}</span>{#if x.href}<a href={x.href} aria-label="Open the details"><ArrowRight size={16} /></a>{/if}</li>
           {:else}<li class="muted">Nothing stands out this period.</li>{/each}
         </ul>
       </div>
       <div class="card">
         <h3 class="ct">Decisions for the Directors<span class="chip {d.decisions.length ? 'bad' : 'good'}">{d.decisions.length}</span></h3>
         <ul class="items">
-          {#each d.decisions as x (x.key)}<li class={x.tone}><i aria-hidden="true"></i><span class="grow">{x.text}</span>{#if x.href}<a href={x.href} aria-label="Open the details"><ArrowRight size={16} /></a>{/if}</li>
+          {#each d.decisions as x (x.key)}<li class={x.tone}><span class="ic" aria-hidden="true">{#if x.tone === 'bad'}<TriangleAlert size={18} />{:else if x.tone === 'warn'}<CircleAlert size={18} />{:else}<CircleCheck size={18} />{/if}</span><span class="grow">{x.text}</span>{#if x.href}<a href={x.href} aria-label="Open the details"><ArrowRight size={16} /></a>{/if}</li>
           {:else}<li class="muted">No decision needed this period.</li>{/each}
         </ul>
       </div>
@@ -75,9 +79,10 @@
   .items { list-style: none; margin: 0; padding: 0; }
   .items li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14.5px; line-height: 1.45; }
   .items li:first-child { border-top: 0; }
-  .items i { width: 4px; align-self: stretch; border-radius: 4px; flex: none; background: var(--text-subtle); }
-  .items .good i { background: var(--success); }
-  .items .warn i { background: var(--warning-solid); }
-  .items .bad i { background: var(--danger); }
+  /* V3-49 (UI-A5): the state is the icon in its colour, no coloured left bar */
+  .items .ic { display: inline-flex; flex: none; margin-top: 2px; color: var(--text-subtle); }
+  .items .good .ic { color: var(--success); }
+  .items .warn .ic { color: var(--warning-solid); }
+  .items .bad .ic { color: var(--danger); }
   .items a { flex: none; color: var(--link); }
 </style>

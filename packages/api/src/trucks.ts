@@ -65,7 +65,7 @@ export function truckDesk(d: DeskInput): TruckRow[] {
   const cp = (id?: ID) => d.checkpoints.find((c) => c.id === id);
   const legsOf = new Map<ID, { sh: Shipment; leg: Leg }[]>();
   for (const sh of d.shipments) for (const leg of sh.legs) { const a = legsOf.get(leg.truckId) ?? []; a.push({ sh, leg }); legsOf.set(leg.truckId, a); }
-  return d.trucks.map((truck) => {
+  return d.trucks.flatMap((truck): TruckRow[] => {
     const provider = d.providers.find((p) => p.id === truck.providerId);
     const mine = legsOf.get(truck.id) ?? [];
     const active = mine.filter((x) => ACTIVE(x.leg)).sort((a, b) => (t(b.leg.departedAt) || t(b.leg.plannedArrival)) - (t(a.leg.departedAt) || t(a.leg.plannedArrival)))[0];
@@ -79,9 +79,7 @@ export function truckDesk(d: DeskInput): TruckRow[] {
     const lastMoveAt = Number.isFinite(last) ? new Date(last).toISOString() : undefined;
     const daysSinceMove = Number.isFinite(last) ? Math.max(0, Math.floor((now - last) / DAY)) : undefined;
     const base = { truck, provider, issues: [] as TruckIssue[], lastMoveAt, daysSinceMove };
-    // delivered (awaiting the receiver's signature) and already back in a loading queue: the queue is where it is
-    if (active && !(q && active.leg.status === 'Arrived')) {
-      const { sh, leg } = active;
+    const tripRow = ({ sh, leg }: { sh: Shipment; leg: Leg }): TruckRow => {
       const eta = etaOf(leg, d.stopsOf(leg.routeId), now);
       const state = legState(leg, eta);
       const i = leg.passes.reduce((a, p, k) => (p.arrivedAt ? k : a), -1);
@@ -95,24 +93,38 @@ export function truckDesk(d: DeskInput): TruckRow[] {
       return {
         ...base, driver: d.drivers.find((x) => x.id === leg.driverId), state, entityId: sh.entityId, where, position,
         shipmentId: sh.id, shipmentRef: sh.ref, legId: leg.id, routeId: leg.routeId, eta, toId: leg.toId, issues: leg.issues.filter((x) => !x.fixedAt),
-        ...(q ? { loadingPointId: q.loadingPointId, queueEntryId: q.id, queuePosition: q.position, waitingHours: Math.max(0, (now - t(q.arrivedAt)) / H) } : {}),
       };
+    };
+    // V3-49 (UI-A2): a delivery not signed for stays on the board as "Arrived" even when the truck has moved on to a new
+    // trip or back into a queue, so the desk, the Homes and the shipment page agree. The truck's own row comes first.
+    const unsigned = mine.filter((x) => x.leg.status === 'Arrived');
+    const arrivedRows = (skip?: ID) => unsigned.filter((x) => x.leg.id !== skip).map((x) => {
+      const row = tripRow(x); const at = t(x.leg.passes.at(-1)?.arrivedAt);
+      return { ...row, where: `${row.where}, not signed for`, lastMoveAt: Number.isFinite(at) ? new Date(at).toISOString() : row.lastMoveAt, daysSinceMove: Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / DAY)) : row.daysSinceMove };
+    });
+    // delivered (awaiting the receiver's signature) and already back in a loading queue: the queue is where it is
+    if (active && !(q && active.leg.status === 'Arrived')) {
+      const own = tripRow(active);
+      return [{
+        ...own, ...(own.state === 'Arrived' ? { where: `${own.where}, not signed for` } : {}),
+        ...(q ? { loadingPointId: q.loadingPointId, queueEntryId: q.id, queuePosition: q.position, waitingHours: Math.max(0, (now - t(q.arrivedAt)) / H) } : {}),
+      }, ...arrivedRows(active.leg.id)];
     }
     if (q) {
       const lp = d.suppliers.find((s) => s.id === q.loadingPointId); const c = cp(lp?.checkpointId);
-      return {
+      return [{
         ...base, driver: d.drivers.find((x) => x.id === q.driverId), state: 'Waiting' as const, entityId: q.entityId,
         where: `Queue at ${lp ? `${lp.code} ${lp.city}` : q.loadingPointId} (#${q.position})`, position: c ? { lat: c.lat, lng: c.lng, at: q.arrivedAt, source: 'loading point' as const } : undefined,
         loadingPointId: q.loadingPointId, queueEntryId: q.id, queuePosition: q.position, waitingHours: Math.max(0, (now - t(q.arrivedAt)) / H),
-      };
+      } as TruckRow, ...arrivedRows()];
     }
     // idle: where its last trip ended (if any)
     const lastLeg = mine.sort((a, b) => t(b.leg.plannedArrival) - t(a.leg.plannedArrival))[0]?.leg;
     const end = lastLeg ? cp(lastLeg.passes.filter((p) => p.arrivedAt).at(-1)?.checkpointId ?? lastLeg.toId) : undefined;
-    return {
+    return [{
       ...base, driver: d.drivers.find((x) => x.id === truck.defaultDriverId), state: 'Idle' as const,
       where: end ? `Last at ${end.name}` : 'No trips yet', position: end ? { lat: end.lat, lng: end.lng, at: lastMoveAt, source: 'checkpoint' as const } : undefined,
-    };
+    } as TruckRow];
   });
 }
 

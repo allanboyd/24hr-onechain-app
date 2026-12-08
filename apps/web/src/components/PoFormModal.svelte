@@ -4,7 +4,7 @@
   import PoForm from './PoForm.svelte';
   let { open = $bindable(false), poId, mode = 'all', user, onclosed }: { open?: boolean; poId?: string; mode?: 'all' | 'details' | 'lines'; user: User; onclosed?: () => void } = $props();
   let dlg = $state<HTMLDialogElement>();
-  $effect(() => { if (!dlg) return; if (open && !dlg.open) dlg.showModal(); else if (!open && dlg.open) dlg.close(); });
+  $effect(() => { if (!dlg) return; if (open && !dlg.open) { dlg.showModal(); (document.activeElement as HTMLElement | null)?.blur(); /* V3-49 (UI-A13): no focus ring on Cancel when it opens */ } else if (!open && dlg.open) dlg.close(); });
   function close() { open = false; onclosed?.(); }
 </script>
 

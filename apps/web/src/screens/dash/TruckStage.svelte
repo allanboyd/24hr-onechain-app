@@ -55,7 +55,7 @@
 <style>
   .stage { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); gap: var(--space-4); align-items: stretch; min-height: 420px; }
   .stage.solo { display: flex; grid-column: auto; min-height: 0; height: 100%; }
-  .stage.solo .map-card { flex: 1; width: 100%; }
+  .stage.solo .map-card, .stage.solo .trucks { flex: 1; width: 100%; } /* V3-49 (UI-A8): the card fills its column, no blank band */
   .map-card, .trucks { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; padding: var(--space-4) var(--space-5); }
   h3 { margin: 0; font-size: var(--fs-h4); line-height: var(--lh-h4); }
   .map-card :global(.wrap) { flex: 1; min-height: 280px; }

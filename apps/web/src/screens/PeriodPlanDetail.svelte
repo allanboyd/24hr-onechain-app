@@ -69,7 +69,7 @@
     try {
       const saved = await withReplace((replace) => periodPlans.save(snap, { replace }), (c) => replaceDialog!.ask(c));
       if (!saved) return false;
-      plan = saved; dirty = false; say(problems.length ? 'Saved — some lines still need attention' : 'Plan saved'); return true;
+      plan = saved; dirty = false; say(problems.length ? 'Saved, some lines still need attention' : 'Plan saved'); return true;
     } catch (e) { say((e as Error).message); return false; }
   }
   const ACTION: Record<string, string> = { created: 'Created', edited: 'Edited', replaced: 'Replaced', approved: 'Approved (before plans became suggestions)', submitted: 'Submitted', amended: 'Amended' };
@@ -165,11 +165,11 @@
   <section class="card" style="margin-top:var(--space-4)">
     <div class="overline" style="margin-bottom:var(--space-3)">Edit history · version {plan.version}</div>
     <ol class="timeline">
-      {#if !plan.history.some((h) => h.action === 'created')}<li class="done"><span class="dot"></span><div><div style="font-weight:600">Created</div><div class="caption">{lookup.user(plan.createdById)?.name ?? '—'}</div></div><span></span></li>{/if}
+      {#if !plan.history.some((h) => h.action === 'created')}<li class="done"><span class="dot"></span><div><div style="font-weight:600">Created</div><div class="caption">{lookup.user(plan.createdById)?.name ?? '-'}</div></div><span></span></li>{/if}
       {#each plan.history as h}
         <li class="done"><span class="dot"></span><div>
           <div style="font-weight:600">{ACTION[h.action] ?? h.action}</div>
-          <div class="caption">{lookup.user(h.byUserId)?.name ?? '—'} · {fmtDateTime(h.at)}</div>
+          <div class="caption">{lookup.user(h.byUserId)?.name ?? '-'} · {fmtDateTime(h.at)}</div>
           {#if h.comment}<div class="small">{h.comment}</div>{/if}
         </div><span></span></li>
       {/each}

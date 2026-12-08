@@ -73,7 +73,7 @@
     pErr = validateProvider(pf, r.providers, pId);
     if (pErr.length) return;
     busy = true;
-    try { const x = await masterdata.saveProvider(pId, $state.snapshot(pf)); pDlg?.close(); say(pId ? `${x.name} saved` : `${x.name} added — now add its trucks`); }
+    try { const x = await masterdata.saveProvider(pId, $state.snapshot(pf)); pDlg?.close(); say(pId ? `${x.name} saved` : `${x.name} added, now add its trucks`); }
     catch (err) { pErr = [describe(err).message]; } finally { busy = false; }
   }
   async function toggleProvider(p: Provider) {

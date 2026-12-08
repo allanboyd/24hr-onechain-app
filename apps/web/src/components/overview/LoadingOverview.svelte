@@ -40,7 +40,7 @@
   <ChartCard span={2} title="Trucks loaded per day" period="last 30 days" rows={() => [['Date', 'Trucks loaded'], ...days.map((d, i) => [d, loadedPerDay[i]])]}>
     <LineChart label="Trucks loaded per day" labels={days} series={[{ name: 'Trucks loaded', values: loadedPerDay, area: true }]} rangeslider={false} />
   </ChartCard>
-  <ChartCard span={2} title="Ordered vs loaded" subtitle="cases on completed loadings · overall {totOrd ? pct(totLd / totOrd, 1) : '—'} of ordered" rows={() => [['Loading point', 'Ordered', 'Loaded', 'Variance', 'Variance %'], ...variance.map((x) => [x.name, x.ordered, x.loaded, x.loaded - x.ordered, x.ordered ? Math.round(((x.loaded - x.ordered) / x.ordered) * 1000) / 10 : 0])]}>
+  <ChartCard span={2} title="Ordered vs loaded" subtitle="cases on completed loadings · overall {totOrd ? pct(totLd / totOrd, 1) : '-'} of ordered" rows={() => [['Loading point', 'Ordered', 'Loaded', 'Variance', 'Variance %'], ...variance.map((x) => [x.name, x.ordered, x.loaded, x.loaded - x.ordered, x.ordered ? Math.round(((x.loaded - x.ordered) / x.ordered) * 1000) / 10 : 0])]}>
     {#if variance.length}<BarChart label="Ordered vs loaded cases by loading point" categories={variance.map((x) => x.name)} series={[{ name: 'Ordered', values: variance.map((x) => x.ordered), slot: 8 }, { name: 'Loaded', values: variance.map((x) => x.loaded) }]} onselect={(c) => drill('/trucks', { tab: 'queues', lp: toPoint(c) })} />
     {:else}<p class="empty small">No completed loadings yet.</p>{/if}
   </ChartCard>

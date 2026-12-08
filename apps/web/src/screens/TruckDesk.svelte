@@ -113,6 +113,8 @@
   const exportName = $derived(tab === 'board' ? 'truck-desk' : '');
 </script>
 
+<!-- V3-49 (UI-A15): the actions stay beside the title on every tab, so the tabs do not move -->
+<div class="desk-head">
 <PageHeader title="Truck desk" {description}>
   {#snippet secondary()}
     <!-- V3-44: the analysis is one small link with the actions (Reports & analytics) -->
@@ -131,6 +133,7 @@
     {:else if tab === 'costs' && m.record}<ActionInCompany label="Record costs" what="truck" intent="trip-expense" onclick={() => money?.openCost()} />{/if}
   {/snippet}
 </PageHeader>
+</div>
 
 {#if tabs.length > 1}<Tabs label="Truck desk" {tabs} value={tab} onselect={(k) => setTab(k)} />{/if}
 
@@ -163,4 +166,5 @@
 
 <style>
   .body { margin-top: var(--space-4); min-width: 0; }
+  .desk-head :global(.ph > div:first-child) { flex-basis: 220px; }
 </style>

@@ -70,7 +70,7 @@
   const tileKeys = $derived(tiles.map((t) => t.key));
   // V3-41: the stages as tabs (like Period plans), each with its count
   const countAt = (st: PoStage) => (st === 'Deleted' ? (list ?? []).filter((p) => p.status === 'Deleted').length : live.filter((p) => (tileKeys.includes(st) ? atStage(p, st) : p.stage === st)).length);
-  const stageTabs = $derived([{ key: 'all', label: 'All', n: list ? live.length : null }, ...STAGES().map((st) => ({ key: st as string, label: st === 'Created' ? 'Not sent' : stageLabel(st), n: list ? countAt(st) : null }))]);
+  const stageTabs = $derived([{ key: 'all', label: 'All', n: list ? live.length : null }, ...STAGES().map((st) => ({ key: st as string, label: stageLabel(st), n: list ? countAt(st) : null }))]);
   // the stage (summary strip / Status) stays here; the table applies search + filters on top
   const rows = $derived((stage === 'Deleted' ? list ?? [] : live).filter((p) => !stage || (tileKeys.includes(stage) ? atStage(p, stage) : p.stage === stage)));
   const r = ref();
@@ -115,13 +115,13 @@
     { key: 'cases', label: 'Cases', align: 'right', sortValue: (po) => po.cases ?? null, value: (po) => (po.cases !== undefined ? fmtNum(po.cases) : null), csv: (po) => po.cases ?? '', cell: casesCell },
     ...(money ? [{ key: 'amount', label: 'Amount', align: 'right' as const, filter: 'range' as const, sortValue: (po: PurchaseOrder) => po.amount ?? null, value: (po: PurchaseOrder) => (po.amount !== undefined ? fmtMoney(po.amount, po.currency) : null), csv: (po: PurchaseOrder) => (po.amount !== undefined ? `${po.currency} ${po.amount}` : '') }] : []),
     { key: 'date', label: 'Created', sortValue: (po) => ts(po.date), csv: (po) => po.date?.slice(0, 10), cell: createdCell },
-    { key: 'status', label: 'Status', value: (po) => (po.stage === 'Created' ? 'Not sent' : stageLabel(po.stage)), cell: statusCell },
+    { key: 'status', label: 'Status', value: (po) => stageLabel(po.stage), cell: statusCell },
     { key: 'progress', label: 'Progress', sortValue: (po) => (po.status === 'Issued' ? progress(po).loaded / Math.max(1, progress(po).trucks) : null), csv: (po) => { const pr = progress(po); return po.status === 'Issued' ? `${pr.loaded}/${pr.trucks} loaded` : ''; }, cell: progressCell, hidden: true, hideBelow: 1000 },
-    { key: 'acts', label: '', sortable: false, csv: false, cell: actsCell, mobile: 'actions', class: 'nowrap' },
+    { key: 'acts', label: '', sortable: false, csv: false, stickyEnd: true, cell: actsCell, mobile: 'actions', class: 'nowrap' }, // V3-49 (UI-A3)
   ]);
 </script>
 
-<PageHeader overline="Procurement" title="Purchase orders">
+<PageHeader overline="Procurement" title="Purchase orders" description="Orders to the suppliers, from sending to delivery.">
   {#snippet secondary()}<a class="btn btn-secondary" href="#/dashboards/purchasing"><ChartColumn size={16} aria-hidden="true" />See the analysis</a>{/snippet}
   {#snippet primary()}<ActionInCompany label="Create purchase order" what="purchase order" intent="create-po" when={canCreate} onclick={() => openForm()} />{/snippet}
 </PageHeader>
@@ -152,18 +152,18 @@
 {/snippet}
 {#snippet refCell(po: PurchaseOrder)}<span class="mono nowrap"><a href="#/pos/{po.id}">{po.baseRef ?? po.ref}</a>{#if po.revision}{' '}<Badge tone="accent">{revTag(po.revision)}</Badge>
   <div class="caption">{po.revisionKind === 'updated' ? 'updated by the office' : 'revised at loading'}</div>{/if}</span>{/snippet}
-{#snippet titleCell(po: PurchaseOrder)}{po.title || '—'}{#if po.status === 'Deleted' && po.deleteReason}<div class="caption">“{po.deleteReason}”</div>{/if}{/snippet}
+{#snippet titleCell(po: PurchaseOrder)}{po.title || '-'}{#if po.status === 'Deleted' && po.deleteReason}<div class="caption">“{po.deleteReason}”</div>{/if}{/snippet}
 <!-- V3-46 (QO-2): the person who created the original order; a revision at loading names the loader as a caption -->
 {#snippet createdCell(po: PurchaseOrder)}<span class="small nowrap">{shortDate(po.date)}<div class="caption">{lookup.user(po.createdById ?? po.approvedById)?.name ?? ''}</div>{#if po.revisionKind === 'revised at loading' && po.onBehalfOfId}<div class="caption">revised at loading by {lookup.user(po.onBehalfOfId)?.name ?? '-'}</div>{/if}</span>{/snippet}
 <!-- V3-46 (PL-1): cases the loaded trucks did not take, under the order's cases -->
 {#snippet casesCell(po: PurchaseOrder)}<span class="num">{po.cases !== undefined ? fmtNum(po.cases) : '-'}</span>{#if po.notLoaded}<div class="caption short">{fmtNum(po.notLoaded)} not loaded</div>{/if}{/snippet}
-{#snippet statusCell(po: PurchaseOrder)}<Badge tone={labelTone(po.stage ?? '')}>{po.stage === 'Created' ? 'Not sent' : stageLabel(po.stage)}</Badge>{/snippet}
+{#snippet statusCell(po: PurchaseOrder)}<Badge tone={labelTone(po.stage ?? '')}>{stageLabel(po.stage)}</Badge>{/snippet}
 {#snippet progressCell(po: PurchaseOrder)}{@const pr = progress(po)}{#if po.status === 'Issued'}<span class="small">{pr.loaded}/{pr.trucks} loaded{#if pr.delivered} · {pr.delivered} delivered{/if}</span>{/if}{/snippet}
 <!-- Phone: stacked cards -->
 {#snippet phoneCard(po: PurchaseOrder)}
   <div class="row between"><a class="mono" href="#/pos/{po.id}">{po.baseRef ?? po.ref}</a>{#if po.revision}<Badge tone="accent">{revTag(po.revision)}</Badge>{/if}<span class="grow"></span><Badge tone={labelTone(po.stage ?? '')}>{stageLabel(po.stage)}</Badge></div>
-  <div>{po.title || '—'} · <span class="muted">{lookup.supplier(po.supplierId)?.code} {lookup.supplier(po.supplierId)?.city}</span></div>
-  <div class="row between"><span class="small">{po.trucks} trucks · {fmtNum(po.cases ?? 0)} cases</span>{#if money && po.amount !== undefined}<strong class="num">{fmtMoney(po.amount, po.currency)}</strong>{/if}</div>
+  <div>{po.title || '-'} · <span class="muted">{lookup.supplier(po.supplierId)?.code} {lookup.supplier(po.supplierId)?.city}</span></div>
+  <div class="row between"><span class="small">{po.trucks} {po.trucks === 1 ? 'truck' : 'trucks'} · {fmtNum(po.cases ?? 0)} cases</span>{#if money && po.amount !== undefined}<strong class="num">{fmtMoney(po.amount, po.currency)}</strong>{/if}</div>
 {/snippet}
 
 {#key formPo + formMode}<PoFormModal bind:open={formOpen} poId={formPo} mode={formMode} {user} />{/key}

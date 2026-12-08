@@ -86,7 +86,7 @@
     return {
       cur: at ? `${at.departedAt ? 'Left' : 'At'} ${short(at.checkpointId)}` : 'At loading point',
       last: at ? `${ago(at.departedAt ?? at.arrivedAt)} · via ${src[at.source ?? 'office']}` : 'Not dispatched',
-      next: next ? short(next.checkpointId) : '—',
+      next: next ? short(next.checkpointId) : '-',
       nextPlanned: next?.plannedAt,
     };
   }
@@ -141,7 +141,7 @@
         <aside class="panel" aria-label="Journey of {lookup.truck(leg.truckId)?.reg}">
           <header>
             <div><strong class="reg">{lookup.truck(leg.truckId)?.reg}</strong> <Badge status={pickedSh.status} />
-              <div class="caption mono">{pickedSh.ref}{lookup.poRef(pickedSh.poId) !== '—' ? ` · PO ${lookup.poRef(pickedSh.poId)}` : ''}</div></div>
+              <div class="caption mono">{pickedSh.ref}{lookup.poRef(pickedSh.poId) !== '-' ? ` · PO ${lookup.poRef(pickedSh.poId)}` : ''}</div></div>
             <button class="btn btn-ghost btn-sm" aria-label="Close" onclick={() => pick(null)}><X size={16} /></button>
           </header>
           <div class="facts">
@@ -168,7 +168,7 @@
 </DataTable>
 {/if}
 
-{#snippet companyCell(sh: Shipment)}{@const id = (sh as { entityId?: string }).entityId}<span class="cc"><CompanyMark entityId={id ?? null} size={18} />{id ? companyLabel(id) : '—'}</span>{/snippet}
+{#snippet companyCell(sh: Shipment)}{@const id = (sh as { entityId?: string }).entityId}<span class="cc"><CompanyMark entityId={id ?? null} size={18} />{id ? companyLabel(id) : '-'}</span>{/snippet}
 {#snippet refCell(sh: Shipment)}
   {@const chain = chainOf(list ?? [], sh)}
   <a class="mono" href="#/shipments/{sh.id}">{sh.ref}</a><div class="caption">PO <span class="mono">{lookup.poRef(sh.poId)}</span> · Truck {sh.truckNo}</div><div class="caption">→ {destinationLabel(sh.warehouseId)}</div>

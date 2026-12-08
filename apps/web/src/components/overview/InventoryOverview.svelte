@@ -43,7 +43,7 @@
   </ChartCard>
 {#if money}
   <ChartCard span={2} title="Top value SKUs" subtitle="where the money sits" rows={() => [['SKU', 'Warehouse', 'Cases', 'Value (USD)'], ...top.map((x) => [pname(x.productId), wname(x.warehouseId), x.closing, Math.round(value(x))])]}>
-    <BarChart label="Top value SKUs" horizontal categories={top.map((x) => `${pname(x.productId)} — ${wname(x.warehouseId)}`)} series={[{ name: 'Value', values: top.map((x) => Math.round(value(x))) }]} format={usd} onselect={(c) => { const x = top.find((t) => `${pname(t.productId)} — ${wname(t.warehouseId)}` === c); if (x) drill(B, { wh: x.warehouseId, q: lookup.product(x.productId)?.sku }); }} />
+    <BarChart label="Top value SKUs" horizontal categories={top.map((x) => `${pname(x.productId)} · ${wname(x.warehouseId)}`)} series={[{ name: 'Value', values: top.map((x) => Math.round(value(x))) }]} format={usd} onselect={(c) => { const x = top.find((t) => `${pname(t.productId)} · ${wname(t.warehouseId)}` === c); if (x) drill(B, { wh: x.warehouseId, q: lookup.product(x.productId)?.sku }); }} />
   </ChartCard>
   {/if}
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { monthLabel } from '../../components/charts/scale'; // V3-49 (UI-A21): Jan 26, not 2026-01
   // Management · Plans and orders on live data (V3-10 step 2): the planned-vs-actual report (same as Live dashboards →
   // Purchasing), in the report's look: KPIs, planned vs PO issued by month, and by brand (DataTable with search + filters).
   import { dashboards, type DashResult } from '@btw/api';
@@ -42,7 +43,7 @@
     </div>
     <div class="card">
       <h3 class="ct">Planned vs PO issued by month (cases)<span class="chip">Planned {num(m.planned)} · PO issued {num(m.ordered)}</span></h3>
-      {#if d.months.length}<GroupedBars label="Planned and PO issued by month, cases" categories={d.months.map((x) => x.month)} series={[{ name: 'Planned', values: d.months.map((x) => x.planned) }, { name: 'PO issued', values: d.months.map((x) => x.ordered) }]} unit="cases" />
+      {#if d.months.length}<GroupedBars label="Planned and PO issued by month, cases" categories={d.months.map((x) => monthLabel(x.month))} series={[{ name: 'Planned', values: d.months.map((x) => x.planned) }, { name: 'PO issued', values: d.months.map((x) => x.ordered) }]} unit="cases" />
       {:else}<p class="muted">No plans or orders in this period.</p>{/if}
     </div>
     <div class="card">

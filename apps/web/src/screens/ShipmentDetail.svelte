@@ -103,9 +103,9 @@
     issueDlg?.showModal();
   }
   async function saveIssue() {
-    if (!iss.reason.trim()) { issErr = 'Give a reason — e.g. breakdown, documents, police check'; return; }
+    if (!iss.reason.trim()) { issErr = 'Give a reason, e.g. breakdown, documents, police check'; return; }
     await shipments.issue(issueLeg!.id, { at: new Date().toISOString(), checkpointId: iss.checkpointId || undefined, place: iss.place, reason: iss.reason, newDueDate: iss.due ? new Date(iss.due).toISOString() : undefined });
-    issueDlg?.close(); say('Issue logged — fleet and directors notified');
+    issueDlg?.close(); say('Issue logged, fleet and directors notified');
   }
   // DS-02: plan where goods are unloaded and reloaded (intermediate warehouse on the route, not yet reached)
   const transferPoints = (leg: Leg) => leg.passes.slice(1, -1).filter((p) => !p.arrivedAt && lookup.checkpoint(p.checkpointId)?.kind === 'warehouse');
@@ -136,7 +136,7 @@
     legDlg?.showModal();
   }
   let legErr = $state('');
-  async function addLeg() { if (!nl.routeId) { legErr = 'No route starts at this point — add one in Master data'; return; }
+  async function addLeg() { if (!nl.routeId) { legErr = 'No route starts at this point, add one in Master data'; return; }
     if (tooSmall(nl.truckId)) { legErr = `${lookup.truck(nl.truckId)?.reg} holds ${lookup.truck(nl.truckId)?.capacityCases} cases; this shipment carries ${carry}. Pick a bigger truck.`; return; }
     try {
       const id = await sendOn(sh!, nl); legDlg?.close();
@@ -191,7 +191,7 @@
       <a class="btn btn-secondary" href="#/trucks?tab=costs&by=trips">Trip costs & landing cost</a>
       {#if canMoney && agreed}{#if agreed.recorded}<span class="caption">Agreed transport USD {fmtNum(agreed.usd, 2)}</span>{:else}<Badge tone="warning">Agreed price: not recorded yet</Badge><button class="btn btn-secondary" onclick={() => { apAmount = ''; apErr = ''; apDlg?.showModal(); }}>Record agreed price</button>{/if}{/if}
       {#if toReceive}<button class="btn btn-primary" onclick={() => (receiving = toReceive)}><PackageCheck size={18} aria-hidden="true" />Receive goods</button>{/if}
-      {#if canAddLeg && mayOnward}<RecordFor entityId={(sh as { entityId?: string }).entityId} cue={false}><button class="btn btn-primary" onclick={openLeg}><Plus size={16} />Send on — new shipment</button></RecordFor>{/if}
+      {#if canAddLeg && mayOnward}<RecordFor entityId={(sh as { entityId?: string }).entityId} cue={false}><button class="btn btn-primary" onclick={openLeg}><Plus size={16} />Send on as a new shipment</button></RecordFor>{/if}
     </div>
   </div>
 
@@ -235,15 +235,15 @@
             <div class="small muted">{lookup.driver(leg.driverId)?.name} · {lookup.driver(leg.driverId)?.phone} · {t ? lookup.provider(t.providerId)?.name : ''}</div>
           </div>
           <div style="text-align:right">
-            {#if leg.status !== 'Acknowledged'}<Badge status={eta.state}>{eta.state}{eta.state !== 'On time' ? ` ${hoursLabel(eta.hours)}` : ''}</Badge>{/if}
-            <div class="caption">{leg.status === 'Acknowledged' ? 'Arrived' : 'ETA'} {fmtDateTime(eta.eta)}</div>
+            {#if leg.status !== 'Acknowledged' && leg.status !== 'Arrived'}<Badge status={eta.state}>{eta.state}{eta.state !== 'On time' ? ` ${hoursLabel(eta.hours)}` : ''}</Badge>{/if}
+            <div class="caption">{leg.status === 'Acknowledged' || leg.status === 'Arrived' ? 'Arrived' : 'ETA'} {fmtDateTime(leg.status === 'Arrived' ? leg.passes.at(-1)?.arrivedAt ?? eta.eta : eta.eta)}</div>
             <div class="caption">Planned {fmtDateTime(leg.plannedArrival)}</div>
           </div>
         </header>
         {#if od}
-          <div class="alert danger" role="status"><AlertTriangle size={18} /><div><strong>No check-in at {lookup.checkpoint(od.checkpointId)?.name}</strong> — expected {fmtDateTime(od.expectedAt)}, now {hoursLabel(od.hours)} overdue. Call the driver ({lookup.driver(leg.driverId)?.phone}) or record the position below.</div></div>
+          <div class="alert danger" role="status"><AlertTriangle size={18} /><div><strong>No check-in at {lookup.checkpoint(od.checkpointId)?.name}</strong>: expected {fmtDateTime(od.expectedAt)}, now {hoursLabel(od.hours)} overdue. Call the driver ({lookup.driver(leg.driverId)?.phone}) or record the position below.</div></div>
         {:else if dw}
-          <div class="alert {dw.over ? 'warning' : 'info'}" role="status"><Clock size={18} /><div><strong>At {lookup.checkpoint(dw.checkpointId)?.name} for {hoursLabel(dw.hours)}</strong> — planned stop {hoursLabel(dw.plannedDwellHours)}{dw.over ? `, ${hoursLabel(dw.hours - dw.plannedDwellHours)} longer than planned` : ''}.</div></div>
+          <div class="alert {dw.over ? 'warning' : 'info'}" role="status"><Clock size={18} /><div><strong>At {lookup.checkpoint(dw.checkpointId)?.name} for {hoursLabel(dw.hours)}</strong>: planned stop {hoursLabel(dw.plannedDwellHours)}{dw.over ? `, ${hoursLabel(dw.hours - dw.plannedDwellHours)} longer than planned` : ''}.</div></div>
         {/if}
         <div class="leg-grid">
           <CheckpointTimeline {leg} />
@@ -297,12 +297,12 @@
   <dialog class="sheet" bind:this={issueDlg}>
     <div class="body stack">
       <h3>Log truck issue</h3>
-      <p class="caption">{issueLeg ? lookup.truck(issueLeg.truckId)?.reg : ''} — where it stopped, why, and the new due date.</p>
+      <p class="caption">{issueLeg ? lookup.truck(issueLeg.truckId)?.reg : ''}: where it stopped, why, and the new due date.</p>
       {#if issueLeg}
         <label class="field"><span>Checkpoint</span><select class="select" bind:value={iss.checkpointId} onchange={() => (iss.place = lookup.checkpoint(iss.checkpointId)?.name ?? iss.place)}><option value="">Between checkpoints</option>{#each issueLeg.passes as p}<option value={p.checkpointId}>{lookup.checkpoint(p.checkpointId)?.name}</option>{/each}</select></label>
       {/if}
       <label class="field"><span>Place</span><input class="input" bind:value={iss.place} /></label>
-      <label class="field"><span>Reason</span><input class="input" bind:value={iss.reason} aria-invalid={!!issErr} placeholder="e.g. Breakdown — gearbox; documents pending" />{#if issErr}<span class="error">{issErr}</span>{/if}</label>
+      <label class="field"><span>Reason</span><input class="input" bind:value={iss.reason} aria-invalid={!!issErr} placeholder="e.g. Breakdown, gearbox; documents pending" />{#if issErr}<span class="error">{issErr}</span>{/if}</label>
       <div class="row" style="gap:var(--space-2)">{#each ['Breakdown', 'Clearing documents pending', 'Border queue', 'Police / weighbridge', 'Accident', 'Driver rest'] as q}<button type="button" class="badge tone-neutral chip" onclick={() => (iss.reason = q)}>{q}</button>{/each}</div>
       <label class="field"><span>New due date at destination</span><input class="input" type="datetime-local" bind:value={iss.due} /></label>
       <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => issueDlg?.close()}>Cancel</button><button class="btn btn-primary" onclick={saveIssue}>Log issue</button></div>
@@ -311,11 +311,11 @@
 
   <dialog class="sheet" bind:this={legDlg}>
     <div class="body stack">
-      <h3>Send on — new shipment from {atWarehouse || 'this warehouse'}</h3>
+      <h3>Send on as a new shipment from {atWarehouse || 'this warehouse'}</h3>
       <p class="small muted">The goods were received into this warehouse's stock. Sending them on creates a new shipment with its own truck, driver and route; it takes the stock out here and posts it at the next warehouse when received.</p>
       <p class="caption">Goods received at {last ? lookup.checkpoint(last.toId)?.name : ''} are reloaded onto another truck. The new leg carries forward the good quantity received.</p>
       {#if legErr}<p class="error">{legErr}</p>{/if}
-      <label class="field"><span>Route</span><select class="select" bind:value={nl.routeId}>{#each nextRoutes as rt}<option value={rt.id}>{rt.name}{rt.stops.at(-1)!.checkpointId === finalCp ? ' — to final destination' : ''}</option>{:else}<option value="">No route starts here</option>{/each}</select></label>
+      <label class="field"><span>Route</span><select class="select" bind:value={nl.routeId}>{#each nextRoutes as rt}<option value={rt.id}>{rt.name}{rt.stops.at(-1)!.checkpointId === finalCp ? ', to final destination' : ''}</option>{:else}<option value="">No route starts here</option>{/each}</select></label>
       <label class="field"><span>Truck</span><select class="select" bind:value={nl.truckId} onchange={() => (nl.driverId = lookup.truck(nl.truckId)?.defaultDriverId ?? nl.driverId)}>{#each r.trucks as t}<option value={t.id} disabled={busyTrucks.has(t.id) || tooSmall(t.id)}>{t.reg} · {lookup.provider(t.providerId)?.name} · {t.capacityCases} cases{busyTrucks.has(t.id) ? ' (on the road)' : tooSmall(t.id) ? ' (too small)' : ''}</option>{/each}</select><span class="help">This leg carries {carry} cases.</span></label>
       <label class="field"><span>Driver</span><select class="select" bind:value={nl.driverId}>{#each r.drivers as d}<option value={d.id}>{d.name}</option>{/each}</select></label>
       <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => legDlg?.close()}>Cancel</button><button class="btn btn-primary" onclick={addLeg}>Create shipment</button></div>

@@ -25,9 +25,9 @@
 {#if !r}<div class="tiles">{#each Array(4) as _}<div class="card"><div class="skeleton" style="height:56px"></div></div>{/each}</div>
 {:else}
   <div class="tiles">
-    <StatTile label="On-time deliveries" value={r.onTimePct === null ? '—' : pct(r.onTimePct)} delta={points(r.onTimePct, r.prevOnTimePct)} deltaLabel="points vs previous period" hint="{r.delivered} delivered · within 6 h of plan" trend={r.trend.map((t) => t.onTimePct ?? 0)} />
-    <StatTile label="Average transit" value={r.avgTransitDays === null ? '—' : `${r.avgTransitDays} days`} hint="loading point → final warehouse" upIsGood={false} />
-    <StatTile label="Damaged or short" value={r.damagePct === null ? '—' : pct(r.damagePct, 2)} upIsGood={false} hint="of cases expected at delivery" />
+    <StatTile label="On-time deliveries" value={r.onTimePct === null ? '-' : pct(r.onTimePct)} delta={points(r.onTimePct, r.prevOnTimePct)} deltaLabel="points vs previous period" hint="{r.delivered} delivered · within 6 h of plan" trend={r.trend.map((t) => t.onTimePct ?? 0)} />
+    <StatTile label="Average transit" value={r.avgTransitDays === null ? '-' : `${r.avgTransitDays} days`} hint="loading point → final warehouse" upIsGood={false} />
+    <StatTile label="Damaged or short" value={r.damagePct === null ? '-' : pct(r.damagePct, 2)} upIsGood={false} hint="of cases expected at delivery" />
     <StatTile label="On the road now" value={String(r.open.active)} hint="{r.open.delayed} delayed · {r.open.atBorder} at a border · {r.open.overdue} missed check-in" onclick={() => drill('/shipments', { show: r!.open.overdue ? 'noCheckin' : r!.open.delayed ? 'delayed' : 'road' })} />
   </div>
   <div class="charts-grid">

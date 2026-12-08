@@ -25,8 +25,10 @@
     { key: 'trip', label: 'Trip', value: (x) => x.truck, cell: tripCell },
     { key: 'status', label: 'Status', value: (x) => x.status, cell: feeStatusCell },
     { key: 'paid', label: 'Paid of agreed', align: 'right', sortValue: (x) => x.paid, cell: paidCell },
-    { key: 'refs', label: 'References', value: (x) => x.references.join(', ') || null, class: 'small', hideBelow: 480 },
+    { key: 'refs', label: 'References', value: (x) => x.references.map(refText).join(', ') || null, class: 'small', hideBelow: 480 },
   ];
+  /** "Agreed at loading 2026-12-03" → "Agreed at loading 3 Dec" (V3-49, UI-A9) */
+  const refText = (r: string) => r.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (m) => day(m));
   const recent = $derived(key === 'agreed-vs-actual' ? (d.rows ?? []).slice(-8) : []);
   const ageTone = (f: string) => (f === 'red' ? 'bad' : f === 'amber' ? 'warn' : 'none');
   const tripTop = $derived(key === 'truck-expenses' ? (d.rows ?? []).slice(0, 8) : []);
@@ -52,7 +54,7 @@
   <StatRow label="Agreed against actual" items={[
     { label: 'Trips', value: n0((d.rows ?? []).length), sub: 'In this list', href: '#/trucks?tab=costs' },
     { label: 'Over agreed', value: n0((d.rows ?? []).filter((x: any) => (x.variance ?? 0) > 0).length), sub: 'Actual is higher', href: '#/trucks?tab=costs' },
-    { label: 'No agreed price', value: n0((d.rows ?? []).filter((x: any) => x.agreed == null).length), sub: 'Not recorded', href: '#/trucks?tab=costs' },
+    { label: 'No agreed price', value: n0(d.noAgreed ?? (d.rows ?? []).filter((x: any) => x.agreed == null).length), sub: 'Not recorded', href: '#/trucks?tab=costs' },
     { label: `Over by (${C})`, value: compact(cv((d.rows ?? []).reduce((a: number, x: any) => a + Math.max(0, x.variance ?? 0), 0))), sub: 'Sum of the overs', href: '#/trucks?tab=costs' },
   ]} />
   <DashboardPanel span={span ?? 1} subtitle="per truck · variance red when over" decision="Ask the provider about every trip over the agreed price." {...fr} title={r.title} rows={() => [['Shipment', 'Truck', 'Provider', `Agreed (${C})`, `Actual (${C})`, `Variance (${C})`], ...(d.rows ?? []).map((x: any) => [x.ref, x.truck, x.provider, x.agreed == null ? 'Not recorded' : cvRow(x.agreed), cvRow(x.actual), cvRow(x.variance)])]} filename="agreed-vs-actual" {drill}>
@@ -81,7 +83,7 @@
         {#each x.legs as l}<div class="small">Leg {l.seq} · {l.route}: {(d.kinds as string[]).filter((k) => l.byKind[k]).map((k) => `${k} ${money(l.byKind[k])}`).join(' · ') || 'no costs recorded'}</div>{/each}
         <a class="small" href="#/shipments/{x.shipmentId}">Open the trip</a></div>
     {/each}
-    <p class="caption">Showing {tripTop.length} of {(d.rows ?? []).length} trips. Click a bar for legs. {(d.rows ?? []).filter((x: any) => !x.agreedRecorded).length} trip(s) without an agreed price yet.</p>
+    <p class="caption">Showing {tripTop.length} of {(d.rows ?? []).length} trips. Click a bar for legs.{#if d.noAgreed} {n0(d.noAgreed)} {d.noAgreed === 1 ? 'trip has' : 'trips have'} no agreed price yet.{/if}</p>
   </DashboardPanel>
 {:else if key === 'cash-vs-credit'}
   <DashboardPanel span={span ?? 1} subtitle="last 6 months · cash share on the caption" decision="Chase credit when cash share falls; keep the cash customers supplied." {...fr} title={r.title} period="Last 6 months" rows={() => [['Month', `Cash (${C})`, `Credit (${C})`, 'Cash share'], ...(d.months ?? []).map((m: any) => [m.month, cvRow(m.cash), cvRow(m.credit), m.share == null ? '' : `${Math.round(m.share * 100)}%`])]} filename="cash-vs-credit" {drill}>
@@ -114,11 +116,12 @@
   </DashboardPanel>
 {/if}
 
-{#snippet tripCell(x: any)}<b>{x.truck}</b><div class="caption">{x.ref} · {x.provider} · {day(x.loadedAt)}</div>{/snippet}
+{#snippet tripCell(x: any)}<b>{x.truck}</b><div class="caption"><span class="nowrap">{x.ref}</span> · {x.provider} · <span class="nowrap">{day(x.loadedAt)}</span></div>{/snippet}
 {#snippet feeStatusCell(x: any)}<StatusBadge status={feeTone(x.status)} label={x.status} />{#if x.flag === 'red' || x.flag === 'amber'} <StatusBadge status={ageTone(x.flag)} label="{x.ageDays} d" />{/if}{/snippet}
 {#snippet paidCell(x: any)}{#if x.agreed == null}<span class="caption">no agreed price</span>{:else}<div class="pbar"><span style:width="{Math.min(100, (x.paid / Math.max(1, x.agreed)) * 100)}%"></span></div><span class="small">{money(x.paid)} / {money(x.agreed)}</span>{/if}{/snippet}
 
 <style>
+  .nowrap { white-space: nowrap; }
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
   .pbar { height: 6px; background: var(--surface-sunken); border-radius: 3px; overflow: hidden; margin-bottom: 2px; min-width: 80px; }
   .pbar span { display: block; height: 100%; background: var(--success); }

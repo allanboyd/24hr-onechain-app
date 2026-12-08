@@ -51,7 +51,7 @@
     try {
       const x = await masterdata.saveDriver(id, { ...input, appLogin: input.hasApp && input.appLogin });
       dlg?.close();
-      if (x.login?.pin) { created = x; pinDlg?.showModal(); } else say(id ? `${x.name} saved` : `${x.name} added${x.login ? ' — linked to the existing field-app login' : ''}`);
+      if (x.login?.pin) { created = x; pinDlg?.showModal(); } else say(id ? `${x.name} saved` : `${x.name} added${x.login ? ', linked to the existing field-app login' : ''}`);
     } catch (err) { errs = [describe(err).message]; } finally { busy = false; }
   }
   // V3-24: papers (ID, licence …): who edits drivers and the warehouse managers
@@ -119,7 +119,7 @@
 
 <dialog class="sheet" bind:this={dlg} aria-labelledby="dr-title">
   <form class="body stack" onsubmit={save}>
-    <div><h3 id="dr-title">{id ? `Edit ${f.name}` : 'Add driver'}</h3><div class="caption">The phone number is how the driver signs in to the field app or sends SMS check-ins — one driver per number.</div></div>
+    <div><h3 id="dr-title">{id ? `Edit ${f.name}` : 'Add driver'}</h3><div class="caption">The phone number is how the driver signs in to the field app or sends SMS check-ins, one driver per number.</div></div>
     <div class="form-grid">
       <label class="field"><span>Provider</span><select class="select" bind:value={f.providerId}>{#each r.providers.filter((p) => p.active !== false || p.id === f.providerId) as p}<option value={p.id}>{p.name}</option>{/each}</select></label>
       <label class="field"><span>Name</span><input class="input" bind:value={f.name} required /></label>
@@ -164,7 +164,7 @@
       <h3 id="pin-title">Field-app login created</h3>
       <p>{created.name} signs in to the BTW field app with</p>
       <div class="pin"><div><span class="caption">Phone</span><strong class="mono">{created.phone}</strong></div><div><span class="caption">PIN</span><strong class="mono">{created.login.pin}</strong></div></div>
-      <p class="caption">Pass the PIN on now — it is not shown again. An administrator can set a new one in Users & devices.</p>
+      <p class="caption">Pass the PIN on now, it is not shown again. An administrator can set a new one in Users & devices.</p>
       <div class="row" style="justify-content:flex-end"><button class="btn btn-primary" onclick={() => pinDlg?.close()}>Done</button></div>
     </div>
   {/if}

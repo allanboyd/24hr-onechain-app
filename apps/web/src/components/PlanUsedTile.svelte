@@ -24,13 +24,13 @@
   {:else if !d}<div class="skeleton" style="height:64px"></div>
   {:else if !d.measures.planned && !d.measures.ordered}<p class="small muted">No period plan covers this quarter yet. <a href="#/period-plans/new">Create one</a>.</p>
   {:else}
-    <Meter label="Ordered of planned" value={d.measures.ordered} max={Math.max(d.measures.planned, d.measures.ordered, 1)} target={d.measures.expectedToDate} format={(x) => fmtNum(x)} tone={d.measures.ordered < d.measures.expectedToDate * d.thresholds.behind ? 'warning' : d.measures.ordered > d.measures.planned * d.thresholds.over ? 'danger' : 'success'} note="{pct(d.measures.usedPct / 100)} of {fmtNum(d.measures.planned)} planned. The tick is expected by today." />
+    <Meter label="Ordered of planned" value={d.measures.ordered} max={Math.max(d.measures.planned, d.measures.ordered, 1)} target={d.measures.expectedToDate} format={(x) => fmtNum(x)} tone={d.measures.ordered < d.measures.expectedToDate * d.thresholds.behind ? 'warning' : d.measures.ordered > d.measures.planned * d.thresholds.over ? 'danger' : 'success'} valueText="{fmtNum(d.measures.ordered)} of {fmtNum(d.measures.planned)} cases · {pct(d.measures.usedPct / 100)}" note="The tick is the {fmtNum(d.measures.expectedToDate)} cases expected by today.{d.measures.unplanned ? ` ${fmtNum(d.measures.unplanned)} cases were ordered outside any plan.` : ''}" />
     <div class="chips">{#each FLAGS as f}{#if n(f)}<a href="#/dashboards/purchasing"><Badge tone={flagTone(f)}>{n(f)} {f.toLowerCase()}</Badge></a>{/if}{/each}</div>
     {#if months.length}
       <GroupedBars label="Planned vs PO issued by month (cases)" categories={months.map((m) => monthLabel(m.month))} series={[{ name: 'Planned', values: months.map((m) => m.planned), ink: 'planned' }, { name: 'PO issued', values: months.map((m) => m.ordered), ink: 'navy' }]} format={(x) => fmtNum(x)} unit="cases" gaps={false} height={220} />
     {/if}
     {#if group && d.byEntity}
-      <ul class="cos">{#each Object.entries(d.byEntity) as [id, m] (id)}<li><span>{companyLabel(id)}</span><span class="num">{pct(m.usedPct / 100)} used</span><span class="caption num">{fmtNum(m.ordered)} / {fmtNum(m.planned)}</span></li>{/each}</ul>
+      <ul class="cos">{#each Object.entries(d.byEntity) as [id, m] (id)}<li><span>{companyLabel(id)}</span><span class="num">{pct(m.usedPct / 100)} ordered</span><span class="caption num">{fmtNum(m.ordered)} of {fmtNum(m.planned)}</span></li>{/each}</ul>
     {/if}
   {/if}
 </section>

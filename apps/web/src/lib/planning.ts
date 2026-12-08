@@ -54,7 +54,7 @@ export const planTotals = (p: PeriodPlan) => ({ cases: p.lines.reduce((a, l) => 
 
 // ---------------------------------------------------------------- destinations ("Country – Town", §D)
 export function destinationLabel(warehouseId?: ID | null): string {
-  if (!warehouseId) return '—';
+  if (!warehouseId) return '-';
   const w = lookup.warehouse(warehouseId);
   if (!w) return warehouseId;
   return w.country && w.town ? `${w.country} – ${w.town}` : w.name;

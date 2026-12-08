@@ -73,7 +73,7 @@
         <label class="field"><span>Product</span>
           <select class="select" value={key} onchange={(e) => pick(e.currentTarget.value)} disabled={!wh}>
             <option value="">{wh ? 'Choose…' : 'Pick a warehouse first'}</option>
-            {#each choices as l (keyOf(l))}<option value={keyOf(l)}>{name(l.productId)}{company.active === GROUP ? ` (${companyLabel(l.entityId)})` : ''} — {fmtNum(l.held)} held</option>{/each}
+            {#each choices as l (keyOf(l))}<option value={keyOf(l)}>{name(l.productId)}{company.active === GROUP ? ` (${companyLabel(l.entityId)})` : ''} · {fmtNum(l.held)} held</option>{/each}
           </select></label>
       </div>
     {/if}
@@ -91,7 +91,8 @@
         {/if}
         <label class="field wide"><span>Note {kind === 'moved-out' ? '(where did they go?)' : kind === 'damaged' ? '(what happened?)' : '(optional)'}</span><input class="input" bind:value={note} maxlength="500" /></label>
       </div>
-      <p class="small">Effect on stock held: <strong>{preview > 0 ? '+' : ''}{fmtNum(preview)}</strong> → {fmtNum(line.held + preview)} cases</p>
+      <!-- V3-49 (UI-A16): "from held to new", and "no change" when the count matches -->
+      <p class="small">Effect on stock held: {#if preview === 0}<strong>no change</strong>, {fmtNum(line.held)} cases{:else}<strong>{preview > 0 ? '+' : ''}{fmtNum(preview)}</strong>, from {fmtNum(line.held)} to {fmtNum(line.held + preview)} cases{/if}</p>
     {/if}
     {#if err}<p class="error small" role="alert">{err}</p>{/if}
   </section>

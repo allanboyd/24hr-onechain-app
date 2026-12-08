@@ -120,12 +120,12 @@
 
       <h3 class="moving">What is moving</h3>
       <div class="stats three">
-        <StatCard href="#/pos" tone="info" icon={FileText} label="Issued POs" value={count(issued)} unit="orders" sub="Not yet delivered" />
-        <StatCard href="#/pos?stage=Sent" tone="warning" icon={Hourglass} label="Waiting to load" value={count(waiting)} unit="orders" sub={oldestWait == null ? 'None waiting' : oldestWait === 0 ? 'Issued today' : `Oldest ${oldestWait} day${oldestWait === 1 ? '' : 's'}`} />
-        <StatCard href="#/pos?stage=Loading" tone="info" icon={Loader} label="Loading now" value={count(loadingNow)} unit="orders" sub="Some trucks loaded" />
+        <StatCard href="#/pos" tone="info" icon={FileText} label="Issued POs" value={count(issued)} unit={issued === 1 ? "order" : "orders"} sub="Not yet delivered" />
+        <StatCard href="#/pos?stage=Sent" tone="warning" icon={Hourglass} label="Waiting to load" value={count(waiting)} unit={waiting === 1 ? "order" : "orders"} sub={oldestWait == null ? 'None waiting' : oldestWait === 0 ? 'Issued today' : `Oldest ${oldestWait} day${oldestWait === 1 ? '' : 's'}`} />
+        <StatCard href="#/pos?stage=Loading" tone="info" icon={Loader} label="Loading now" value={count(loadingNow)} unit={loadingNow === 1 ? "order" : "orders"} sub={loadingNow ? "Some trucks loaded" : "None loading"} />
       </div>
       <div class="stats two">
-        <StatCard href="#/pos?stage=On%20the%20road" tone="success" icon={PackageCheck} label="Loaded" value={count(loaded)} unit="orders" sub="All trucks loaded, on the road" />
+        <StatCard href="#/pos?stage=On%20the%20road" tone="success" icon={PackageCheck} label="Loaded" value={count(loaded)} unit={loaded === 1 ? "order" : "orders"} sub="All trucks loaded, on the road" />
         <StatCard href="#/shipments" tone={late ? 'danger' : 'warning'} icon={Truck} label="Trucks on the way" value={trips ? count(moving.length) : '-'} unit="trucks" sub={late ? `${late} delayed` : 'All on time'} />
       </div>
 

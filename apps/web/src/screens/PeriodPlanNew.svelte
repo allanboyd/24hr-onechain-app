@@ -30,7 +30,7 @@
 
   const period = $derived(kind === 'custom' ? { from: customFrom, to: customTo } : periodFor(kind, `${startMonth}-01`));
   const valid = $derived(!!period.from && !!period.to && period.from <= period.to);
-  const label = $derived(valid ? periodLabel({ ...period, periodKind: kind }) : '—');
+  const label = $derived(valid ? periodLabel({ ...period, periodKind: kind }) : '-');
   $effect(() => { periodPlans.list({ all: true }).then((ps) => (earlier = ps.filter((p) => p.entityId === entityId))); });
   $effect(() => {
     const p = { id: '', entityId, from: period.from, to: period.to };
@@ -101,9 +101,9 @@
     <ol class="small steps">
       <li>Add lines: supplier, brand · package, planned cases, price, destination.</li>
       <li>Optionally spread each line over the months.</li>
-      <li>Save — the plan is in force at once (no approval); every save is kept in the edit history.</li>
+      <li>Save: the plan is in force at once (no approval); every save is kept in the edit history.</li>
       <li>One plan per period: a new plan over an existing period replaces it (the old one is kept for history).</li>
-      <li>Purchase orders show planned, already ordered and remaining for information — a plan never blocks an order.</li>
+      <li>Purchase orders show planned, already ordered and remaining for information, a plan never blocks an order.</li>
     </ol>
   </aside>
 </div>

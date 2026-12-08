@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { fmtUsd } from '@btw/ui';
   // Management · Cash and closing on live data (V3-10 step 3d): money in and out from what we record (mgmt-cash), in the
   // report's look. Opening cash and transfers to the company account are not recorded yet: the net movement, not cash in hand.
   import { dashboards, type DashResult } from '@btw/api';
   import type { MgmtCash } from '@btw/api/dashboards';
   import GroupedBars from '../../components/charts/GroupedBars.svelte';
-  import { compact } from '../../components/charts/scale';
+  import { compact, monthLabel } from '../../components/charts/scale';
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
   import { destinationLabel } from '../../lib/planning';
@@ -15,7 +16,7 @@
   let res = $state<DashResult | null>(null);
   const w = watch(async () => { res = (await dashboards.get(['mgmt-cash'], apiFilter(f))).results['mgmt-cash'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtCash | undefined);
-  const usd = (n: number | null | undefined) => (n == null ? '-' : `${n < 0 ? '−' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`);
+  const usd = (n: number | null | undefined) => fmtUsd(n); // V3-49 (UI-A11): -$8,972
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   type WhRow = MgmtCash['byWarehouse'][number];
   type Transfer = MgmtCash['transfers'][number];
@@ -75,7 +76,7 @@
 
     <div class="card">
       <h3 class="ct">Month by month (cash received − bills = net movement)</h3>
-      <GroupedBars label="Cash received, bills and net movement by month" categories={d.byMonth.map((x) => x.month)} series={[{ name: 'Received', values: d.byMonth.map((x) => x.received) }, { name: 'Bills', values: d.byMonth.map((x) => x.bills) }, { name: 'Net', values: d.byMonth.map((x) => x.net) }]} format={(n) => `$${compact(n)}`} gaps={false} height={280} />
+      <GroupedBars label="Cash received, bills and net movement by month" categories={d.byMonth.map((x) => monthLabel(x.month))} series={[{ name: 'Received', values: d.byMonth.map((x) => x.received) }, { name: 'Bills', values: d.byMonth.map((x) => x.bills) }, { name: 'Net', values: d.byMonth.map((x) => x.net) }]} format={(n) => `$${compact(n)}`} gaps={false} height={280} />
     </div>
 
     <div class="card">

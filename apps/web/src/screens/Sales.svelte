@@ -48,7 +48,7 @@
   const SPANS: { key: Span; label: string }[] = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'year', label: 'Year' }, { key: 'custom', label: 'Custom' }];
   const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const day0 = (s: string) => Date.parse(`${s}T00:00:00Z`);
-  let span = $state<Span>('day'), on = $state(ymd(Date.now())), till = $state(ymd(Date.now()));
+  let span = $state<Span>('week'), on = $state(ymd(Date.now())), till = $state(ymd(Date.now()));
   const range = $derived.by<[number, number]>(() => {
     const a = day0(on || ymd(Date.now())), d = new Date(a), y = d.getUTCFullYear(), m = d.getUTCMonth();
     if (span === 'week') { const mon = a - ((d.getUTCDay() + 6) % 7) * DAY; return [mon, mon + 7 * DAY]; }
@@ -77,8 +77,16 @@
   const open = (s: Sale) => s.status !== 'Paid' && total(s) - s.paid > 0.005;
   const SHOW: Record<string, (s: Sale) => boolean> = { month: (s) => Date.parse(s.at) >= monthStart, sold: (s) => Date.parse(s.at) >= range[0] && Date.parse(s.at) < range[1], owed: open, overdue: (s) => open(s) && Date.now() - Date.parse(s.at) > termsOf(s) * DAY };
   // the strip (Show) stays here; the table applies search + filters on top. `tableRows` = what the table shows (balances, export)
-  const rows = $derived((list ?? []).filter((s) => (!scoped || scoped.includes(s.warehouseId)) && (!f.values.show || SHOW[f.values.show]?.(s) !== false)));
-  const inScope = $derived((list ?? []).filter((s) => !scoped || scoped.includes(s.warehouseId)).length);
+  // V3-49 (UI-A14): the Day / Week / Month / Year bar chooses the sales in the table too; Owed, Overdue and This month
+  // (the strip) look over every date, as their figures do.
+  const ALL_DATES = ['owed', 'overdue', 'month'];
+  const byDate = $derived(!ALL_DATES.includes(f.values.show));
+  const mine = $derived((list ?? []).filter((s) => (!scoped || scoped.includes(s.warehouseId)) && (!byDate || SHOW.sold(s))));
+  const rows = $derived(mine.filter((s) => !f.values.show || SHOW[f.values.show]?.(s) !== false));
+  const inScope = $derived(mine.length);
+  /** the list holds the latest sales only (the API returns at most LIST_CAP); say so when the period reaches past them */
+  const LIST_CAP = 200;
+  const capped = $derived(!!list && list.length >= LIST_CAP && (!byDate || range[0] < Math.min(...list.map((s) => Date.parse(s.at)))));
   const total = (s: Sale) => s.lines.reduce((a, l) => a + amount(l.qty, l.price), 0);
   const balances = $derived.by(() => {
     const m = new Map<string, number>();
@@ -119,12 +127,12 @@
     { key: 'wh', label: 'Warehouse', value: (s) => destinationLabel(s.warehouseId), class: 'small', hideBelow: 1000, filter: 'select', filterValue: (s) => s.warehouseId, filterLabel: (id) => destinationLabel(id) },
     { key: 'customer', label: 'Client', value: (s) => s.customer },
     { key: 'kind', label: 'Type', value: (s) => s.kind, cell: kindCell, filter: 'select' },
-    { key: 'lines', label: 'Brand · Package', sortable: false, csv: (s) => s.lines.map((l) => `${lookup.product(l.productId)?.brand} ${lookup.product(l.productId)?.pack}`).join('; '), cell: linesCell, class: 'small', hideBelow: 1100 },
+    { key: 'lines', label: 'Brand · Package', sortable: false, csv: (s) => s.lines.map((l) => `${lookup.product(l.productId)?.brand} ${lookup.product(l.productId)?.pack}`).join('; '), cell: linesCell, class: 'small', hideBelow: 1300 },
     { key: 'qty', label: 'Qty', align: 'right', sortValue: qtyOf, value: (s) => fmtNum(qtyOf(s)), csv: qtyOf, total: (l) => fmtNum(l.reduce((a, s) => a + qtyOf(s), 0)) },
     { key: 'amount', label: 'Amount (USD)', align: 'right', filter: 'range', sortValue: total, value: (s) => fmtNum(total(s), 2), csv: (s) => Math.round(total(s) * 100) / 100, total: (l) => fmtNum(l.reduce((a, s) => a + total(s), 0), 2) },
     { key: 'paid', label: 'Paid', align: 'right', hideBelow: 1000, sortValue: (s) => s.paid, value: (s) => fmtNum(s.paid, 2), csv: (s) => s.paid, total: (l) => fmtNum(l.reduce((a, s) => a + s.paid, 0), 2) },
     { key: 'status', label: 'Payment', value: (s) => s.status, cell: statusCell, mobile: 'aside', filter: 'select' },
-    { key: 'pay', label: '', sortable: false, csv: false, cell: payCell, mobile: 'actions' },
+    { key: 'pay', label: '', sortable: false, csv: false, stickyEnd: true, cell: payCell, mobile: 'actions' }, // V3-49 (UI-A3)
   ]);
   const tableRows = $derived(processRows({ rows, columns, rowKey: (s) => s.id, sort: null, search: f.values.cust, filters: tq.filters.get() }).rows);
 
@@ -208,7 +216,7 @@
     try {
       if (customer.trim().length < 1) { error = 'Enter the client'; busy = false; return; }
       const s = await sales.create({ entityId: scopeEntity() ?? '', at: new Date().toISOString(), warehouseId: wh, customer: picked?.name ?? customer.trim(), clientId: picked?.id, salespersonId: user.id, kind, lines: $state.snapshot(ls), currency: 'USD', paid, payMethod }, override);
-      dialog?.close(); say(`Sale ${s.ref} recorded for ${companyLabel(s.entityId)} — stock reduced`);
+      dialog?.close(); say(`Sale ${s.ref} recorded for ${companyLabel(s.entityId)}, stock reduced`);
     } catch (err) { error = (err as Error).message; }
     busy = false;
   }
@@ -230,6 +238,7 @@
   {#if span === 'custom'}<label>To <input class="select" type="date" aria-label="To" bind:value={till} max={ymd(Date.now())} /></label>{/if}
 </div>
 <SummaryStrip {tiles} bind:value={f.values.show} param="show" label="Sales summary" noun="sales" total={list ? inScope : null} shown={list ? shown : null} />
+{#if capped}<p class="caption">The list shows the latest {LIST_CAP} sales. The figures above count every sale.</p>{/if}
 
 <div class="layout">
   <div>

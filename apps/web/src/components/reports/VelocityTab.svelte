@@ -34,7 +34,7 @@
   const dirty = $derived(Object.keys(edit).some((k) => edit[k as keyof typeof edit] !== t[k as keyof typeof t]));
   async function applyThresholds() {
     if (!(edit.fast > edit.normal && edit.normal > edit.slow && edit.slow > 0)) return say('Thresholds must be Fast > Normal > Slow > 0');
-    Object.assign(t, $state.snapshot(edit)); await load(); say('Thresholds applied — classes and flags recalculated');
+    Object.assign(t, $state.snapshot(edit)); await load(); say('Thresholds applied, classes and flags recalculated');
   }
 
   const shown = $derived((rows ?? []).filter((x) => (!wh || x.warehouseId === wh) && (!brand || x.productId === brand) && (!cls || x.cls === cls)).sort((a, b) => b.index - a.index));
@@ -125,8 +125,8 @@
     </ChartCard>
     <ChartCard title="Velocity index by SKU and warehouse" subtitle="100% = benchmark · highest first" rows={() => [['SKU', 'Warehouse', 'Index %', 'Class'], ...(rows ?? []).slice().sort((a, b) => b.index - a.index).map((x) => [label(x.productId), destinationLabel(x.warehouseId) ?? '', x.index, x.cls])]}>
       {@const ranked = (rows ?? []).slice().sort((a, b) => b.index - a.index).slice(0, 12)}
-      <BarChart label="Velocity index ranking" horizontal categories={ranked.map((x) => `${label(x.productId)} — ${destinationLabel(x.warehouseId)}`)} series={[{ name: 'Index', values: ranked.map((x) => x.index) }]} format={(n) => `${n}%`}
-        onselect={(c) => { const x = ranked.find((r) => `${label(r.productId)} — ${destinationLabel(r.warehouseId)}` === c); if (x) openList('/analytics', { brand: x.productId, wh: x.warehouseId }); }} />
+      <BarChart label="Velocity index ranking" horizontal categories={ranked.map((x) => `${label(x.productId)} · ${destinationLabel(x.warehouseId)}`)} series={[{ name: 'Index', values: ranked.map((x) => x.index) }]} format={(n) => `${n}%`}
+        onselect={(c) => { const x = ranked.find((r) => `${label(r.productId)} · ${destinationLabel(r.warehouseId)}` === c); if (x) openList('/analytics', { brand: x.productId, wh: x.warehouseId }); }} />
     </ChartCard>
 
     {#if drill}

@@ -100,7 +100,9 @@
     <div class="pf">
       <svg class="ring" viewBox="0 0 120 120" role="img" aria-label="{pct(d.profit.margin)} of sales"><circle cx="60" cy="60" r="50" class="trk" /><circle cx="60" cy="60" r="50" class="arc" pathLength="100" stroke-dasharray="{Math.max(0, Math.min(100, (d.profit.margin ?? 0) * 100))} 100" transform="rotate(-90 60 60)" />
         <text x="60" y="58" class="rv">{pct(d.profit.margin)}</text><text x="60" y="78" class="rl">of sales</text></svg>
-      <b class="big">{d.profit.value == null ? 'No sales yet' : `${currency.code} ${full(d.profit.value)}`}</b>
+      <!-- V3-49 (UI-A20): no sales is a quiet note, not a green headline -->
+      {#if d.profit.value == null}<p class="nosales"><b>No sales yet</b><span class="caption">Profit shows once sales are recorded in this period.</span></p>
+      {:else}<b class="big">{`${currency.code} ${full(d.profit.value)}`}</b>{/if}
     </div>
   </section>
   <h3 class="moving">What is moving</h3>
@@ -152,6 +154,7 @@
   .profit header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); } .profit h3 { margin: 0; font-size: 17px; } .profit header a { font-size: 13px; font-weight: 600; color: var(--link); }
   .pf { display: flex; align-items: center; gap: var(--space-6); min-width: 0; }
   .ring { flex: none; width: 112px; height: 112px; } .ring .trk { fill: none; stroke: var(--surface-sunken); stroke-width: 11; } .ring .arc { fill: none; stroke: var(--success); stroke-width: 11; stroke-linecap: round; }
+  .nosales { display: flex; flex-direction: column; gap: 2px; margin: 0; } .nosales b { font-size: var(--fs-h4); color: var(--text-muted); }
   .loss .ring .arc { stroke: var(--danger); } .ring text { text-anchor: middle; fill: var(--success); } .loss .ring text { fill: var(--danger); } .ring .rv { font: 800 24px var(--ff-display); } .ring .rl { font: 600 11px var(--ff-body); fill: var(--text-muted); }
   .big { font: 800 clamp(28px, 3.4vw, 46px)/1.1 var(--ff-display); color: var(--success); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; min-width: 0; overflow-wrap: anywhere; } .loss .big { color: var(--danger); }
   .moving { margin: var(--space-2) 0 0; font-size: 17px; }

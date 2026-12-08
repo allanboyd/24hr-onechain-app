@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmtUsd } from '@btw/ui';
   // Management · Warehouse performance on live data (V3-10 step 3b): the performance report by warehouse (mgmt-perf),
   // plans vs POs, margin and profit per case, and the price floor (the Selling prices helper), in the report's look.
   import { dashboards, type DashResult } from '@btw/api';
@@ -7,7 +8,7 @@
   import Waterfall from '../../components/charts/Waterfall.svelte';
   import GroupedBars from '../../components/charts/GroupedBars.svelte';
   import ColumnsLine from '../../components/charts/ColumnsLine.svelte';
-  import { compact } from '../../components/charts/scale';
+  import { compact, monthLabel } from '../../components/charts/scale';
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
   import { destinationLabel } from '../../lib/planning';
@@ -17,7 +18,7 @@
   let res = $state<DashResult | null>(null);
   const w = watch(async () => { res = (await dashboards.get(['mgmt-perf'], apiFilter(f))).results['mgmt-perf'] ?? null; }, () => [f.values.wh, f.values.p, f.values.from, f.values.to]);
   const d = $derived(res?.data as MgmtPerf | undefined);
-  const usd = (n: number | null | undefined, dp = 0) => (n == null ? '-' : `$${n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
+  const usd = (n: number | null | undefined, dp = 0) => fmtUsd(n, dp); // V3-49 (UI-A11): -$8,972
   const pct = (n: number | null | undefined) => (n == null ? '-' : `${(n * 100).toFixed(1)}%`);
   const num = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   const whName = $derived(f.values.wh ? destinationLabel(f.values.wh) : 'All warehouses (combined)');
@@ -73,18 +74,18 @@
     <div class="g2">
       <div class="card">
         <h3 class="ct">Plan vs actual: purchase orders issued<span class="chip">Planned {num(d.plan.planned)} · PO issued {num(d.plan.ordered)}</span></h3>
-        {#if d.plan.months.length}<GroupedBars label="Planned and PO issued by month, cases" categories={d.plan.months.map((x) => x.month)} series={[{ name: 'Planned', values: d.plan.months.map((x) => x.planned) }, { name: 'PO issued', values: d.plan.months.map((x) => x.ordered) }]} unit="cases" height={260} />
+        {#if d.plan.months.length}<GroupedBars label="Planned and PO issued by month, cases" categories={d.plan.months.map((x) => monthLabel(x.month))} series={[{ name: 'Planned', values: d.plan.months.map((x) => x.planned) }, { name: 'PO issued', values: d.plan.months.map((x) => x.ordered) }]} unit="cases" height={260} />
         {:else}<p class="muted">No plans in this period.</p>{/if}
       </div>
       <div class="card">
         <h3 class="ct">Profit margin and profit by month</h3>
-        <ColumnsLine label="Profit by month with the profit margin" categories={d.months.map((x) => x.month)} parts={[{ name: 'Profit', values: d.months.map((x) => x.profit) }]} line={{ name: 'Profit margin', values: d.months.map((x) => x.margin) }} format={(n) => `$${compact(n)}`} height={260} />
+        <ColumnsLine label="Profit by month with the profit margin" categories={d.months.map((x) => monthLabel(x.month))} parts={[{ name: 'Profit', values: d.months.map((x) => x.profit) }]} line={{ name: 'Profit margin', values: d.months.map((x) => x.margin) }} format={(n) => `$${compact(n)}`} height={260} />
       </div>
     </div>
 
     <div class="card">
       <h3 class="ct">Profit per case (USD, all brands) by month</h3>
-      <GroupedBars label="Profit per case by month" categories={d.months.map((x) => x.month)} series={[{ name: 'Profit per case', values: d.months.map((x) => x.profitPerCase) }]} format={(n) => `$${n.toFixed(2)}`} gaps={false} height={220} />
+      <GroupedBars label="Profit per case by month" categories={d.months.map((x) => monthLabel(x.month))} series={[{ name: 'Profit per case', values: d.months.map((x) => x.profitPerCase) }]} format={(n) => `$${n.toFixed(2)}`} gaps={false} height={220} />
     </div>
 
     <div class="card">
