@@ -4,6 +4,8 @@
 import * as m from './db';
 import * as seed from './seed';
 import * as R from '../rules';
+import { onTripError, partLoadText, type BusyTruck } from '../checks';
+import { pairPlanners } from '../access';
 import * as M from '../money';
 import { placedWarehouse, warehouseName } from '../names';
 import { performanceReport, type PerfFilter } from '../performance';
@@ -12,7 +14,7 @@ import { mockSane } from './sanity';
 import type { ReportData } from '../reports';
 import type { Subject } from '../access';
 import type {
-  AckLine, AppConfig, ExpenseFilter, ID, ReexportInput, ReexportLoadInput, ReexportOrder, SellingPrice, SellingPriceInput, Shipment, StockAdjustInput, StockAdjustment, User,
+  AckLine, AppConfig, ExpenseFilter, ID, ReexportInput, ReexportLoadInput, ReexportOrder, Role, SellingPrice, SellingPriceInput, Shipment, StockAdjustInput, StockAdjustment, User,
   WarehouseExpense, WarehouseExpenseInput, WarehouseStockRow,
 } from '../types';
 
@@ -194,6 +196,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   }
   if (!m.db.trucks.some((t) => t.id === truckId)) throw c.httpErr('Pick the truck', 422);
   if (!m.db.drivers.some((d) => d.id === driverId)) throw c.httpErr('Pick the driver', 422);
+  { const t = m.db.trucks.find((x) => x.id === truckId)!; const e = onTripError(t, m.db.shipments.flatMap((s) => s.legs)); if (e) throw c.httpErr(e, 409); } // V3-47 (QA-9)
   const lines = o.lines.map((l) => { const q = input.loadedQty?.[l.productId]; return { productId: l.productId, qty: q === undefined ? l.qty : Math.round(Number(q)) }; });
   if (lines.some((l) => !(Number.isInteger(l.qty) && l.qty >= 0))) throw c.httpErr('Loaded cases must be whole numbers ≥ 0', 422);
   const loaded = lines.filter((l) => l.qty > 0);
@@ -202,7 +205,9 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   const at = Date.now();
   const sh: Shipment = { id: m.uid('shp'), entityId: o.entityId, ref: o.ref, poId: o.id, truckNo: 1, receivingCompanyId: to.receivingCompanyId, warehouseId: to.id, legs: [], status: 'Loaded', fromWarehouseId: from.id, parentShipmentId: null, originShipmentId: null };
   m.db.shipments.push(sh);
+  const low = m.lowStockWatch(loaded.map((l) => ({ entityId: o.entityId, warehouseId: from.id, productId: l.productId }))); // V3-47 (QA-10)
   for (const l of loaded) m.db.stockMoves.push({ entityId: o.entityId, warehouseId: from.id, productId: l.productId, kind: 'transferOut', qty: l.qty, at: new Date(at).toISOString(), ref: o.ref });
+  low();
   const leg = m.addLeg(sh.id, o.routeId, truckId!, driverId!, at + 2 * 36e5, loaded.map((l) => ({ productId: l.productId, loadedQty: l.qty })));
   leg.status = 'Loaded'; sh.status = m.deriveShipmentStatus(sh);
   Object.assign(o, { status: 'Loaded', shipmentId: sh.id, truckId, driverId, loadedById: c.current!.id, loadedAt: new Date(at).toISOString(), lines: o.lines.map((l) => ({ ...l, loadedQty: lines.find((x) => x.productId === l.productId)!.qty })) });
@@ -259,4 +264,28 @@ export async function performance(c: Ctx, f: PerfFilter = {}) {
   start(c); feat(c, 'performance', 'The combined performance report is for the directors');
   if (f.entityId && !c.inScope(f.entityId)) throw c.httpErr('That belongs to another company', 403);
   return c.wait(performanceReport({ ...c.reportData(), expenses: m.db.expenses ?? [], sellingPrices: m.db.sellingPrices ?? [], allocation: c.config.costs?.allocation ?? 'quantity' }, f));
+}
+
+/** V3-47 (UI-A1, FA-2): trucks in a queue or on a trip in any company, only where they are (the API's GET /trucks/busy). */
+export function busyTrucks(roles: Role[]): BusyTruck[] {
+  if (!R.hasFeature(roles, 'loading') && !R.hasFeature(roles, 'trucks')) return [];
+  const out = new Map<ID, BusyTruck>();
+  const cp = (id: ID) => (seed.checkpoints.find((c) => c.id === id)?.name ?? '').split(' (')[0];
+  for (const sh of m.db.shipments) for (const l of sh.legs) if (l.truckId && l.status !== 'Acknowledged' && l.status !== 'Cancelled') out.set(l.truckId, { truckId: l.truckId, why: 'trip', place: `on a trip to ${cp(l.toId)}`.trim() });
+  for (const w of m.db.waiting) if (w.status === 'Waiting' || w.status === 'Assigned') { const s = seed.suppliers.find((x) => x.id === w.loadingPointId); out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' ') }); }
+  return [...out.values()];
+}
+
+/** V3-46 (PL-1): cases the truck did not take are not lost, the planner of the pair decides whether to order them again.
+ *  V3-47 (QA-14): a truck loaded below its minimum with nothing left behind: the planner is told too. */
+export function loadNotices(po: { id: ID; ref: string; entityId: ID; supplierId: ID }, ld: { truckNo: number; status: string; lines: { orderedQty: number; loadedQty: number }[] }, reg: string, rev: { id: ID; ref: string } | null, check: { loaded: number; truckMin: number; partLoadReason?: string }) {
+  const short = R.notLoaded([ld]).byTruck[0];
+  const planners = () => pairPlanners(m.people(), po.entityId, po.supplierId).map((u) => u.id);
+  if (rev && short) m.notifyUsers(planners(), 'Cases not loaded', `${rev.ref}: ${R.notLoadedText(short.truckNo, short.ordered, short.loaded)} (${reg})${check.partLoadReason ? `, below the truck minimum: ${check.partLoadReason}` : ''}. Order them again if they are still needed`, `#/pos/${rev.id}`, po.entityId);
+  else if (check.partLoadReason) m.notifyUsers(planners(), 'Part load', partLoadText(po.ref, ld.truckNo, reg, check.loaded, check.truckMin, check.partLoadReason), `#/pos/${po.id}`, po.entityId);
+}
+/** V3-47 (QA-9): send-on takes a known truck that is not on a trip. */
+export function freeTruck(c: Pick<Ctx, 'httpErr'>, truckId: unknown) {
+  const t = m.db.trucks.find((x) => x.id === truckId); if (!t) throw c.httpErr('Unknown truck', 422);
+  const e = onTripError(t, m.db.shipments.flatMap((s) => s.legs)); if (e) throw c.httpErr(e, 409);
 }

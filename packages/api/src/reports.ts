@@ -9,7 +9,7 @@
 //   (landed cost v2 — goods + truck + warehouse-expense share ÷ good cases received — and the combined performance
 //   report, docs/14 B-06/B-07, live in ./performance.ts and use the same scoping via scopeReportData)
 import { warehouseName } from './names';
-import { DAY, H, ORDER_COUNTS, TRUCK_CASES, coveringPlans, defaultPvThresholds, etaOf, fxFor, monthsIn, overdue, type StockMove } from './rules';
+import { DAY, H, ORDER_COUNTS, TRUCK_CASES, coveringPlans, defaultPvThresholds, etaOf, fxFor, monthsIn, overdue, toUsdSoft, type StockMove } from './rules';
 import type {
   Acknowledgement, Checkpoint, Driver, Entity, FxRate, ID, Plan, PriceListItem, Product, Provider, PurchaseOrder, Route, Sale, Shipment,
   StockRow, Supplier, Truck, TripCost, TripPayment, Warehouse, Loading, PeriodPlan, PeriodPlanLine, PvThresholds,
@@ -41,7 +41,7 @@ export type PeriodPreset = 'today' | 'last-7' | 'last-30' | 'last-90' | 'this-mo
  *  non-USD sales are converted line by line. Idempotent. */
 function inUsd(dt: ReportData): ReportData {
   const rates = dt.fxRates ?? [];
-  const cv = (amount: number, ccy: string, at: string | number) => (ccy === 'USD' ? amount : r2(amount / fxFor(rates, ccy, at, 'avg')));
+  const cv = (amount: number, ccy: string, at: string | number) => (ccy === 'USD' ? amount : r2(toUsdSoft(amount, ccy, rates, at))); // V3-47 (QA-11): fail soft
   const needSales = dt.sales.some((x) => x.currency !== 'USD');
   return {
     ...dt,
@@ -1012,7 +1012,7 @@ export function groupReport(raw: ReportData, f: ReportFilter = {}): GroupReport 
   const T = companyKpis(total, from, to);
   // intercompany inside the period: Σ companies − this = consolidated total
   const icIn = raw.sales.filter((x) => x.counterpartyEntityId && ids.includes(x.entityId) && ids.includes(x.counterpartyEntityId) && t(x.at) >= from && t(x.at) < to);
-  const usd = (amount: number, ccy: string, at: string) => (ccy === 'USD' ? amount : amount / fxFor(raw.fxRates ?? [], ccy, at, 'avg'));
+  const usd = (amount: number, ccy: string, at: string) => (ccy === 'USD' ? amount : (() => { try { return amount / fxFor(raw.fxRates ?? [], ccy, at, 'avg'); } catch { return 0; } })()); // V3-47 (QA-11)
   // shares of the plain sum of companies (so they add up to 100 %); intercompany is shown separately
   const gross = sum(ids, (e) => byEntity[e].revenue);
   const league = ids.map((e) => {

@@ -177,7 +177,7 @@ await as('u-yonas');
 ok((await api.reexports.list()).some((x) => x.id === o.id), 'Yonas sees the incoming re-export');
 const leg = (await api.shipments.get(lo.shipmentId!))!.legs[0];
 await rejects(api.shipments.acknowledge(leg.id, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', expected: 118, received: 116, damaged: 1, reason: 'Aliens' }] }), /422/, 'ack reason must come from the list');
-await api.shipments.acknowledge(leg.id, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', expected: 118, received: 116, damaged: 1, reason: 'Theft/pilferage' }] });
+await api.shipments.acknowledge(leg.id, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', expected: 118, received: 116, damaged: 1, reason: 'Theft/pilferage', remarks: '2 short, 1 broken' }] });
 ok((await api.reexports.get(o.id))?.status === 'Delivered', 'Yonas acknowledges: delivered');
 const ack2 = (await api.tracking.acks(lo.shipmentId!))[0];
 ok(ack2.lines[0].reason === 'Theft/pilferage', 'the reason is stored on the acknowledgement line');

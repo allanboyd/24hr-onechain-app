@@ -33,10 +33,11 @@ ok(truckCasesError([{ truckNo: 1, qty: 1800 }, { truckNo: 2, qty: 5000 }], 5000,
 const ld = [{ planLineId: 'a', productId: 'p', orderedQty: 5000 }];
 const cfg = { ...defaultConfig.loading, allowancePct: 10 }; // 4,500 to 5,500
 ok(loadingCheck(ld, { a: 4950 }, [], 0, cfg, { minCases: 4900, maxCases: 5000 }).error === undefined, 'TF-1 a loading inside both passes');
-ok(loadingCheck(ld, { a: 4600 }, [], 0, cfg, { minCases: 4900, maxCases: 5000 }).error === 'Below the 4,900-case minimum for this truck: fill the truck so the load does not move', 'TF-1 below the truck minimum (inside the allowance) is refused');
+// V3-47 (QA-14, human decision 8 Dec): below the truck minimum loads once the loader says why
+ok(loadingCheck(ld, { a: 4600 }, [], 0, cfg, { minCases: 4900, maxCases: 5000 }).error === 'Below the 4,900-case minimum for this truck. Pick why it loads less, or fill the truck', 'TF-1 below the truck minimum (inside the allowance) asks for a reason');
 ok(/Below the 10% loading allowance/.test(loadingCheck(ld, { a: 4400 }, [], 0, cfg, { minCases: 4000, maxCases: 5000 }).error ?? ''), 'TF-1 the allowance is stricter here, and the message says so');
 ok(loadingCheck(ld, { a: 5100 }, [], 0, cfg, { minCases: 4900, maxCases: 5000 }).error === 'Above the 5,000-case limit', 'TF-1 above the truck maximum is refused');
-{ const c = loadingCheck([{ planLineId: 'a', productId: 'p', orderedQty: 1800 }], { a: 1800 }, [], 0, cfg, { minCases: 4900, maxCases: 5000 }); ok(/This truck needs at least 4,900 cases but the order allows at most 1,980/.test(c.error ?? ''), 'TF-1 an order too small for the truck minimum: ask the planner'); }
+{ const c = loadingCheck([{ planLineId: 'a', productId: 'p', orderedQty: 1800 }], { a: 1800 }, [], 0, cfg, { minCases: 4900, maxCases: 5000 }); ok(c.needsReason && /Pick why it loads less/.test(c.error ?? ''), 'TF-1 an order too small for the truck minimum: the loader says why (V3-47 QA-14)'); }
 { const c = loadingCheck(ld, { a: 4950 }, [], 0, cfg, { minCases: 4900, maxCases: 5000 }); ok(c.lo === 4900 && c.hi === 5000 && c.truckMin === 4900 && c.truckMax === 5000, 'TF-1 the loader sees the range that applies'); }
 ok(loadingCheck(ld, { a: 4600 }, [], 0, cfg, { maxCases: 5000 }).error === undefined, 'TF-1 no minimum: the allowance alone decides, as before');
 

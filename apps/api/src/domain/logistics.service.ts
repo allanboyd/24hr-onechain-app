@@ -4,7 +4,8 @@ import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H, ackInputError, queueAddError, truckLimits, notLoaded, notLoadedText } from '@btw/api/rules';
+import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H, queueAddError, truckLimits, notLoaded, notLoadedText } from '@btw/api/rules';
+import { partLoadReasonOk, PART_LOAD_REASONS, ackInputError, discrepancyText, eventDateError, onTripError, partLoadText, withMissingLines, type BusyTruck } from '@btw/api/checks';
 import { canAcknowledge, discrepancyRecipients, pairPlanners, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { ACK_REASONS, validAckReason } from '@btw/api/money';
@@ -26,7 +27,19 @@ const ACTIVE = (l: Leg) => !['Acknowledged', 'Cancelled'].includes(l.status);
 
 /** `loadedQty` per PO line (planLineId → cases; omitted = as ordered); `alternatives` = substitutes from the same supplier.
  *  docs/12 A-04: no price at hand-over — `agreedTransport` is taken only from users with truck expenses (else ignored). */
-export interface ConfirmLoadingInput { truckId: string; driverId: string; loadedQty: Record<string, number>; agreedTransport?: number | null; transportCurrency?: string; documents?: string[]; loadedAt?: string; alternatives?: LoadingAlternative[]; confirmUnusual?: boolean }
+export interface ConfirmLoadingInput { truckId: string; driverId: string; loadedQty: Record<string, number>; agreedTransport?: number | null; transportCurrency?: string; documents?: string[]; loadedAt?: string; alternatives?: LoadingAlternative[]; confirmUnusual?: boolean; partLoadReason?: string }
+/** V3-47: one change at a time per truck (queue add, loading, re-export, send-on), so a truck cannot be taken twice. */
+export const lockTruck = (tx: Tx, truckId: string) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'truck:' + truckId}))`);
+/** V3-47: one new shipment number at a time (loadings at two loading points, send-on). */
+export const lockShipmentRefs = (tx: Tx) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('shipment-ref'))`);
+/** V3-47 (QA-9): refuse a truck still on a trip (a leg not received), in any company. */
+export async function assertNotOnTrip(tx: Tx, truck: { id: string; reg: string }) {
+  await lockTruck(tx, truck.id);
+  const legs = await tx.select({ truckId: t.legs.truckId, status: t.legs.status }).from(t.legs).where(eq(t.legs.truckId, truck.id));
+  const e = onTripError(truck, legs); if (e) fail(e, 409, 'on-trip');
+}
+const inactiveTruck = (bundle: { providers: { id: string }[] }, truck: { providerId: string }) =>
+  (truck as { active?: boolean }).active === false || (bundle.providers.find((x) => x.id === truck.providerId) as { active?: boolean } | undefined)?.active === false;
 export interface AckInput { receiverName: string; lines: AckLine[]; signature?: string; photos?: string[]; at?: string }
 
 @Injectable()
@@ -70,6 +83,18 @@ export class LogisticsService implements InboundHandler {
     const rows = liveQueue((await db.select().from(t.waitingEntries).orderBy(asc(t.waitingEntries.position))).map(map.waiting));
     return rows.filter((w) => (!loadingPointId || w.loadingPointId === loadingPointId) && canSeeEntity(p, w.entityId) && this.seesLp(p, w.loadingPointId, w.entityId));
   }
+  /** V3-47 (UI-A1, FA-2): trucks that may not join a queue, across every company: in a queue or on a trip. Only the
+   *  truck and where it is (a queue's loading point, or the place the trip goes), never another company's goods or refs. */
+  async busyTrucks(p: Principal): Promise<BusyTruck[]> {
+    if (!hasFeature(p.roles, 'loading') && !hasFeature(p.roles, 'trucks')) return [];
+    const { bundle } = await this.ref.get();
+    const out = new Map<string, BusyTruck>();
+    const legs = await db.select({ truckId: t.legs.truckId, status: t.legs.status, toId: t.legs.toId }).from(t.legs).where(sql`${t.legs.status} not in ('Acknowledged', 'Cancelled')`);
+    for (const l of legs) if (l.truckId) out.set(l.truckId, { truckId: l.truckId, why: 'trip', place: `on a trip to ${(bundle.checkpoints.find((c) => c.id === l.toId)?.name ?? '').split(' (')[0]}`.trim() });
+    const waits = await db.select({ truckId: t.waitingEntries.truckId, lp: t.waitingEntries.loadingPointId }).from(t.waitingEntries).where(inArray(t.waitingEntries.status, ['Waiting', 'Assigned']));
+    for (const w of waits) { const s = bundle.suppliers.find((x) => x.id === w.lp); out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' ') }); }
+    return [...out.values()];
+  }
   /** Queues / loadings this user sees: their loading points, and a planner's pairs (Kabonge: not Nihna–GBI). */
   private seesLp(p: Principal, lp: string, entityId: string) { return canSeeLoadingPoint(p, lp) && (!has(p, 'planner') || isGlobal(p) || seesPair(p, entityId, lp)); }
   /** A queued truck loads for one company: the one named, the active one, or (several in scope) the company that
@@ -98,8 +123,11 @@ export class LogisticsService implements InboundHandler {
     if (!bundle.suppliers.some((x) => x.id === loadingPointId)) notFound('Loading point');
     const truck = bundle.trucks.find((x) => x.id === truckId) ?? notFound('Truck');
     if (!bundle.drivers.some((x) => x.id === driverId)) notFound('Driver');
-    if ((truck as { active?: boolean }).active === false || (bundle.providers.find((x) => x.id === truck.providerId) as { active?: boolean } | undefined)?.active === false) fail(`${truck.reg} is deactivated — reactivate it in master data first`, 409, 'inactive');
+    if ((truck as { active?: boolean }).active === false || (bundle.providers.find((x) => x.id === truck.providerId) as { active?: boolean } | undefined)?.active === false) fail(`${truck.reg} is deactivated. Reactivate it in master data first`, 409, 'inactive');
     return db.transaction(async (tx) => {
+      // V3-47 (QA-8): two adds of one truck at once wait for each other; the queue place is taken under the queue lock
+      await lockTruck(tx, truckId);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'queue:' + loadingPointId}))`);
       // V3-46 (QO-1): only a free truck joins: not already in a queue, not on a trip (rules.queueAddError)
       const queued = await tx.select({ truckId: t.waitingEntries.truckId, status: t.waitingEntries.status }).from(t.waitingEntries).where(eq(t.waitingEntries.truckId, truckId));
       const onRoad = await tx.select({ truckId: t.legs.truckId, status: t.legs.status }).from(t.legs).where(eq(t.legs.truckId, truckId));
@@ -211,6 +239,11 @@ export class LogisticsService implements InboundHandler {
     const { bundle } = await this.ref.get();
     const truck = bundle.trucks.find((x) => x.id === input?.truckId) ?? notFound('Truck');
     if (!input.driverId) fail('Pick the driver');
+    // V3-47 (QA-9): a known driver, an active truck; (QA-6) a real loading time, not in the future; (QA-14) a listed reason
+    if (!bundle.drivers.some((d) => d.id === input.driverId)) fail('Pick the driver from the list');
+    if (inactiveTruck(bundle, truck)) fail(`${truck.reg} is deactivated. Reactivate it in master data first`, 409, 'inactive');
+    { const e = eventDateError(input.loadedAt, Date.now(), 'loading time'); if (e) fail(e, 422); }
+    if (input.partLoadReason !== undefined && input.partLoadReason !== null && input.partLoadReason !== '' && !partLoadReasonOk(input.partLoadReason)) fail(`Pick why it loads less: ${PART_LOAD_REASONS.join(', ')}`, 422);
     // A-04: the agreed price is recorded after loading by the truck follow-up officer; a loader's value is ignored
     const price = hasFeature(p.roles, 'truck-expenses') && Number(input.agreedTransport) > 0 ? Number(input.agreedTransport) : null;
     // docs/17 F4: a price comes with its currency (never assumed) and must be plausible for it
@@ -227,6 +260,7 @@ export class LogisticsService implements InboundHandler {
       this.assertLp(p, ld.loadingPointId);
       if (!canRecordLoading(p, ld.loadingPointId)) forbidden('Not your loading point — loadings are recorded by the loaders of that point');
       if (ld.status === 'Loaded') fail('This truck is already loaded', 409, 'state');
+      await assertNotOnTrip(tx, truck); // V3-47 (QA-9)
       const [po0] = await tx.select().from(t.pos).where(eq(t.pos.id, ld.poId)).for('update');
       if (po0.entityId !== ld.entityId) fail('This loading belongs to another company', 409, 'entity-mismatch');
       if (po0.status === 'Deleted') fail('This purchase order was deleted — nothing to load', 409, 'deleted');
@@ -240,8 +274,8 @@ export class LogisticsService implements InboundHandler {
       // Loading against the PO: within ±allowance of the ordered total, never over capacity; any difference → PO revision.
       // V3-46 (TF-1): the truck's minimum and maximum (its own, else the defaults); the stricter of them and the allowance wins
       const lim = truckLimits(truck as { minCases?: number | null; maxCases?: number | null }, await truckSettings());
-      const check = loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, appConfig.loading, { supplierId: po.supplierId, products: bundle.products, maxCases: lim.max, minCases: lim.min });
-      if (check.error) fail(check.error);
+      const check = loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, appConfig.loading, { supplierId: po.supplierId, products: bundle.products, maxCases: lim.max, minCases: lim.min, partLoadReason: input.partLoadReason });
+      if (check.error) fail(check.error, 422, check.needsReason ? 'part-load-reason' : undefined);
       const total = check.loaded;
       const at = input.loadedAt ? Date.parse(input.loadedAt) : Date.now();
       const [planRow] = await tx.select().from(t.plans).where(eq(t.plans.id, po.planId));
@@ -286,13 +320,17 @@ export class LogisticsService implements InboundHandler {
         // V3-46 (PL-1): cases the truck did not take are not lost: the planner of the pair decides whether to order them again
         const short = notLoaded([ld]).byTruck[0];
         if (short) await this.notify.notifyUsers(tx, pairPlanners(await this.notify.people(tx), po.entityId, po.supplierId).map((u) => u.id), 'Cases not loaded',
-          `${revised.to.ref}: ${notLoadedText(short.truckNo, short.ordered, short.loaded)} (${truck.reg}). Order them again if they are still needed`, `#/pos/${revised.to.id}`, po.entityId);
+          `${revised.to.ref}: ${notLoadedText(short.truckNo, short.ordered, short.loaded)} (${truck.reg})${check.partLoadReason ? `, below the truck minimum: ${check.partLoadReason}` : ''}. Order them again if they are still needed`, `#/pos/${revised.to.id}`, po.entityId);
       }
+      // V3-47 (QA-14): a truck loaded below its minimum with nothing left behind (an older, smaller order): the planner is told too
+      if (check.partLoadReason && !(revised && notLoaded([ld]).byTruck[0])) await this.notify.notifyUsers(tx, pairPlanners(await this.notify.people(tx), po.entityId, po.supplierId).map((u) => u.id), 'Part load',
+        partLoadText(po.ref, ld.truckNo, truck.reg, total, check.truckMin, check.partLoadReason), `#/pos/${po.id}`, po.entityId);
 
       const firstLoaded = ld.lines.find((l) => l.loadedQty > 0)?.planLineId;
       const pl = plan.lines.find((l) => l.id === firstLoaded) ?? plan.lines.find((l) => l.truckNo === ld.truckNo)!;
       const routeStops = stopsForDays(bundle.routes.find((r) => r.id === pl.routeId)!.stops, expectedFor(await expectedDays(tx), po.supplierId, pl.routeId).arriveDays); // V3-23: expected days
       const wh = bundle.warehouses.find((w) => w.receivingCompanyId === pl.deliveredToId && routeStops.at(-1)!.checkpointId === w.checkpointId) ?? bundle.warehouses.find((w) => w.receivingCompanyId === pl.deliveredToId)!;
+      await lockShipmentRefs(tx); // V3-47 (QA-13)
       const refs = (await tx.select({ ref: t.shipments.ref }).from(t.shipments)).map((r) => +r.ref.split('-').at(-1)!);
       const year = new Date(at).getFullYear();
       const sh: ShipmentRow = { id: uid('shp'), ref: `SHP-${year}-${String(Math.max(40, ...refs) + 1).padStart(4, '0')}`, poId: po.id, truckNo: ld.truckNo, receivingCompanyId: pl.deliveredToId, warehouseId: wh.id, legs: [], status: 'Loaded', entityId: po.entityId, loadingPointId: po.supplierId };
@@ -304,7 +342,7 @@ export class LogisticsService implements InboundHandler {
       if (price !== null) await tx.insert(t.tripCosts).values({ id: uid('cost'), entityId: sh.entityId, shipmentId: sh.id, legId: leg.id, kind: 'Transport', amount: price, currency: ld.transportCurrency, docRef: `Agreed at loading ${ld.loadedAt.slice(0, 10)}`, ...(await usdOf(tx, price, ld.transportCurrency, at)) });
       await tx.update(t.waitingEntries).set({ status: 'Loaded' }).where(and(eq(t.waitingEntries.truckId, input.truckId), inArray(t.waitingEntries.status, ['Waiting', 'Assigned'])));
       await this.notify.notify(tx, 'Truck loaded', `${truck.reg} · ${total.toLocaleString('en-US')} cases · ${sh.ref}${price === null ? ' · agreed price not recorded yet' : ''}`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'director', 'truck_planner'], { entityId: sh.entityId });
-      auditNote({ recordType: 'loading', recordId: id, summary: `${truck.reg} loaded · ${sh.ref}${priceCheck ? ` · agreed ${priceCheck.currency} ${priceCheck.amount}${unusualNote(priceCheck)}` : ''}`, entityId: sh.entityId });
+      auditNote({ recordType: 'loading', recordId: id, summary: `${truck.reg} loaded · ${sh.ref}${check.partLoadReason ? ` · below the truck minimum: ${check.partLoadReason}` : ''}${priceCheck ? ` · agreed ${priceCheck.currency} ${priceCheck.amount}${unusualNote(priceCheck)}` : ''}`, entityId: sh.entityId });
       return sh;
     });
     const driver = bundle.drivers.find((d) => d.id === input.driverId);
@@ -432,6 +470,7 @@ export class LogisticsService implements InboundHandler {
       if (leg.status === 'Acknowledged') fail('Already acknowledged', 409, 'state');
       { const e = ackInputError(leg.lines, input ?? {}); if (e) fail(e); }
       const onTruck = new Map(leg.lines.map((l) => [l.productId, l.loadedQty]));
+      input.lines = withMissingLines(leg.lines, input.lines) as AckLine[]; // V3-47 (QA-3): left off = short, the planner is told
       for (const l of input.lines) {
         // docs/14 B-08: why cases were short or damaged — one of the list (or none)
         if (!validAckReason(l.reason)) fail(`Pick a reason from the list: ${ACK_REASONS.join(', ')}`);
@@ -440,6 +479,7 @@ export class LogisticsService implements InboundHandler {
       }
       if (input.signature !== undefined && input.signature !== null && input.signature !== '' && !isUsableImage(input.signature)) fail('The signature image could not be read — sign again');
       const at = input.at ? Date.parse(input.at) : Date.now();
+      const { bundle } = await this.ref.get();
       const wh = await this.ref.warehouseByCheckpoint(leg.toId);
       const hasDiscrepancy = input.lines.some((l) => l.received !== l.expected || l.damaged > 0);
       const ack = { id: uid('ack'), entityId: sh.entityId, legId, shipmentId: sh.id, warehouseId: wh?.id ?? sh.warehouseId, receiverName: input.receiverName.trim(), at: iso(at), lines: input.lines, signature: input.signature ?? null, photos: (input.photos ?? []).map((n) => ({ id: n.startsWith('file-') ? n : uid('doc'), kind: 'photo' as const, name: n })), hasDiscrepancy, byUserId: p.id };
@@ -458,7 +498,7 @@ export class LogisticsService implements InboundHandler {
       await this.derive(sh); await saveShipment(tx, sh);
       auditNote({ recordType: 'ack', recordId: ack.id, summary: `${sh.ref} leg ${leg.seq} received at ${wh ? warehouseName(wh) : ''}`, entityId: sh.entityId });
       if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the truck follow-up officer, by name
-        const text = `${sh.ref} leg ${leg.seq}: ${input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`;
+        const text = `${sh.ref} leg ${leg.seq}: ${discrepancyText(input.lines, (pid) => bundle.products.find((x) => x.id === pid)?.brand ?? pid)}`;
         const to = discrepancyRecipients(await this.notify.people(tx), sh.entityId, sh.loadingPointId ?? null);
         await this.notify.notify(tx, 'Delivery discrepancy', text, `#/shipments/${sh.id}`, to.roles, { email: true, entityId: sh.entityId });
         await this.notify.notifyUsers(tx, to.userIds, 'Delivery discrepancy', text, `#/shipments/${sh.id}`, sh.entityId);
@@ -480,8 +520,10 @@ export class LogisticsService implements InboundHandler {
     if (!has(p, ...TRIP_ROLES, 'reexport')) forbidden('Only the truck follow-up officer (or the goods transfer planner of that warehouse) sends goods on');
     if (typeof input?.routeId !== 'string' || typeof input.truckId !== 'string' || typeof input.driverId !== 'string') fail('Pick the route, truck and driver');
     const { bundle } = await this.ref.get();
-    if (!bundle.trucks.some((x) => x.id === input.truckId)) fail('Unknown truck');
+    const onward = bundle.trucks.find((x) => x.id === input.truckId);
+    if (!onward) fail('Unknown truck');
     if (!bundle.drivers.some((x) => x.id === input.driverId)) fail('Unknown driver');
+    if (inactiveTruck(bundle, onward!)) fail(`${onward!.reg} is deactivated. Reactivate it in master data first`, 409, 'inactive');
     const result = await db.transaction(async (tx) => {
       const from = await loadShipment(tx, fromShipmentId, true);
       assertEntity(p, from.entityId);
@@ -503,12 +545,14 @@ export class LogisticsService implements InboundHandler {
       const lines = want.filter((l) => l.loadedQty > 0).map((l) => ({ productId: l.productId, loadedQty: l.loadedQty }));
       if (!lines.length) fail('Nothing to send on');
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'stock:' + fromWh!.id}))`);
+      await assertNotOnTrip(tx, onward!); // V3-47 (QA-9)
       for (const l of lines) {
         const [r] = await tx.select({ n: sql<number>`coalesce(sum(case when ${t.stockMoves.kind} in ('received','transferIn','adjustment') then ${t.stockMoves.qty} else -${t.stockMoves.qty} end), 0)::int` })
           .from(t.stockMoves).where(and(eq(t.stockMoves.entityId, from.entityId), eq(t.stockMoves.warehouseId, fromWh!.id), eq(t.stockMoves.productId, l.productId)));
         if (l.loadedQty > (r?.n ?? 0)) fail(`Only ${r?.n ?? 0} cases of ${bundle.products.find((x) => x.id === l.productId)?.brand ?? l.productId} in stock at ${warehouseName(fromWh!)}`, 422);
       }
       const at = Date.now();
+      await lockShipmentRefs(tx); // V3-47 (QA-13)
       const refs = (await tx.select({ ref: t.shipments.ref }).from(t.shipments)).map((r) => +r.ref.split('-').at(-1)!);
       const sh: ShipmentRow = {
         id: uid('shp'), ref: `SHP-${new Date(at).getFullYear()}-${String(Math.max(40, ...refs) + 1).padStart(4, '0')}`, poId: from.poId, truckNo: from.truckNo,

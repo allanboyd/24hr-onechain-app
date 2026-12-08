@@ -42,7 +42,7 @@ ok(['Early','On time','Late'].includes(api.shipments.eta(s2.legs[0]).state), 'ET
 await api.auth.login('u-asie', '');
 const mid = (await api.inventory.stock()).find((r) => r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!;
 ok(mid.received === before.received, 'no stock posted before acknowledgement (AK-05)');
-await api.shipments.acknowledge(leg.id, { receiverName: 'Test', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4 }] });
+await api.shipments.acknowledge(leg.id, { receiverName: 'Test', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4, reason: 'Breakage in transit', remarks: '10 short, 4 broken' }] });
 const after = (await api.inventory.stock()).find((r) => r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!;
 ok(after.received - before.received === 1770 && after.damaged - before.damaged === 4, 'stock posted on ack: +1770 received, 4 damaged');
 s2 = (await api.shipments.get(sh.id))!; ok(s2.status === 'Acknowledged', 'shipment status derived = Acknowledged');
@@ -66,7 +66,10 @@ const st0 = (await stockAs('u-asie')).filter((r) => r.entityId === sh.entityId &
 const gis0 = st0.find((r) => r.warehouseId === 'w-kgl')!.closing, goma0 = st0.find((r) => r.warehouseId === 'w-goma')?.closing ?? 0;
 let early = false; try { await api.shipments.sendOn(sh.id, { routeId: 'r-nbo-kgl', truckId: 't8', driverId: 'd5' }); } catch { early = true; }
 ok(early, 'send-on must start at the warehouse where the goods were received');
-const nx = await api.shipments.sendOn(sh.id, { routeId: 'r-kgl-goma', truckId: 't8', driverId: 'd5', lines: [{ productId: 'p-e330', loadedQty: 500 }] });
+// V3-47 (QA-9): the onward truck must be free: t8 is on a trip in the demo data, so the truck that just delivered goes on
+let busyOnward = ''; try { await api.shipments.sendOn(sh.id, { routeId: 'r-kgl-goma', truckId: 't8', driverId: 'd5', lines: [{ productId: 'p-e330', loadedQty: 500 }] }); } catch (e) { busyOnward = (e as Error).message; }
+ok(/is on a trip/.test(busyOnward), 'send-on with a truck still on a trip is refused (QA-9)');
+const nx = await api.shipments.sendOn(sh.id, { routeId: 'r-kgl-goma', truckId: sh.legs[0].truckId, driverId: 'd5', lines: [{ productId: 'p-e330', loadedQty: 500 }] });
 ok(nx.id !== sh.id && nx.parentShipmentId === sh.id && nx.originShipmentId === sh.id && nx.fromWarehouseId === 'w-kgl' && nx.warehouseId === 'w-goma' && nx.ref !== sh.ref, `send-on = new shipment ${nx.ref} linked to ${sh.ref}`);
 const gis1 = (await stockAs('u-asie')).find((r) => r.entityId === sh.entityId && r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!.closing;
 ok(gis0 - gis1 === 500, 'stock leaves Gisenyi on dispatch (transferOut 500)');
@@ -76,7 +79,7 @@ const nl = nx.legs[0];
 for (const cp of ['cp-gisenyi']) { await api.shipments.pass(nl.id, cp, 'arrived', 'geofence'); await api.shipments.pass(nl.id, cp, 'departed', 'geofence'); }
 await api.shipments.pass(nl.id, 'cp-goma', 'arrived');
 await api.auth.login('u-asie', '');
-await api.shipments.acknowledge(nl.id, { receiverName: 'Goma', lines: [{ productId: 'p-e330', expected: 500, received: 498, damaged: 1 }] });
+await api.shipments.acknowledge(nl.id, { receiverName: 'Goma', lines: [{ productId: 'p-e330', expected: 500, received: 498, damaged: 1, reason: 'Poor stacking', remarks: '2 short, 1 broken' }] });
 const goma1 = (await api.inventory.stock()).find((r) => r.entityId === sh.entityId && r.warehouseId === 'w-goma' && r.productId === 'p-e330')!;
 ok(goma1.closing - goma0 === 497 && goma1.transfersIn >= 498, 'stock posts into Goma on acknowledgement (transferIn 498, 1 damaged)');
 const jr = await api.shipments.journey(nx.id);
@@ -98,10 +101,10 @@ ok(nx2.warehouseId === bk.id && nx2.originShipmentId === sh.id && (await api.shi
 await api.auth.login('u-daniel', '');
 await api.masterdata.updateWarehouse(bk.id, { active: false });
 ok(api.ref().warehouses.find((w) => w.id === bk.id)?.active === false, 'warehouse deactivated');
-let inactive = false; try { await api.shipments.sendOn(nx.id, { routeId: rt.id, truckId: 't7', driverId: 'd7', lines: [{ productId: 'p-e330', loadedQty: 1 }] }); } catch (e) { inactive = /not active/.test((e as Error).message); }
+let inactive = false; try { await api.shipments.sendOn(nx.id, { routeId: rt.id, truckId: sh.legs[0].truckId, driverId: 'd7', lines: [{ productId: 'p-e330', loadedQty: 1 }] }); } catch (e) { inactive = /not active/.test((e as Error).message); }
 await api.auth.login('u-testfie', '');
-let inactive2 = false; try { await api.shipments.sendOn(nx.id, { routeId: rt.id, truckId: 't7', driverId: 'd7', lines: [{ productId: 'p-e330', loadedQty: 1 }] }); } catch (e) { inactive2 = /not active/.test((e as Error).message); }
-ok(inactive || inactive2, 'cannot send goods to an inactive warehouse');
+let inactive2 = false; try { await api.shipments.sendOn(nx.id, { routeId: rt.id, truckId: sh.legs[0].truckId, driverId: 'd7', lines: [{ productId: 'p-e330', loadedQty: 1 }] }); } catch (e) { inactive2 = /not active/.test((e as Error).message); }
+ok(inactive || inactive2, 'cannot send goods to an inactive warehouse'); // V3-47: with a free truck (t7 is on its way to Bukavu)
 
 // ---- companies (tenants): active company, scoping, write checks, group --------------------------------------
 const forbidden = async (f: () => Promise<unknown>) => { try { await f(); return false; } catch (e) { return [403, 404, 422].includes((e as { status?: number }).status ?? 0) || /another company|Choose a company/.test((e as Error).message); } };

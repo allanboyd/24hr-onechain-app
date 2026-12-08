@@ -43,6 +43,12 @@ export function fxFor(rates: FxRate[], currency: Currency | string, at: string |
 export const toUsd = (amount: number, currency: Currency | string, rates: FxRate[], at: string | number, basis: 'avg' | 'closing' = 'avg') =>
   currency === 'USD' ? amount : Math.round((amount / fxFor(rates, currency, at, basis)) * 100) / 100;
 
+/** V3-47 (QA-11): for totals across many rows: a row whose currency has no approved rate counts as 0 instead of failing
+ *  the whole screen (new rows in such a currency are refused, see saleCurrencyError). */
+export const toUsdSoft = (amount: number, currency: Currency | string, rates: FxRate[], at: string | number, basis: 'avg' | 'closing' = 'avg') => {
+  try { return toUsd(amount, currency, rates, at, basis); } catch { return 0; }
+};
+
 /** Amount = qty × price, rounded to cents (§7.2: never typed). */
 export const amount = (qty: number, price: number) => Math.round(qty * price * 100) / 100;
 
@@ -596,6 +602,8 @@ export interface LoadingCheck {
   within: boolean; overCapacity: boolean; deviates: boolean; changes: Omit<PoRevisionChange, 'truckNo'>[]; error?: string;
   /** V3-46 (TF-1): the truck's own range (0 = none) and the range that applies: the stricter of the allowance and the truck. */
   truckMin: number; truckMax: number; lo: number; hi: number;
+  /** V3-47 (QA-14): the load is below the truck minimum; `needsReason` = it loads once a part-load reason is picked. */
+  underMin: boolean; needsReason: boolean; partLoadReason?: string;
 }
 /**
  * What the loader is about to record against the PO truck: the loaded total may differ from the ordered total by at most
@@ -605,8 +613,24 @@ export interface LoadingCheck {
 export function loadingCheck(
   lines: Pick<LoadingLine, 'planLineId' | 'productId' | 'orderedQty'>[], loadedQty: Record<ID, number> | undefined, alternatives: LoadingAlternative[] | undefined,
   capacity: number, cfg: AppConfig['loading'] = defaultConfig.loading,
-  opts: { supplierId?: ID; products?: Pick<Product, 'id' | 'supplierId' | 'brand' | 'pack'>[]; maxCases?: number; minCases?: number } = {},
+  opts: { supplierId?: ID; products?: Pick<Product, 'id' | 'supplierId' | 'brand' | 'pack'>[]; maxCases?: number; minCases?: number; partLoadReason?: string | null } = {},
 ): LoadingCheck {
+  // V3-47 (QA-14): below the truck minimum loads when the loader says why (the minimum still applies to the order)
+  const minCases = Number(opts.minCases) || 0;
+  const reason = typeof opts.partLoadReason === 'string' && opts.partLoadReason.trim() ? opts.partLoadReason : undefined; // the list: checks.PART_LOAD_REASONS
+  const strict = loadingCheckStrict(lines, loadedQty, alternatives, capacity, cfg, opts);
+  if (minCases <= 0 || strict.loaded >= minCases) return { ...strict, underMin: false, needsReason: false };
+  const free = loadingCheckStrict(lines, loadedQty, alternatives, capacity, cfg, { ...opts, minCases: 0 });
+  if (free.error) return { ...free, truckMin: minCases, underMin: true, needsReason: false };
+  if (reason) return { ...free, truckMin: minCases, underMin: true, needsReason: false, partLoadReason: reason };
+  return { ...strict, underMin: true, needsReason: true, error: belowMin(minCases) };
+}
+const belowMin = (n: number) => `Below the ${fmtN(n)}-case minimum for this truck. Pick why it loads less, or fill the truck`;
+function loadingCheckStrict(
+  lines: Pick<LoadingLine, 'planLineId' | 'productId' | 'orderedQty'>[], loadedQty: Record<ID, number> | undefined, alternatives: LoadingAlternative[] | undefined,
+  capacity: number, cfg: AppConfig['loading'],
+  opts: { supplierId?: ID; products?: Pick<Product, 'id' | 'supplierId' | 'brand' | 'pack'>[]; maxCases?: number; minCases?: number },
+): Omit<LoadingCheck, 'underMin' | 'needsReason'> {
   const alts = (alternatives ?? []).filter((a) => a && Number(a.qty) > 0);
   let error: string | undefined;
   const qty = (l: Pick<LoadingLine, 'planLineId' | 'orderedQty'>) => { const v = loadedQty?.[l.planLineId]; return v === undefined || v === null || !Number.isFinite(Number(v)) ? l.orderedQty : Math.max(0, Math.round(Number(v))); };
@@ -639,7 +663,7 @@ export function loadingCheck(
     : `This truck carries at most ${fmtN(truckMax)} cases but the order needs at least ${fmtN(min)} (${pct}% allowance on ${fmtN(ordered)}). Ask the planner to change the PO`;
   if (!error && loaded > hi) error = truckMax > 0 && truckMax <= max ? `Above the ${fmtN(truckMax)}-case limit`
     : `Over the ${pct}% loading allowance. Ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at most ${fmtN(max)})`;
-  if (!error && loaded < lo) error = truckMin > 0 && truckMin >= min ? `Below the ${fmtN(truckMin)}-case minimum for this truck: fill the truck so the load does not move`
+  if (!error && loaded < lo) error = truckMin > 0 && truckMin >= min ? belowMin(truckMin)
     : `Below the ${pct}% loading allowance. Ask the planner to change the PO (${fmtN(loaded)} loaded vs ${fmtN(ordered)} ordered; at least ${fmtN(min)})`;
   return { ordered, loaded, diff, diffPct, allowancePct: pct, min, max, capacity, within, overCapacity, deviates: changes.length > 0, changes, truckMin, truckMax, lo, hi, ...(error ? { error } : {}) };
 }
@@ -986,22 +1010,13 @@ export function ackProblems(lines: { productId: ID; expected: number; received: 
   for (const l of lines) {
     if (![l.received, l.damaged].every((n) => Number.isInteger(n) && n >= 0) || l.damaged > l.received) { out.push('Received and damaged are whole cases, damaged not more than received'); break; }
   }
+  if (lines.some((l) => l.received > l.expected)) out.push('More received than loaded. Count again');
   if (lines.some((l) => (l.received !== l.expected || l.damaged > 0) && (!l.reason || !l.remarks?.trim()))) out.push('Pick the reason and say what happened for each line');
   if (receiverName !== undefined && !receiverName.trim()) out.push('Write your name');
   return out;
 }
 /** Cases that go into stock: received less damaged. */
 export const goodCases = (lines: { received: number; damaged: number }[]) => lines.reduce((a, l) => a + l.received - l.damaged, 0);
-/** The receipt as sent (server and mock): a name, at least one counted line, each a product on this truck, whole cases,
- *  damaged not above received. The reasons are checked against money.ACK_REASONS where they are stored. */
-export function ackInputError(onTruck: { productId: ID }[], input: { receiverName?: unknown; lines?: { productId: ID; received: number; damaged: number }[] }): string | undefined {
-  if (typeof input?.receiverName !== 'string' || !input.receiverName.trim()) return 'Enter the name of the person signing';
-  if (!Array.isArray(input.lines) || !input.lines.length) return 'Count at least one line';
-  for (const l of input.lines) {
-    if (!onTruck.some((x) => x.productId === l.productId)) return `${l.productId} is not on this truck`;
-    if (![l.received, l.damaged].every((n) => Number.isInteger(n) && n >= 0) || l.damaged > l.received) return 'Received and damaged must be whole numbers ≥ 0, and damaged cannot exceed received';
-  }
-}
 /** The audit line of a Settings change (server and mock). */
 export function moneySettingsSummary(b: Partial<MoneySettings>, v: MoneySettings): string {
   if (b.maxTruckCases !== undefined || b.minTruckCases !== undefined) return `Cases per truck: at least ${v.minTruckCases ? fmtN(v.minTruckCases) : 'no minimum'}, at most ${v.maxTruckCases ? fmtN(v.maxTruckCases) : 'no limit'}`;

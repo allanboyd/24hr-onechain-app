@@ -174,11 +174,11 @@ await api.auth.login('u-sbl-loader', ''); api.entities.setActive('e-kivu');
 const lds = (await api.loading.list('s-sbl')).filter((l) => l.poId === o.poId).sort((a, b) => a.truckNo - b.truckNo);
 const baseRef = issued.po.ref;
 ok(lds.length === 3 && lds[0].nextRevisionRef === `${baseRef}-rev001`, 'pending trucks say which revision a change would create');
-const l1 = lds[0].lines[0];
-await rejects(() => api.loading.confirm(lds[0].id, { truckId: 't5', driverId: 'd5', loadedQty: { [l1.planLineId]: 1500 }, agreedTransport: 900, documents: [] }), 422, 'beyond the ±10 % allowance refused');
+const l1 = lds[0].lines[0]; // V3-47 (QA-9): each truck below is free (t5 is on a trip in the demo data)
+await rejects(() => api.loading.confirm(lds[0].id, { truckId: 't-umoja-1', driverId: 'd5', loadedQty: { [l1.planLineId]: 1500 }, agreedTransport: 900, documents: [] }), 422, 'beyond the ±10 % allowance refused');
 const alt2 = seed2Alt();
 function seed2Alt() { const prods = api.ref().products.filter((x) => x.supplierId === 's-sbl' && x.id !== l1.productId); return prods[0]; }
-const sh1 = await api.loading.confirm(lds[0].id, { truckId: 't5', driverId: 'd5', loadedQty: { [l1.planLineId]: 1700 }, agreedTransport: 900, documents: [], alternatives: [{ productId: alt2.id, qty: 100, replacesPlanLineId: l1.planLineId }] });
+const sh1 = await api.loading.confirm(lds[0].id, { truckId: 't-umoja-1', driverId: 'd5', loadedQty: { [l1.planLineId]: 1700 }, agreedTransport: 900, documents: [], alternatives: [{ productId: alt2.id, qty: 100, replacesPlanLineId: l1.planLineId }] });
 const r1 = (await api.pos.get(sh1.poId))!;
 ok(r1.po.ref === `${baseRef}-rev001` && r1.po.revision === 1 && r1.po.revisionOf === issued.po.id && r1.po.approval === 'revision' && r1.po.createdBy === 'system' && r1.po.onBehalfOfId === 'u-sbl-loader', 'deviation at loading → rev001 (system, on behalf of the loader)');
 ok(r1.po.changes?.length === 2 && r1.po.changes.some((c) => c.kind === 'qty' && c.ordered === 2000 && c.loaded === 1700) && r1.po.changes.some((c) => c.kind === 'alternative' && c.loaded === 100), 'rev001 lists the changes (qty, alternative)');
@@ -187,9 +187,9 @@ const orig = (await api.pos.get(issued.po.id))!;
 ok(orig.po.supersededById === r1.po.id && orig.revisions.length === 2, 'original PO superseded but viewable, chain of 2');
 const lds2 = (await api.loading.list('s-sbl')).filter((l) => l.poId === r1.po.id && l.status === 'Pending').sort((a, b) => a.truckNo - b.truckNo);
 ok(lds2.length === 2 && lds2[0].nextRevisionRef === `${baseRef}-rev002`, 'other trucks follow the latest revision; next change = rev002');
-const sameSh = await api.loading.confirm(lds2[1].id, { truckId: 't5', driverId: 'd5', loadedQty: {}, agreedTransport: 900, documents: [] });
+const sameSh = await api.loading.confirm(lds2[1].id, { truckId: 't-umoja-2', driverId: 'd5', loadedQty: {}, agreedTransport: 900, documents: [] });
 ok(sameSh.poId === r1.po.id, 'loaded exactly as ordered: no new revision');
-const sh2 = await api.loading.confirm(lds2[0].id, { truckId: 't5', driverId: 'd5', loadedQty: { [lds2[0].lines[0].planLineId]: 1900 }, agreedTransport: 900, documents: [] });
+const sh2 = await api.loading.confirm(lds2[0].id, { truckId: 't-ets-3', driverId: 'd5', loadedQty: { [lds2[0].lines[0].planLineId]: 1900 }, agreedTransport: 900, documents: [] });
 const r2 = (await api.pos.get(sh2.poId))!;
 ok(r2.po.ref === `${baseRef}-rev002` && r2.po.revisionOf === issued.po.id && r2.revisions.length === 3, 'next deviation → rev002, numbered from the original ref');
 ok(r2.plan.lines.filter((l) => l.truckNo === 1).reduce((a, l) => a + l.qty, 0) === 1800 && r2.plan.lines.filter((l) => l.truckNo === 2).reduce((a, l) => a + l.qty, 0) === 1900, 'rev002 is cloned from rev001 (truck 1 as loaded) + truck 2 as loaded');

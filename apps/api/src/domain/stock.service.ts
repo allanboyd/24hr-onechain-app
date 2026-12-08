@@ -2,11 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { isNotNull, and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
 type Q = typeof db | Tx;
-import { amount, canSetCreditDays, fxFor, paymentError, saleBalance, cleanClientName, clientKey, validTermsDays, betweenCompanies, computeStock, computeVelocity, DAY, flagsFrom, hasFeature, saleStatus, toUsd, type StockMove, type Thresholds } from '@btw/api/rules';
+import { amount, canSetCreditDays, fxFor, paymentError, saleBalance, cleanClientName, clientKey, validTermsDays, betweenCompanies, computeStock, computeVelocity, DAY, flagsFrom, hasFeature, saleStatus, toUsdSoft, type StockMove, type Thresholds } from '@btw/api/rules';
 import { fxRates } from './companies';
 import { canSell, seesPrices, seesShipment } from '@btw/api/access';
 import { sellingPriceFor } from '@btw/api/money';
 import { maySell, ownSaleError, saleKindError, sellsOwnOnly } from '@btw/api/rules';
+import { eventDateError, saleCurrencyError, salePaidError } from '@btw/api/checks';
 import { landedCostMap } from '@btw/api/landed';
 import { casesInTransit, casesOnHand, clientFigures, fleetFigures, owedByCustomers, stockValue } from '@btw/api/metrics';
 import type { Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, Sale } from '@btw/api/types';
@@ -111,7 +112,7 @@ export class StockService {
       db.select({ clientId: t.sales.clientId, at: t.sales.at, lines: t.sales.lines, paid: t.sales.paid, status: t.sales.status, currency: t.sales.currency, termsDays: t.sales.termsDays }).from(t.sales).where(and(inArray(t.sales.entityId, p.scope), own ? inArray(t.sales.warehouseId, own) : undefined)),
       fxRates(),
     ]);
-    const usd = sold.map((s) => { const at = new Date(s.at).toISOString(); const cv = (v: number) => toUsd(v, s.currency, rates, at); return { clientId: s.clientId ?? undefined, at, termsDays: s.termsDays, paid: cv(s.paid), status: s.status as Sale['status'], lines: s.lines.map((l) => ({ ...l, price: cv(l.price) })) }; });
+    const usd = sold.map((s) => { const at = new Date(s.at).toISOString(); const cv = (v: number) => toUsdSoft(v, s.currency, rates, at); return { clientId: s.clientId ?? undefined, at, termsDays: s.termsDays, paid: cv(s.paid), status: s.status as Sale['status'], lines: s.lines.map((l) => ({ ...l, price: cv(l.price) })) }; });
     const fig = clientFigures(usd, Date.now());
     return rows.filter((r) => !own || !r.warehouseId || own.includes(r.warehouseId) || fig.has(r.id)).map((r) => ({ ...this.clientOut(r), sales: 0, lastSaleAt: null, owed: 0, overdue: 0, ...fig.get(r.id) }));
   }
@@ -198,6 +199,10 @@ export class StockService {
       if (input.at && (Date.parse(input.at) > Date.now() + 60_000 || Date.parse(input.at) < Date.now() - 7 * DAY)) fail('The sale date must be within the last 7 days', 422);
       input = { ...input, salespersonId: p.id, currency: 'USD' };
     }
+    // V3-47: a real date not in the future (QA-6); USD or a currency with an approved rate (QA-11); not paid above the total (QA-12)
+    { const e = eventDateError(input.at, Date.now(), 'sale date'); if (e) fail(e, 422); }
+    { const e = saleCurrencyError(input.currency, await fxRates(), input.at ?? Date.now()); if (e) fail(e, 422, 'currency'); }
+    { const e = salePaidError(input.lines, input.paid); if (e) fail(e, 422); }
     return db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'stock:' + input.warehouseId}))`);
       // a sale draws only its own company's stock, even in a shared warehouse
@@ -209,6 +214,8 @@ export class StockService {
       }
       const keys = input.lines.map((l) => ({ entityId, warehouseId: input.warehouseId, productId: l.productId }));
       const before = await lowSnap(tx, keys); // V3-46 (RC-3)
+      // V3-47 (QA-13): sale numbers run across warehouses, so one at a time (this also stops two sales adding one new client twice)
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('sale-ref'))`);
       const n = (await tx.select({ c: sql<number>`count(*)::int` }).from(t.sales))[0].c;
       const cl = await this.clientForSale(tx, p, entityId, input);
       const sale: Sale = { ...input, customer: cl.name, clientId: cl.id, termsDays: cl.termsDays, entityId, counterpartyEntityId: cp || undefined, at: input.at ?? iso(), id: uid('sale'), ref: `SAL-${String(n + 1).padStart(5, '0')}`, salespersonId: p.id, status: saleStatus(input.lines, input.paid ?? 0), paid: input.paid ?? 0, currency: input.currency ?? 'USD' };
@@ -285,7 +292,7 @@ export class StockService {
       // only meaningful when a director approves POs (config.toml approvals.purchase_orders)
       plansPending: appConfig.approvals.purchaseOrders ? plansPending.c : 0, paymentsPending: hasFeature(p.roles, 'finance') ? paymentsPending.c : 0,
       // docs/18: owed by customers in USD (approved month rate), as on Home and the sales pages
-      unpaidBalance: owedByCustomers(salesRows.map((s) => { const at = new Date(s.at).toISOString(); const cv = (v: number) => toUsd(v, s.currency, rates, at); return { at, paid: cv(s.paid), lines: s.lines.map((l) => ({ ...l, price: cv(l.price) })), status: (total(s) - s.paid > 0.005 ? 'Unpaid' : 'Paid') as Sale['status'] }; }), now),
+      unpaidBalance: owedByCustomers(salesRows.map((s) => { const at = new Date(s.at).toISOString(); const cv = (v: number) => toUsdSoft(v, s.currency, rates, at); return { at, paid: cv(s.paid), lines: s.lines.map((l) => ({ ...l, price: cv(l.price) })), status: (total(s) - s.paid > 0.005 ? 'Unpaid' : 'Paid') as Sale['status'] }; }), now),
     };
   }
 }

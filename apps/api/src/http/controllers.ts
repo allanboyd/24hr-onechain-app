@@ -258,6 +258,7 @@ export class LoadingController {
   @Post('waiting/:id/move') @HttpCode(200) move(@Me() p: Principal, @Param('id') id: string, @Body() b: { dir?: -1 | 1; position?: number }) { return this.logistics.moveWaiting(p, id, b?.dir === -1 ? -1 : 1, b?.position === undefined ? undefined : Number(b.position)); }
   /** Optional reason (body `{ reason }` or `?reason=`) — shown to the loader, kept in the audit log. */
   @Delete('waiting/:id') remove(@Me() p: Principal, @Param('id') id: string, @Body() b: { reason?: string } | undefined, @Query('reason') qr?: string) { return this.logistics.removeWaiting(p, id, (b as { reason?: unknown } | undefined)?.reason ?? qr); }
+  @Get('trucks/busy') busyTrucks(@Me() p: Principal) { return this.logistics.busyTrucks(p); }
   @Get('loadings') loadings(@Me() p: Principal, @Query('loadingPointId') lp?: string) { return this.logistics.loadings(p, lp); }
   @Post('loadings/:id/confirm') confirm(@Me() p: Principal, @Param('id') id: string, @Body() b: ConfirmLoadingInput, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'loading.confirm', () => this.logistics.confirmLoading(p, id, b)).then((r) => r.result); }
 }

@@ -466,7 +466,7 @@ export function recordPass(legId: ID, checkpointId: ID, kind: 'arrived' | 'depar
   sh.status = deriveShipmentStatus(sh);
 }
 
-export function acknowledge(legId: ID, input: { receiverName: string; lines: AckLine[]; photos: Acknowledgement['photos']; signature?: string; postStock?: boolean }, at = Date.now()) {
+export function acknowledge(legId: ID, input: { receiverName: string; lines: AckLine[]; photos: Acknowledgement['photos']; signature?: string; postStock?: boolean; note?: string }, at = Date.now()) {
   const { sh, leg } = findLeg(legId);
   const wh = seed.warehouses.find((w) => w.checkpointId === leg.toId);
   const hasDiscrepancy = input.lines.some((l) => l.received !== l.expected || l.damaged > 0);
@@ -485,7 +485,7 @@ export function acknowledge(legId: ID, input: { receiverName: string; lines: Ack
     }
   }
   if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the truck follow-up officer, by name
-    const text = `${sh.ref} leg ${leg.seq}: ${input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`;
+    const text = `${sh.ref} leg ${leg.seq}: ${input.note ?? input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`; // V3-47: the demo client sends the planner's text
     const to = A.discrepancyRecipients(people(), sh.entityId, supplierOf(sh));
     notify('Delivery discrepancy', text, `#/shipments/${sh.id}`, to.roles, sh.entityId);
     notifyUsers(to.userIds, 'Delivery discrepancy', text, `#/shipments/${sh.id}`, sh.entityId);

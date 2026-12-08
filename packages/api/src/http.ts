@@ -264,8 +264,11 @@ export const loading = {
   waiting: (loadingPointId?: ID) => get<WaitingEntry[]>(`/waiting${loadingPointId ? `?loadingPointId=${loadingPointId}` : ''}`),
   addWaiting: (loadingPointId: ID, truckId: ID, driverId: ID, entityId?: ID) => mutate(post<WaitingEntry>(`/loading-points/${loadingPointId}/waiting`, { truckId, driverId, entityId }, key())),
   list: (loadingPointId?: ID) => get<Loading[]>(`/loadings${loadingPointId ? `?loadingPointId=${loadingPointId}` : ''}`),
-  /** docs/12 A-04: no price at hand-over; `agreedTransport` is taken only from the truck follow-up officer (else ignored). */
-  confirm: (id: ID, input: { truckId: ID; driverId: ID; loadedQty: Record<ID, number>; agreedTransport?: number | null; transportCurrency?: string; documents: string[]; loadedAt?: string; alternatives?: import('./types').LoadingAlternative[]; confirmUnusual?: boolean }) => mutate(post<Shipment>(`/loadings/${id}/confirm`, input, key()).then(async (s) => { await loadRef(); return s; })),
+  /** V3-47: trucks in a queue or on a trip in any company (only where they are), for the "add truck" pickers. */
+  busyTrucks: () => get<import('./checks').BusyTruck[]>('/trucks/busy'),
+  /** docs/12 A-04: no price at hand-over; `agreedTransport` is taken only from the truck follow-up officer (else ignored).
+   *  V3-47 (QA-14): `partLoadReason` (rules.PART_LOAD_REASONS) when the load is below the truck minimum. */
+  confirm: (id: ID, input: { truckId: ID; driverId: ID; loadedQty: Record<ID, number>; agreedTransport?: number | null; transportCurrency?: string; documents: string[]; loadedAt?: string; alternatives?: import('./types').LoadingAlternative[]; confirmUnusual?: boolean; partLoadReason?: string }) => mutate(post<Shipment>(`/loadings/${id}/confirm`, input, key()).then(async (s) => { await loadRef(); return s; })),
 };
 export const shipments = {
   async list() { return (await get<(Shipment & { poRef?: string })[]>('/shipments')).map(remember); },
