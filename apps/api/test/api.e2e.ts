@@ -66,7 +66,7 @@ async function main() {
     ok(api.auth.me()?.id === 'u-sbl-loader', 'loader signs in with phone + PIN');
     const ld = (await api.loading.list('s-sbl')).find((l) => l.poId === p.poId)!;
     ok(ld && !('agreedTransport' in ld) && api.ref().priceList.length === 0, 'loader: loadings and reference data carry no prices (A-04)');
-    await rejects(api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 1900 }, agreedTransport: 900, documents: [] }), /capacity/, 'truck capacity enforced (1800 max)');
+    await rejects(api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 2100 }, agreedTransport: 900, documents: [] }), /allowance/, 'over the loading allowance refused (2,100 of 1,800; trucks have a min and max since V3-46, not a capacity)');
     const sh = await api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loadedQty: { [ld.lines[0].planLineId]: 1780 }, agreedTransport: 900, documents: ['dn.jpg'] });
     ok(sh.legs[0].lines[0].loadedQty === 1780 && sh.legs[0].status === 'Loaded', 'shipment created with loaded qty');
     ok(sh.poId !== p.poId && (await api.pos.get(sh.poId))?.po.ref === `${p.ref}-rev001`, 'loaded 1,780 of 1,800 → PO revised automatically (…-rev001), shipment linked to it');
@@ -110,7 +110,8 @@ async function main() {
     await rejects(api.shipments.acknowledge(leg.id, { receiverName: 'Again', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4, reason: 'Breakage in transit', remarks: '10 short, 4 broken' }] }), /Already acknowledged/, 'second acknowledgement rejected (409)');
     // doc 08 §2: onward move = a new shipment from the warehouse (stock out now, in on acknowledgement)
     const kgl0 = (await api.inventory.stock()).find((r) => r.entityId === sh.entityId && r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!.closing;
-    const on = await api.shipments.sendOn(sh.id, { routeId: 'r-kgl-goma', truckId: 't8', driverId: 'd5', lines: [{ productId: 'p-e330', loadedQty: 100 }] });
+    // V3-47 (QA-9): t8 is on a trip in the demo data, so the truck that just delivered goes on
+    const on = await api.shipments.sendOn(sh.id, { routeId: 'r-kgl-goma', truckId: sh.legs[0].truckId, driverId: 'd5', lines: [{ productId: 'p-e330', loadedQty: 100 }] });
     ok(on.parentShipmentId === sh.id && on.fromWarehouseId === 'w-kgl' && on.warehouseId === 'w-goma' && on.legs[0].lines[0].loadedQty === 100, `send-on → new shipment ${on.ref}`);
     const kgl1 = (await api.inventory.stock()).find((r) => r.entityId === sh.entityId && r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!.closing;
     ok(kgl0 - kgl1 === 100, 'send-on takes 100 cases out of Gisenyi');

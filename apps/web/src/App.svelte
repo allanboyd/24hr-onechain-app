@@ -12,7 +12,8 @@
   import { roleText } from './lib/roles';
   import { routes, navFor, canOpen, isFieldOnly, homeOf, REPORT_PATH, type WebRoute } from './routes';
   import { redirectOf } from './lib/redirects';
-  import Login from './screens/Login.svelte';
+  // The sign-in screen loads on its own (audit 8 Dec, size budget): a signed-in user never needs it.
+  const loadLogin = () => import('./screens/Login.svelte');
   import CompanySwitcher from './components/CompanySwitcher.svelte';
   import BottomBar from './components/phone/BottomBar.svelte';
   import MoreSheet from './components/phone/MoreSheet.svelte';
@@ -127,7 +128,11 @@
 {#if !session.ready}
   <div class="boot" aria-busy="true"><div class="skeleton" style="width:160px;height:12px"></div></div>
 {:else if !user}
-  <Login />
+  {#await loadLogin()}
+    <div class="boot" aria-busy="true"><div class="skeleton" style="width:160px;height:12px"></div></div>
+  {:then m}
+    <m.default />
+  {/await}
 {:else if isFieldOnly(user.roles)}
   <div class="fieldonly">
     <div class="card stack">

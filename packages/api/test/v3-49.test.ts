@@ -21,20 +21,23 @@ const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { failed++; console
 }
 await api.auth.login('u-daniel', '');
 const ships = await api.shipments.list();
-const s1059 = ships.find((s) => s.ref === 'SHP-2026-1059');
-ok(s1059?.status === 'Arrived', 'UI-A2 SHP-2026-1059 (arrived at Gisenyi, not signed for) shows Arrived on the shipment page and in the truck drawer', s1059?.status);
+// The demo's unsigned arrival from the history (its own truck since the merge, so tests never meet it as a busy truck).
+const s1059 = ships.find((s) => s.id.startsWith('h-shp') && s.legs.at(-1)!.status === 'Arrived' && !s.legs.at(-1)!.ackId);
+ok(s1059?.status === 'Arrived', 'UI-A2 the unsigned arrival from the history shows Arrived on the shipment page and in the truck drawer', s1059?.status);
+// The case from the audit: its truck (KBV 894T, t1) has since left on a new trip.
+const shipsX = ships.map((s) => (s.id === s1059?.id ? { ...s, legs: s.legs.map((l) => ({ ...l, truckId: 't1' })) } : s));
 const r = api.ref();
-const rows = truckDesk({ trucks: r.trucks, providers: r.providers, drivers: r.drivers, waiting: await api.loading.waiting(), shipments: ships, checkpoints: r.checkpoints, suppliers: r.suppliers, stopsOf: (id) => r.routes.find((x) => x.id === id)?.stops ?? [] });
+const rows = truckDesk({ trucks: r.trucks, providers: r.providers, drivers: r.drivers, waiting: await api.loading.waiting(), shipments: shipsX, checkpoints: r.checkpoints, suppliers: r.suppliers, stopsOf: (id) => r.routes.find((x) => x.id === id)?.stops ?? [] });
 const arrived = rows.filter((x) => x.state === 'Arrived');
-ok(arrived.some((x) => x.shipmentRef === 'SHP-2026-1059'), 'UI-A2 Truck desk: the unsigned arrival is in the Arrived lane although KBV 894T left on a new trip', arrived.map((x) => x.shipmentRef));
+ok(arrived.some((x) => x.shipmentRef === s1059?.ref), 'UI-A2 Truck desk: the unsigned arrival is in the Arrived lane although KBV 894T left on a new trip', arrived.map((x) => x.shipmentRef));
 const kbv = rows.filter((x) => x.truck.reg === 'KBV 894T');
-ok(kbv[0]?.state !== 'Arrived' && kbv[0]?.shipmentRef !== 'SHP-2026-1059', 'UI-A2 the truck\'s own row stays on its current trip, first', kbv.map((x) => `${x.state} ${x.shipmentRef}`));
+ok(kbv[0]?.state !== 'Arrived' && kbv[0]?.shipmentRef !== s1059?.ref, 'UI-A2 the truck\'s own row stays on its current trip, first', kbv.map((x) => `${x.state} ${x.shipmentRef}`));
 const unsigned = ships.filter((s) => s.legs.some((l) => l.status === 'Arrived'));
 ok(arrived.length === unsigned.length, 'UI-A2 one Arrived card per shipment waiting for the receiver', [arrived.length, unsigned.length]);
 await api.auth.login('u-testfie', '');
 {
   const fb = (await api.dashboards.get(['fleet-board'])).results['fleet-board']!.data as { cards: { column: string; shipmentId?: string }[] };
-  ok(fb.cards.some((c) => c.column === 'arrived' && c.shipmentId === s1059?.id), 'UI-A2 Testfie\'s Home: "Arrived, not signed for" counts SHP-2026-1059', fb.cards.filter((c) => c.column === 'arrived'));
+  ok(fb.cards.some((c) => c.column === 'arrived' && c.shipmentId === s1059?.id), 'UI-A2 Testfie\'s Home: "Arrived, not signed for" counts the unsigned arrival', fb.cards.filter((c) => c.column === 'arrived'));
 }
 
 // ---- UI-A7: plan used = ordered against a plan line ÷ planned, on every screen ------------------------------------------

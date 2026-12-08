@@ -267,6 +267,9 @@ export function buildHistory(d: HistoryTarget, now = Date.now()) {
     const bIdx = [1, ...[...rec.keys()].filter((i) => i >= 8), 2, 3, 4, 5, 6, 7].find((i) => !rec[i].legs.some((l) => busy.has(l.truckId) || busy.has(l.driverId))) ?? 1;
     { const s = rec[bIdx]; const l = s.legs.at(-1)!; const a = histAcks.findIndex((x) => x.id === l.ackId);
       histAcks.splice(a, 1); l.ackId = undefined; l.status = 'Arrived'; s.status = 'Arrived';
+      // Its own ETS truck and driver (fleet no. 21), which no live demo trip and no test uses, so this
+      // unreceived trip never makes a truck the tests load look busy, whatever today's date is.
+      for (const x of s.legs) { x.truckId = 't-ets-21'; x.driverId = 'd-ets-21'; }
       for (let i = d.stockMoves.length - 1; i >= 0; i--) if (d.stockMoves[i].ref === s.ref) d.stockMoves.splice(i, 1); }
     // c) discrepancies without any explanation
     for (const s of [rec[2], rec[5]]) { const a = histAcks.find((x) => x.id === s.legs.at(-1)!.ackId); if (a) { a.lines[0].received = a.lines[0].expected - 18; a.lines[0].remarks = undefined; a.hasDiscrepancy = true; } }
