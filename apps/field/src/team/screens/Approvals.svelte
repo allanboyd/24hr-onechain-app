@@ -44,7 +44,7 @@
     busy = po.id;
     try {
       await pos.decide(po.id, action, comment.trim() || undefined, signature || undefined);
-      haptic('success'); say(action === 'approved' ? `${po.ref} approved — issued` : `${po.ref} rejected`);
+      haptic('success'); say(action === 'approved' ? `${po.ref} approved and issued` : `${po.ref} rejected`);
       deciding = null; await r.reload();
     } catch (e) { say((e as Error).message); haptic('warning'); } finally { busy = ''; }
   }

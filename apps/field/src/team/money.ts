@@ -2,7 +2,7 @@
 import { lookup, type Shipment } from '@btw/api';
 import type { Trip } from './insights';
 
-export const transporter = (s: Shipment) => { const t = lookup.truck(s.legs[0]?.truckId ?? ''); return lookup.provider(t?.providerId ?? '')?.name ?? '—'; };
+export const transporter = (s: Shipment) => { const t = lookup.truck(s.legs[0]?.truckId ?? ''); return lookup.provider(t?.providerId ?? '')?.name ?? '-'; };
 export const pendingOf = (t: Trip) => t.payments.filter((p) => p.status === 'Pending approval');
 export const costLabel = (t: Trip, costId: string) => { const c = t.costs.find((x) => x.id === costId); return c ? `${c.kind}${c.docRef ? ` · ${c.docRef}` : ''}` : 'Cost'; };
 /** Paid or waiting against one cost line, in its own currency. */

@@ -4,7 +4,7 @@ export const usd = (n: number) => (Math.abs(n) >= 10_000 ? `$${nf({ notation: 'c
 export const usdFull = (n: number, cur = 'USD') => `${cur === 'USD' ? '$' : cur + ' '}${nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}`;
 export const num = (n: number) => nf({ maximumFractionDigits: 0 }).format(n);
 export const compact = (n: number) => nf({ notation: 'compact', maximumFractionDigits: 1 }).format(n);
-export const pct = (n: number | null | undefined, dp = 0) => (n == null ? '—' : `${(n * 100).toFixed(dp)}%`);
+export const pct = (n: number | null | undefined, dp = 0) => (n == null ? '-' : `${(n * 100).toFixed(dp)}%`);
 /** Relative change a vs b (null when b is 0). */
 export const change = (a: number, b: number | null | undefined) => (b ? (a - b) / Math.abs(b) : null);
 export const points = (a: number | null, b: number | null) => (a == null || b == null ? null : a - b);

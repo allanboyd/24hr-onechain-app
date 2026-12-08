@@ -35,7 +35,7 @@
     if (x.kind === 'fees') return key === 'agreed' ? agreedList(x.d) : feesList(x.d, q('age'));
     if (x.kind === 'planner') return key === 'gaps' ? gapsList(x.d.flows) : key === 'ageing' ? ageingList(x.d.flows, q('b')) : pipelineList(x.d.flows, q('stage'));
     if (x.kind === 'desk') return key === 'issues' ? issuesList(x.d.rows) : key === 'drivers' ? driversList(x.d.rows) : fleetList(x.d.rows, q('state'));
-    if (x.kind === 'director') return key === 'profit' ? (can(user, 'performance') ? profitList(x.d) : null) : { title: 'Open alerts', sub: 'Most urgent first', groups: [{ label: 'Needs a decision or a call', rows: directorExceptions(user, x.d) }], empty: 'All clear — nothing needs you right now.' };
+    if (x.kind === 'director') return key === 'profit' ? (can(user, 'performance') ? profitList(x.d) : null) : { title: 'Open alerts', sub: 'Most urgent first', groups: [{ label: 'Needs a decision or a call', rows: directorExceptions(user, x.d) }], empty: 'All clear. Nothing needs you right now.' };
     return null;
   });
   // keep the chosen chip in view (a scrolled-away choice reads as "nothing chosen")

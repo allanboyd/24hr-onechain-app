@@ -14,7 +14,7 @@
 </script>
 <figure class="chart">
   {#if shown >= 0}
-    <figcaption><span class="lab">{labels[shown]}</span><strong>{values[shown] == null ? '—' : format(values[shown]!)}</strong>{#if compare?.[shown] != null}<span class="cmp">{compareLabel}: {format(compare[shown]!)}</span>{/if}</figcaption>
+    <figcaption><span class="lab">{labels[shown]}</span><strong>{values[shown] == null ? '-' : format(values[shown]!)}</strong>{#if compare?.[shown] != null}<span class="cmp">{compareLabel}: {format(compare[shown]!)}</span>{/if}</figcaption>
   {/if}
   <svg viewBox="0 0 {W} {height}" role="img" aria-label={label}>
     {#each [0.5, 1] as g}<line x1="0" x2={W} y1={y(max * g)} y2={y(max * g)} class="grid" />{/each}

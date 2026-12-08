@@ -40,9 +40,9 @@ export type SectionId = 'home' | 'load' | 'queue' | 'fleet' | 'trucks' | 'tracki
 export interface Section { id: SectionId; label: string; short: string; path: string; feature?: Feature | Feature[]; hint: string }
 export const SECTIONS: Record<SectionId, Section> = {
   home: { id: 'home', label: 'Home', short: 'Home', path: '/', hint: 'Your day at a glance' },
-  load: { id: 'load', label: 'Load at GBI Mombasa', short: 'Load', path: '/load', feature: 'loading', hint: 'Record a loading at your loading point — no prices' },
+  load: { id: 'load', label: 'Load at GBI Mombasa', short: 'Load', path: '/load', feature: 'loading', hint: 'Record a loading at your loading point, no prices' },
   queue: { id: 'queue', label: 'Truck desk queues', short: 'Queue', path: '/queue', feature: 'trucks', hint: 'Order of the trucks at your loading points' },
-  fleet: { id: 'fleet', label: 'Truck desk', short: 'Trucks', path: '/fleet', feature: 'trucks', hint: 'Every truck: queue, road, border, idle — and its costs' },
+  fleet: { id: 'fleet', label: 'Truck desk', short: 'Trucks', path: '/fleet', feature: 'trucks', hint: 'Every truck: queue, road, border, idle, and its costs' },
   trucks: { id: 'trucks', label: 'Shipments', short: 'Trucks', path: '/trucks', feature: 'logistics', hint: 'Trucks, legs and check-ins' },
   tracking: { id: 'tracking', label: 'Shipments map', short: 'Map', path: '/trucks?view=map', feature: 'fleet', hint: 'Every truck on the map' },
   orders: { id: 'orders', label: 'Purchase orders', short: 'Orders', path: '/orders', feature: 'purchase-orders', hint: 'Purchase orders and where they stand' },

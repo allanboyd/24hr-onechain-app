@@ -31,7 +31,7 @@
 {:else}
   <section class="t-card hero">
     <div class="t-row between"><span class="ref">{s.ref}</span><Badge status={s.status} /></div>
-    <h2 class="t-h1">{truckReg(now!) || '—'}</h2>
+    <h2 class="t-h1">{truckReg(now!) || '-'}</h2>
     <p class="t-sub">{cpShort(s.legs[0].fromId)} → {warehouseLabel(s.warehouseId)}</p>
     <div class="t-row wrap"><CompanyChip entityId={s.entityId} /><span class="t-meta">PO {lookup.poRef(s.poId)} · truck {s.truckNo}</span></div>
     {#if now}<p class="eta">{etaText(now)}</p>{/if}
@@ -45,8 +45,8 @@
         <Badge status={leg.status} />
       </div>
       <dl class="t-kv">
-        <dt>Truck</dt><dd>{truckReg(leg) || '—'}</dd>
-        <dt>Driver</dt><dd>{d?.name ?? '—'}</dd>
+        <dt>Truck</dt><dd>{truckReg(leg) || '-'}</dd>
+        <dt>Driver</dt><dd>{d?.name ?? '-'}</dd>
         <dt>Cargo</dt><dd>{num(cargo(leg))} cases</dd>
         <dt>Arrival</dt><dd>{etaText(leg)}</dd>
       </dl>

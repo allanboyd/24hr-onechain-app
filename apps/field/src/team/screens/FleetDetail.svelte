@@ -54,7 +54,7 @@
       {#if x.position?.at}<dt>{x.position.source === 'gps' ? 'GPS' : 'Last check-in'}</dt><dd>{fmtDateTime(x.position.at)}</dd>{/if}
       {#if x.eta && !['Waiting', 'Idle'].includes(x.state)}<dt>ETA</dt><dd>{fmtDateTime(x.eta.eta)} · {x.eta.state}{x.eta.hours ? ` ${x.eta.hours} h` : ''}</dd>{/if}
       {#if x.state === 'Waiting'}<dt>Queue</dt><dd>#{x.queuePosition} at {lookup.supplier(x.loadingPointId ?? '')?.code} · {waitLabel(x.waitingHours)}</dd>{/if}
-      <dt>Last moved</dt><dd>{x.daysSinceMove == null ? '—' : x.daysSinceMove === 0 ? 'today' : `${x.daysSinceMove} days ago`}</dd>
+      <dt>Last moved</dt><dd>{x.daysSinceMove == null ? '-' : x.daysSinceMove === 0 ? 'today' : `${x.daysSinceMove} days ago`}</dd>
       {#if x.shipmentRef}<dt>Shipment</dt><dd>{x.shipmentRef}</dd>{/if}
     </dl>
     <div class="t-actions">

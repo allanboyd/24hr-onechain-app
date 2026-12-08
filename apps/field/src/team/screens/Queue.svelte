@@ -49,7 +49,7 @@
   // remove with a reason
   let rm = $state<WaitingEntry | null>(null); let reason = $state<string>(QUEUE_REMOVE_REASONS[0]); let note = $state('');
   async function confirmRemove() {
-    const why = reason === 'Other' ? note.trim() : `${reason}${note.trim() ? ` — ${note.trim()}` : ''}`;
+    const why = reason === 'Other' ? note.trim() : `${reason}${note.trim() ? `: ${note.trim()}` : ''}`;
     if (!why) { say('Say why the truck leaves the queue'); return; }
     try { await queue.remove(rm!.id, why.slice(0, 200)); rm = null; await r.reload(); say('Removed · the loader sees why'); } catch (e) { say((e as Error).message); }
   }
@@ -69,7 +69,7 @@
 
 <Chips options={chips} bind:value={lp} label="Loading point" />
 <ErrorNote error={r.error} onretry={() => r.reload()} />
-{#if co.active === null && canQueue(user)}<p class="t-hint">Pick one company (top right) to change a queue — the Group view only reads.</p>{/if}
+{#if co.active === null && canQueue(user)}<p class="t-hint">Pick one company (top right) to change a queue. The Group view only reads.</p>{/if}
 {#if r.loading}
   <Skeleton rows={5} />
 {:else if list.length}
@@ -80,7 +80,7 @@
       <div class="t-item q" class:long={h > 24}>
         <span class="pos" aria-label="Position {i + 1}">{i + 1}</span>
         <span class="t-main">
-          <span class="t-line1" style="white-space: nowrap">{t?.reg ?? '—'}</span>
+          <span class="t-line1" style="white-space: nowrap">{t?.reg ?? '-'}</span>
           <span class="t-meta t-ellipsis">{#if t?.trailer}{t.trailer} · {/if}{lookup.provider(t?.providerId ?? '')?.name ?? ''} · {lookup.driver(w.driverId)?.name ?? ''}</span>
           <span class="t-meta wait"><Clock size={14} />waiting {waitLabel(h)}{h > 24 ? ' · long wait' : ''}</span>
         </span>

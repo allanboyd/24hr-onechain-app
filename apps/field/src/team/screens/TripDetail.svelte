@@ -53,7 +53,7 @@
       const p = await withUnusualConfirm((confirmUnusual) => finance.pay(id, costId, amount, reference.trim(), paymentLimit(), { confirmUnusual }));
       if (!p) return;
       haptic('success'); paying = false;
-      say(p.status === 'Pending approval' ? 'Recorded — waiting for a director to approve' : 'Payment recorded');
+      say(p.status === 'Pending approval' ? 'Recorded, waiting for a director to approve' : 'Payment recorded');
       await r.reload();
     } catch (e) { error = (e as Error).message; haptic('warning'); } finally { busy = false; }
   }
@@ -79,12 +79,12 @@
     </div>
     <Meter value={t.paid} max={t.transport} label="Paid of transport" />
     {#if t.agreedRecorded === false}
-      <p class="t-hint nr">Agreed transport price not recorded yet — the loader records no price.</p>
+      <p class="t-hint nr">Agreed transport price not recorded yet. The loader records no price.</p>
       {#if mayAgree && !readOnly}<button class="btn btn-accent btn-lg rec" onclick={() => { apAmount = 0; apCur = 'USD'; error = ''; agreeing = true; }}>Record agreed price</button>{/if}
     {/if}
     {#if !mayPay}<p class="t-hint">The directors record and approve transport payments.</p>
     {:else if !readOnly}<button class="btn btn-primary btn-lg rec" onclick={openPay}><Plus size={18} />Record payment</button>
-    {:else}<p class="t-hint">Group view is read-only — switch to the trip's company to record a payment.</p>{/if}
+    {:else}<p class="t-hint">Group view is read-only. Switch to the trip's company to record a payment.</p>{/if}
   </section>
 
   <h3 class="t-title">Payments</h3>

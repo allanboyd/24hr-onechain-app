@@ -52,7 +52,7 @@
     busy = true; error = '';
     try {
       const o = await reexports.load(order.id, market ? { market: { reg, company, driverName, driverPhone }, loadedQty: loaded } : { truckId, driverId, loadedQty: loaded });
-      haptic('success'); say(`${o.ref} loaded — slide "Load & hand over" when the truck leaves`); onclose();
+      haptic('success'); say(`${o.ref} loaded. Slide "Load & hand over" when the truck leaves`); onclose();
     } catch (x) { error = (x as Error).message; } finally { busy = false; }
   }
 </script>
@@ -77,7 +77,7 @@
     <label class="field"><span>To</span><select class="input" bind:value={toId}><option value="">Pick the warehouse</option>{#each tos as w (w.id)}<option value={w.id}>{wname(w.id)}</option>{/each}</select></label>
     <label class="field"><span>Product (held at {from?.town})</span>
       <select class="input" value={pick ? `${pick.entityId}|${pick.productId}` : ''} onchange={(e) => (pick = stock.find((r) => `${r.entityId}|${r.productId}` === e.currentTarget.value) ?? null)}>
-        {#each stock as r (`${r.entityId}|${r.productId}`)}<option value="{r.entityId}|{r.productId}">{pname(r.productId)} · {lookup.entity(r.entityId)?.shortName} — {r.held} held</option>{/each}
+        {#each stock as r (`${r.entityId}|${r.productId}`)}<option value="{r.entityId}|{r.productId}">{pname(r.productId)} · {lookup.entity(r.entityId)?.shortName} · {r.held} held</option>{/each}
       </select></label>
     <label class="field"><span>Cases to transfer</span><Stepper bind:value={qty} min={0} max={pick?.held ?? 0} step={10} label="cases" /></label>
     <label class="field"><span>Note</span><input class="input" bind:value={note} placeholder="What it is for" /></label>
@@ -96,7 +96,7 @@
     {/if}
     {#each order.lines as l (l.productId)}<label class="field"><span>{pname(l.productId)} loaded (ordered {l.qty})</span><Stepper bind:value={loaded[l.productId]} min={0} label="{pname(l.productId)} loaded" /></label>{/each}
     {#if error}<p class="error-box" role="alert">{error}</p>{/if}
-    <button class="btn btn-accent btn-lg btn-block" disabled={busy || (market ? !reg || !driverName : !truckId || !driverId)} onclick={doLoad}>{busy ? 'Saving…' : 'Loaded — create the shipment'}</button>
+    <button class="btn btn-accent btn-lg btn-block" disabled={busy || (market ? !reg || !driverName : !truckId || !driverId)} onclick={doLoad}>{busy ? 'Saving…' : 'Loaded, create the shipment'}</button>
   {/if}
 </Sheet>
 

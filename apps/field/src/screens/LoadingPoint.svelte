@@ -90,7 +90,7 @@
       const alternatives = $state.snapshot(alts).filter((a) => a.qty > 0);
       const r = await outbox.send('loading.confirm', { id: order.id, input: { truckId, driverId, loadedQty: $state.snapshot(qty), documents: $state.snapshot(photos), ...(alternatives.length ? { alternatives } : {}) } });
       handover = false; haptic('success');
-      say(r.queued ? 'Saved on the phone — sends when there is signal' : `${lookup.truck(truckId)?.reg} handed over — the driver's trip has started`);
+      say(r.queued ? 'Saved on the phone, sends when there is signal' : `${lookup.truck(truckId)?.reg} handed over, the driver's trip has started`);
     } catch (e) { error = (e as Error).message; }
     finally { busy = false; }
   }
@@ -118,7 +118,7 @@
     const t = lookup.truck(pick); if (!t) return;
     // The truck arrives for the order being loaded here, so it joins that order's company queue.
     const r = await outbox.send('waiting.add', { loadingPointId: lp, truckId: t.id, driverId: t.defaultDriverId ?? ref().drivers[0].id, entityId: order?.entityId });
-    arrived = false; pick = ''; say(r.queued ? `${t.reg} saved — added when there is signal` : `${t.reg} added to the queue`);
+    arrived = false; pick = ''; say(r.queued ? `${t.reg} saved, added when there is signal` : `${t.reg} added to the queue`);
   }
 </script>
 
@@ -192,7 +192,7 @@
         </div>
       {/if}
       <label class="field"><span>Driver</span>
-        <select class="select" bind:value={driverId}>{#each ref().drivers as d (d.id)}<option value={d.id}>{d.name}{d.hasApp ? '' : ' (no app — SMS)'}</option>{/each}</select></label>
+        <select class="select" bind:value={driverId}>{#each ref().drivers as d (d.id)}<option value={d.id}>{d.name}{d.hasApp ? '' : ' (SMS, no app)'}</option>{/each}</select></label>
     </section>
 
     <section class="group">
@@ -232,7 +232,7 @@
     <p class="note">Agreed price is recorded later by the truck follow-up officer.</p>
 
     {#if check.error}<p class="error-box" role="alert">{check.error}</p>{:else if error}<p class="error-box" role="alert">{error}</p>{/if}
-    {#if check.deviates && !check.error}<p class="note">Loaded differs from the PO — this will create <strong>{order.nextRevisionRef ?? 'a PO revision'}</strong> and tell the planner.</p>{/if}
+    {#if check.deviates && !check.error}<p class="note">Loaded differs from the PO. This will create <strong>{order.nextRevisionRef ?? 'a PO revision'}</strong> and tell the planner.</p>{/if}
     <SlideToConfirm label={busy ? 'Sending…' : 'Hand over to driver'} disabled={busy || !!check.error || !truckId} onconfirm={go} />
   </Sheet>
 {/if}
@@ -241,10 +241,10 @@
   <Sheet modal title="Load an alternative" onclose={() => (altOpen = false)}>
     <label class="field"><span>Instead of (optional)</span>
       <select class="select" bind:value={altFor} onchange={() => { const l = order?.lines.find((x) => x.planLineId === altFor); if (l && !altQty) altQty = qty[l.planLineId] || l.orderedQty; }}>
-        <option value="">Nothing — an extra product</option>
+        <option value="">Nothing, an extra product</option>
         {#each order.lines as l (l.planLineId)}<option value={l.planLineId}>{name(l.productId)} (ordered {l.orderedQty})</option>{/each}
       </select></label>
-    {#if altFor}<label class="check"><input type="checkbox" bind:checked={altZero} /> {lookup.product(order.lines.find((l) => l.planLineId === altFor)?.productId ?? '')?.brand} is missing — set it to 0</label>{/if}
+    {#if altFor}<label class="check"><input type="checkbox" bind:checked={altZero} /> {lookup.product(order.lines.find((l) => l.planLineId === altFor)?.productId ?? '')?.brand} is missing, set it to 0</label>{/if}
     <input class="input" type="search" placeholder="Search {supplier?.code} products" bind:value={altQ} aria-label="Search products" />
     <div class="choices list">
       {#each altMatches as p (p.id)}

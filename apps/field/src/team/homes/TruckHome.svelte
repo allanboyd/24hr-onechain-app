@@ -23,7 +23,7 @@
 </script>
 
 {#if loadsHere(user)}
-  <a class="load t-press" href="#/load"><span class="ic"><PackagePlus size={26} /></span><span class="t-main"><strong>{loadLabel(user)}</strong><span>Record a loading — quantities and documents, no prices</span></span><ChevronRight size={22} /></a>
+  <a class="load t-press" href="#/load"><span class="ic"><PackagePlus size={26} /></span><span class="t-main"><strong>{loadLabel(user)}</strong><span>Record a loading: quantities and documents, no prices</span></span><ChevronRight size={22} /></a>
 {/if}
 
 <section aria-labelledby="fl-h">

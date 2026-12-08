@@ -84,14 +84,14 @@
     const r = await outbox.send('leg.acknowledge', { legId: receiving.leg.id, input: { receiverName: d.receiverName, lines: d.lines, signature: d.signature, photos: d.photos } });
     const final = isFinal(receiving); const at = cpShort(receiving.leg.toId);
     receiving = null; haptic('success');
-    say(r.queued ? 'Signed — saved on the phone, sends when there is signal' : final ? 'Delivery received — thank you' : `Received into stock at ${at} — send it on as a new shipment when the truck is ready`);
+    say(r.queued ? 'Signed and saved on the phone, sends when there is signal' : final ? 'Delivery received. Thank you' : `Received into stock at ${at}. Send it on as a new shipment when the truck is ready`);
   }
   async function sendOn() {
     if (!sending) return;
     const leg = sending.leg; const reg = sending.truck?.reg ?? 'Truck';
     const r = await outbox.send('leg.dispatch', { legId: leg.id, source: 'office' });
     sending = null; haptic('success');
-    say(r.queued ? 'Saved — sends when there is signal' : `${reg} is on its way to ${cpShort(leg.toId)}`);
+    say(r.queued ? 'Saved, sends when there is signal' : `${reg} is on its way to ${cpShort(leg.toId)}`);
   }
 </script>
 
@@ -137,7 +137,7 @@
         <Badge status={eta.state}>{eta.state}{eta.state !== 'On time' ? ` ${hoursLabel(eta.hours)}` : ''}</Badge>
       </div>
       <p class="subline">Arrives {fmtDateTime(eta.eta)} · {cases(total(leg))}</p>
-      <button class="btn btn-secondary btn-lg btn-block" onclick={() => (receiving = job.item)}>It's here — receive now</button>
+      <button class="btn btn-secondary btn-lg btn-block" onclick={() => (receiving = job.item)}>It's here, receive now</button>
     {/if}
     {#if toLoadMore.length && !shell}
       <p class="eyebrow list-head">Ready to load here</p>
@@ -169,7 +169,7 @@
 {/if}
 {#if menu}<MenuSheet {user} {onlogout} onclose={() => (menu = false)} />{/if}
 {#if tool}
-  {#await TOOLS[tool]() then m}<m.default {user} onclose={() => { tool = null; toolRev = toolRev + 1; load(); }} />{:catch}<p class="sr-only">Couldn't open — check the connection</p>{/await}
+  {#await TOOLS[tool]() then m}<m.default {user} onclose={() => { tool = null; toolRev = toolRev + 1; load(); }} />{:catch}<p class="sr-only">Couldn't open. Check the connection</p>{/await}
 {/if}
 
 <style>
