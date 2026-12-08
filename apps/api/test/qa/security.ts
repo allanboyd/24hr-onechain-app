@@ -299,15 +299,18 @@ async function hardeningChecks(env: Env, tok: Partial<Record<Who, string>>) {
   ok((await ref('testfie')).body.drivers.filter((d: any) => d.phone).length === full.drivers.filter((d: any) => d.phone).length, 'the truck planner still gets every driver phone');
   for (const w of ['drv1', 'joel', 'eric', 'yonas'] as Who[]) {
     const r = await ref(w); const b = r.body;
-    const me = (await c.req('GET', '/me', { token: tok[w] })).body;
-    const leak = [...b.users.filter((u: any) => u.phone || u.roles), ...b.drivers.filter((d: any) => d.id !== me.driverId && (d.phone || d.licence)), ...b.providers.filter((x: any) => x.phone || x.email)];
-    ok(r.status === 200 && b.users.length === full.users.length && !leak.length, `${w}: names only, no staff phones or roles, no driver licences, no provider contacts`, leak.slice(0, 2));
+    const office = b.users.filter((u: any) => !full.users.find((x: any) => x.id === u.id)?.roles.includes('driver'));
+    ok(r.status === 200 && b.users.length === full.users.length && office.every((u: any) => !u.phone && !u.roles.length && !u.warehouseIds.length), `${w}: office staff as names only (no phones, roles or scopes)`, office.find((u: any) => u.phone || u.roles.length));
     ok(r.headers.get('etag') !== (await ref('dir')).headers.get('etag'), `${w}: own ETag for the smaller bundle`);
     const md = await c.req('GET', '/masterdata/users', { token: tok[w] });
-    ok(md.status === 200 && !md.body.some((u: any) => u.phone), `${w}: /masterdata/users without phones`);
+    ok(md.status === 200 && md.body.filter((u: any) => u.phone).length === md.body.filter((u: any) => u.roles.includes('driver')).length, `${w}: /masterdata/users without office phones`);
   }
   const drvRef = (await ref('drv1')).body; const drvMe = (await c.req('GET', '/me', { token: tok.drv1 })).body;
-  ok(drvRef.drivers.find((d: any) => d.id === drvMe.driverId)?.phone, "a driver keeps the phone of their own record (the app finds the driver by it)");
+  const leak = [...drvRef.users.filter((u: any) => u.phone), ...drvRef.drivers.filter((d: any) => d.id !== drvMe.driverId && (d.phone || d.licence)), ...drvRef.providers.filter((x: any) => x.phone || x.email)];
+  ok(!leak.length, 'a driver gets no phones, other drivers\' licences or provider contacts', leak.slice(0, 2));
+  ok(drvRef.drivers.find((d: any) => d.id === drvMe.driverId)?.phone, 'a driver keeps the phone of their own record (the app finds the driver by it)');
+  const gate = (await ref('joel')).body, wh = (await ref('yonas')).body;
+  ok(gate.drivers.filter((d: any) => d.phone).length === full.drivers.filter((d: any) => d.phone).length && wh.drivers.filter((d: any) => d.licence).length === full.drivers.filter((d: any) => d.licence).length, 'loaders keep driver phones (gate) and warehouse managers driver licences (papers)');
 
   section('Security · sign-in limits (SEC-3)');
   const from = (ip: string) => ({ 'x-forwarded-for': ip });
