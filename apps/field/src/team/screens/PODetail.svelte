@@ -40,7 +40,7 @@
   const versions = $derived([...(r.data?.versions ?? [])].reverse());
   const destOf = (routeId: string) => cpShort(lookup.route(routeId)?.stops.at(-1)?.checkpointId);
   const product = (pid: string) => { const p = lookup.product(pid); return p ? `${p.brand} ${p.pack}` : pid; };
-  const who = (uid?: string) => (uid ? lookup.user(uid)?.name ?? '—' : '—');
+  const who = (uid?: string) => (uid ? lookup.user(uid)?.name ?? '-' : '-');
   const KIND: Record<PoVersion['kind'], string> = { original: 'Original', updated: 'Updated by office', 'revised at loading': 'Revised at loading' };
   const live = $derived(co.active !== null);
   const may = $derived(canIssuePO(user) && live && !deleted && !awaiting);
@@ -51,7 +51,7 @@
     busy = 'pdf';
     try {
       const blob = await pos.pdf(id);
-      if (!blob) { say('The PDF letter is made by the server — open the order in the web app to print it.'); return; }
+      if (!blob) { say('The PDF letter is made by the server. Open the order in the web app to print it.'); return; }
       const url = URL.createObjectURL(blob);
       const a = Object.assign(document.createElement('a'), { href: url, download: `${po!.ref}.pdf` });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
@@ -80,7 +80,7 @@
     try {
       const done: PurchaseOrder = k === 'delete' ? await pos.remove(id, text.trim()) : await pos.decide(id, k as 'approved' | 'rejected', text.trim() || undefined, signature || undefined);
       haptic('success');
-      say(k === 'delete' ? `${done.ref} deleted` : k === 'approved' ? `${done.ref} approved — issued` : `${done.ref} rejected`);
+      say(k === 'delete' ? `${done.ref} deleted` : k === 'approved' ? `${done.ref} approved and issued` : `${done.ref} rejected`);
       sheet = ''; await r.reload();
     } catch (e) { say((e as Error).message); haptic('warning'); } finally { busy = ''; }
   }
@@ -97,8 +97,8 @@
     <h2 class="t-h1">{supplierName(po.supplierId)}</h2>
     {#if po.title}<p class="t-sub">{po.title}</p>{/if}
     <CompanyChip entityId={po.entityId} />
-    {#if deleted}<p class="note danger">Deleted{po.deleteReason ? ` · ${po.deleteReason}` : ''}{po.deletedById ? ` — ${who(po.deletedById)}` : ''}{po.deletedAt ? `, ${fmtDate(po.deletedAt)}` : ''}</p>{/if}
-    {#if newer}<a class="note" href="#/orders/po/{newer}">This version was replaced by a later revision — open the current one</a>{/if}
+    {#if deleted}<p class="note danger">Deleted{po.deleteReason ? ` · ${po.deleteReason}` : ''}{po.deletedById ? ` by ${who(po.deletedById)}` : ''}{po.deletedAt ? `, ${fmtDate(po.deletedAt)}` : ''}</p>{/if}
+    {#if newer}<a class="note" href="#/orders/po/{newer}">This version was replaced by a later revision. Open the current one</a>{/if}
     <div class="t-split totals">
       <div><span class="t-meta">Cases</span><strong>{num(orderCases(plan))}</strong></div>
       {#if value != null}<div><span class="t-meta">Value</span><strong>{usdFull(value, po.currency)}</strong></div>{/if}

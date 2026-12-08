@@ -43,7 +43,7 @@
   <h3 class="t-title" id="ex-h">Top exceptions {#if ex.length > 5}<a href="#/glance/exceptions">See all {ex.length}</a>{/if}</h3>
   {#if r.loading}<Skeleton rows={3} />
   {:else if ex.length}<div class="t-list">{#each ex.slice(0, 5) as x (x.id)}<RowItem r={x} />{/each}</div>
-  {:else if r.data}<div class="t-card clear"><CircleCheck size={24} /><span>All clear — nothing needs you right now.</span></div>{/if}
+  {:else if r.data}<div class="t-card clear"><CircleCheck size={24} /><span>All clear. Nothing needs you right now.</span></div>{/if}
 </section>
 
 <section aria-labelledby="go-h">

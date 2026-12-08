@@ -70,7 +70,7 @@
       <span class="caption">{isFinal ? 'Goes into stock now' : 'Goes into stock here · sent on later as a new shipment'}</span>
     </div>
     {#if !issue}<label class="field"><span>Photo (optional)</span><PhotoInput bind:names={photos} label="Add photo" /></label>{/if}
-    <label class="field"><span>Your name</span><input class="input" bind:value={name} autocomplete="name" placeholder={user.name} /></label>
+    <label class="field"><span>Your name</span><input class="input" bind:value={name} oninput={() => { if (error === 'Write your name') error = ''; }} autocomplete="name" placeholder={user.name} /></label>
     <div class="field"><span>Signature</span><SignaturePad bind:value={signature} height={150} /></div>
     {#if error}<p class="error-box" role="alert">{error}</p>{/if}
     <SlideToConfirm label={busy ? 'Sending…' : 'Confirm receipt'} disabled={busy} onconfirm={confirm} />

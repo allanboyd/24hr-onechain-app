@@ -39,7 +39,9 @@
     reexport: () => import('../team/warehouse/ReexportSheet.svelte'),
     sale: () => import('../team/warehouse/SalesSheet.svelte'),
   } as const;
-  let tool = $state<keyof typeof TOOLS | null>(null);
+  // FA-8: a tool asked for from the Incoming tab opens here
+  let tool = $state<keyof typeof TOOLS | null>(focus.tool || null);
+  focus.tool = '';
   let toolRev = $state(0);
   // D-A1: Asie / Yonas home strip (to sign, on the way, stock low / over, expenses this month, re-exports) — lazy chunk.
   const glance = import('../team/warehouse/WarehouseGlance.svelte');
@@ -84,14 +86,14 @@
     const r = await outbox.send('leg.acknowledge', { legId: receiving.leg.id, input: { receiverName: d.receiverName, lines: d.lines, signature: d.signature, photos: d.photos } });
     const final = isFinal(receiving); const at = cpShort(receiving.leg.toId);
     receiving = null; haptic('success');
-    say(r.queued ? 'Signed — saved on the phone, sends when there is signal' : final ? 'Delivery received — thank you' : `Received into stock at ${at} — send it on as a new shipment when the truck is ready`);
+    say(r.queued ? 'Signed and saved on the phone, sends when there is signal' : final ? 'Delivery received. Thank you' : `Received into stock at ${at}. Send it on as a new shipment when the truck is ready`);
   }
   async function sendOn() {
     if (!sending) return;
     const leg = sending.leg; const reg = sending.truck?.reg ?? 'Truck';
     const r = await outbox.send('leg.dispatch', { legId: leg.id, source: 'office' });
     sending = null; haptic('success');
-    say(r.queued ? 'Saved — sends when there is signal' : `${reg} is on its way to ${cpShort(leg.toId)}`);
+    say(r.queued ? 'Saved, sends when there is signal' : `${reg} is on its way to ${cpShort(leg.toId)}`);
   }
 </script>
 
@@ -137,9 +139,10 @@
         <Badge status={eta.state}>{eta.state}{eta.state !== 'On time' ? ` ${hoursLabel(eta.hours)}` : ''}</Badge>
       </div>
       <p class="subline">Arrives {fmtDateTime(eta.eta)} · {cases(total(leg))}</p>
-      <button class="btn btn-secondary btn-lg btn-block" onclick={() => (receiving = job.item)}>It's here — receive now</button>
+      <button class="btn btn-secondary btn-lg btn-block" onclick={() => (receiving = job.item)}>It's here, receive now</button>
     {/if}
-    {#if toLoadMore.length && !shell}
+    <!-- FA-7: also in the 3-tab shell, so a goods transfer can be handed over while an arrival waits to be signed -->
+    {#if toLoadMore.length}
       <p class="eyebrow list-head">Ready to load here</p>
       <ul class="others">
         {#each toLoadMore.slice(0, 2) as o (o.leg.id)}
@@ -169,13 +172,14 @@
 {/if}
 {#if menu}<MenuSheet {user} {onlogout} onclose={() => (menu = false)} />{/if}
 {#if tool}
-  {#await TOOLS[tool]() then m}<m.default {user} onclose={() => { tool = null; toolRev = toolRev + 1; load(); }} />{:catch}<p class="sr-only">Couldn't open — check the connection</p>{/await}
+  {#await TOOLS[tool]() then m}<m.default {user} onclose={() => { tool = null; toolRev = toolRev + 1; load(); }} />{:catch}<p class="sr-only">Couldn't open. Check the connection</p>{/await}
 {/if}
 
 <style>
   .row { display: flex; align-items: center; gap: var(--space-3); }
+  /* FA-6: up to four tools share the row at 360 px: icon above a label that may wrap */
   .tools { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
-  .tools button { flex: 1; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--text); font: 600 14px var(--ff-body); cursor: pointer; }
+  .tools button { flex: 1 1 0; min-width: 0; min-height: 56px; padding: 6px 4px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--text); font: 600 13px/16px var(--ff-body); text-align: center; cursor: pointer; }
   .grow { flex: 1; min-width: 0; }
   .list-head { margin: var(--space-3) 0 0; }
   .load { color: var(--accent-text, var(--accent)); font-weight: 600; }

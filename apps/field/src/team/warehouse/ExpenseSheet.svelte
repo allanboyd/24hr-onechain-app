@@ -1,6 +1,7 @@
 <script lang="ts">
   // docs/14 B-01 on the phone (Asie, Yonas): add a warehouse expense in a few taps — category, amount, receipt photo — and see
   // this month's total per category. Lazy chunk opened from the receiver home.
+  import { NO_SIGNAL, failText, offline } from '../offline';
   import { withUnusualConfirm } from '@btw/api/amounts';
   import { lookup, warehouse, type Currency, type User, type WarehouseExpense, type WarehouseExpenseCategory } from '@btw/api';
   import { say } from '@btw/ui';
@@ -34,9 +35,10 @@
   async function save() {
     const input = { warehouseId: wh, date, category, amount: Number(amount), currency, reference: reference || null, note: note || null, detail: category === 'Other' ? detail.trim() : null, receiptFileId: receipt?.id ?? null, receiptName: receipt?.name ?? null, receiptUrl: receipt?.url ?? null };
     const p = validateExpense(input, { warehouseIds: user.warehouseIds }); if (p.length) { error = p[0]; return; }
+    if (offline()) { error = NO_SIGNAL; return; }
     busy = true; error = '';
     try { if (!(await withUnusualConfirm((confirmUnusual) => warehouse.addExpense({ ...input, confirmUnusual })))) return; haptic('success'); say(`${category} recorded`); amount = null; reference = ''; note = ''; detail = ''; receipt = null; load(); }
-    catch (x) { error = (x as Error).message; } finally { busy = false; }
+    catch (x) { error = failText(x); } finally { busy = false; }
   }
 </script>
 

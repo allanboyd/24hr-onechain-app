@@ -115,7 +115,7 @@ export function directorExceptions(u: User, d: DirectorData): GRow[] {
   if (missing) add(3, { id: 'agreed', title: `${plural(missing, 'trip')} without an agreed price`, meta: 'Truck follow-up records it after loading', chip: { tone: 'warning', label: 'Not recorded' }, href: '/glance/agreed' });
   for (const r of (d.inv?.rows ?? []).filter((x) => x.risk === 'out' || x.risk === 'stock-out risk').sort((a, b) => (a.coverDays ?? 0) - (b.coverDays ?? 0)).slice(0, 2)) {
     const wh = d.inv!.byWarehouse.find((w) => w.warehouseId === r.warehouseId)?.name ?? '';
-    add(2, { id: `st-${r.warehouseId}-${r.productId}`, title: `${r.brand} ${r.pack} running out`, meta: `${wh} · ${r.closing === 0 ? 'out of stock' : `${r.coverDays ?? '—'} days of cover`}`, chip: { tone: 'danger', label: 'Low stock' }, href: '/stock?f=low' });
+    add(2, { id: `st-${r.warehouseId}-${r.productId}`, title: `${r.brand} ${r.pack} running out`, meta: `${wh} · ${r.closing === 0 ? 'out of stock' : `${r.coverDays ?? '-'} days of cover`}`, chip: { tone: 'danger', label: 'Low stock' }, href: '/stock?f=low' });
   }
   if ((MX.profitOf(d.perf) ?? 0) < 0) add(1, { id: 'loss', title: `Loss this month: ${usd(MX.profitOf(d.perf)!)}`, meta: 'Cost of goods sold is above sales', chip: { tone: 'danger', label: 'Loss' }, href: '/glance/profit' });
   return out.sort((a, b) => a.rank - b.rank).map(({ rank: _r, ...r }) => r);
@@ -226,7 +226,7 @@ export function pipelineList(flows: OrderFlow[], stage: string): GList {
   const tiles = stageTiles(flows);
   const shown = stagesShown().filter((s) => !stage || stage === 'all' || s.id === stage);
   return {
-    title: 'Purchase order pipeline', sub: 'Every open order by stage — tap one to open it',
+    title: 'Purchase order pipeline', sub: 'Every open order by stage. Tap one to open it',
     filters: [{ id: 'all', label: 'All', count: flows.length, href: '/glance/pipeline', on: !stage || stage === 'all' }, ...tiles.map((x) => ({ id: x.id, label: x.label, count: x.count, href: x.href, on: stage === x.id }))],
     groups: shown.map((s) => ({ label: s.label, rows: flows.filter((f) => f.stage === s.id).map(flowRow) })).filter((g) => g.rows.length),
     empty: 'No orders at this stage.',
@@ -295,7 +295,7 @@ export function fleetList(rows: TruckRow[], state: string): GList {
   const st = state || 'road';
   const shown = rows.filter((r) => (st === 'all' ? true : st === 'road' ? ON_ROAD.includes(r.state) : r.state === st));
   return {
-    title: 'Live fleet', sub: 'Grouped by route — tap a truck for its trip, costs and issues',
+    title: 'Live fleet', sub: 'Grouped by route. Tap a truck for its trip, costs and issues',
     filters: [...fleetTiles(rows).map((x) => ({ id: x.id, label: x.label, count: x.count, href: x.href, on: st === x.id })), { id: 'all', label: 'All trucks', count: rows.length, href: '/glance/fleet?state=all', on: st === 'all' }],
     groups: byRoute(shown), empty: 'No trucks in this state right now.',
   };
@@ -303,9 +303,9 @@ export function fleetList(rows: TruckRow[], state: string): GList {
 export const withIssues = (rows: TruckRow[]) => rows.filter((r) => r.issues.length);
 export function issuesList(rows: TruckRow[]): GList {
   const xs = withIssues(rows);
-  const byProvider = new Map<string, number>(); xs.forEach((r) => byProvider.set(r.provider?.name ?? '—', (byProvider.get(r.provider?.name ?? '—') ?? 0) + 1));
+  const byProvider = new Map<string, number>(); xs.forEach((r) => byProvider.set(r.provider?.name ?? '-', (byProvider.get(r.provider?.name ?? '-') ?? 0) + 1));
   const repeat = [...byProvider].filter(([, n]) => n > 1).map(([p, n]) => `${p} ×${n}`).join(' · ');
-  return { title: 'Open truck issues', sub: repeat ? `More than one open issue: ${repeat}` : 'Breakdowns, border holds, documents — not fixed yet', groups: byRoute(xs, (r) => ({ tone: 'danger', label: r.issues.length > 1 ? `${r.issues.length} issues` : 'Open issue' })), empty: 'No open truck issues.' };
+  return { title: 'Open truck issues', sub: repeat ? `More than one open issue: ${repeat}` : 'Breakdowns, border holds, documents, not fixed yet', groups: byRoute(xs, (r) => ({ tone: 'danger', label: r.issues.length > 1 ? `${r.issues.length} issues` : 'Open issue' })), empty: 'No open truck issues.' };
 }
 export const onTheRoad = (rows: TruckRow[]) => rows.filter((r) => ON_ROAD.includes(r.state));
 export function staleCount(rows: TruckRow[], minH = STALE_AMBER_H) { return onTheRoad(rows).filter((r) => (hoursSince(r) ?? Infinity) >= minH).length; }

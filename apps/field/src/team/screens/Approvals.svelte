@@ -28,8 +28,11 @@
   $effect(() => onRefresh(() => r.reload()));
   const readOnly = $derived(co.active === null);
   let busy = $state('');
+  // FA-14: approving a payment asks once more, with the amount and who is paid
+  type Pay = NonNullable<typeof r.data>['pays'][number];
+  let confirming = $state<Pay | null>(null);
   async function approve(id: string) {
-    busy = id;
+    confirming = null; busy = id;
     try { await finance.approve(id); haptic('success'); say('Payment approved'); await r.reload(); } catch (e) { say((e as Error).message); } finally { busy = ''; }
   }
   // PO decision sheet: approve needs a signature, reject (= soft delete) needs a comment.
@@ -44,7 +47,7 @@
     busy = po.id;
     try {
       await pos.decide(po.id, action, comment.trim() || undefined, signature || undefined);
-      haptic('success'); say(action === 'approved' ? `${po.ref} approved — issued` : `${po.ref} rejected`);
+      haptic('success'); say(action === 'approved' ? `${po.ref} approved and issued` : `${po.ref} rejected`);
       deciding = null; await r.reload();
     } catch (e) { say((e as Error).message); haptic('warning'); } finally { busy = ''; }
   }
@@ -68,7 +71,7 @@
           <span class="t-meta">Trip: {usd(t.paid)} paid of {usd(t.transport)}</span>
           <div class="t-actions">
             <a class="btn btn-secondary btn-lg" href="#/money/{t.shipment.id}">Open trip</a>
-            <button class="btn btn-accent btn-lg" onclick={() => approve(p.id)} disabled={readOnly || busy === p.id}>{busy === p.id ? 'Approving…' : 'Approve'}</button>
+            <button class="btn btn-accent btn-lg" onclick={() => (confirming = { p, t })} disabled={readOnly || busy === p.id}>{busy === p.id ? 'Approving…' : 'Approve'}</button>
           </div>
         </div>
       {/each}
@@ -95,6 +98,19 @@
   {/if}
 {/if}
 
+{#if confirming}
+  {@const { p, t } = confirming}
+  <Sheet modal title="Approve this payment?" onclose={() => (confirming = null)}>
+    <p class="t-row between"><strong class="amt">{usdFull(p.amount, t.costs.find((c) => c.id === p.costId)?.currency ?? 'USD')}</strong><Badge status={p.status} /></p>
+    <p class="t-meta">To {transporter(t.shipment)} · {truckReg(t.shipment.legs[0])} · {t.shipment.ref}<br />{costLabel(t, p.costId)} · ref {p.reference}</p>
+    <p class="t-hint">Once approved, the payment can be paid out. This cannot be undone here.</p>
+    <div class="t-actions">
+      <button class="btn btn-secondary btn-lg" onclick={() => (confirming = null)}>Cancel</button>
+      <button class="btn btn-accent btn-lg" onclick={() => approve(p.id)}>Approve</button>
+    </div>
+  </Sheet>
+{/if}
+
 {#if deciding}
   <Sheet modal title={deciding.action === 'approved' ? `Approve ${deciding.po.ref}` : `Reject ${deciding.po.ref}`} onclose={() => (deciding = null)}>
     {#if deciding.action === 'approved'}<SignaturePad bind:value={signature} />{:else}<p class="t-hint">Rejecting deletes the purchase order; the planner sees your comment.</p>{/if}
@@ -107,7 +123,7 @@
 
 <style>
   .pay { display: flex; flex-direction: column; gap: 4px; }
-  .pay strong { font: 800 20px var(--ff-display); }
+  .pay strong, .amt { font: 800 20px var(--ff-display); }
   .pay .t-actions { margin-top: 8px; }
   .pay .btn { text-decoration: none; }
   .po { color: inherit; text-decoration: none; }

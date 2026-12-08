@@ -35,14 +35,20 @@
   let problem = $state<null | { reason: string; note: string; due: string }>(null);
   let sheetEl = $state<HTMLElement>();
   let sheetH = $state(300);
-  let pendingCheck = $state<{ kind: 'arrived' | 'departed'; checkpointId: string; left: number } | null>(null);
+  let pendingCheck = $state<{ kind: 'arrived' | 'departed'; checkpointId: string; legId: string; left: number } | null>(null);
   let timer: ReturnType<typeof setInterval> | undefined;
 
   // One call returns the driver's working set (trips with route, checkpoints + SMS codes, truck, ETA) — cached offline later.
   async function load() { const w = await field.driver(); driver = w.driver; trips = w.trips; }
   $effect(() => live(load));
   $effect(() => outbox.subscribe((s) => (sync = s)));
-  $effect(() => { const t = setInterval(() => (now = Date.now()), 30_000); return () => { clearInterval(t); clearInterval(timer); }; });
+  // FA-1: leaving Now (another tab, phone locked, app closed) during the undo sends the check-in at once, never drops it.
+  $effect(() => {
+    const t = setInterval(() => (now = Date.now()), 30_000);
+    const hide = () => { if (document.visibilityState === 'hidden') flushPending(); };
+    document.addEventListener('visibilitychange', hide); addEventListener('pagehide', flushPending);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', flushPending); untrack(flushPending); };
+  });
   $effect(() => { if (!sheetEl) return; const ro = new ResizeObserver(() => (sheetH = sheetEl!.offsetHeight)); ro.observe(sheetEl); return () => ro.disconnect(); });
 
   const current = $derived(trips?.find((t) => t.leg.id === focus.legId) ?? trips?.find((t) => !['Loaded', 'Planned'].includes(t.leg.status)) ?? trips?.[0]);
@@ -64,7 +70,7 @@
   const idx = $derived(leg ? leg.passes.findIndex((p) => !p.departedAt) : -1);
   const pass = $derived(leg && idx >= 0 ? leg.passes[idx] : null);
   const cps = $derived(new Map<string, Checkpoint>((current?.checkpoints ?? []).map((c) => [c.id, c])));
-  const cpShort = (id?: string) => (id ? destLabel(id) ?? (cps.get(id)?.name ?? id).replace(/\s*\(.*\)$/, '') : '—');
+  const cpShort = (id?: string) => (id ? destLabel(id) ?? (cps.get(id)?.name ?? id).replace(/\s*\(.*\)$/, '') : '-');
   const cp = $derived(pass ? cps.get(pass.checkpointId) ?? null : null);
   const atDestination = $derived(!!leg && !!pass && pass.checkpointId === leg.toId && !!pass.arrivedAt);
   const starting = $derived(!!leg && idx === 0 && !leg.passes[0].departedAt);
@@ -119,33 +125,38 @@
 
   function slide() {
     if (!action || !pass) return;
-    pendingCheck = { kind: action.kind, checkpointId: pass.checkpointId, left: UNDO_SECONDS };
+    pendingCheck = { kind: action.kind, checkpointId: pass.checkpointId, legId: leg!.id, left: UNDO_SECONDS };
     clearInterval(timer);
     timer = setInterval(() => {
       if (!pendingCheck) return clearInterval(timer);
       pendingCheck.left -= 1;
-      if (pendingCheck.left <= 0) { const p = pendingCheck; pendingCheck = null; clearInterval(timer); send(p.kind, 'driver', p.checkpointId); }
+      if (pendingCheck.left <= 0) flushPending();
     }, 1000);
   }
-  function undo() { clearInterval(timer); pendingCheck = null; haptic('tap'); say('Cancelled — nothing was recorded'); }
-  async function send(kind: 'arrived' | 'departed', source: 'driver' | 'geofence', checkpointId: string) {
-    if (!leg) return;
+  function flushPending() {
+    clearInterval(timer);
+    const p = pendingCheck; if (!p) return;
+    pendingCheck = null; send(p.kind, 'driver', p.checkpointId, p.legId);
+  }
+  function undo() { clearInterval(timer); pendingCheck = null; haptic('tap'); say('Cancelled, nothing was recorded'); }
+  async function send(kind: 'arrived' | 'departed', source: 'driver' | 'geofence', checkpointId: string, legId = leg?.id) {
+    if (!legId) return;
     try {
-      const r = await outbox.send('leg.pass', { legId: leg.id, checkpointId, kind, source });
-      say(r.queued ? 'Saved on the phone — sends when there is signal' : kind === 'arrived' ? `Arrived at ${cpShort(checkpointId)}` : 'On the road — safe journey');
+      const r = await outbox.send('leg.pass', { legId, checkpointId, kind, source });
+      say(r.queued ? 'Saved on the phone, sends when there is signal' : kind === 'arrived' ? `Arrived at ${cpShort(checkpointId)}` : 'On the road. Safe journey');
     } catch (e) { say((e as Error).message); }
   }
   async function sendProblem() {
     if (!leg || !problem) return;
-    const issue = { at: new Date().toISOString(), checkpointId: pass?.checkpointId, place: cpShort(pass?.checkpointId), reason: problem.note.trim() ? `${problem.reason} — ${problem.note.trim()}` : problem.reason, newDueDate: problem.due ? new Date(problem.due).toISOString() : undefined };
+    const issue = { at: new Date().toISOString(), checkpointId: pass?.checkpointId, place: cpShort(pass?.checkpointId), reason: problem.note.trim() ? `${problem.reason}: ${problem.note.trim()}` : problem.reason, newDueDate: problem.due ? new Date(problem.due).toISOString() : undefined };
     const r = await outbox.send('leg.issue', { legId: leg.id, issue });
     problem = null; haptic('success');
-    say(r.queued ? 'Saved — the office gets it when there is signal' : 'Sent — the office has been told');
+    say(r.queued ? 'Saved. The office gets it when there is signal' : 'Sent, the office has been told');
   }
   async function moving() {
     if (!leg || !openIssue) return;
     const r = await outbox.send('issue.fix', { legId: leg.id, issueId: openIssue.id });
-    haptic('success'); say(r.queued ? 'Saved — the office hears when there is signal' : 'Moving again — the office has been told');
+    haptic('success'); say(r.queued ? 'Saved. The office hears when there is signal' : 'Moving again, the office has been told');
   }
   const REASONS = [
     { reason: 'Breakdown', icon: Wrench },
@@ -153,6 +164,7 @@
     { reason: 'Police or weighbridge', icon: Scale },
     { reason: 'Accident', icon: Siren },
   ];
+  $effect(() => { focus.smsHelp = smsHelp; });
   const smsHelp = $derived(pass && truck ? `${action?.kind === 'departed' ? 'DEP' : 'ARR'} ${cps.get(pass.checkpointId)?.code ?? cpShort(pass.checkpointId).split(' ')[0].toUpperCase()} ${truck.reg.replace(/\s/g, '')}` : '');
 </script>
 
@@ -183,7 +195,7 @@
     {#if wait}
       <div class="note" class:over={wait.over}>
         {#if cp?.kind === 'border'}<Shield size={18} />{:else}<Clock size={18} />{/if}
-        <span>{cp?.kind === 'border' ? 'Waiting at the border' : 'Stopped here'} <strong>{since(wait.hours)}</strong>{#if wait.planned} · usually {hoursLabel(wait.planned)}{/if}</span>
+        <span>{cp?.kind === 'border' ? 'Waiting at the border' : 'Stopped here'} <strong>{since(wait.hours)}</strong>{#if wait.planned}{' · '}usually {hoursLabel(wait.planned)}{/if}</span>
       </div>
     {:else if pass && !pass.arrivedAt && !starting}
       <div class="note"><MapPin size={18} /><span>Expected {fmtTime(pass.plannedAt)} · {cases(leg.lines.reduce((a, l) => a + l.loadedQty, 0))} on board</span></div>
@@ -191,7 +203,7 @@
 
     {#if openIssue}
       <div class="note issue"><Triangle size={18} /><span class="grow">Problem reported: {openIssue.reason} · {ago(openIssue.at)}</span></div>
-      <button class="btn btn-primary btn-lg btn-block" onclick={moving}>Fixed — moving again</button>
+      <button class="btn btn-primary btn-lg btn-block" onclick={moving}>{atDestination ? 'Sorted, the problem is fixed' : 'Fixed, moving again'}</button>
     {:else if pendingCheck}
       <div class="undo" role="status" aria-live="polite">
         <div class="bar"><span style="width:{(pendingCheck.left / UNDO_SECONDS) * 100}%"></span></div>

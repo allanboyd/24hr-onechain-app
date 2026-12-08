@@ -12,6 +12,7 @@
   import LoadingPoint from '../screens/LoadingPoint.svelte';
   import Receiver from '../screens/Receiver.svelte';
   import MenuSheet from '../components/MenuSheet.svelte';
+  import { focus } from './focus.svelte';
 
   let { user, onlogout }: { user: User; onlogout: () => void } = $props();
   const role = $derived(fieldRole(user) as FieldRole);
@@ -53,7 +54,7 @@
       {#await import('./Incoming.svelte') then m}<m.default {user} />{/await}
     {/if}
   {:else}
-    <MenuSheet page {user} {onlogout} />
+    <MenuSheet page {user} {onlogout} smsHelp={role === 'driver' ? focus.smsHelp : ''} />
   {/if}
   <FieldNav {tabs} active={tab} />
 </div>

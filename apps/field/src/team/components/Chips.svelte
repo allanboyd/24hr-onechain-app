@@ -25,12 +25,12 @@
 <style>
   .chips { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--t-pad)); padding: 2px var(--t-pad); scroll-padding: var(--t-pad); }
   .chips::-webkit-scrollbar { display: none; }
-  button { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--border-strong); background: var(--t-card); color: var(--text); font: 600 15px var(--ff-body); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; transition: background var(--motion-fast), transform var(--motion-fast); }
+  button { flex: none; height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--border-strong); background: var(--t-card); color: var(--text); font: 600 15px var(--ff-body); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; transition: background var(--motion-fast), transform var(--motion-fast); }
   button:active { transform: scale(.96); }
   button[aria-pressed='true'] { background: var(--sel-fill); color: var(--sel-on-fill); border-color: var(--sel-fill); font-weight: 700; }
   .n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--surface-sunken); color: var(--text-muted); font: 700 12px/22px var(--ff-body); text-align: center; }
   [aria-pressed='true'] .n { background: color-mix(in srgb, var(--sel-on-fill) 22%, transparent); color: inherit; }
-  .note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--sel-bg); box-shadow: inset 3px 0 0 var(--sel-line); font-size: 14px; color: var(--text); }
+  .note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--sel-bg); font-size: 14px; color: var(--text); }
   .note b { color: var(--sel-ink); }
   .note button { height: 36px; padding: 0 10px; border: 0; background: none; color: var(--link); font: 600 14px var(--ff-body); gap: 4px; }
 </style>

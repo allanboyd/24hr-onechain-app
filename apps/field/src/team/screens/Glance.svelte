@@ -35,7 +35,7 @@
     if (x.kind === 'fees') return key === 'agreed' ? agreedList(x.d) : feesList(x.d, q('age'));
     if (x.kind === 'planner') return key === 'gaps' ? gapsList(x.d.flows) : key === 'ageing' ? ageingList(x.d.flows, q('b')) : pipelineList(x.d.flows, q('stage'));
     if (x.kind === 'desk') return key === 'issues' ? issuesList(x.d.rows) : key === 'drivers' ? driversList(x.d.rows) : fleetList(x.d.rows, q('state'));
-    if (x.kind === 'director') return key === 'profit' ? (can(user, 'performance') ? profitList(x.d) : null) : { title: 'Open alerts', sub: 'Most urgent first', groups: [{ label: 'Needs a decision or a call', rows: directorExceptions(user, x.d) }], empty: 'All clear — nothing needs you right now.' };
+    if (x.kind === 'director') return key === 'profit' ? (can(user, 'performance') ? profitList(x.d) : null) : { title: 'Open alerts', sub: 'Most urgent first', groups: [{ label: 'Needs a decision or a call', rows: directorExceptions(user, x.d) }], empty: 'All clear. Nothing needs you right now.' };
     return null;
   });
   // keep the chosen chip in view (a scrolled-away choice reads as "nothing chosen")
@@ -88,7 +88,7 @@
   .chips a { flex: none; height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--border-strong); background: var(--t-card); color: var(--text); font: 600 15px var(--ff-body); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; text-decoration: none; }
   /* chosen chip: the shared selection look (base.css "Selection states") — filled primary, tick, bold */
   .chips a.on { background: var(--sel-fill); color: var(--sel-on-fill); border-color: var(--sel-fill); font-weight: 700; }
-  .note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--sel-bg); box-shadow: inset 3px 0 0 var(--sel-line); font-size: 14px; }
+  .note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--sel-bg); font-size: 14px; }
   .note b { color: var(--sel-ink); }
   .note a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; color: var(--link); font-weight: 600; text-decoration: none; }
   .n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--surface-sunken); color: var(--text-muted); font: 700 12px/22px var(--ff-body); text-align: center; }

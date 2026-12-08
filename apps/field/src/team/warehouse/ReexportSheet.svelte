@@ -2,6 +2,7 @@
   // docs/14 B-03 on the phone (Asie): raise a goods transfer from one of their warehouses to any other, then load it — a truck from the
   // list or a market truck — no prices. Loading creates the shipment; the home card then shows "Load & hand over" for the
   // driver to leave. Lazy chunk opened from the receiver home.
+  import { NO_SIGNAL, failText, offline } from '../offline';
   import { lookup, ref, reexports, warehouse, type ReexportOrder, type User, type WarehouseStockRow } from '@btw/api';
   import { say } from '@btw/ui';
   import { canRaiseReexport } from '@btw/api/money';
@@ -34,9 +35,10 @@
   async function raise() {
     if (!pick || !from) return;
     if (!toId || toId === from.id) { error = 'Pick the warehouse the goods go to.'; return; }
+    if (offline()) { error = NO_SIGNAL; return; }
     busy = true; error = '';
     try { const o = await reexports.create({ fromWarehouseId: from.id, toWarehouseId: toId, entityId: pick.entityId, lines: [{ productId: pick.productId, qty }], note: note || undefined }); haptic('success'); say(`${o.ref} raised`); mode = 'list'; pick = null; load(); }
-    catch (x) { error = (x as Error).message; } finally { busy = false; }
+    catch (x) { error = failText(x); } finally { busy = false; }
   }
   // load
   let order = $state<ReexportOrder | null>(null);
@@ -49,17 +51,18 @@
   $effect(() => { if (truckId) driverId = lookup.truck(truckId)?.defaultDriverId ?? driverId; });
   async function doLoad() {
     if (!order) return;
+    if (offline()) { error = NO_SIGNAL; return; }
     busy = true; error = '';
     try {
       const o = await reexports.load(order.id, market ? { market: { reg, company, driverName, driverPhone }, loadedQty: loaded } : { truckId, driverId, loadedQty: loaded });
-      haptic('success'); say(`${o.ref} loaded — slide "Load & hand over" when the truck leaves`); onclose();
-    } catch (x) { error = (x as Error).message; } finally { busy = false; }
+      haptic('success'); say(`${o.ref} loaded. Slide "Load & hand over" when the truck leaves`); onclose();
+    } catch (x) { error = failText(x); } finally { busy = false; }
   }
 </script>
 
 <Sheet modal title={mode === 'new' ? 'New goods transfer' : mode === 'load' ? `Load ${order?.ref}` : 'Goods transfers'} onclose={mode === 'list' ? onclose : () => (mode = 'list')}>
   {#if mode === 'list'}
-    <p class="subline">From your warehouse to any other. No prices: Testfie records the transport price.</p>
+    <p class="subline">From your warehouse to any other. No prices: the truck follow-up officer records the transport price.</p>
     <button class="btn btn-accent btn-lg btn-block" onclick={() => { mode = 'new'; pick = stock[0] ?? null; qty = 0; note = ''; error = ''; }} disabled={!stock.length}>New goods transfer</button>
     {#if !orders}<div class="skeleton" style="height:100px"></div>{/if}
     <ul class="list">
@@ -77,7 +80,7 @@
     <label class="field"><span>To</span><select class="input" bind:value={toId}><option value="">Pick the warehouse</option>{#each tos as w (w.id)}<option value={w.id}>{wname(w.id)}</option>{/each}</select></label>
     <label class="field"><span>Product (held at {from?.town})</span>
       <select class="input" value={pick ? `${pick.entityId}|${pick.productId}` : ''} onchange={(e) => (pick = stock.find((r) => `${r.entityId}|${r.productId}` === e.currentTarget.value) ?? null)}>
-        {#each stock as r (`${r.entityId}|${r.productId}`)}<option value="{r.entityId}|{r.productId}">{pname(r.productId)} · {lookup.entity(r.entityId)?.shortName} — {r.held} held</option>{/each}
+        {#each stock as r (`${r.entityId}|${r.productId}`)}<option value="{r.entityId}|{r.productId}">{pname(r.productId)} · {lookup.entity(r.entityId)?.shortName} · {r.held} held</option>{/each}
       </select></label>
     <label class="field"><span>Cases to transfer</span><Stepper bind:value={qty} min={0} max={pick?.held ?? 0} step={10} label="cases" /></label>
     <label class="field"><span>Note</span><input class="input" bind:value={note} placeholder="What it is for" /></label>
@@ -96,7 +99,7 @@
     {/if}
     {#each order.lines as l (l.productId)}<label class="field"><span>{pname(l.productId)} loaded (ordered {l.qty})</span><Stepper bind:value={loaded[l.productId]} min={0} label="{pname(l.productId)} loaded" /></label>{/each}
     {#if error}<p class="error-box" role="alert">{error}</p>{/if}
-    <button class="btn btn-accent btn-lg btn-block" disabled={busy || (market ? !reg || !driverName : !truckId || !driverId)} onclick={doLoad}>{busy ? 'Saving…' : 'Loaded — create the shipment'}</button>
+    <button class="btn btn-accent btn-lg btn-block" disabled={busy || (market ? !reg || !driverName : !truckId || !driverId)} onclick={doLoad}>{busy ? 'Saving…' : 'Loaded, create the shipment'}</button>
   {/if}
 </Sheet>
 

@@ -33,6 +33,8 @@ const RULES = [
   { name: 'docs/ reference', re: /\bdocs\// },
   { name: 'spec code', re: /\b[A-Z]{2}-\d{2}\b/ },
   { name: 'question code', re: /\bQ-[A-Z]\d+\b/ },
+  // AGENTS.md section 4: no em dashes in product text. Phone app only for now (V3-48); the web app has its own row.
+  { name: 'em dash', re: /\u2014/, only: 'apps/field/' },
 ];
 
 // Legitimate references removed before the rules run.
@@ -209,10 +211,10 @@ function lineIndex(src) {
   };
 }
 
-function check(text) {
+function check(text, rel) {
   let t = text;
   for (const a of ALLOW) t = t.replace(a, ' ');
-  return RULES.filter((r) => r.re.test(t)).map((r) => r.name);
+  return RULES.filter((r) => (!r.only || rel.startsWith(r.only)) && r.re.test(t)).map((r) => r.name);
 }
 
 const files = [];
@@ -234,7 +236,7 @@ for (const file of files) {
   if (file.endsWith('.svelte')) scanSvelte(src, lineOf, chunks);
   else scanCode(src, 0, false, lineOf, chunks);
   for (const { text, line } of chunks) {
-    const hits = check(text);
+    const hits = check(text, relative(root, file).split(sep).join('/'));
     if (hits.length) findings.push(`${relative(root, file)}:${line}  [${hits.join(', ')}]  ${text.trim().slice(0, 160)}`);
   }
 }

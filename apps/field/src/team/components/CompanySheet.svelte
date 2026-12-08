@@ -30,7 +30,7 @@
 
 <style>
   .list { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
-  .opt { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; font: inherit; box-shadow: inset 4px 0 0 var(--acc, var(--border-strong)); }
+  .opt { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
   .opt[aria-checked='true'] { border-color: var(--text); background: var(--surface-sunken); }
   .opt:active { transform: scale(.98); }
   img, .mono { width: 44px; height: 44px; border-radius: 12px; background: #fff; object-fit: contain; padding: 3px; flex: none; border: 1px solid var(--border); }

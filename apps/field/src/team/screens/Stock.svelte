@@ -58,7 +58,7 @@
         {#each g.rows as x, i (`${x.productId}:${i}`)}
           <li>
             <span class="grow"><b>{x.brand}</b> <span class="t-meta">{x.pack}</span><br /><span class="t-meta">{num(x.closing)} cases{x.inTransit ? ` · ${num(x.inTransit)} coming` : ''}</span></span>
-            <span class="cover"><span class="chip tone-{CHIP[x.risk].tone}">{CHIP[x.risk].text}</span><span class="t-meta">{x.coverDays == null ? '—' : `${x.coverDays} d`}</span></span>
+            <span class="cover"><span class="chip tone-{CHIP[x.risk].tone}">{CHIP[x.risk].text}</span><span class="t-meta">{x.coverDays == null ? '-' : `${x.coverDays} d`}</span></span>
           </li>
         {/each}
       </ul>

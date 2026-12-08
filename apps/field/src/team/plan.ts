@@ -6,7 +6,7 @@ import { ORDER_COUNTS } from '@btw/api/rules';
 export const orderCases = (p: Plan) => p.lines.reduce((a, l) => a + l.qty, 0);
 export const orderValue = (p: Plan) => p.lines.reduce((a, l) => a + l.qty * l.price, 0);
 export const trucksOf = (p: Plan) => new Set(p.lines.map((l) => l.truckNo)).size;
-export const supplierName = (id: string) => lookup.supplier(id)?.name ?? '—';
+export const supplierName = (id: string) => lookup.supplier(id)?.name ?? '-';
 
 export function orderedByLine(pp: PeriodPlan, orders: Plan[]): Map<string, number> {
   const out = new Map<string, number>(pp.lines.map((l) => [l.id, 0]));

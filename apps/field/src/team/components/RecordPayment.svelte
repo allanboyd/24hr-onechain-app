@@ -1,6 +1,7 @@
 <script lang="ts">
   // V3-12 step 2: a client pays (part of) what a sale still owes. Updates the sale's paid amount and status; Cash and
   // closing counts it on the day it came in.
+  import { NO_SIGNAL, failText, offline } from '../offline';
   import { sales, type ClientPaymentMethod, type Sale } from '@btw/api';
   import { say } from '@btw/ui';
   import Sheet from '../../components/Sheet.svelte';
@@ -18,11 +19,12 @@
     error = '';
     if (!(value > 0)) { error = 'Enter the amount received'; return; }
     if (value > balance + 0.005) { error = `That is more than the balance of ${usdFull(balance)}`; return; }
+    if (offline()) { error = NO_SIGNAL; return; }
     busy = true;
     try {
       const r = await sales.recordPayment(sale.id, { amount: value, method, reference: reference.trim() || undefined });
       haptic('success'); say(r.sale.status === 'Paid' ? `${sale.ref} is paid` : `${usdFull(value)} received · ${usdFull(balance - value)} still owed`); ondone();
-    } catch (e) { error = (e as Error).message; haptic('warning'); } finally { busy = false; }
+    } catch (e) { error = failText(e); haptic('warning'); } finally { busy = false; }
   }
 </script>
 

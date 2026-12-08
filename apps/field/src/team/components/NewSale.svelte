@@ -1,8 +1,9 @@
 <script lang="ts">
   // Quick sale: warehouse · client (picked, or a new name adds the client, V3-12) · brand lines (from stock on hand) · cash or credit · amount paid.
-  import { clients, inventory, lookup, pricing, sales, type Client, type SaleLine, type SellingPrice, type StockRow, type User } from '@btw/api';
+  import { clients, inventory, lookup, pricing, type Client, type Sale, type SaleLine, type SellingPrice, type StockRow, type User } from '@btw/api';
   import { sellingPriceFor } from '@btw/api/money';
   import { say } from '@btw/ui';
+  import { outbox } from '@btw/api/outbox';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash-2';
   import Sheet from '../../components/Sheet.svelte';
@@ -17,7 +18,9 @@
 
   // docs/14 B-05: lines start from the directors' selling price (warehouse price, else company price; else the list price)
   let prices = $state<SellingPrice[]>([]);
-  pricing.list().then((p) => (prices = p)).catch(() => {});
+  // FA-3: the first line waits for the prices, so it starts with the directors' price instead of 0
+  let pricesReady = $state(false);
+  pricing.list().then((p) => (prices = p)).catch(() => {}).finally(() => (pricesReady = true));
   const priceOf = (pid: string) => sellingPriceFor(prices, ent, wh, pid) ?? (own ? 0 : lookup.price(pid));
   let all = $state<StockRow[]>([]);
   inventory.stock().then((s) => { all = s.filter((x) => x.closing > 0 && (co.active === null || x.entityId === co.active)); if (!ent) ent = all[0]?.entityId ?? ''; loaded = true; if (!wh) wh = whs[0] ?? ''; }).catch(() => { loaded = true; });
@@ -39,7 +42,7 @@
   let busy = $state(false), error = $state('');
   const avail = (pid: string) => stock.find((x) => x.warehouseId === wh && x.productId === pid)?.closing ?? 0;
   const products = $derived(stock.filter((x) => x.warehouseId === wh).map((x) => ({ id: x.productId, p: lookup.product(x.productId), n: x.closing })).sort((a, b) => (a.p?.brand ?? '').localeCompare(b.p?.brand ?? '')));
-  $effect(() => { if (wh && !lines.length && products.length) addLine(); });
+  $effect(() => { if (pricesReady && wh && !lines.length && products.length) addLine(); });
   function addLine() { const p = products.find((x) => !lines.some((l) => l.productId === x.id)) ?? products[0]; if (p) lines.push({ productId: p.id, qty: 1, price: priceOf(p.id) }); }
   const total = $derived(lines.reduce((a, l) => a + (l.qty || 0) * (l.price || 0), 0));
   const paidNow = $derived(paid ?? (kind === 'Cash' ? total : 0));
@@ -53,8 +56,9 @@
     if (over) { error = `Only ${avail(over.productId)} cases of ${lookup.product(over.productId)?.brand} in stock`; return; }
     busy = true;
     try {
-      const s = await sales.create({ entityId: ent, at: new Date().toISOString(), warehouseId: wh, customer: picked?.name ?? customer.trim(), clientId: picked?.id, salespersonId: user.id, kind, lines: $state.snapshot(lines), currency: 'USD', paid: paidNow, payMethod });
-      haptic('success'); say(`Sale ${s.ref} saved`); ondone();
+      // FA-10: through the phone's outbox, so a sale made with no signal is kept and sent later
+      const r = await outbox.send('sale.create', { input: { entityId: ent, at: new Date().toISOString(), warehouseId: wh, customer: picked?.name ?? customer.trim(), clientId: picked?.id, salespersonId: user.id, kind, lines: $state.snapshot(lines), currency: 'USD', paid: paidNow, payMethod } });
+      haptic('success'); say(r.queued ? 'Sale saved on the phone, sends when there is signal' : `Sale ${(r.result as Sale | undefined)?.ref ?? ''} saved`.replace('  ', ' ')); ondone();
     } catch (e) { error = (e as Error).message; haptic('warning'); } finally { busy = false; }
   }
 </script>

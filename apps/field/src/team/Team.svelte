@@ -57,7 +57,7 @@
   });
   const key = $derived(keyOf(view));
   const tabs = $derived(tabsFor(user));
-  const activeTab = $derived(tabOf(view, tabs.map((t) => t.id)));
+  const activeTab = $derived(tabOf(view, tabs.map((t) => t.id), router.path));
   const section = $derived(SECTIONS[view.tab as SectionId]);
   const allowed = $derived(!section || sectionAllowed(user, section));
   const canSwitch = $derived(user.canGroup || user.allowedEntityIds.length > 1);
@@ -93,7 +93,8 @@
   <AppBar title={view.tab === 'glance' ? GLANCE_TITLES[view.id] ?? 'Details' : TITLES[key] ?? 'BTW Team'} {back} {unread} {canSwitch} onmenu={() => (drawer = true)} onback={goBack} oncompany={() => (picking = true)} onbell={() => router.go('/notifications')} />
   <PullToRefresh />
 
-  {#key `${co.rev}|${router.path.split('?')[0]}`}
+  <!-- FA-4: the query is part of the key (Plans = #/orders?seg=period, Shipments map = #/trucks?view=map); no screen writes its own query -->
+  {#key `${co.rev}|${router.path}`}
     <main class="t-page t-fade">
       {#if !allowed}
         <Empty title="Not available for your role" text="Ask an administrator if you need {section.label.toLowerCase()}.">

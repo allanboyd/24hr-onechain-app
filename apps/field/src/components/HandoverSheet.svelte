@@ -58,7 +58,7 @@
       </div>
     {/if}
     <label class="field"><span>Driver</span>
-      <select class="select" bind:value={driverId}>{#each drivers as d (d.id)}<option value={d.id}>{d.name}{d.hasApp ? '' : ' (no app — SMS)'}</option>{/each}</select></label>
+      <select class="select" bind:value={driverId}>{#each drivers as d (d.id)}<option value={d.id}>{d.name}{d.hasApp ? '' : ' (SMS, no app)'}</option>{/each}</select></label>
   </section>
 
   <section class="group">

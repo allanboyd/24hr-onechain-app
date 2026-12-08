@@ -4,8 +4,8 @@
   // Loading point = the giver (LD-01..04, §17.4 queue). One card: the next truck to load. Quantities and documents only —
   // no prices or payments (docs/12 A-04): the agreed transport price is recorded later by the truck follow-up officer.
   // Tap → hand-over sheet → slide "Hand over to driver" → loading confirmed, shipment created, driver's trip appears.
-  import { field, lookup, pos, ref, settings, type GiverWork, type LoadingAlternative, type MoneySettings, type User } from '@btw/api';
-  import { defaultConfig, loadingCheck, truckLimits, truckRangeText } from '@btw/api/rules';
+  import { field, loading, lookup, pos, ref, settings, shipments, type GiverWork, type LoadingAlternative, type MoneySettings, type User } from '@btw/api';
+  import { busyTrucks, defaultConfig, loadingCheck, truckLimits, truckRangeText } from '@btw/api/rules';
   import { PART_LOAD_REASONS } from '@btw/api/checks';
   import { outbox } from '@btw/api/outbox';
   import { ago, say } from '@btw/ui';
@@ -92,7 +92,7 @@
       const alternatives = $state.snapshot(alts).filter((a) => a.qty > 0);
       const r = await outbox.send('loading.confirm', { id: order.id, input: { truckId, driverId, loadedQty: $state.snapshot(qty), documents: $state.snapshot(photos), ...(alternatives.length ? { alternatives } : {}), ...(check.underMin && partReason ? { partLoadReason: partReason } : {}) } });
       handover = false; haptic('success');
-      say(r.queued ? 'Saved on the phone — sends when there is signal' : `${lookup.truck(truckId)?.reg} handed over — the driver's trip has started`);
+      say(r.queued ? 'Saved on the phone, sends when there is signal' : `${lookup.truck(truckId)?.reg} handed over, the driver's trip has started`);
     } catch (e) { error = (e as Error).message; }
     finally { busy = false; }
   }
@@ -114,13 +114,29 @@
   }
 
   // "Truck arrived": put a known truck at the back of the queue (§17.4). Market trucks are added in the web app.
-  const known = $derived(ref().trucks.filter((t) => !queue?.some((w) => w.truckId === t.id)));
+  // FA-2: like the web dialog (V3-46 QO-1), trucks on a trip or in a queue are greyed with the reason, free ones first.
+  // The loader only sees the queues and trips of its own loading points; the server refuses the rest, and says why.
+  let busyMap = $state<Map<string, 'queued' | 'trip'>>(new Map());
+  let arrivedError = $state('');
+  function openArrived() {
+    arrived = true; arrivedError = ''; pick = '';
+    Promise.all([loading.waiting().catch(() => []), shipments.list().catch(() => [])])
+      .then(([w, sh]) => (busyMap = busyTrucks(w, sh.flatMap((x) => x.legs))));
+  }
+  const BUSY_TEXT = { queued: 'in a queue', trip: 'on a trip' } as const;
+  const known = $derived(ref().trucks.filter((t) => t.active !== false && !queue?.some((w) => w.truckId === t.id))
+    .sort((a, b) => Number(busyMap.has(a.id)) - Number(busyMap.has(b.id))));
   let pick = $state('');
+  let adding = $state(false);
   async function addArrived() {
     const t = lookup.truck(pick); if (!t) return;
-    // The truck arrives for the order being loaded here, so it joins that order's company queue.
-    const r = await outbox.send('waiting.add', { loadingPointId: lp, truckId: t.id, driverId: t.defaultDriverId ?? ref().drivers[0].id, entityId: order?.entityId });
-    arrived = false; pick = ''; say(r.queued ? `${t.reg} saved — added when there is signal` : `${t.reg} added to the queue`);
+    arrivedError = ''; adding = true;
+    try {
+      // The truck arrives for the order being loaded here, so it joins that order's company queue.
+      const r = await outbox.send('waiting.add', { loadingPointId: lp, truckId: t.id, driverId: t.defaultDriverId ?? ref().drivers[0].id, entityId: order?.entityId });
+      arrived = false; pick = ''; say(r.queued ? `${t.reg} saved, added when there is signal` : `${t.reg} added to the queue`);
+    } catch (e) { arrivedError = (e as Error).message || 'Could not add the truck. Try again.'; haptic('warning'); }
+    finally { adding = false; }
   }
 </script>
 
@@ -141,19 +157,19 @@
   {:else if !order}
     <p class="eyebrow">Nothing to load</p>
     <p class="headline">No open orders here</p>
-    <p class="subline">When a purchase order for {supplier?.code} is approved, its trucks appear here.{#if queue.length} {queue.length} truck{queue.length > 1 ? 's' : ''} waiting.{/if}</p>
+    <p class="subline">When a purchase order for {supplier?.code} is issued, its trucks appear here.{#if queue.length}{' '}{queue.length} truck{queue.length > 1 ? 's' : ''} waiting.{/if}</p>
   {:else if order.blocked}
     <CompanyChip entityId={order.entityId} />
     <p class="eyebrow">{orderRef} · truck {order.truckNo}</p>
     <p class="headline">Not to be loaded yet</p>
     <p class="subline">{order.blocked}.</p>
-    <button class="btn btn-secondary btn-lg btn-block" onclick={() => (arrived = true)}><Plus size={20} />Truck arrived</button>
+    <button class="btn btn-secondary btn-lg btn-block" onclick={openArrived}><Plus size={20} />Truck arrived</button>
   {:else if !next}
     <CompanyChip entityId={order.entityId} />
     <p class="eyebrow">Next to load · {orderRef} truck {order.truckNo}</p>
     <p class="headline">No truck waiting</p>
     <p class="subline">{cases(order.lines.reduce((a, l) => a + l.orderedQty, 0))} ready to load. Add the truck when it reaches the gate.</p>
-    <button class="btn btn-primary btn-lg btn-block" onclick={() => (arrived = true)}><Plus size={20} />Truck arrived</button>
+    <button class="btn btn-primary btn-lg btn-block" onclick={openArrived}><Plus size={20} />Truck arrived</button>
   {:else}
     <CompanyChip entityId={order.entityId} />
     <p class="eyebrow">Next truck · {orderRef} truck {order.truckNo}</p>
@@ -168,7 +184,7 @@
     <button class="btn btn-accent btn-lg btn-block" onclick={openHandover}>Load this truck</button>
     <div class="row-actions">
       <span class="caption">{queue.length > 1 ? `${queue.length - 1} more waiting` : 'No one else waiting'} · {pending.length} truck{pending.length > 1 ? 's' : ''} to load</span>
-      <button class="text-btn" onclick={() => (arrived = true)}>+ Truck arrived</button>
+      <button class="text-btn" onclick={openArrived}>+ Truck arrived</button>
     </div>
   {/if}
 </Sheet>
@@ -194,7 +210,7 @@
         </div>
       {/if}
       <label class="field"><span>Driver</span>
-        <select class="select" bind:value={driverId}>{#each ref().drivers as d (d.id)}<option value={d.id}>{d.name}{d.hasApp ? '' : ' (no app — SMS)'}</option>{/each}</select></label>
+        <select class="select" bind:value={driverId}>{#each [...ref().drivers].sort((a, b) => a.name.localeCompare(b.name)) as d (d.id)}<option value={d.id}>{d.name}{d.hasApp ? '' : ' (SMS, no app)'}</option>{/each}</select></label>
     </section>
 
     <section class="group">
@@ -202,13 +218,13 @@
       {#each order.lines as l (l.planLineId)}
         {@const p = lookup.product(l.productId)}
         <div class="line">
-          <div class="line-name"><strong>{p?.brand}</strong><span class="caption">{p?.pack} · ordered {l.orderedQty}{#if qty[l.planLineId] === 0} · <span class="err">missing</span>{/if}</span></div>
+          <div class="line-name"><strong>{p?.brand}</strong><span class="caption">{p?.pack} · ordered {l.orderedQty}{#if qty[l.planLineId] === 0}{' · '}<span class="err">missing</span>{/if}</span></div>
           <Stepper bind:value={qty[l.planLineId]} label="{p?.brand} cases" step={10} invalid={!!check.error} />
         </div>
       {/each}
       {#each alts as a, i (i)}
         <div class="line">
-          <div class="line-name"><strong>{lookup.product(a.productId)?.brand} <span class="tag">alternative</span></strong><span class="caption">{lookup.product(a.productId)?.pack}{#if a.replacesPlanLineId} · for {name(order.lines.find((l) => l.planLineId === a.replacesPlanLineId)?.productId ?? '')}{/if} · <button type="button" class="text-btn" onclick={() => (alts = alts.filter((_, k) => k !== i))}>Remove</button></span></div>
+          <div class="line-name"><strong>{lookup.product(a.productId)?.brand} <span class="tag">alternative</span></strong><span class="caption">{lookup.product(a.productId)?.pack}{#if a.replacesPlanLineId}{' · '}for {name(order.lines.find((l) => l.planLineId === a.replacesPlanLineId)?.productId ?? '')}{/if} · <button type="button" class="text-btn" onclick={() => (alts = alts.filter((_, k) => k !== i))}>Remove</button></span></div>
           <Stepper bind:value={a.qty} label="{lookup.product(a.productId)?.brand} cases" step={10} min={1} invalid={!!check.error} />
         </div>
       {/each}
@@ -218,10 +234,10 @@
         <div class="band" style:left={pctOf(check.lo)} style:width="calc({pctOf(Math.max(check.lo, check.hi))} - {pctOf(check.lo)})"></div>
         <div class="fill" style:width={pctOf(check.loaded)}></div>
         <div class="tick" style:left={pctOf(check.ordered)}></div>
-        {#if check.capacity}<div class="cap" style:left={pctOf(check.capacity)}></div>{/if}
+        {#if check.capacity && !truckRangeText(lim)}<div class="cap" style:left={pctOf(check.capacity)}></div>{/if}
       </div>
       <p class="caption" class:err={!!check.error}>
-        {cases(check.loaded)} of {cases(check.ordered)} ordered ({check.diffPct > 0 ? '+' : ''}{check.diffPct}%) · allowed ±{check.allowancePct}%: {check.min}–{check.max}{#if truck} · truck holds {cases(truck.capacityCases)}{/if}
+        {cases(check.loaded)} of {cases(check.ordered)} ordered ({check.diffPct > 0 ? '+' : ''}{check.diffPct}%) · allowed ±{check.allowancePct}%: {check.min}–{check.max}{#if truck && !truckRangeText(lim)}{' · '}truck holds {cases(truck.capacityCases)}{/if}
       </p>
       {#if truck && truckRangeText(lim)}<p class="range"><strong>{truckRangeText(lim)}</strong>. Fill the truck so the load does not move.</p>{/if}
     </section>
@@ -237,7 +253,7 @@
       <label class="field"><span>Why does it load less?</span><select class="select" bind:value={partReason} aria-invalid={!partReason}><option value="">Pick the reason</option>{#each PART_LOAD_REASONS as x}<option value={x}>{x}</option>{/each}</select><span class="caption">Below the truck minimum. The planner is told.</span></label>
     {/if}
     {#if check.error}<p class="error-box" role="alert">{check.error}</p>{:else if error}<p class="error-box" role="alert">{error}</p>{/if}
-    {#if check.deviates && !check.error}<p class="note">Loaded differs from the PO — this will create <strong>{order.nextRevisionRef ?? 'a PO revision'}</strong> and tell the planner.</p>{/if}
+    {#if check.deviates && !check.error}<p class="note">Loaded differs from the PO. This will create <strong>{order.nextRevisionRef ?? 'a PO revision'}</strong> and tell the planner.</p>{/if}
     <SlideToConfirm label={busy ? 'Sending…' : 'Hand over to driver'} disabled={busy || !!check.error || !truckId} onconfirm={go} />
   </Sheet>
 {/if}
@@ -246,10 +262,10 @@
   <Sheet modal title="Load an alternative" onclose={() => (altOpen = false)}>
     <label class="field"><span>Instead of (optional)</span>
       <select class="select" bind:value={altFor} onchange={() => { const l = order?.lines.find((x) => x.planLineId === altFor); if (l && !altQty) altQty = qty[l.planLineId] || l.orderedQty; }}>
-        <option value="">Nothing — an extra product</option>
+        <option value="">Nothing, an extra product</option>
         {#each order.lines as l (l.planLineId)}<option value={l.planLineId}>{name(l.productId)} (ordered {l.orderedQty})</option>{/each}
       </select></label>
-    {#if altFor}<label class="check"><input type="checkbox" bind:checked={altZero} /> {lookup.product(order.lines.find((l) => l.planLineId === altFor)?.productId ?? '')?.brand} is missing — set it to 0</label>{/if}
+    {#if altFor}<label class="check"><input type="checkbox" bind:checked={altZero} /> {lookup.product(order.lines.find((l) => l.planLineId === altFor)?.productId ?? '')?.brand} is missing, set it to 0</label>{/if}
     <input class="input" type="search" placeholder="Search {supplier?.code} products" bind:value={altQ} aria-label="Search products" />
     <div class="choices list">
       {#each altMatches as p (p.id)}
@@ -264,9 +280,10 @@
 {#if arrived}
   <Sheet modal title="Truck arrived" onclose={() => (arrived = false)}>
     <label class="field"><span>Which truck?</span>
-      <select class="select" bind:value={pick}><option value="">Choose a truck</option>{#each known as t (t.id)}<option value={t.id}>{t.reg} · {lookup.provider(t.providerId)?.name}</option>{/each}</select></label>
-    <p class="caption">A truck from the market (not in the list)? Ask the office to add it in the web app.</p>
-    <button class="btn btn-primary btn-lg btn-block" disabled={!pick} onclick={addArrived}>Add to queue</button>
+      <select class="select" bind:value={pick} onchange={() => (arrivedError = '')}><option value="">Choose a truck</option>{#each known as t (t.id)}{@const b = busyMap.get(t.id)}<option value={t.id} disabled={!!b}>{t.reg} · {lookup.provider(t.providerId)?.name}{b ? ` (${BUSY_TEXT[b]})` : ''}</option>{/each}</select></label>
+    <p class="caption">Trucks on a trip or in a queue can't be added. A truck from the market (not in the list)? Ask the office to add it in the web app.</p>
+    {#if arrivedError}<p class="error-box" role="alert">{arrivedError}</p>{/if}
+    <button class="btn btn-primary btn-lg btn-block" disabled={!pick || adding} onclick={addArrived}>{adding ? 'Adding…' : 'Add to queue'}</button>
   </Sheet>
 {/if}
 
@@ -300,8 +317,8 @@
   .err { color: var(--danger); font-weight: 600; }
   .alt-btn { min-height: 52px; border: 1px dashed var(--border-strong); background: var(--surface); color: var(--text); font-weight: 600; }
   .meter { position: relative; height: 14px; border-radius: 7px; background: var(--surface-sunken); overflow: hidden; margin-top: var(--space-2); }
-  .meter .band { position: absolute; top: 0; bottom: 0; background: var(--success-subtle, #d9f2e3); }
-  .meter .fill { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 3px; background: var(--success, #1f8a4c); }
+  .meter .band { position: absolute; top: 0; bottom: 0; background: var(--success-subtle); }
+  .meter .fill { position: absolute; left: 0; top: 4px; bottom: 4px; border-radius: 3px; background: var(--success); }
   .meter.bad .fill { background: var(--danger); }
   .meter .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); }
   .meter .cap { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); }

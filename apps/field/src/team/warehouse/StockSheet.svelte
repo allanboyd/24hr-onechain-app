@@ -1,6 +1,7 @@
 <script lang="ts">
   // docs/14 B-02 on the phone (Asie, Yonas): stock held per product at my warehouse (quantities only) and a stock count or
   // adjustment with its reason — count, damaged write-off, moved out (not a sale or re-export), found. Lazy chunk.
+  import { NO_SIGNAL, failText, offline } from '../offline';
   import { lookup, warehouse, type StockAdjustKind, type User, type WarehouseStockRow } from '@btw/api';
   import { say } from '@btw/ui';
   import { untrack } from 'svelte';
@@ -33,9 +34,10 @@
     if (!row) return;
     const input = { warehouseId: wh, productId: row.productId, entityId: row.entityId, kind, ...(kind === 'count' ? { counted: n } : { qty: n }), note: note || undefined };
     const p = validateAdjust(input); if (p.length) { error = p[0]; return; }
+    if (offline()) { error = NO_SIGNAL; return; }
     busy = true; error = '';
     try { await warehouse.adjust(input); haptic('success'); say(`${ADJUST_KINDS.find((k) => k.kind === kind)!.label} saved`); row = null; load(); }
-    catch (x) { error = (x as Error).message; } finally { busy = false; }
+    catch (x) { error = failText(x); } finally { busy = false; }
   }
 </script>
 
@@ -52,7 +54,7 @@
       {#each shown as r (`${r.entityId}|${r.productId}`)}
         <li><button onclick={() => open(r)}>
           <CompanyDot entityId={r.entityId} />
-          <span class="grow"><strong>{name(r.productId)}</strong><span class="caption"> · {lookup.product(r.productId)?.pack}</span>
+          <span class="grow"><strong>{name(r.productId)}</strong><span class="caption">{' · '}{lookup.product(r.productId)?.pack}</span>
             <span class="caption block">in {r.received + r.transfersIn} · damaged {r.damaged} · short {r.short} · out {r.movedOut + r.transfersOut} (30 days){r.lastCountAt ? ` · counted ${r.lastCountAt.slice(5, 10)}` : ''}</span></span>
           <span class="right"><strong class="num">{r.held.toLocaleString('en-US')}</strong>{#if lv(r).low}<span class="low">{lowLabel(lv(r))}</span>{/if}</span>
         </button></li>
