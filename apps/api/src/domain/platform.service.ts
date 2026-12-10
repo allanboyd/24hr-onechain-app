@@ -186,7 +186,7 @@ export class PlatformService {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:routes'}))`);
       const all = await tx.select().from(t.routes);
       const cur = id ? all.find((x) => x.id === id) ?? notFound('Route') : null;
-      const stopsIn = input.stops !== undefined ? (Array.isArray(input.stops) ? input.stops.map((s) => ({ checkpointId: s?.checkpointId, plannedHours: Number(s?.plannedHours), plannedDwellHours: Number(s?.plannedDwellHours) || 0 })) : null) : cur!.stops;
+      const stopsIn = input.stops !== undefined ? (Array.isArray(input.stops) ? input.stops.map((s) => ({ checkpointId: s?.checkpointId, plannedHours: Number(s?.plannedHours), plannedDwellHours: Number(s?.plannedDwellHours) || 0 })) : null) : cur?.stops ?? [];
       if (!stopsIn) fail('stops must be a list', 400, 'bad-request');
       const v = { name: input.name ?? cur?.name, code: input.code ?? cur?.code, distanceKm: input.distanceKm ?? cur?.distanceKm, stops: stopsIn! };
       const errs = validateRoute(v, bundle.checkpoints.map((c) => c.id), all, id);

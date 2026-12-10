@@ -106,8 +106,8 @@
         <div class="stop" class:bad={touched && i === badHour}>
           <span class="n num">{i + 1}</span>
           <span class="who"><strong>{c?.name ?? s.checkpointId}</strong><span class="caption">{KIND[c?.kind ?? ''] ?? '-'} · {c?.country || '-'}{hasPin(c) ? '' : ' · no location yet'}</span></span>
-          <label class="h"><span class="sr">Arrives after, hours</span>{#if i === 0}<span class="num zero">0</span>{:else}<input class="input num" type="number" min="0" step="0.5" bind:value={s.plannedHours} aria-label="Hours to {c?.name}" />{/if}</label>
-          <label class="h"><span class="sr">Stays, hours</span>{#if i === stops.length - 1}<span class="num zero">-</span>{:else}<input class="input num" type="number" min="0" step="0.5" bind:value={s.plannedDwellHours} aria-label="Hours at {c?.name}" />{/if}</label>
+          <label class="h ha"><span class="sr">Arrives after, hours</span>{#if i === 0}<span class="num zero">0</span>{:else}<input class="input num" type="number" min="0" step="0.5" bind:value={s.plannedHours} aria-label="Hours to {c?.name}" />{/if}</label>
+          <label class="h hb"><span class="sr">Stays, hours</span>{#if i === stops.length - 1}<span class="num zero">-</span>{:else}<input class="input num" type="number" min="0" step="0.5" bind:value={s.plannedDwellHours} aria-label="Hours at {c?.name}" />{/if}</label>
           <span class="acts">
             <button type="button" class="btn btn-ghost btn-sm" disabled={i === 0} onclick={() => move(i, -1)} aria-label="Move {c?.name} up"><ArrowUp size={16} /></button>
             <button type="button" class="btn btn-ghost btn-sm" disabled={i === stops.length - 1} onclick={() => move(i, 1)} aria-label="Move {c?.name} down"><ArrowDown size={16} /></button>
@@ -172,9 +172,9 @@
   @media (max-width: 640px) {
     .wide { grid-column: auto; }
     .shead { display: none; }
-    .stop { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: 'n who acts' '. h1 h2'; }
-    .stop .n { grid-area: n; } .stop .who { grid-area: who; } .stop .acts { grid-area: acts; }
-    .stop .h:nth-of-type(1) { grid-area: h1; } .stop .h:nth-of-type(2) { grid-area: h2; }
+    .stop { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); row-gap: var(--space-2); }
+    .stop .n { grid-column: 1; grid-row: 1; } .stop .who { grid-column: 2; grid-row: 1; } .stop .acts { grid-column: 3; grid-row: 1; }
+    .stop .ha { grid-column: 2; grid-row: 2; } .stop .hb { grid-column: 3; grid-row: 2; }
     .stop .h .sr { position: static; width: auto; height: auto; clip: auto; font-size: var(--fs-caption); color: var(--text-muted); display: block; }
   }
 </style>

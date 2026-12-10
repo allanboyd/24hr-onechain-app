@@ -215,7 +215,7 @@ export async function saveRoute(c: Ctx, id: ID | null, input: Partial<import('..
     if (!c.current || !R.canEditTransport(c.current.roles)) throw c.httpErr(id ? 'Only Kabonge (static data) and the directors change routes' : 'Only Kabonge (static data) and the directors add routes', 403);
     const cur = id ? m.db.routes.find((x) => x.id === id) : null;
     if (id && !cur) throw c.httpErr('Route not found', 404);
-    const stops = input.stops !== undefined ? input.stops.map((s) => ({ checkpointId: s.checkpointId, plannedHours: Number(s.plannedHours), plannedDwellHours: Number(s.plannedDwellHours) || 0 })) : cur!.stops;
+    const stops = input.stops !== undefined ? input.stops.map((s) => ({ checkpointId: s.checkpointId, plannedHours: Number(s.plannedHours), plannedDwellHours: Number(s.plannedDwellHours) || 0 })) : cur?.stops ?? [];
     const v = { name: input.name ?? cur?.name, code: input.code ?? cur?.code, distanceKm: input.distanceKm ?? cur?.distanceKm, stops };
     const errs = R.validateRoute(v, seed.checkpoints.map((x) => x.id), m.db.routes, id);
     if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
