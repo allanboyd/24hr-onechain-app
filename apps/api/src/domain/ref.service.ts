@@ -27,6 +27,8 @@ export function bundleFor(p: Pick<Principal, 'roles' | 'driverId'>, bundle: RefB
   let b: RefBundle = money ? bundle : { ...bundle, priceList: [] };
   if (field) b = {
     ...b,
+    // V3-51: supplier contacts are office data (the PO letters go there)
+    suppliers: b.suppliers.map((s) => ({ ...s, email: '', emails: [] })),
     users: b.users.map((u) => (u.roles.includes('driver') && !drv
       ? { id: u.id, name: u.name, phone: u.phone, roles: ['driver'], entityIds: [], loadingPointIds: [], warehouseIds: [] }
       : { id: u.id, name: u.name, phone: '', roles: [], entityIds: [], loadingPointIds: [], warehouseIds: [] })),

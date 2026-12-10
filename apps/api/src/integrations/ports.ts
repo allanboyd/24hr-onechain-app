@@ -9,7 +9,7 @@ export interface SmsPort {
 
 export const MAIL = Symbol('MAIL');
 export interface MailPort {
-  send(msg: { to: string | string[]; subject: string; text: string; html?: string; attachments?: { filename: string; content: Buffer; contentType?: string }[] }): Promise<{ id: string }>;
+  send(msg: { to: string | string[]; /** V3-51: copy */ cc?: string[]; subject: string; text: string; html?: string; attachments?: { filename: string; content: Buffer; contentType?: string }[] }): Promise<{ id: string }>;
 }
 
 export const PUSH = Symbol('PUSH');

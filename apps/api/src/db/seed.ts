@@ -40,7 +40,7 @@ export async function seedDemo(db: Db) {
     await tx.insert(t.fxRates).values(d.fxRates ?? seed.seedFxRates());
     await tx.insert(t.receivingCompanies).values(seed.receivingCompanies);
     await tx.insert(t.warehouses).values(seed.warehouses);
-    await tx.insert(t.suppliers).values(seed.suppliers);
+    await tx.insert(t.suppliers).values(seed.suppliers.map((s) => ({ ...s, emails: s.emails ?? (s.email ? [s.email] : []) })));
     await tx.insert(t.products).values(seed.products);
     await tx.insert(t.priceList).values(seed.priceList);
     await tx.insert(t.providers).values(d.providers.map((x) => ({ ...x, kind: x.kind ?? (x.regular ? 'company' : 'market'), contactName: x.contactName ?? '', email: x.email ?? '', notes: x.notes ?? '', active: x.active !== false })));

@@ -127,4 +127,43 @@ export async function routesSuite(env: Env) {
     const tr = await req('GET', '/shipments', T.kab);
     ok(tr.status === 200 && tr.body.some((s: any) => s.legs.some((l: any) => l.id === leg.id)), 'the shipments list still answers with a place without a pin on a trip', tr.status);
   }
+
+
+  section('V3-51 · EM-1 supplier emails, a PO to several addresses');
+  const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  const three = ['orders@kbl.example', 'export@kbl.example', 'logistics@kbl.example'];
+  r = await req('PATCH', '/masterdata/suppliers/s-kbl', T.kab, { emails: three });
+  ok(r.status === 200 && r.body.emails.join() === three.join() && r.body.email === three[0], 'three addresses saved, the first is the main one', r.body);
+  ok((await env.sql`select email, emails from suppliers where id = 's-kbl'`)[0].emails.length === 3, 'stored as a list');
+  expectStatus(await req('PATCH', '/masterdata/suppliers/s-kbl', T.kab, { emails: ['ok@kbl.example', 'not an email'] }), 422, 'an address that is not one is refused');
+  expectStatus(await req('PATCH', '/masterdata/suppliers/s-kbl', T.kab, { emails: ['a@kbl.example', 'A@kbl.example'] }), 422, 'the same address twice is refused');
+  expectStatus(await req('PATCH', '/masterdata/suppliers/s-kbl', T.kab, { emails: Array.from({ length: 11 }, (_, i) => `x${i}@kbl.example`) }), 422, 'at most 10 addresses');
+  r = await req('PATCH', '/masterdata/suppliers/s-sbl', T.kab, { email: 'new-main@sbl.example' });
+  ok(r.status === 200 && r.body.emails[0] === 'new-main@sbl.example' && r.body.email === 'new-main@sbl.example', 'an older client sending one email changes the main address', r.body);
+  const joelRef = (await req('GET', '/ref', T.joel)).body;
+  ok(joelRef.suppliers.every((x: any) => !x.email && !x.emails?.length), 'SEC-2: a loader does not get supplier addresses');
+  ok((await req('GET', '/ref', T.kab)).body.suppliers.find((x: any) => x.id === 's-kbl').emails.length === 3, 'the planner does');
+  const issued = async (title: string) => {
+    const x = await req('POST', '/pos', T.kab, { entityId: 'e-btw', supplierId: 's-kbl', title, lines: [{ truckNo: 1, productId: 'p-a300', qty: 3000, price: 999, routeId: 'r-nbo-goma', deliveredToId: 'rc-asie' }] });
+    if (x.status !== 201) throw new Error(`PO ${title}: ${x.status} ${JSON.stringify(x.body)}`);
+    if (x.body.status === 'Awaiting approval') expectStatus(await req('POST', `/pos/${x.body.id}/decision`, T.dir, { action: 'approved', signature: SIG }), 200, `${title} approved`);
+    return x.body;
+  };
+  const po1 = await issued('QA several addresses');
+  expectStatus(await req('POST', `/pos/${po1.id}/send`, T.kab, { to: [] }), 422, 'no address to send to is refused');
+  expectStatus(await req('POST', `/pos/${po1.id}/send`, T.kab, { to: ['bad@'] }), 422, 'a wrong address is refused');
+  expectStatus(await req('POST', `/pos/${po1.id}/send`, T.kab, { to: [three[0]], cc: [three[0]] }), 422, 'the same address in To and CC is refused');
+  ok((await env.sql`select sent_at from pos where id = ${po1.id}`)[0].sent_at === null, 'refused sends leave the PO unsent');
+  const to = [three[0], three[2], 'buyer@partner.example'], cc = ['daniel@btw.example'];
+  r = await req('POST', `/pos/${po1.id}/send`, T.kab, { to, cc });
+  ok(r.status === 200 && r.body.sentAt && r.body.sentTo.join() === to.join() && r.body.sentCc.join() === cc.join(), 'sent to two of the supplier addresses, one more, and a copy', r.body);
+  const mail = (await req('GET', '/dev/mail', T.dir)).body as any[];
+  const m1 = mail.find((x) => x.subject.includes(po1.ref));
+  ok(m1 && m1.to.join() === to.join() && m1.cc.join() === cc.join() && m1.attachments.includes(`${po1.ref}.pdf`), 'one email to all of them, the copy in CC, the letter attached', m1);
+  const ap = await audit('po', po1.id, 1);
+  const sentRow = (await waitFor(async () => (await env.sql`select summary, after from audit_log where record_type = 'po' and record_id = ${po1.id} and summary like '%emailed to%'`)[0]));
+  ok(sentRow && sentRow.summary.includes('buyer@partner.example') && sentRow.summary.includes('copy to daniel@btw.example') && (sentRow.after as any).to.length === 3, 'the audit row names who it went to', sentRow ?? ap);
+  const po2 = await issued('QA default addresses');
+  r = await req('POST', `/pos/${po2.id}/send`, T.kab);
+  ok(r.status === 200 && r.body.sentTo.join() === three.join(), 'an older client (no list) sends to every supplier address', r.body);
 }

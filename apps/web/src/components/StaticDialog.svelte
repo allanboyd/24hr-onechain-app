@@ -6,7 +6,7 @@
   // Live validation with the same rules the API and the mock run (packages/api rules validate*); every save is in the audit log.
   import { supplierChoices, supplierName } from '../lib/planning';
   import { masterdata, ref, type Entity, type Product, type ReceivingCompany, type Supplier } from '@btw/api';
-  import { CURRENCIES, MASTER_LIMITS, PRODUCT_CATEGORIES, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
+  import { supplierEmails, CURRENCIES, MASTER_LIMITS, PRODUCT_CATEGORIES, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
   import { say } from '@btw/ui';
   import { describe } from '../lib/errors';
   import { restore } from '../lib/session.svelte';
@@ -16,6 +16,7 @@
   import FileDrop from './FileDrop.svelte';
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import LocationPicker from './LocationPicker.svelte';
+  import EmailChips from './EmailChips.svelte';
   let openCount = $state(0);
 
   let dlg = $state<HTMLDialogElement>();
@@ -27,7 +28,7 @@
   // one flat form for every kind (only the fields of `kind` are used)
   let f = $state({ code: '', name: '', shortName: '', poPrefix: '', email: '', tagline: '', reportingCurrency: 'USD', address: '', phones: '',
     logo: '', website: '', footerLine: '', kraPin: '', registrationNo: '', registeredOffice: '', primary: '#062953', accent: '#FE7514',
-    city: '', country: '', lat: null as number | null, lng: null as number | null,
+    city: '', country: '', emails: [] as string[], lat: null as number | null, lng: null as number | null,
     sku: '', brand: '', pack: '', unitsPerCase: 24 as number | '', sizeMl: 330 as number | '', supplierId: '', category: '', price: '' as number | '',
     countries: '', active: true });
 
@@ -38,7 +39,7 @@
   function input() {
     if (kind === 'entity') return { code: f.code, name: f.name, shortName: f.shortName, poPrefix: f.poPrefix || undefined, email: f.email, tagline: f.tagline, reportingCurrency: f.reportingCurrency as Entity['reportingCurrency'], address: lines(f.address), phones: lines(f.phones), active: f.active,
       logo: f.logo || null, website: f.website, footerLine: f.footerLine, kraPin: f.kraPin, registrationNo: f.registrationNo, registeredOffice: f.registeredOffice, colors: { primary: f.primary, accent: f.accent } };
-    if (kind === 'supplier') return { code: f.code, name: f.name, city: f.city, country: f.country, email: f.email, lat: f.lat, lng: f.lng, active: f.active };
+    if (kind === 'supplier') return { code: f.code, name: f.name, city: f.city, country: f.country, emails: f.emails, lat: f.lat, lng: f.lng, active: f.active };
     if (kind === 'product') return { sku: f.sku, brand: f.brand, pack: f.pack, unitsPerCase: num(f.unitsPerCase), sizeMl: num(f.sizeMl), supplierId: f.supplierId, category: f.category || null, ...(num(f.price) !== undefined ? { price: num(f.price) } : {}), active: f.active };
     return { name: f.name, countries: lines(f.countries), active: f.active };
   }
@@ -53,11 +54,11 @@
   export function open(k: StaticKind, rec: Entity | Supplier | Product | ReceivingCompany | null) {
     kind = k; id = rec?.id ?? null; serverErr = ''; touched = false; openCount++;
     const r = ref();
-    const base = { code: '', name: '', shortName: '', poPrefix: '', email: '', tagline: '', reportingCurrency: 'USD', address: '', phones: '', logo: '', website: '', footerLine: '', kraPin: '', registrationNo: '', registeredOffice: '', primary: '#062953', accent: '#FE7514', city: '', country: '', lat: null as number | null, lng: null as number | null,
+    const base = { code: '', name: '', shortName: '', poPrefix: '', email: '', tagline: '', reportingCurrency: 'USD', address: '', phones: '', logo: '', website: '', footerLine: '', kraPin: '', registrationNo: '', registeredOffice: '', primary: '#062953', accent: '#FE7514', city: '', country: '', emails: [] as string[], lat: null as number | null, lng: null as number | null,
       sku: '', brand: '', pack: '', unitsPerCase: 24 as number | '', sizeMl: 330 as number | '', supplierId: r.suppliers[0]?.id ?? '', category: '', price: '' as number | '', countries: '', active: true };
     if (rec && k === 'entity') { const e = rec as Entity; f = { ...base, code: e.code, name: e.name, shortName: e.shortName, poPrefix: e.poPrefix, email: e.email, tagline: e.tagline, reportingCurrency: e.reportingCurrency, address: e.address.join('\n'), phones: e.phones.join(', '), active: e.active !== false,
       logo: e.logo ?? '', website: e.website ?? '', footerLine: e.footerLine, kraPin: known(e.kraPin), registrationNo: known(e.registrationNo), registeredOffice: known(e.registeredOffice), primary: e.colors.primary, accent: e.colors.accent }; }
-    else if (rec && k === 'supplier') { const s = rec as Supplier; const cp = r.checkpoints.find((c) => c.id === s.checkpointId); f = { ...base, code: s.code, name: s.name, city: s.city, country: s.country, email: s.email, lat: cp?.lat ?? null, lng: cp?.lng ?? null, active: s.active !== false }; }
+    else if (rec && k === 'supplier') { const s = rec as Supplier; const cp = r.checkpoints.find((c) => c.id === s.checkpointId); f = { ...base, code: s.code, name: s.name, city: s.city, country: s.country, emails: supplierEmails(s), lat: cp?.lat ?? null, lng: cp?.lng ?? null, active: s.active !== false }; }
     else if (rec && k === 'product') { const p = rec as Product; f = { ...base, sku: p.sku, brand: p.brand, pack: p.pack, unitsPerCase: p.unitsPerCase, sizeMl: p.sizeMl, supplierId: p.supplierId, category: p.category ?? '', price: r.priceList.find((x) => x.productId === p.id)?.price ?? '', active: p.active !== false }; }
     else if (rec) { const c = rec as ReceivingCompany; f = { ...base, name: c.name, countries: c.countries.join(', '), active: c.active !== false }; }
     else f = base;
@@ -116,7 +117,7 @@
         <label class="field"><span>Export section name</span><input class="input" bind:value={f.name} /></label>
         <label class="field"><span>City (loading point)</span><input class="input" bind:value={f.city} /></label>
         <label class="field"><span>Country</span><input class="input" bind:value={f.country} /></label>
-        <label class="field"><span>Email (PO letters go here)</span><input class="input" type="email" bind:value={f.email} /></label>
+        <div class="full"><EmailChips id="sd-emails" label="Emails (PO letters go here, main first)" bind:list={f.emails} mainable /></div>
         <div class="full stack loc"><h4>Loading point location</h4>{#key openCount}<LocationPicker bind:lat={f.lat} bind:lng={f.lng} radiusM={400} onplace={(p) => { if (!f.country.trim() && p.country) f.country = p.country; }} />{/key}</div>
       {:else if kind === 'product'}
         <label class="field"><span>SKU</span><input class="input mono" bind:value={f.sku} placeholder="KBL-132" /></label>

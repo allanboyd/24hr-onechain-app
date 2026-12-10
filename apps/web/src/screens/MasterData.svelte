@@ -48,7 +48,7 @@
     { key: 'name', label: 'Export section', value: (x) => x.name },
     { key: 'city', label: 'City', value: (x) => x.city, hideBelow: 900 },
     { key: 'country', label: 'Country', value: (x) => x.country, filter: 'select' },
-    { key: 'email', label: 'Email', value: (x) => x.email, class: 'small', hideBelow: 1100 },
+    { key: 'email', label: 'Emails', value: (x) => (x.emails?.length ? x.emails : [x.email]).filter(Boolean).join(', ') || '-', class: 'small', hideBelow: 1100 },
     { key: 'lp', label: 'Loading point', value: (x) => lookup.checkpoint(x.checkpointId)?.name ?? '-', class: 'small', hideBelow: 1100 },
     { key: 'goods', label: 'Goods', align: 'right', sortValue: (x) => r.products.filter((p) => p.supplierId === x.id).length, value: (x) => String(r.products.filter((p) => p.supplierId === x.id).length) },
     { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },

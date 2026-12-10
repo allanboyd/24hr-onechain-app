@@ -17,6 +17,7 @@
   import { destinationLabel, lineWarehouseId } from '../lib/planning';
   import { describe } from '../lib/errors';
   import { poServer, isNotAvailable } from '../lib/admin';
+  import type SendPoDialogT from '../components/SendPoDialog.svelte';
   import { companyBrand } from '../lib/companies';
   import ErrorState from '../components/ErrorState.svelte';
   import { labelTone, revTag, stageLabel, versionKind } from '../lib/orders';
@@ -103,11 +104,15 @@
     }
     busy = '';
   }
+  // V3-51: pick the addresses (every supplier address, more, CC) in a dialog loaded on first use
+  let SendPo = $state<typeof SendPoDialogT | null>(null), spd = $state<SendPoDialogT>();
   async function send() {
-    busy = 'send';
-    actionError = await attempt(() => poServer.send(data!.po.id));
+    busy = 'send'; actionError = '';
+    SendPo ??= (await import('../components/SendPoDialog.svelte')).default;
+    await new Promise((res) => setTimeout(res, 0));
+    const sent = await spd!.open(data!.po);
     busy = '';
-    if (!actionError) { say(poServer.available ? `Emailed to ${supplier?.email}` : `Recorded as sent to ${supplier?.email}`); w.retry(); }
+    if (sent) w.retry();
   }
   let delDialog = $state<HTMLDialogElement>();
   let delReason = $state('');
@@ -133,6 +138,7 @@
   let formOpen = $state(false), formMode = $state<'details' | 'lines'>('details');
   function openForm(m: 'details' | 'lines') { formMode = m; formOpen = true; }
 </script>
+{#if SendPo}<SendPo bind:this={spd} />{/if}
 
 {#snippet lTruck(x: LetterRow)}{#if x.kind === 'line'}{x.l.truckNo}{/if}{/snippet}
 {#snippet lBrand(x: LetterRow)}{#if x.kind === 'line'}{lookup.product(x.l.productId)?.brand}{:else}Subtotal · {x.b.brand}{/if}{/snippet}

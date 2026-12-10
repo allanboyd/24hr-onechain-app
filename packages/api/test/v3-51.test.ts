@@ -87,4 +87,23 @@ await api.auth.login('u-daniel', '');
 const nw = await api.masterdata.saveWarehouse(null, { name: 'QA Bunia', country: 'DR Congo', town: 'Bunia', receivingCompanyId: api.ref().receivingCompanies[0].id });
 ok(nw.checkpointId && !R.hasPin(api.lookup.checkpoint(nw.checkpointId)), 'PIN-1 demo: a warehouse without a pin');
 
+// ---- EM-1: several supplier addresses, a PO to several ------------------------------------------------------------------
+{ const SD = await import('../src/static-data');
+  ok(SD.splitEmails('a@x.com; b@y.com,c@z.com  d@w.com').length === 4, 'EM-1 a pasted list splits');
+  ok(SD.emailListErrors(['a@x.com', 'A@x.com']).some((e) => /twice/.test(e)) && SD.emailListErrors(['nope']).some((e) => /does not look right/.test(e)) && SD.emailListErrors(Array.from({ length: 11 }, (_, i) => `x${i}@a.com`)).some((e) => /at most 10/.test(e)), 'EM-1 each valid, none twice, at most 10');
+  ok(SD.mergeSupplierEmails({ email: 'a@x.com', emails: ['a@x.com', 'b@x.com'] }, { email: 'c@x.com' }).join() === 'c@x.com,b@x.com', 'EM-1 an older client\'s one email replaces the main address');
+  ok(SD.mergeSupplierEmails({ email: 'a@x.com' }, {}).join() === 'a@x.com' && SD.mergeSupplierEmails(null, { emails: [' b@x.com ', ''] }).join() === 'b@x.com', 'EM-1 old records and blanks');
+  ok(SD.recipientsErrors([]).some((e) => /at least one/.test(e)) && SD.recipientsErrors(['a@x.com'], ['a@x.com']).some((e) => /To and CC/.test(e)) && SD.recipientsErrors(['a@x.com'], ['b@x.com']).length === 0 && SD.recipientsErrors('a@x.com').length === 1, 'EM-1 recipients: one at least, valid, not in both');
+  await api.auth.login('u-kabonge', '');
+  const s1 = await api.masterdata.saveSupplier('s-kbl', { emails: ['orders@kbl.example', 'export@kbl.example', 'logistics@kbl.example'] });
+  ok(s1.emails?.length === 3 && s1.email === 'orders@kbl.example' && api.lookup.supplier('s-kbl')?.emails?.length === 3, 'EM-1 demo: three addresses, the first is main');
+  ok(await status(() => api.masterdata.saveSupplier('s-kbl', { emails: ['x@kbl.example', 'bad'] })) === 422, 'EM-1 demo: a wrong address is refused');
+  const po = (await api.pos.list()).find((p) => p.supplierId === 's-kbl' && p.status === 'Issued' && !p.sentAt);
+  ok(po, 'EM-1 demo: an issued PO not yet sent');
+  if (po) {
+    ok(await status(() => api.pos.send(po.id, { to: [] })) === 422, 'EM-1 demo: no address refused');
+    const out = await api.pos.send(po.id, { to: ['orders@kbl.example', 'buyer@partner.example'], cc: ['daniel@btw.example'] }) as { sentTo?: string[]; sentCc?: string[]; sentAt?: string };
+    ok(out.sentAt && out.sentTo?.length === 2 && out.sentCc?.[0] === 'daniel@btw.example', 'EM-1 demo: sent to two and a copy, recorded');
+  } }
+
 console.log(failed ? `${failed} failed` : 'v3-51 ok'); process.exit(failed ? 1 : 0);

@@ -73,12 +73,12 @@ export interface ReceivingCompany { id: ID; name: string; countries: string[]; /
 export interface Warehouse { id: ID; name: string; receivingCompanyId: ID; checkpointId: ID; country: string; town: string; /** doc 08 §3: inactive = kept for history, not offered as a destination */ active?: boolean }
 /** Doc 08 §3: add / edit a warehouse (admin, director); its geofence becomes a warehouse checkpoint. */
 export interface WarehouseInput { name: string; country: string; town: string; receivingCompanyId: ID; /** V3-51: optional pin */ lat?: number | null; lng?: number | null; radiusM?: number; active?: boolean }
-export interface Supplier { id: ID; code: string; name: string; city: string; country: string; checkpointId: ID; email: string; /** false = deactivated */ active?: boolean }
+export interface Supplier { id: ID; code: string; name: string; city: string; country: string; checkpointId: ID; /** the main address (first of `emails`) */ email: string; /** V3-51: every address POs can go to, main first */ emails?: string[]; /** false = deactivated */ active?: boolean }
 // ---- Static data editing (docs/12 A-05): companies, suppliers, goods, receiving companies ---------------------
 export interface EntityInput { code: string; name: string; shortName?: string; poPrefix?: string; address?: string[]; phones?: string[]; email?: string; website?: string; tagline?: string; reportingCurrency?: Currency; active?: boolean;
   /** FX-7 */ logo?: string | null; footerLine?: string; colors?: { primary: string; accent: string }; kraPin?: string; registrationNo?: string; registeredOffice?: string }
 /** A supplier's loading point is a checkpoint at `lat`/`lng` (created with it). */
-export interface SupplierInput { code: string; name: string; city: string; country: string; email?: string; /** V3-51: optional pin (null clears it) */ lat?: number | null; lng?: number | null; active?: boolean }
+export interface SupplierInput { code: string; name: string; city: string; country: string; email?: string; /** V3-51: several addresses, main first (wins over `email`) */ emails?: string[]; /** V3-51: optional pin (null clears it) */ lat?: number | null; lng?: number | null; active?: boolean }
 export interface ProductInput { sku: string; brand: string; pack: string; unitsPerCase: number; sizeMl: number; supplierId: ID; category?: string | null; /** purchase price (USD) for the price list */ price?: number; active?: boolean }
 export interface ReceivingCompanyInput { name: string; countries: string[]; active?: boolean }
 /** One audit-log row (docs/12 A-07): who did what, when, with before/after values where the change is a record edit. */

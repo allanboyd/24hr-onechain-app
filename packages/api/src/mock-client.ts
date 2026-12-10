@@ -1025,7 +1025,8 @@ export const plans = Object.assign(plans0, {
   },
 });
 export const pos = Object.assign(pos0, {
-  async send(id: ID) { return pos0.markSent(id); },
+  /** V3-51: the same recipient rules as the API (no email leaves the demo) */
+  async send(id: ID, input?: { to: string[]; cc?: string[] }) { return (await admin()).sendPo(adminCtx(), id, input, () => pos0.markSent(id)); },
   /** Server-rendered PDF letter (null in the mock — the web app prints its HTML letter instead). */
   async pdf(_id: ID): Promise<Blob | null> { return null; },
 });

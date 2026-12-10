@@ -43,7 +43,8 @@ export async function saveSupplier(c: Ctx, id: ID | null, input: Partial<Supplie
     c.ensure(); canStatic(c);
     const cur = id ? seed.suppliers.find((x) => x.id === id) : null;
     if (id && !cur) throw c.httpErr('Supplier not found', 404);
-    const v = { code: cur?.code, name: cur?.name, city: cur?.city, country: cur?.country, email: cur?.email, active: cur?.active ?? true, ...input } as Partial<SupplierInput>;
+    const emails = SD.mergeSupplierEmails(cur, input); // V3-51: several addresses, main first
+    const v = { code: cur?.code, name: cur?.name, city: cur?.city, country: cur?.country, active: cur?.active ?? true, ...input, emails, email: emails[0] ?? '' } as Partial<SupplierInput>;
     const errs = SD.validateSupplier(v, seed.suppliers, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
     const code = v.code!.trim().toUpperCase();
     let checkpointId = cur?.checkpointId ?? '';
@@ -55,7 +56,7 @@ export async function saveSupplier(c: Ctx, id: ID | null, input: Partial<Supplie
     const lpName = `${code} ${v.city!.trim()} (loading)`;
     const ncp: Checkpoint = { ...(cp ?? { id: newId, kind: 'loading' as const, radiusM: 400, ...(() => { const k = R.uniqueCheckpointCodes(lpName, 'loading', takenCodes()); return { code: k[0], aliases: k }; })() }), name: lpName, country: R.countryCode(v.country!), ...pin };
     checkpointId = ncp.id; m.db.checkpointEdits = upsert(m.db.checkpointEdits, ncp);
-    const x: Supplier = { id: cur?.id ?? `s-${code.toLowerCase()}`, code, name: v.name!.trim(), city: v.city!.trim(), country: v.country!.trim(), checkpointId, email: (v.email ?? '').trim(), active: v.active !== false };
+    const x: Supplier = { id: cur?.id ?? `s-${code.toLowerCase()}`, code, name: v.name!.trim(), city: v.city!.trim(), country: v.country!.trim(), checkpointId, email: emails[0] ?? '', emails, active: v.active !== false };
     m.db.supplierEdits = upsert(m.db.supplierEdits, x); m.applyMasterEdits();
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/suppliers${cur ? `/${x.id}` : ''}`, { recordType: 'supplier', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
     return c.commit(x);
@@ -191,6 +192,20 @@ export async function saveWarehouse(c: Ctx, id: ID | null, input: Partial<Wareho
     m.applyMasterEdits();
     c.log(id ? 'PATCH' : 'POST', `/masterdata/warehouses${id ? `/${id}` : ''}`, { recordType: 'warehouse', recordId: nw.id, summary: nw.name, before: cur ? { ...cur } : null, after: nw });
     return c.commit(nw);
+}
+/** V3-51: a PO to several addresses (the demo checks the recipients and records them; no email leaves the browser). */
+export async function sendPo(c: Ctx, id: ID, input: { to?: unknown; cc?: unknown } | undefined, markSent: () => Promise<import('../types').PurchaseOrder>) {
+    c.ensure();
+    const po = m.db.pos.find((p) => p.id === id);
+    if (!po) throw c.httpErr('Purchase order not found', 404);
+    const sup = seed.suppliers.find((s) => s.id === po.supplierId);
+    const to = input?.to !== undefined ? input.to : SD.supplierEmails(sup ?? {}), cc = input?.cc ?? [];
+    if (input?.to === undefined && !(to as string[]).length) throw c.httpErr('The supplier has no email address. Add one in Master data, Suppliers', 422);
+    const errs = SD.recipientsErrors(to, cc); if (errs.length) throw c.httpErr(errs.join('; '), 422);
+    const toList = (to as string[]).map((x) => x.trim()).filter(Boolean), ccList = (cc as string[]).map((x) => x.trim()).filter(Boolean);
+    const out = await markSent();
+    c.log('POST', `/pos/${id}/send`, { recordType: 'po', recordId: id, entityId: po.entityId, summary: `${po.ref} emailed to ${toList.join(', ')}${ccList.length ? `, copy to ${ccList.join(', ')}` : ''}`, after: { to: toList, cc: ccList } });
+    return { ...out, sentTo: toList, sentCc: ccList };
 }
 /** V3-51: codes in use (seed checkpoints carry none: derived from the name as the demo shows them). */
 const takenCodes = (except: ID | null = null) => seed.checkpoints.filter((x) => x.id !== except).flatMap((x) => (x.code ? [x.code, ...(x.aliases ?? [])] : R.checkpointCodes(x.name, x.kind)));

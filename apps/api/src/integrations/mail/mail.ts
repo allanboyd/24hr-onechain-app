@@ -9,8 +9,8 @@ export class SmtpMail implements MailPort {
   constructor(private readonly cfg: Config) { this.t = nodemailer.createTransport(cfg.SMTP_URL); }
   async send(m: Parameters<MailPort['send']>[0]) {
     const to = Array.isArray(m.to) ? m.to : [m.to];
-    const info = await this.t.sendMail({ from: this.cfg.MAIL_FROM, to, subject: m.subject, text: m.text, html: m.html, attachments: m.attachments });
-    if (this.cfg.NODE_ENV !== 'production') devStore.addMail({ to, subject: m.subject, text: m.text, attachments: (m.attachments ?? []).map((a) => a.filename) });
+    const info = await this.t.sendMail({ from: this.cfg.MAIL_FROM, to, cc: m.cc?.length ? m.cc : undefined, subject: m.subject, text: m.text, html: m.html, attachments: m.attachments });
+    if (this.cfg.NODE_ENV !== 'production') devStore.addMail({ to, cc: m.cc ?? [], subject: m.subject, text: m.text, attachments: (m.attachments ?? []).map((a) => a.filename) });
     return { id: info.messageId };
   }
 }
@@ -18,7 +18,7 @@ export class SmtpMail implements MailPort {
 /** Used when SMTP_URL is empty: records the message only. */
 export class LogMail implements MailPort {
   async send(m: Parameters<MailPort['send']>[0]) {
-    const e = devStore.addMail({ to: Array.isArray(m.to) ? m.to : [m.to], subject: m.subject, text: m.text, attachments: (m.attachments ?? []).map((a) => a.filename) });
+    const e = devStore.addMail({ to: Array.isArray(m.to) ? m.to : [m.to], cc: m.cc ?? [], subject: m.subject, text: m.text, attachments: (m.attachments ?? []).map((a) => a.filename) });
     return { id: e.id };
   }
 }

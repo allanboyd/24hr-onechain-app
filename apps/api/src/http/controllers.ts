@@ -231,7 +231,7 @@ export class PlanningController {
   @Post('pos/:id/confirm') @HttpCode(200) confirmPo(@Me() p: Principal, @Param('id') id: string, @Body() b: PoConfirmationInput) { return this.planning.confirmSupplier(p, id, b ?? ({} as PoConfirmationInput)); }
   @Post('pos/:id/load-early') @HttpCode(200) loadEarly(@Me() p: Principal, @Param('id') id: string, @Body() b: { reason?: string }) { return this.planning.allowEarly(p, id, b?.reason); }
   @Post('pos/:id/sent') @HttpCode(200) sent(@Me() p: Principal, @Param('id') id: string) { return this.planning.markSent(p, id); }
-  @Post('pos/:id/send') @HttpCode(200) send(@Me() p: Principal, @Param('id') id: string) { return this.planning.sendPo(p, id); }
+  @Post('pos/:id/send') @HttpCode(200) send(@Me() p: Principal, @Param('id') id: string, @Body() b: { to?: unknown; cc?: unknown } | undefined) { return this.planning.sendPo(p, id, b && typeof b === 'object' ? b : undefined); }
   @Get('pos/:id/pdf') async pdf(@Me() p: Principal, @Param('id') id: string, @Res() res: FastifyReply) { const { po } = await this.planning.getPo(p, id); return sendPdf(res, po.ref, await this.planning.poPdf(p, id)); }
   @Get('pos/:id/letter') letter(@Me() p: Principal, @Param('id') id: string) { return this.planning.poLetterData(p, id); }
 }

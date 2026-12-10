@@ -86,5 +86,5 @@ export const poServer = {
     if (!b) throw new NotAvailable('Server PDF');
     return b;
   },
-  send: (id: ID) => pos.send(id),
+  send: (id: ID, input?: { to: string[]; cc?: string[] }) => pos.send(id, input),
 };

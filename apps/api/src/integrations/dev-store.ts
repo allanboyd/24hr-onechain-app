@@ -1,7 +1,7 @@
 // In-memory record of what local stand-ins "sent", exposed under /v1/dev/* for manual testing and e2e tests.
 export interface DevSms { id: string; direction: 'out' | 'in'; phone: string; text: string; at: string; channel?: 'sms' | 'ussd' }
 export interface DevPush { id: string; tokens: string[]; title: string; body: string; data?: Record<string, string>; at: string }
-export interface DevMail { id: string; to: string[]; subject: string; text: string; at: string; attachments: string[] }
+export interface DevMail { id: string; to: string[]; cc?: string[]; subject: string; text: string; at: string; attachments: string[] }
 
 const MAX = 500;
 const cap = <T>(a: T[]) => { if (a.length > MAX) a.splice(0, a.length - MAX); };

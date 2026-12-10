@@ -128,10 +128,10 @@ export const routes: Route[] = [
 ];
 
 export const suppliers: Supplier[] = [
-  { id: 's-kbl', code: 'KBL', name: 'KBL Export Section', city: 'Nairobi', country: 'Kenya', checkpointId: 'cp-kbl', email: 'export@kbl.example' },
-  { id: 's-ubl', code: 'UBL', name: 'UBL Export Section', city: 'Kampala', country: 'Uganda', checkpointId: 'cp-ubl', email: 'export@ubl.example' },
-  { id: 's-sbl', code: 'SBL', name: 'SBL Export Section', city: 'Mwanza', country: 'Tanzania', checkpointId: 'cp-sbl', email: 'export@sbl.example' },
-  { id: 's-gbi', code: 'GBI', name: 'GBI Export Section', city: 'Mombasa', country: 'Kenya', checkpointId: 'cp-gbi', email: 'export@gbi.example' },
+  { id: 's-kbl', code: 'KBL', name: 'KBL Export Section', city: 'Nairobi', country: 'Kenya', checkpointId: 'cp-kbl', email: 'export@kbl.example', emails: ['export@kbl.example'] },
+  { id: 's-ubl', code: 'UBL', name: 'UBL Export Section', city: 'Kampala', country: 'Uganda', checkpointId: 'cp-ubl', email: 'export@ubl.example', emails: ['export@ubl.example'] },
+  { id: 's-sbl', code: 'SBL', name: 'SBL Export Section', city: 'Mwanza', country: 'Tanzania', checkpointId: 'cp-sbl', email: 'export@sbl.example', emails: ['export@sbl.example'] },
+  { id: 's-gbi', code: 'GBI', name: 'GBI Export Section', city: 'Mombasa', country: 'Kenya', checkpointId: 'cp-gbi', email: 'export@gbi.example', emails: ['export@gbi.example'] },
 ];
 
 export const warehouses: Warehouse[] = [

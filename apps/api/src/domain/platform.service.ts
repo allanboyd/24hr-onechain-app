@@ -6,7 +6,7 @@ import { randomInt } from 'node:crypto';
 import type { CheckpointInput, LegStatus, RouteInput, AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
 import { CHECKPOINT_RADIUS, hasPin, routeBusyText, routeStopsChanged, suggestRouteCode, trucksOnRoute, uniqueCheckpointCodes, validateCheckpoint } from '@btw/api/rules';
 import { fullAccess, profileError, canEditTransport, checkpointCodes, countryCode, hasFeature, normPhone as toE164, normReg, TRUCK_CASES, validateDriver, validateProvider, validateRoute, validateTruck, validateWarehouse, truckOverride, truckOverrideError } from '@btw/api/rules';
-import { entityExtras, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
+import { mergeSupplierEmails, entityExtras, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
 import { auditNote } from '../common/audit-context';
 import { invalidateEntities } from '../auth/entity-scope';
 import { fail, forbidden, notFound } from '../common/errors';
@@ -373,7 +373,8 @@ export class PlatformService {
     const input = this.input<SupplierInput>(body);
     const all = await db.select().from(t.suppliers);
     const cur = id ? all.find((x) => x.id === id) ?? notFound('Supplier') : null;
-    const v = { code: cur?.code, name: cur?.name, city: cur?.city, country: cur?.country, email: cur?.email, active: cur?.active ?? true, ...input } as Partial<SupplierInput>;
+    const emails = mergeSupplierEmails(cur, input); // V3-51: several addresses, main first
+    const v = { code: cur?.code, name: cur?.name, city: cur?.city, country: cur?.country, active: cur?.active ?? true, ...input, emails, email: emails[0] ?? '' } as Partial<SupplierInput>;
     const errs = validateSupplier(v, all, id); if (errs.length) conflictOr422(errs);
     const code = text(v.code).toUpperCase();
     const sid = cur?.id ?? (all.some((x) => x.id === `s-${code.toLowerCase()}`) ? uid('s') : `s-${code.toLowerCase()}`);
@@ -391,7 +392,7 @@ export class PlatformService {
         const codes = uniqueCheckpointCodes(name, 'loading', taken);
         checkpointId = uid('cp'); await tx.insert(t.checkpoints).values({ id: checkpointId, name, kind: 'loading', country: countryCode(text(v.country)), ...pin, radiusM: 400, code: codes[0], aliases: codes, geog: geogOf(pin.lat, pin.lng) });
       }
-      const r = { code, name: text(v.name), city: text(v.city), country: text(v.country), email: text(v.email), checkpointId, active: v.active !== false };
+      const r = { code, name: text(v.name), city: text(v.city), country: text(v.country), email: emails[0] ?? '', emails, checkpointId, active: v.active !== false };
       if (cur) await tx.update(t.suppliers).set(r).where(eq(t.suppliers.id, cur.id)); else await tx.insert(t.suppliers).values({ id: sid, ...r });
       return { id: sid, ...r };
     });
