@@ -9,6 +9,9 @@ packages/tokens/tokens.css
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 .env
+# V3-51: local keys (e.g. apps/web/.env.local with VITE_GOOGLE_MAPS_KEY)
+.env.local
+.env.*.local
 apps/api/var/
 apps/api/dist/
 # Android build outputs (the android/ project itself is committed)

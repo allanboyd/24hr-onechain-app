@@ -63,7 +63,7 @@ export const fxRates = pgTable('fx_rates', {
 }, (t) => [primaryKey({ columns: [t.currency, t.month] })]);
 export const receivingCompanies = pgTable('receiving_companies', { id: text('id').primaryKey(), name: text('name').notNull(), countries: text('countries').array().notNull(), active: boolean('active').notNull().default(true) });
 export const warehouses = pgTable('warehouses', { id: text('id').primaryKey(), name: text('name').notNull(), receivingCompanyId: text('receiving_company_id').notNull(), checkpointId: text('checkpoint_id').notNull(), country: text('country').notNull().default(''), town: text('town').notNull().default(''), active: boolean('active').notNull().default(true) });
-export const suppliers = pgTable('suppliers', { id: text('id').primaryKey(), code: text('code').notNull(), name: text('name').notNull(), city: text('city').notNull(), country: text('country').notNull(), checkpointId: text('checkpoint_id').notNull(), email: text('email').notNull(), active: boolean('active').notNull().default(true) });
+export const suppliers = pgTable('suppliers', { id: text('id').primaryKey(), code: text('code').notNull(), name: text('name').notNull(), city: text('city').notNull(), country: text('country').notNull(), checkpointId: text('checkpoint_id').notNull(), email: text('email').notNull(), /** V3-51: every address, main first (email = the first) */ emails: text('emails').array().notNull().default(sql`'{}'`), active: boolean('active').notNull().default(true) });
 export const products = pgTable('products', { id: text('id').primaryKey(), sku: text('sku').notNull().unique(), brand: text('brand').notNull(), pack: text('pack').notNull(), unitsPerCase: integer('units_per_case').notNull(), sizeMl: integer('size_ml').notNull(), supplierId: text('supplier_id').notNull(),
   category: text('category'), packConfirmed: boolean('pack_confirmed').notNull().default(true), sheetNo: integer('sheet_no'), active: boolean('active').notNull().default(true) });
 export const priceList = pgTable('price_list', {
@@ -83,9 +83,10 @@ export const drivers = pgTable('drivers', { id: text('id').primaryKey(), name: t
 
 export const checkpoints = pgTable('checkpoints', {
   id: text('id').primaryKey(), name: text('name').notNull(), kind: text('kind').notNull(), country: text('country').notNull(),
-  lat: doublePrecision('lat').notNull(), lng: doublePrecision('lng').notNull(), radiusM: integer('radius_m').notNull(),
+  // V3-51: a checkpoint may have no pin yet (no geofence; marked by check-in, SMS or the office)
+  lat: doublePrecision('lat'), lng: doublePrecision('lng'), radiusM: integer('radius_m').notNull(),
   code: text('code').notNull(), aliases: text('aliases').array().notNull().default(sql`'{}'`),
-  geog: geography('geog').notNull(),
+  geog: geography('geog'),
 }, (t) => [index('checkpoints_geog_idx').using('gist', t.geog)]);
 export const routes = pgTable('routes', { id: text('id').primaryKey(), code: text('code').notNull(), name: text('name').notNull(), distanceKm: integer('distance_km').notNull(), stops: jsonb('stops').$type<RouteStop[]>().notNull() });
 

@@ -13,6 +13,7 @@ import { assertEntity, canSeeEntity, has, writeEntity, type Principal } from '..
 import { isDirector, orderAccess, orderFor, seesPair, seesPrices, withoutPrices } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { entityById, pdfEntity } from './companies';
+import { recipientsErrors, supplierEmails } from '@btw/api/static-data';
 import { MAIL, PDF, type MailPort, type PdfPort, type PoLetterData } from '../integrations/ports';
 import { NotifyService } from './notify.service';
 import { appConfig } from '../config/app-config';
@@ -492,19 +493,26 @@ export class PlanningService implements OnModuleInit {
   async poPdf(p: Principal, id: string) { return this.pdf.render('po-letter', await this.poLetterData(p, id)); }
 
   /** PO-03: email the PO letter (or the revised letter) to the supplier export section and record when it was sent. */
-  async sendPo(p: Principal, id: string) {
+  /** V3-51: to several addresses (`to`, optional `cc`); without `to`, every address of the supplier (older clients). */
+  async sendPo(p: Principal, id: string, body?: { to?: unknown; cc?: unknown }) {
     const data = await this.poLetterData(p, id);
     const { asked: po } = await this.chain(p, id, 'edit');
     if (po.status !== 'Issued') fail(po.status === 'Deleted' ? 'A deleted purchase order is not sent' : 'Approve the purchase order before sending it', 409, 'state');
+    const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)!;
+    const to = body?.to !== undefined ? body.to : supplierEmails(sup), cc = body?.cc ?? [];
+    if (body?.to === undefined && !(to as string[]).length) fail('The supplier has no email address. Add one in Master data, Suppliers', 422, 'rule');
+    const errs = recipientsErrors(to, cc); if (errs.length) fail(errs.join('; '), 422, 'rule');
+    const toList = (to as string[]).map((x) => x.trim()).filter(Boolean), ccList = (cc as string[]).map((x) => x.trim()).filter(Boolean);
     // BUG-9 / QA-19: a PDF or mail service that is down is a clear 503, not an internal error; the PO stays unsent
     const down = (what: string) => (e: unknown): never => { console.error(`sendPo ${id}: ${what}`, e); return fail(`The ${what} is not available right now. The purchase order was not sent. Try again later.`, 503, 'unavailable'); };
     const pdf = await this.pdf.render('po-letter', data).catch(down('PDF service'));
     const supplier = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)!;
     const rev = data.revision ? `Revision ${data.revision.n} of ${data.revision.of} — ` : '';
-    await this.mail.send({ to: supplier.email, subject: `${data.entity.name} — ${rev}${data.title} / ${data.ref}`,
+    await this.mail.send({ to: toList, ...(ccList.length ? { cc: ccList } : {}), subject: `${data.entity.name} — ${rev}${data.title} / ${data.ref}`,
       text: `Dear ${supplier.name},\n\n${data.revision ? `Please note our ${data.revision.kind === 'updated' ? 'updated' : 'revised'} order ${data.ref} (revision ${data.revision.n} of ${data.revision.of}); it replaces the earlier version.\n${data.revision.changes.map((c) => `• ${c}`).join('\n')}\n\n` : ''}${data.instruction}\n\nPlease find our order ${data.ref} attached.\n\n${data.entity.name}`,
       attachments: [{ filename: `${data.ref}.pdf`, content: pdf, contentType: 'application/pdf' }] }).catch(down('email service'));
-    return this.markSent(p, id);
+    auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref} emailed to ${toList.join(', ')}${ccList.length ? `, copy to ${ccList.join(', ')}` : ''}`, after: { to: toList, cc: ccList } });
+    return { ...(await this.markSent(p, id)), sentTo: toList, sentCc: ccList };
   }
 }
 

@@ -10,6 +10,7 @@
   import { outbox } from '@btw/api/outbox';
   import { ago, say } from '@btw/ui';
   import { cases } from '../lib';
+  import { hasPin } from '@btw/api/rules';
   import { haptic } from '../native';
   import MapView, { type MapPoint } from '../components/MapView.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -57,7 +58,7 @@
     if (o) pos.get(o.poId).then((r) => { const pl = r?.plan.lines.find((l) => l.id === o.lines[0]?.planLineId); dest = pl ? lookup.route(pl.routeId)?.name ?? '' : ''; }).catch(() => {});
   });
   const site = $derived(supplier ? lookup.checkpoint(supplier.checkpointId) : null);
-  const points = $derived<MapPoint[]>(site ? [{ id: site.id, lat: site.lat, lng: site.lng, label: `${supplier?.code} ${supplier?.city}`, state: 'place' }] : []);
+  const points = $derived<MapPoint[]>(hasPin(site) ? [{ id: site.id, lat: site.lat, lng: site.lng, label: `${supplier?.code} ${supplier?.city}`, state: 'place' }] : []);
 
   // ---- Hand-over against the PO (rule 3): per-line quantities, alternatives, ±allowance, automatic PO revision ----
   const cfg = $derived(ref().config?.loading ?? defaultConfig.loading);

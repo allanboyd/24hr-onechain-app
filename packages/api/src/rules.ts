@@ -267,6 +267,8 @@ export function saleStatus(lines: { qty: number; price: number }[], paid: number
   return paid >= total - 0.005 ? 'Paid' as const : paid > 0 ? 'Part-paid' as const : 'Unpaid' as const; // a cent of rounding counts as paid
 }
 
+/** V3-51: a place with a pin (lat and lng set). A checkpoint without one has no geofence and is left off maps. */
+export const hasPin = <T extends { lat?: number | null; lng?: number | null }>(c: T | null | undefined): c is T & { lat: number; lng: number } => !!c && typeof c.lat === 'number' && typeof c.lng === 'number';
 /** Checkpoint short code for SMS/USSD ("Malaba border (KE/UG)" → MALABA; warehouses use their town). */
 export function checkpointCodes(name: string, kind: string): string[] {
   const words = name.replace(/\(.*?\)/g, '').split(/[\s/]+/).filter(Boolean).map((w) => w.toUpperCase());
@@ -283,20 +285,85 @@ export function validateWarehouse(w: Partial<WarehouseInput>, receivingCompanyId
   const e: string[] = [];
   for (const k of ['name', 'country', 'town'] as const) if (typeof w[k] !== 'string' || !w[k]!.trim()) e.push(`Enter the ${k === 'town' ? 'town or city' : k}`);
   if (!receivingCompanyIds.includes(w.receivingCompanyId as ID)) e.push('Pick who receives the goods');
-  if (!(typeof w.lat === 'number' && w.lat >= -90 && w.lat <= 90 && typeof w.lng === 'number' && w.lng >= -180 && w.lng <= 180)) e.push('Set the location (latitude and longitude)');
+  const pe = pinError(w); if (pe) e.push(pe); // V3-51: the pin is optional
   if (w.radiusM !== undefined && !(Number.isInteger(w.radiusM) && w.radiusM >= 50 && w.radiusM <= 20000)) e.push('Geofence radius must be 50–20,000 m');
   return e;
 }
-/** Problems with a new route: at least two known checkpoints, planned hours increasing (including dwell). */
-export function validateRoute(r: { name?: string; stops?: RouteStop[] }, checkpointIds: ID[]): string[] {
+/** V3-51: a pin is optional; when given, both latitude and longitude, in range. undefined / null = no pin. */
+export function pinError(p: { lat?: number | null; lng?: number | null }): string | null {
+  const none = (v: unknown) => v === undefined || v === null;
+  if (none(p.lat) && none(p.lng)) return null;
+  if (none(p.lat) || none(p.lng)) return 'Set both latitude and longitude, or leave the location empty';
+  if (!(typeof p.lat === 'number' && Number.isFinite(p.lat) && p.lat >= -90 && p.lat <= 90)) return 'Latitude must be between -90 and 90';
+  if (!(typeof p.lng === 'number' && Number.isFinite(p.lng) && p.lng >= -180 && p.lng <= 180)) return 'Longitude must be between -180 and 180';
+  return null;
+}
+/** Checkpoint types a planner adds here. Warehouse checkpoints are kept by the warehouse form. */
+export const CHECKPOINT_KINDS = ['loading', 'weighbridge', 'town', 'border'] as const;
+export const CHECKPOINT_RADIUS = { min: 50, max: 5000, default: 500 };
+export interface CheckpointForm { name?: string; kind?: string; country?: string; lat?: number | null; lng?: number | null; radiusM?: number }
+/** V3-51: problems with a checkpoint form, empty when it can be saved. `others`: every checkpoint (the one edited included). */
+export function validateCheckpoint(c: CheckpointForm, others: { id: ID; name: string; country: string }[], id: ID | null = null): string[] {
+  const e: string[] = [];
+  const name = typeof c.name === 'string' ? c.name.trim() : '', country = typeof c.country === 'string' ? c.country.trim() : '';
+  if (!name) e.push('Enter the checkpoint name');
+  if (!(CHECKPOINT_KINDS as readonly string[]).includes(c.kind as string)) e.push('Pick the type: loading, weighbridge, town or border');
+  if (!country) e.push('Enter the country');
+  const pe = pinError(c); if (pe) e.push(pe);
+  if (c.radiusM !== undefined && !(Number.isInteger(c.radiusM) && c.radiusM >= CHECKPOINT_RADIUS.min && c.radiusM <= CHECKPOINT_RADIUS.max)) e.push('Geofence radius must be 50 to 5,000 m');
+  if (name && country && others.some((o) => o.id !== id && o.name.trim().toLowerCase() === name.toLowerCase() && countryCode(o.country) === countryCode(country))) e.push(`${name} is already a checkpoint in ${country}`);
+  return e;
+}
+/** V3-51: SMS codes for a new checkpoint that no other checkpoint uses (MALABA, then MALABA2, MALABA3 …). */
+export function uniqueCheckpointCodes(name: string, kind: string, taken: string[]): string[] {
+  const used = new Set(taken.map((x) => x.toUpperCase()));
+  const codes = checkpointCodes(name, kind).filter(Boolean);
+  const free = codes.filter((c) => !used.has(c));
+  if (free.length) return free;
+  const base = codes[0] || 'CP';
+  for (let n = 2; ; n++) if (!used.has(`${base}${n}`)) return [`${base}${n}`];
+}
+const ROUTE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,11}$/;
+/** Suggested route code: first three letters of the first and last stop codes ("NBO-GOM"). */
+export const suggestRouteCode = (first?: { code?: string; name: string }, last?: { code?: string; name: string }) =>
+  first && last ? `${(first.code || checkpointCodes(first.name, 'town')[0]).slice(0, 3)}-${(last.code || checkpointCodes(last.name, 'town')[0]).slice(0, 3)}` : '';
+export interface RouteForm { name?: string; code?: string; distanceKm?: number; stops?: RouteStop[] }
+/** Problems with a route: at least two known checkpoints, none twice, planned hours increasing (including dwell);
+ *  V3-51: a code (when given) of capitals, digits and dashes, unique; distance a whole number of km. */
+export function validateRoute(r: RouteForm, checkpointIds: ID[], others: { id: ID; code: string }[] = [], id: ID | null = null): string[] {
   const e: string[] = [];
   if (typeof r.name !== 'string' || !r.name.trim()) e.push('Enter the route name');
   const st = Array.isArray(r.stops) && r.stops.every((s) => s && typeof s === 'object') ? r.stops : [];
   if (st.length < 2) e.push('A route needs at least two checkpoints');
   if (st.some((s) => !checkpointIds.includes(s?.checkpointId))) e.push('Unknown checkpoint on the route');
+  if (new Set(st.map((s) => s.checkpointId)).size !== st.length) e.push('A checkpoint can be on the route only once');
   if (st.some((s, i) => !(s.plannedHours >= 0 && s.plannedDwellHours >= 0) || (i > 0 && s.plannedHours < st[i - 1].plannedHours + st[i - 1].plannedDwellHours))) e.push('Planned hours must increase along the route (including dwell)');
   if (st.length && st[0].plannedHours !== 0) e.push('The first checkpoint starts at hour 0');
+  const code = typeof r.code === 'string' ? r.code.trim().toUpperCase() : '';
+  if (code && !ROUTE_CODE_RE.test(code)) e.push('Code: 2 to 12 capital letters, digits or dashes (e.g. NBO-GOM)');
+  else if (code && others.some((o) => o.id !== id && o.code.toUpperCase() === code)) e.push(`Code ${code} is already used by another route`);
+  if (r.distanceKm !== undefined && !(Number.isInteger(r.distanceKm) && r.distanceKm >= 0 && r.distanceKm <= 20000)) e.push('Distance must be a whole number of km (0 to 20,000)');
   return e;
+}
+/** V3-51: true when the checkpoints or their order differ (not only the timings). */
+export const routeStopsChanged = (a: { checkpointId: ID }[], b: { checkpointId: ID }[]) => a.length !== b.length || a.some((s, i) => s.checkpointId !== b[i].checkpointId);
+/** V3-51: trucks on a route now: a leg on it that is not Arrived, Acknowledged or Cancelled. */
+export const trucksOnRoute = (legs: { routeId: ID; truckId: ID; status: LegStatus }[], routeId: ID) =>
+  new Set(legs.filter((l) => l.routeId === routeId && !['Arrived', 'Acknowledged', 'Cancelled'].includes(l.status)).map((l) => l.truckId)).size;
+export const routeBusyText = (n: number) => `${n} truck${n === 1 ? ' is' : 's are'} on this route now. The checkpoints can change once ${n === 1 ? 'it has' : 'they have'} arrived; the timings can change now.`;
+/** V3-51: coordinates from a pasted Google Maps link or "lat, lng". 'short' = a maps.app.goo.gl / goo.gl link (the browser cannot open it). */
+export function parseMapLink(text: string): { lat: number; lng: number } | 'short' | null {
+  const s = (text ?? '').trim();
+  if (!s) return null;
+  if (/^(https?:\/\/)?(maps\.app\.goo\.gl|goo\.gl\/maps)\//i.test(s)) return 'short';
+  let t = s; try { t = decodeURIComponent(s); } catch { /* keep */ }
+  const num = String.raw`(-?\d{1,3}(?:\.\d+)?)`;
+  const tries = [new RegExp(String.raw`!3d${num}!4d${num}`), new RegExp(String.raw`@${num},\s*${num}`), new RegExp(String.raw`[?&](?:q|query|ll|center|destination|daddr)=(?:loc:)?${num},\s*${num}`), new RegExp(String.raw`^${num}\s*,\s*${num}$`)];
+  for (const re of tries) {
+    const m = t.match(re);
+    if (m) { const lat = Number(m[1]), lng = Number(m[2]); if (!pinError({ lat, lng })) return { lat: +lat.toFixed(6), lng: +lng.toFixed(6) }; }
+  }
+  return null;
 }
 
 // ---- Role × feature matrix (roles document §7, docs/12-roles-access.md) ---------------------------------------

@@ -1,7 +1,7 @@
 // Truck desk (docs/10-truck-planner-role.md): every truck by state with where it is, plus what each truck and provider
 // costs. Pure functions over data the clients already load (ref, waiting list, shipments, finance trips) — no I/O,
 // `now` is a parameter — so the web desk, the team app and the tests compute exactly the same thing.
-import { DAY, H, etaOf } from './rules';
+import { DAY, H, etaOf, hasPin } from './rules';
 import { feeOfTrip, priceNotRecorded, roadState, transportOwed } from './metrics';
 import type { Checkpoint, Driver, EtaInfo, ID, Leg, Provider, RouteStop, Shipment, Supplier, TripCost, TripPayment, Truck, TruckIssue, WaitingEntry } from './types';
 
@@ -85,7 +85,7 @@ export function truckDesk(d: DeskInput): TruckRow[] {
       const i = leg.passes.reduce((a, p, k) => (p.arrivedAt ? k : a), -1);
       const here = i >= 0 ? cp(leg.passes[i].checkpointId) : cp(leg.fromId);
       const ping = leg.lastPing && (i < 0 || t(leg.lastPing.at) >= t(leg.passes[i].departedAt ?? leg.passes[i].arrivedAt)) ? leg.lastPing : undefined;
-      const position = ping ? { lat: ping.lat, lng: ping.lng, at: ping.at, source: 'gps' as const } : here ? { lat: here.lat, lng: here.lng, at: i >= 0 ? leg.passes[i].arrivedAt : undefined, source: 'checkpoint' as const } : undefined;
+      const position = ping ? { lat: ping.lat, lng: ping.lng, at: ping.at, source: 'gps' as const } : hasPin(here) ? { lat: here.lat, lng: here.lng, at: i >= 0 ? leg.passes[i].arrivedAt : undefined, source: 'checkpoint' as const } : undefined;
       const stopped = i >= 0 && !leg.passes[i].departedAt;
       const where = state === 'Loading' ? `Loading at ${cp(leg.fromId)?.name ?? 'the loading point'}`
         : stopped ? `At ${here?.name ?? '-'}`
@@ -114,7 +114,7 @@ export function truckDesk(d: DeskInput): TruckRow[] {
       const lp = d.suppliers.find((s) => s.id === q.loadingPointId); const c = cp(lp?.checkpointId);
       return [{
         ...base, driver: d.drivers.find((x) => x.id === q.driverId), state: 'Waiting' as const, entityId: q.entityId,
-        where: `Queue at ${lp ? `${lp.code} ${lp.city}` : q.loadingPointId} (#${q.position})`, position: c ? { lat: c.lat, lng: c.lng, at: q.arrivedAt, source: 'loading point' as const } : undefined,
+        where: `Queue at ${lp ? `${lp.code} ${lp.city}` : q.loadingPointId} (#${q.position})`, position: hasPin(c) ? { lat: c.lat, lng: c.lng, at: q.arrivedAt, source: 'loading point' as const } : undefined,
         loadingPointId: q.loadingPointId, queueEntryId: q.id, queuePosition: q.position, waitingHours: Math.max(0, (now - t(q.arrivedAt)) / H),
       } as TruckRow, ...arrivedRows()];
     }
@@ -123,7 +123,7 @@ export function truckDesk(d: DeskInput): TruckRow[] {
     const end = lastLeg ? cp(lastLeg.passes.filter((p) => p.arrivedAt).at(-1)?.checkpointId ?? lastLeg.toId) : undefined;
     return [{
       ...base, driver: d.drivers.find((x) => x.id === truck.defaultDriverId), state: 'Idle' as const,
-      where: end ? `Last at ${end.name}` : 'No trips yet', position: end ? { lat: end.lat, lng: end.lng, at: lastMoveAt, source: 'checkpoint' as const } : undefined,
+      where: end ? `Last at ${end.name}` : 'No trips yet', position: hasPin(end) ? { lat: end.lat, lng: end.lng, at: lastMoveAt, source: 'checkpoint' as const } : undefined,
     } as TruckRow];
   });
 }

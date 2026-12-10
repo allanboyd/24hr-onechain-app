@@ -16,7 +16,7 @@ services:
   app:
     build:
       context: .
-      args: { VITE_DEMO: "${VITE_DEMO:-1}" }   # 0 = hide the one-tap demo accounts
+      args: { VITE_DEMO: "${VITE_DEMO:-1}", VITE_GOOGLE_MAPS_KEY: "${VITE_GOOGLE_MAPS_KEY:-}" }   # 0 = hide the one-tap demo accounts; V3-51: Maps browser key (optional)
     image: btw-platform:latest
     depends_on:
       db: { condition: service_healthy }

@@ -6,6 +6,7 @@
   import { outbox, type OutboxState } from '@btw/api/outbox';
   import { Badge, fmtDateTime, fmtTime, hoursLabel, say, ago } from '@btw/ui';
   import { untrack } from 'svelte';
+  import { hasPin } from '@btw/api/rules';
   import { startTracking, stopTracking, haptic } from '../native';
   import { cases, destLabel, since } from '../lib';
   import MapView, { type MapPoint } from '../components/MapView.svelte';
@@ -91,9 +92,10 @@
   const queued = $derived(sync.pending.filter((it) => (it.payload as { legId?: string })?.legId === leg?.id).length);
 
   // Map: route through every checkpoint, passed = green, next = orange; truck at last GPS ping or last checkpoint.
-  const points = $derived<MapPoint[]>(leg ? leg.passes.map((p, i) => {
-    const c = cps.get(p.checkpointId)!;
-    return { id: c.id, lat: c.lat, lng: c.lng, label: cpShort(c.id), state: p.departedAt || (p.arrivedAt && i < idx) ? 'done' : i === idx ? 'next' : 'todo', border: c.kind === 'border' };
+  // V3-51: a checkpoint without a pin is left off the map (the driver still checks in there from the list)
+  const points = $derived<MapPoint[]>(leg ? leg.passes.flatMap((p, i) => {
+    const c = cps.get(p.checkpointId);
+    return hasPin(c) ? [{ id: c.id, lat: c.lat, lng: c.lng, label: cpShort(c.id), state: p.departedAt || (p.arrivedAt && i < idx) ? 'done' as const : i === idx ? 'next' as const : 'todo' as const, border: c.kind === 'border' }] : [];
   }) : []);
   // Truck = the newest of its last GPS ping and its last check-in.
   const truckPos = $derived.by(() => {
@@ -101,8 +103,9 @@
     let k = -1, t = 0;
     leg.passes.forEach((p, i) => { const at = Date.parse(p.departedAt ?? p.arrivedAt ?? ''); if (p.arrivedAt && at >= t) { k = i; t = at; } });
     const ping = leg.lastPing && (k < 0 || Date.parse(leg.lastPing.at) > t) ? leg.lastPing : null;
-    const c = cps.get(leg.passes[Math.max(0, k)].checkpointId)!;
-    return [{ id: truck.id, lat: ping?.lat ?? c.lat, lng: ping?.lng ?? c.lng, label: truck.reg, late: eta?.state === 'Late' }];
+    const c = leg.passes.slice(0, Math.max(0, k) + 1).reverse().map((p) => cps.get(p.checkpointId)).find(hasPin);
+    const at = ping ?? c;
+    return at ? [{ id: truck.id, lat: at.lat, lng: at.lng, label: truck.reg, late: eta?.state === 'Late' }] : [];
   });
 
   // Native geofencing: the next few checkpoints check in automatically (no undo window, source 'geofence').
@@ -112,7 +115,7 @@
     if (!trackKey) return;
     untrack(() => {
       const l = leg!;
-      const next = l.passes.slice(idx, idx + 3).map((p) => cps.get(p.checkpointId)!).map((c) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM }));
+      const next = l.passes.slice(idx, idx + 3).map((p) => cps.get(p.checkpointId)).filter(hasPin).map((c) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM })); // V3-51: no pin, no geofence
       startTracking({ legId: l.id, nextCheckpoints: next }, (e) => {
         const p = pass;
         if ((e.type !== 'enter' && e.type !== 'exit') || !p || e.checkpointId !== p.checkpointId) return;

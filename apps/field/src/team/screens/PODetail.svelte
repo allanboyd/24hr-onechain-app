@@ -60,8 +60,8 @@
   async function send() {
     busy = 'send';
     try {
-      await pos.send(id); haptic('success');
-      const to = lookup.supplier(po!.supplierId)?.email;
+      const sent = await pos.send(id) as { sentTo?: string[] }; haptic('success'); // V3-51: every address of the supplier
+      const to = sent.sentTo?.join(', ') || lookup.supplier(po!.supplierId)?.email;
       say(mode === 'http' ? `Emailed to ${to ?? 'the supplier'}` : 'Marked as sent (demo: no email leaves the phone)');
       await r.reload();
     } catch (e) { say((e as Error).message); haptic('warning'); } finally { busy = ''; }

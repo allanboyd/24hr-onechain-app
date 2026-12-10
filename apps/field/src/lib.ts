@@ -1,4 +1,5 @@
 // Session + role helpers for the field app (three roles only: driver, loader = "Loading point", receiver).
+import { hasPin } from '@btw/api/rules';
 import { auth, lookup, mode, ref, type Role, type User } from '@btw/api';
 
 export type FieldRole = 'driver' | 'loader' | 'receiver';
@@ -41,12 +42,13 @@ export const cpCode = (id?: string) => cpName(id).split(/[\s/(]/)[0].toUpperCase
 export const cases = (n: number) => `${new Intl.NumberFormat('en-US').format(n)} cases`;
 
 /** Where the truck is: the newest of its last GPS ping and its last check-in at a checkpoint. */
-export function legPosition(leg: import('@btw/api').Leg): { lat: number; lng: number } {
+export function legPosition(leg: import('@btw/api').Leg): { lat: number; lng: number } | null {
   let i = -1, t = 0;
   leg.passes.forEach((p, k) => { const at = Date.parse(p.departedAt ?? p.arrivedAt ?? ''); if (p.arrivedAt && at >= t) { i = k; t = at; } });
   if (leg.lastPing && (i < 0 || Date.parse(leg.lastPing.at) > t)) return { lat: leg.lastPing.lat, lng: leg.lastPing.lng };
-  const c = lookup.checkpoint(leg.passes[Math.max(0, i)].checkpointId)!;
-  return { lat: c.lat, lng: c.lng };
+  // V3-51: the last place with a pin at or before it (a checkpoint without one is left off maps)
+  const c = leg.passes.slice(0, Math.max(0, i) + 1).reverse().map((p) => lookup.checkpoint(p.checkpointId)).find(hasPin);
+  return c ? { lat: c.lat, lng: c.lng } : null;
 }
 /** "35 min", "5 h", "2 d" */
 export const since = (hours: number) => (hours < 1 ? `${Math.max(1, Math.round(hours * 60))} min` : hours >= 48 ? `${Math.round(hours / 24)} d` : `${Math.round(hours)} h`);

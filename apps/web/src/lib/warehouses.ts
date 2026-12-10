@@ -4,9 +4,9 @@ import { lookup, masterdata, ref, type ID, type Warehouse } from '@btw/api';
 
 export interface WarehouseInput {
   name: string; country: string; town: string; receivingCompanyId: ID;
-  lat: number; lng: number; radiusM: number; active: boolean;
+  /** V3-51: optional pin (null = none) */ lat: number | null; lng: number | null; radiusM: number; active: boolean;
 }
-export type WarehouseRow = Warehouse & { lat?: number; lng?: number; radiusM?: number; active?: boolean };
+export type WarehouseRow = Warehouse & { lat?: number | null; lng?: number | null; radiusM?: number; active?: boolean };
 
 type Api = {
   addWarehouse?: (w: WarehouseInput) => Promise<unknown>;

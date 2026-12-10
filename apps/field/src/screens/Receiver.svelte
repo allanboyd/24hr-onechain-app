@@ -7,6 +7,7 @@
   import { outbox, type OutboxState } from '@btw/api/outbox';
   import { Badge, fmtDateTime, hoursLabel, say } from '@btw/ui';
   import { cases, cpShort, legPosition, warehouseLabel } from '../lib';
+  import { hasPin } from '@btw/api/rules';
   import { haptic } from '../native';
   import MapView, { type MapPoint, type MapTruck } from '../components/MapView.svelte';
   import Sheet from '../components/Sheet.svelte';
@@ -76,8 +77,9 @@
   // Trucks waiting to be loaded here (send-on legs, Asie's re-exports) stay reachable while an arrival waits to be signed.
   const toLoadMore = $derived(toSend.filter((i) => i !== job?.item));
   const myCps = $derived(user.warehouseIds.map((w) => lookup.warehouse(w)?.checkpointId).filter(Boolean) as string[]);
-  const points = $derived<MapPoint[]>(myCps.map((id) => { const c = lookup.checkpoint(id)!; return { id, lat: c.lat, lng: c.lng, label: cpShort(id), state: 'place' as const }; }));
-  const trucks = $derived<MapTruck[]>(incoming.map((v) => ({ id: v.leg.id, ...legPosition(v.leg), label: v.truck?.reg ?? '', late: v.eta.state === 'Late' })));
+  // V3-51: places without a pin are left off the map
+  const points = $derived<MapPoint[]>(myCps.flatMap((id) => { const c = lookup.checkpoint(id); return hasPin(c) ? [{ id, lat: c.lat, lng: c.lng, label: cpShort(id), state: 'place' as const }] : []; }));
+  const trucks = $derived<MapTruck[]>(incoming.flatMap((v) => { const p = legPosition(v.leg); return p ? [{ id: v.leg.id, ...p, label: v.truck?.reg ?? '', late: v.eta.state === 'Late' }] : []; }));
   const isFinal = (i: Item) => lookup.warehouse(i.shipment.warehouseId)?.checkpointId === i.leg.toId;
   const total = (l: Leg) => l.lines.reduce((a, x) => a + x.loadedQty, 0);
 

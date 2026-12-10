@@ -4,6 +4,7 @@
   // Picking a truck (here or on its card) flies the map to it and draws its route: the part done solid, the rest dashed.
   // Leaflet loads lazily (not in any entry chunk).
   import { lookup, ref, type Shipment } from '@btw/api';
+  import { hasPin } from '@btw/api/rules';
   import { onDestroy } from 'svelte';
   import { activeLeg, view } from './legs';
   // padRight: room the page keeps over the map on the right (the journey panel), so a picked route is framed beside it
@@ -24,7 +25,8 @@
     const leg = activeLeg(sh);
     if (leg.lastPing) return [leg.lastPing.lat, leg.lastPing.lng];
     const i = Math.max(0, leg.passes.reduce((a, p, k) => (p.arrivedAt ? k : a), -1));
-    const cp = lookup.checkpoint(leg.passes[i]?.checkpointId ?? leg.fromId);
+    // V3-51: the last pinned place at or before it (a checkpoint without a pin is left off the map)
+    const cp = [...leg.passes.slice(0, i + 1).reverse().map((p) => lookup.checkpoint(p.checkpointId)), lookup.checkpoint(leg.fromId)].find(hasPin);
     return cp ? [cp.lat, cp.lng] : [-1, 33];
   }
 
@@ -32,7 +34,7 @@
     if (!L || !map) return;
     base?.remove(); base = L.layerGroup().addTo(map);
     const col: Record<string, string> = { border: css('--warning-solid'), warehouse: css('--success'), loading: css('--primary'), weighbridge: css('--text-subtle'), town: css('--text-subtle') };
-    for (const cp of r.checkpoints) {
+    for (const cp of r.checkpoints.filter(hasPin)) {
       L.circleMarker([cp.lat, cp.lng], { radius: cp.kind === 'town' || cp.kind === 'weighbridge' ? 3 : 5, color: css('--surface'), weight: 1.5, fillColor: col[cp.kind] ?? col.town, fillOpacity: 0.9 })
         .bindTooltip(`${esc(cp.name)}${cp.kind === 'border' ? ' · border' : ''}`).addTo(base);
     }
@@ -58,7 +60,7 @@
     const sh = active.find((s) => s.id === selected) ?? items.find((s) => s.id === selected);
     if (!sh) return;
     const v = view(sh);
-    const pts = v.stops.map((s) => { const c = lookup.checkpoint(s.id); return c ? ([c.lat, c.lng] as [number, number]) : null; }).filter((x): x is [number, number] => !!x);
+    const pts = v.stops.map((s) => { const c = lookup.checkpoint(s.id); return hasPin(c) ? ([c.lat, c.lng] as [number, number]) : null; }).filter((x): x is [number, number] => !!x);
     const cut = Math.max(0, v.at) + 1;
     const colour = v.late ? css('--danger') : css('--primary');
     if (cut > 1) L.polyline(pts.slice(0, cut), { color: colour, weight: 5, opacity: 0.85 }).addTo(route);
@@ -69,7 +71,7 @@
     if (!L || !map || !selected) return;
     const sh = items.find((s) => s.id === selected); if (!sh) return;
     // frame the whole route and the truck, beside the panel
-    const pts: [number, number][] = [position(sh), ...view(sh).stops.map((s) => { const c = lookup.checkpoint(s.id); return c ? ([c.lat, c.lng] as [number, number]) : null; }).filter((x): x is [number, number] => !!x)];
+    const pts: [number, number][] = [position(sh), ...view(sh).stops.map((s) => { const c = lookup.checkpoint(s.id); return hasPin(c) ? ([c.lat, c.lng] as [number, number]) : null; }).filter((x): x is [number, number] => !!x)];
     map.flyToBounds(L.latLngBounds(pts), { paddingTopLeft: [40, 40], paddingBottomRight: [padRight + 40, 40], maxZoom: 9, duration: 0.8 });
   }
   function fitAll() {

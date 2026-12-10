@@ -3,6 +3,46 @@
 import type { ID } from './types';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// ---- V3-51: several supplier addresses; a PO sent to several of them --------------------------------------------------
+export const MAX_SUPPLIER_EMAILS = 10, MAX_RECIPIENTS = 20;
+export const isEmail = (v: string) => EMAIL_RE.test(v.trim());
+/** "a@x.com; b@y.com, c@z.com" → three addresses (paste into the chips field). */
+export const splitEmails = (v: string) => v.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+/** The supplier's address list from a form or a record: `emails` when sent, else the one `email`. Trimmed, blanks dropped. */
+export function supplierEmails(s: { email?: string; emails?: unknown }): string[] {
+  const list = Array.isArray(s.emails) ? s.emails : txt(s.email) ? [s.email] : [];
+  return list.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
+}
+/** The address list after an edit: `emails` replaces the list; an old client's `email` alone becomes the main address. */
+export function mergeSupplierEmails(cur: { email?: string; emails?: string[] } | null | undefined, input: { email?: string; emails?: unknown }): string[] {
+  if (Array.isArray(input.emails)) return supplierEmails({ emails: input.emails });
+  const now = cur ? supplierEmails(cur) : [];
+  if (typeof input.email !== 'string') return now;
+  const main = input.email.trim();
+  return main ? [main, ...now.slice(1).filter((x) => x.toLowerCase() !== main.toLowerCase())] : now.slice(1);
+}
+/** Problems with a list of addresses: each valid, none twice, at most `max`. */
+export function emailListErrors(list: string[], label = 'Email', max = MAX_SUPPLIER_EMAILS): string[] {
+  const out: string[] = [];
+  const bad = list.filter((x) => !isEmail(x));
+  if (bad.length) out.push(`${label}: ${bad.join(', ')} does not look right`);
+  const seen = new Set<string>(); const twice = list.filter((x) => { const k = x.toLowerCase(); if (seen.has(k)) return true; seen.add(k); return false; });
+  if (twice.length) out.push(`${label}: ${twice.join(', ')} is in the list twice`);
+  if (list.length > max) out.push(`${label}: at most ${max} addresses`);
+  return out;
+}
+/** Who a PO email goes to: at least one address in To; To and CC valid, none twice across both. */
+export function recipientsErrors(to: unknown, cc: unknown = []): string[] {
+  if (!Array.isArray(to) || !Array.isArray(cc) || [...to, ...cc].some((x) => typeof x !== 'string')) return ['Send the recipients as lists of addresses'];
+  const t = to.map((x: string) => x.trim()).filter(Boolean), c = cc.map((x: string) => x.trim()).filter(Boolean);
+  const out: string[] = [];
+  if (!t.length) out.push('Add at least one address to send to');
+  out.push(...emailListErrors(t, 'To', MAX_RECIPIENTS), ...emailListErrors(c, 'CC', MAX_RECIPIENTS));
+  const inTo = new Set(t.map((x) => x.toLowerCase()));
+  const both = c.filter((x) => inTo.has(x.toLowerCase()));
+  if (both.length) out.push(`${both.join(', ')} is in To and CC`);
+  return out;
+}
 /** Room for 2 more companies (5) and 3 more suppliers (7) — roles document §2; limits to confirm. */
 export const MASTER_LIMITS = { entities: 5, suppliers: 7 };
 export const CURRENCIES = ['USD', 'KES', 'UGX', 'TZS', 'RWF'] as const;
@@ -54,9 +94,10 @@ export function validateSupplier(s: Partial<import('./types').SupplierInput>, ot
   else if (others.some((o) => o.id !== id && o.name.trim().toLowerCase() === name.toLowerCase())) out.push(`${name} is already registered`);
   if (!txt(s.city)) out.push('Enter the city of the loading point');
   if (!txt(s.country)) out.push('Enter the country');
-  if (txt(s.email) && !EMAIL_RE.test(txt(s.email))) out.push('Email does not look right');
-  const hasLoc = s.lat !== undefined || s.lng !== undefined;
-  if ((!id || hasLoc) && !(typeof s.lat === 'number' && s.lat >= -90 && s.lat <= 90 && typeof s.lng === 'number' && s.lng >= -180 && s.lng <= 180)) out.push('Set the loading point location (latitude and longitude)');
+  out.push(...emailListErrors(supplierEmails(s), 'Email'));
+  // V3-51: the loading point's pin is optional; both or neither
+  const none = (v: unknown) => v === undefined || v === null;
+  if (!(none(s.lat) && none(s.lng)) && !(typeof s.lat === 'number' && s.lat >= -90 && s.lat <= 90 && typeof s.lng === 'number' && s.lng >= -180 && s.lng <= 180)) out.push('Loading point location: set both latitude and longitude, in range, or leave it empty');
   if (s.active !== undefined && typeof s.active !== 'boolean') out.push('active must be true or false');
   if (!id && others.length >= MASTER_LIMITS.suppliers) out.push(`There is room for ${MASTER_LIMITS.suppliers} suppliers — deactivate or edit one instead`);
   return out;

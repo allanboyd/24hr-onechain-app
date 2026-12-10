@@ -255,7 +255,8 @@ export const pos = {
   confirmSupplier: (id: ID, input: PoConfirmationInput) => mutate(post<PoStepsView>(`/pos/${id}/confirm`, input)),
   allowEarly: (id: ID, reason: string) => mutate(post<PoStepsView>(`/pos/${id}/load-early`, { reason })),
   markSent: (id: ID) => mutate(post<PurchaseOrder>(`/pos/${id}/sent`)),
-  send: (id: ID) => mutate(post<PurchaseOrder>(`/pos/${id}/send`)),
+  /** V3-51: `to` / `cc` lists; none = every address of the supplier */
+  send: (id: ID, input?: { to: string[]; cc?: string[] }) => mutate(post<PurchaseOrder & { sentTo?: string[]; sentCc?: string[] }>(`/pos/${id}/send`, input)),
   /** Server-rendered PO letter (Typst) — any version of the chain by its id. */
   pdf: (id: ID) => call<Blob>('GET', `/pos/${id}/pdf`, undefined, { blob: true }),
   newLine: (supplierId: ID, truckNo: number) => plans.newLine({ supplierId }, truckNo),
@@ -368,6 +369,9 @@ export const masterdata = {
   saveWarehouse: (id: ID | null, input: Partial<WarehouseInput>) => (id ? masterdata.updateWarehouse(id, input) : masterdata.addWarehouse(input as WarehouseInput)),
   addRoute: (input: { name: string; code?: string; distanceKm?: number; stops: RouteStop[] }) => withRef(post<Route>('/masterdata/routes', input)),
   updateRouteStops: (routeId: ID, stops: RouteStop[]) => withRef(call<unknown>('PATCH', `/masterdata/routes/${routeId}`, { stops })),
+  // V3-51: routes and checkpoints, added and edited
+  saveRoute: (id: ID | null, input: Partial<import('./types').RouteInput>) => withRef(id ? call<Route>('PATCH', `/masterdata/routes/${id}`, input) : post<Route>('/masterdata/routes', input)),
+  saveCheckpoint: (id: ID | null, input: Partial<import('./types').CheckpointInput>) => withRef(id ? call<import('./types').Checkpoint>('PATCH', `/masterdata/checkpoints/${id}`, input) : post<import('./types').Checkpoint>('/masterdata/checkpoints', input)),
   addTruck: (input: TruckInput) => withRef(post<Truck>('/masterdata/trucks', input)),
   addDriver: (input: DriverInput & { appLogin?: boolean }) => withRef(post<SavedDriver>('/masterdata/drivers', input)),
   addProvider: (input: Partial<ProviderInput> & { name: string }) => withRef(post<Provider>('/masterdata/providers', input)),

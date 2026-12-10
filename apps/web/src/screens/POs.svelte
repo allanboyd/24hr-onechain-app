@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type SendPoDialogT from '../components/SendPoDialog.svelte';
   import { ask } from '../lib/ask.svelte';
   import { fullAccess } from '@btw/api/rules';
   // docs/09 §4 + docs/17 Phase 1: the Purchase orders work page — opens on the order list with a summary strip (orders by
@@ -86,11 +87,14 @@
   $effect(() => { if (list && takeIntent('create-po')) openForm(); });
   // V3-41: actions on the list (the same rules and calls as the order page)
   let busy = $state(''), err = $state('');
+  // V3-51: pick the addresses (every supplier address, more, CC) in a dialog loaded on first use
+  let SendPo = $state<typeof SendPoDialogT | null>(null), spd = $state<SendPoDialogT>();
   async function send(po: PurchaseOrder) {
-    const sup = lookup.supplier(po.supplierId);
-    if (!(await ask({ title: `${poServer.available ? 'Email' : 'Send'} ${po.ref}`, message: poServer.available ? `It goes to ${sup?.code ?? 'the supplier'}${sup?.email ? ` at ${sup.email}` : ''}.` : `It is marked as sent to ${sup?.code ?? 'the supplier'}.`, ok: poServer.available ? 'Email it' : 'Mark as sent' }))) return;
-    busy = po.id; const e = await attempt(() => poServer.send(po.id)); busy = '';
-    say(e || (poServer.available ? `${po.ref} emailed to ${sup?.email}` : `${po.ref} recorded as sent`)); if (!e) w.retry();
+    busy = po.id;
+    SendPo ??= (await import('../components/SendPoDialog.svelte')).default;
+    await new Promise((res) => setTimeout(res, 0));
+    const sent = await spd!.open(po); busy = '';
+    if (sent) w.retry();
   }
   async function pdf(po: PurchaseOrder) {
     busy = `pdf${po.id}`;
@@ -120,6 +124,7 @@
     { key: 'acts', label: '', sortable: false, csv: false, stickyEnd: true, cell: actsCell, mobile: 'actions', class: 'nowrap' }, // V3-49 (UI-A3)
   ]);
 </script>
+{#if SendPo}<SendPo bind:this={spd} />{/if}
 
 <PageHeader overline="Procurement" title="Purchase orders" description="Orders to the suppliers, from sending to delivery.">
   {#snippet secondary()}<a class="btn btn-secondary" href="#/dashboards/purchasing"><ChartColumn size={16} aria-hidden="true" />See the analysis</a>{/snippet}

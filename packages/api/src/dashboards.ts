@@ -1735,6 +1735,7 @@ export const ADMIN_INACTIVE_DAYS = 30;
 export const ADMIN_KEY_ROLES: Role[] = ['director', 'planner', 'truck_planner', 'loader', 'receiver', 'driver'];
 export interface AdminInput {
   now: number; users: UserAdmin[]; warehouses: Warehouse[]; suppliers: Supplier[]; trucks: Truck[]; drivers: Driver[]; products: Product[]; priceList: PriceListItem[];
+  /** V3-51: places without a pin */ checkpoints?: { name: string; lat: number | null; lng: number | null }[];
 }
 /** One gap: how many of how many, the first names, and the page that fixes it. */
 export interface AdminGap { key: string; label: string; count: number; of: number; names: string[]; href: string }
@@ -1783,6 +1784,8 @@ export function adminToday(x: AdminInput): AdminToday {
     gap('trucks', 'Trucks with no driver', trucks.map((t) => ({ name: t.reg })), trucks.filter((t) => !t.defaultDriverId).map((t) => ({ name: t.reg })), '#/master?tab=trucks'),
     gap('products', 'Products with no price', products.map((p) => ({ name: p.brand })), products.filter((p) => !priced.has(p.id)).map((p) => ({ name: `${p.brand} ${p.pack}`.trim() })), '#/master?tab=products'),
     gap('drivers', 'Drivers without the app', drivers, drivers.filter((d) => !d.hasApp), '#/master?tab=drivers'),
+    // V3-51: no pin = no automatic check-in there (driver check-in, SMS or the office only)
+    ...(x.checkpoints ? [gap('places', 'Places without a location', x.checkpoints, x.checkpoints.filter((c) => typeof c.lat !== 'number' || typeof c.lng !== 'number'), '#/master?tab=checkpoints&loc=none')] : []),
   ];
   const lastSignIn = people.map((u) => u.lastLoginAt).filter((v): v is string => !!v).sort().at(-1) ?? null;
   return {

@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { lookup, ref, type Leg, type Shipment } from '@btw/api';
+  import { hasPin } from '@btw/api/rules';
   import { destinationLabel } from '../../../lib/planning';
 
   const legNow = (sh: Shipment): Leg | undefined => sh.legs.find((l) => l.status !== 'Acknowledged' && l.status !== 'Cancelled') ?? sh.legs.at(-1);
@@ -27,8 +28,8 @@
 
   function position(leg: Leg): [number, number] | null {
     if (leg.lastPing) return [leg.lastPing.lat, leg.lastPing.lng];
-    const hit = [...leg.passes].reverse().find((p) => p.arrivedAt) ?? leg.passes[0];
-    const cp = hit ? lookup.checkpoint(hit.checkpointId) : undefined;
+    // V3-51: the last pinned place passed (a checkpoint without a pin is left off the map)
+    const cp = [...leg.passes].reverse().filter((p) => p.arrivedAt).concat(leg.passes[0] ?? []).map((p) => lookup.checkpoint(p.checkpointId)).find(hasPin);
     return cp ? [cp.lat, cp.lng] : null;
   }
   const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();

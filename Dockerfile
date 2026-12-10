@@ -25,8 +25,11 @@ FROM deps AS build
 COPY . .
 # VITE_DEMO=1 keeps the one-tap demo accounts on the sign-in screens; build with --build-arg VITE_DEMO=0 for production.
 ARG VITE_DEMO=1
+# V3-51: Google Maps browser key for the location picker (restricted by HTTP referrer; it ends up in the page anyway).
+# Empty = the free map and pasted links. Live: VITE_GOOGLE_MAPS_KEY in /opt/btw/.env (see docs/25).
+ARG VITE_GOOGLE_MAPS_KEY=
 RUN pnpm tokens \
- && VITE_API=http VITE_API_URL=/v1 VITE_DEMO=$VITE_DEMO pnpm --filter @btw/web build \
+ && VITE_API=http VITE_API_URL=/v1 VITE_DEMO=$VITE_DEMO VITE_GOOGLE_MAPS_KEY=$VITE_GOOGLE_MAPS_KEY pnpm --filter @btw/web build \
  && VITE_API=http VITE_API_URL=/v1 VITE_DEMO=$VITE_DEMO pnpm --filter @btw/field build
 
 # ---- runtime ----

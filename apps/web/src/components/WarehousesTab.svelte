@@ -7,7 +7,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import { DataTable, type Column } from './page';
   import { listWarehouses, saveWarehouse, serverBacked, warehouseLabel, type WarehouseInput, type WarehouseRow } from '../lib/warehouses';
-  import 'leaflet/dist/leaflet.css';
+  import LocationPicker from './LocationPicker.svelte';
   let { user }: { user: User } = $props();
 
   const r = ref();
@@ -19,7 +19,7 @@
     { key: 'dest', label: 'Destination', sticky: true, mobile: 'title', value: (w) => warehouseLabel(w), cell: destCell },
     { key: 'name', label: 'Warehouse', value: (w) => w.name, hidden: true },
     { key: 'rc', label: 'Received by', value: (w) => companyName(w.receivingCompanyId), filter: 'select' },
-    { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (w) => (w.lat != null ? `${w.lat.toFixed(4)}, ${w.lng?.toFixed(4)}` : '-'), class: 'small', hideBelow: 1000 },
+    { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (w) => (w.lat != null && w.lng != null ? `${w.lat.toFixed(4)}, ${w.lng.toFixed(4)}` : '-'), class: 'small', hideBelow: 1000 },
     { key: 'fence', label: 'Geofence', align: 'right', sortValue: (w) => w.radiusM ?? 0, value: (w) => (w.radiusM ? `${fmtNum(w.radiusM)} m` : '-'), hideBelow: 1000 },
     { key: 'status', label: 'Status', value: (w) => (w.active === false ? 'Inactive' : 'Active'), cell: statusCell, filter: 'select', mobile: 'aside' },
     ...(canEdit ? [{ key: 'edit', label: '', sortable: false, csv: false as const, cell: editCell, mobile: 'actions' as const }] : []),
@@ -28,33 +28,18 @@
   let editing = $state<string | null>(null);
   let form = $state<WarehouseInput>(blank());
   let error = $state('');
-  let mapEl = $state<HTMLDivElement>();
-  let L: typeof import('leaflet') | null = null;
-  let map: import('leaflet').Map | null = null;
-  let pin: import('leaflet').Circle | null = null;
+  let key = $state(0);
 
-  function blank(): WarehouseInput { return { name: '', country: '', town: '', receivingCompanyId: r.receivingCompanies[0]?.id ?? '', lat: -1.95, lng: 30.06, radiusM: 500, active: true }; }
+  function blank(): WarehouseInput { return { name: '', country: '', town: '', receivingCompanyId: r.receivingCompanies[0]?.id ?? '', lat: null, lng: null, radiusM: 500, active: true }; }
   const companyName = (id: string) => r.receivingCompanies.find((c) => c.id === id)?.name ?? '-';
 
-  async function open(w: WarehouseRow | null) {
-    editing = w?.id ?? null; error = '';
-    form = w ? { name: w.name, country: w.country, town: w.town, receivingCompanyId: w.receivingCompanyId, lat: w.lat ?? -1.95, lng: w.lng ?? 30.06, radiusM: w.radiusM ?? 500, active: w.active ?? true } : blank();
+  // V3-51 (LP-1): the shared location picker; the pin is optional
+  function open(w: WarehouseRow | null) {
+    editing = w?.id ?? null; error = ''; key++;
+    form = w ? { name: w.name, country: w.country, town: w.town, receivingCompanyId: w.receivingCompanyId, lat: w.lat ?? null, lng: w.lng ?? null, radiusM: w.radiusM ?? 500, active: w.active ?? true } : blank();
     dialog?.showModal();
-    await new Promise((res) => setTimeout(res, 0));
-    L ??= await import('leaflet');
-    if (!map && mapEl) {
-      map = L.map(mapEl, { zoomControl: true }).setView([form.lat, form.lng], w ? 11 : 5);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 18 }).addTo(map);
-      map.on('click', (e: import('leaflet').LeafletMouseEvent) => { form.lat = +e.latlng.lat.toFixed(5); form.lng = +e.latlng.lng.toFixed(5); drawPin(); });
-    } else map?.setView([form.lat, form.lng], w ? 11 : 5);
-    map?.invalidateSize(); drawPin();
   }
-  function drawPin() {
-    if (!L || !map) return;
-    pin?.remove();
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#FE7514';
-    pin = L.circle([form.lat, form.lng], { radius: form.radiusM, color: accent, weight: 2, fillOpacity: 0.15 }).addTo(map);
-  }
+  function place(p: { name?: string; country?: string }) { if (!form.country.trim() && p.country) form.country = p.country; if (!form.town.trim() && p.name) form.town = p.name; }
   async function save(e: Event) {
     e.preventDefault();
     if (!form.country.trim() || !form.town.trim()) { error = 'Enter the country and the town.'; return; }
@@ -86,13 +71,12 @@
       <label class="field"><span>Town / city</span><input class="input" bind:value={form.town} placeholder="e.g. Bukavu" /></label>
       <label class="field"><span>Warehouse name</span><input class="input" bind:value={form.name} placeholder="e.g. Bukavu main" /></label>
       <label class="field"><span>Received by</span><select class="select" bind:value={form.receivingCompanyId}>{#each r.receivingCompanies as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
-      <label class="field"><span>Geofence radius (m)</span><input class="input num" type="number" min="100" step="50" bind:value={form.radiusM} oninput={drawPin} /></label>
+      <label class="field"><span>Geofence radius (m)</span><input class="input num" type="number" min="100" step="50" bind:value={form.radiusM} /></label>
       <label class="field check"><input type="checkbox" bind:checked={form.active} /><span>Active (offered as a destination)</span></label>
     </div>
     <datalist id="wh-countries">{#each [...new Set(rows.map((w) => w.country).filter(Boolean))] as c}<option value={c}></option>{/each}</datalist>
-    <div class="caption">Click the map to place the warehouse. The circle is the area where trucks check in automatically.</div>
-    <div class="map" bind:this={mapEl}></div>
-    <div class="caption num">Pin: {form.lat.toFixed(5)}, {form.lng.toFixed(5)}</div>
+    <div class="caption">The circle is the area where trucks check in automatically.</div>
+    {#key key}<LocationPicker bind:lat={form.lat} bind:lng={form.lng} radiusM={Number(form.radiusM) || undefined} onplace={place} />{/key}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary">Save warehouse</button></div>
   </form>
@@ -102,6 +86,5 @@
   .head { margin-bottom: var(--space-3); align-items: flex-start; }
   :global(tr.off td) { color: var(--text-subtle); }
   dialog.wide { width: min(720px, calc(100vw - 32px)); }
-  .map { height: 300px; border-radius: var(--radius-md); border: 1px solid var(--border); }
   .check { flex-direction: row; align-items: center; gap: var(--space-2); align-self: end; }
 </style>
