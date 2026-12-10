@@ -52,7 +52,7 @@ export function buildMoneyHistory(d: MoneyTarget, now = Date.now()) {
     const amount = ccy === 'USD' ? Math.round(usd) : Math.round(usd * rate / 100) * 100;
     nx++;
     expenses.push({ id: `wx-${nx}`, warehouseId: wh, receivingCompanyId: seed.warehouses.find((w) => w.id === wh)!.receivingCompanyId, date: ymd(t), category, amount, currency: ccy, fxRate: rate, amountUsd: r2(amount / rate),
-      reference, note, receipt: r() < 0.7 ? { id: `doc-wx-${nx}`, kind: 'receipt', name: `receipt-${category.toLowerCase().replace(/\s+/g, '-')}-${ymd(t)}.jpg` } : null, byUserId: WH[wh].receiver, at: iso(t + 15 * H) });
+      reference, note, receipt: r() < 0.7 ? { id: `doc-wx-${nx}`, kind: 'receipt', name: `receipt-${category.toLowerCase().replace(/\s+/g, '-')}-${ymd(t)}.jpg` } : null, byUserId: WH[wh].receiver, at: iso(Math.min(t + 15 * H, now)) }); // BUG-20: recorded later the same day, never after now
   };
   for (let m = 0; m <= 3; m++) {
     const d0 = new Date(start); const mStart = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + m, 1);

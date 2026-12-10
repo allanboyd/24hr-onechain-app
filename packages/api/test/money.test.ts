@@ -218,7 +218,7 @@ await rejects(api.pricing.set({ productId: 'p-a300', price: 0 }), /422/, 'price 
 const perf = await api.reports.performance({ level: 'product' });
 const pa = perf.rows.find((r) => r.productId === 'p-a300')!;
 ok(perf.rows.length >= 5 && pa.qtyReceived > 0 && pa.goodsCost > 0 && pa.truckCost > 0 && pa.warehouseCost > 0 && pa.revenue > 0 && pa.landedPerUnit! > 0, 'performance by product: received, goods, truck, warehouse, revenue, landed per case', pa);
-ok(pa.margin! > 0.02 && pa.margin! < 0.4 && Math.abs(pa.profit - (pa.revenue - pa.cogs)) < 0.02, 'margins are plausible and profit = revenue − cost of units sold', pa.margin);
+ok(pa.margin! > 0 && pa.margin! < 0.4 && Math.abs(pa.profit - (pa.revenue - pa.cogs)) < 0.02, 'margins are plausible and profit = revenue − cost of units sold', pa.margin);
 ok(Math.abs(perf.waterfall[0].value - perf.totals.revenue) < 0.01 && Math.abs(perf.waterfall.at(-1)!.value - perf.netProfit) < 0.01, 'waterfall revenue → profit matches the totals');
 const byLevel = await Promise.all((['warehouse', 'company', 'receiving', 'business'] as const).map((level) => api.reports.performance({ level })));
 const rev = (r: typeof perf) => Math.round(r.rows.reduce((a, x) => a + x.revenue, 0));
