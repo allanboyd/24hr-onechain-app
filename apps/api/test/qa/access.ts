@@ -25,7 +25,8 @@ export async function accessSuite(env: Env) {
   ok(dm.allowedEntityIds.includes(ent.id), 'directors reach the new company at once (group-wide)', dm.allowedEntityIds);
 
   section('Access · static data: suppliers (room for 7), goods, receiving companies');
-  expectStatus(await req('POST', '/masterdata/suppliers', T.kab, { code: 'QAS', name: 'QA Supplier', city: 'Arusha', country: 'Tanzania' }), 422, 'a new supplier needs its loading-point location');
+  // V3-51 (human, 10 Dec): the location is optional now; half a location (latitude only) is still refused
+  expectStatus(await req('POST', '/masterdata/suppliers', T.kab, { code: 'QAS', name: 'QA Supplier', city: 'Arusha', country: 'Tanzania', lat: -3.37 }), 422, 'a supplier location needs both latitude and longitude');
   r = await req('POST', '/masterdata/suppliers', T.kab, { code: 'QAS', name: 'QA Supplier', city: 'Arusha', country: 'Tanzania', email: 'sales@qas.example', lat: -3.37, lng: 36.68 });
   ok(r.status === 201 && r.body.checkpointId, 'adds a supplier with a loading-point checkpoint', r.body);
   const sup = r.body;

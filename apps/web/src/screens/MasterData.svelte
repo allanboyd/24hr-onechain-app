@@ -17,6 +17,9 @@
   import { can } from '../lib/features';
   import { destinationLabel } from '../lib/planning';
   import { qp } from '../lib/tab';
+  import { hasPin } from '@btw/api/rules';
+  import type RouteDialogT from '../components/routes/RouteDialog.svelte';
+  import type CheckpointDialogT from '../components/routes/CheckpointDialog.svelte';
   import { untrack } from 'svelte';
   import { CATEGORIES, categoryOf, groupProducts, packToConfirm, priceToConfirm, sourceCode, type Category } from '../lib/products';
   let { user }: { params?: any; user: User } = $props();
@@ -80,6 +83,16 @@
   let route = $state(untrack(() => ref().routes[0].id));
   const sel = $derived(r.routes.find((x) => x.id === route)!);
   const canEdit = $derived(can(user, 'master-data.transport'));
+  // V3-51: the route and checkpoint forms load only when first opened (they bring the map)
+  let dialogs = $state<{ RouteDialog: typeof RouteDialogT; CheckpointDialog: typeof CheckpointDialogT } | null>(null);
+  let rd = $state<RouteDialogT>(), cd = $state<CheckpointDialogT>();
+  async function forms() {
+    if (!dialogs) { const [a, b] = await Promise.all([import('../components/routes/RouteDialog.svelte'), import('../components/routes/CheckpointDialog.svelte')]); dialogs = { RouteDialog: a.default, CheckpointDialog: b.default }; }
+    await new Promise((res) => setTimeout(res, 0));
+  }
+  async function editRoute(x: Rt | null) { await forms(); rd?.open(x); }
+  async function editCheckpoint(x: Cp | null) { await forms(); await cd?.open(x); }
+  function routeSaved(x: Rt) { original[x.id] = x.stops.map((st) => ({ ...st })); timings[x.id] = x.stops.map((st) => ({ ...st })); route = x.id; tErr = ''; }
   // FX-19: the type is not a state, so it has no state colour
   const kindName = (k?: string) => (k ? k[0].toUpperCase() + k.slice(1) : '-');
   const importXls = () => say('Excel import with a dry-run validation report comes with the backend');
@@ -111,17 +124,23 @@
     { key: 'stops', label: 'Checkpoints', align: 'right', sortValue: (x) => x.stops.length, value: (x) => String(x.stops.length) },
     { key: 'time', label: 'Planned time', align: 'right', sortValue: (x) => x.stops.at(-1)?.plannedHours ?? 0, value: (x) => fmtH(x.stops.at(-1)?.plannedHours ?? 0) },
   ];
-  const cpCols: Column<Cp>[] = [
+  const cpCols = $derived<Column<Cp>[]>([
     { key: 'name', label: 'Name', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
+    { key: 'code', label: 'SMS code', value: (x) => x.code ?? '-', class: 'mono small', hideBelow: 1100 },
     { key: 'kind', label: 'Type', value: (x) => kindName(x.kind), cell: kindCell, filter: 'select' },
     { key: 'country', label: 'Country', value: (x) => x.country, filter: 'select' },
-    { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (x) => `${x.lat.toFixed(4)}, ${x.lng.toFixed(4)}`, class: 'small', hideBelow: 1000 },
-    { key: 'fence', label: 'Geofence', align: 'right', sortValue: (x) => x.radiusM, value: (x) => `${fmtNum(x.radiusM)} m` },
-  ];
+    // V3-51: a place may have no pin yet (no geofence); filter "No location" to find them
+    { key: 'loc', label: 'Location', value: (x) => (hasPin(x) ? 'Set' : 'No location'), filter: 'select', hidden: true },
+    { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (x) => (hasPin(x) ? `${x.lat.toFixed(4)}, ${x.lng.toFixed(4)}` : '-'), class: 'small', hideBelow: 1000 },
+    { key: 'fence', label: 'Geofence', align: 'right', sortValue: (x) => (hasPin(x) ? x.radiusM : -1), value: (x) => (hasPin(x) ? `${fmtNum(x.radiusM)} m` : '-') },
+    ...(canEdit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: cpActs, mobile: 'actions' as const }] : []),
+  ]);
   // Route timings (plan §9 item 7)
-  const original = Object.fromEntries(untrack(() => ref()).routes.map((x) => [x.id, x.stops.map((st) => ({ ...st }))]));
-  let timings = $state(structuredClone(original));
-  const stops = $derived(timings[route]);
+  const original: Record<string, Rt['stops']> = $state(Object.fromEntries(untrack(() => ref()).routes.map((x) => [x.id, x.stops.map((st) => ({ ...st }))])));
+  let timings = $state(structuredClone($state.snapshot(original)));
+  // V3-51: a route added or edited elsewhere (another tab, the demo) gets its timings here too
+  $effect(() => { for (const x of r.routes) if (!untrack(() => original[x.id]) || JSON.stringify(untrack(() => original[x.id]).map((s) => s.checkpointId)) !== JSON.stringify(x.stops.map((s) => s.checkpointId))) untrack(() => { original[x.id] = x.stops.map((st) => ({ ...st })); timings[x.id] = x.stops.map((st) => ({ ...st })); }); });
+  const stops = $derived(timings[route] ?? sel.stops);
   const changed = $derived(JSON.stringify(timings[route]) !== JSON.stringify(original[route]));
   const totalDwell = $derived(stops.reduce((a, st) => a + (st.plannedDwellHours || 0), 0));
   // V3-43: the route timings on the shared table (plain, in route order; the hours are typed in place)
@@ -153,9 +172,11 @@
 
 <div class="page-head">
   <div><div class="overline crumb">Admin</div><h1>{full ? 'Master data' : 'Transport master data'}</h1>{#if full}<p class="muted small">The companies, goods, suppliers, warehouses, routes and trucks every page uses.</p>{:else}<p class="muted small">Transport providers, trucks, trailers and drivers. Read only for your role (Kabonge and the directors keep them up to date).</p>{/if}</div>
+  {#if canEdit && tab === 'Routes & checkpoints'}<div class="row">{#if rtab === 'routes'}<button class="btn btn-primary" onclick={() => editRoute(null)}><Plus size={16} />New route</button>{:else}<button class="btn btn-primary" onclick={() => editCheckpoint(null)}><Plus size={16} />New checkpoint</button>{/if}</div>{/if}
   {#if staticEdit && (tab === 'Goods' || tab === 'Suppliers' || tab === 'Companies' || tab === 'Received by')}<div class="row"><button class="btn btn-secondary" onclick={importXls}><Upload size={16} />Import from Excel</button><button class="btn btn-primary" onclick={() => sd?.open(tab === 'Goods' ? 'product' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'entity' : 'receiving-company', null)}><Plus size={16} />Add {tab === 'Goods' ? 'goods' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'company' : 'receiving company'}</button></div>{/if}
 </div>
 <StaticDialog bind:this={sd} />
+{#if dialogs}<dialogs.RouteDialog bind:this={rd} onsaved={routeSaved} /><dialogs.CheckpointDialog bind:this={cd} />{/if}
 
 <Tabs label="Master data" tabs={tabs.map((t) => ({ key: t, label: t }))} value={tab} onselect={(k) => (tab = k)} />
 
@@ -189,7 +210,7 @@
       <section class="card flush">
         <header>
           <div><h3>{sel.name}</h3><div class="caption">{sel.code} · {fmtNum(sel.distanceKm)} km · {fmtH(stops.at(-1)!.plannedHours)} in all{borderDwell ? `, ${fmtH(borderDwell)} of it at borders` : ''}</div></div>
-          {#if canEdit}<div class="row"><button class="btn btn-ghost btn-sm" disabled={!changed} onclick={() => { timings[route] = original[route].map((st) => ({ ...st })); tErr = ''; }}>Reset</button><button class="btn btn-primary btn-sm" disabled={!changed || savingT} onclick={saveTimings}>Save timings</button></div>{/if}
+          {#if canEdit}<div class="row"><button class="btn btn-secondary btn-sm" onclick={() => editRoute(sel)}><Pencil size={14} />Edit route</button><button class="btn btn-ghost btn-sm" disabled={!changed} onclick={() => { timings[route] = original[route].map((st) => ({ ...st })); tErr = ''; }}>Reset</button><button class="btn btn-primary btn-sm" disabled={!changed || savingT} onclick={saveTimings}>Save timings</button></div>{/if}
         </header>
         {#if tErr}<p class="terr" role="alert">{tErr}</p>{/if}
         <DataTable plain label="Timings of {sel.name}" noun="checkpoints" rows={stopRows} columns={stopCols} rowKey={(x) => x.st.checkpointId} />
@@ -207,6 +228,7 @@
 {#snippet statusCell(x: { active?: boolean })}{#if x.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
 {#snippet packCell(x: Prod)}{packText(x)}{#if packToConfirm(x) && sizeKnown(x)}<div class="caption tbc">case size to confirm</div>{/if}{/snippet}
 {#snippet priceCell(x: Prod)}{@const pl = priceOf(x.id)}{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{#if priceToConfirm(x)}<div class="caption tbc">to confirm</div>{/if}{:else}-{/if}{/snippet}
+{#snippet cpActs(x: Cp)}<div class="acts">{#if x.kind === 'warehouse'}<span class="caption">In Warehouses</span>{:else}<button class="btn btn-ghost btn-sm" onclick={() => editCheckpoint(x)} aria-label="Edit {x.name}"><Pencil size={14} />Edit</button>{/if}</div>{/snippet}
 {#snippet kindCell(x: Cp)}<Badge tone="neutral">{kindName(x.kind)}</Badge>{/snippet}
 {#snippet goodsActs(p: Prod)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {p.pack}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${p.pack}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet supActs(s: Sup)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('supplier', s)} aria-label="Edit {s.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('supplier', s.id, s.active === false, s.code)}>{s.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={s.id}" aria-label="History of {s.code}"><History size={14} /></a>{/if}</div>{/snippet}
