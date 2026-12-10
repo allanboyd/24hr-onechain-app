@@ -109,6 +109,32 @@ Test a restore once after the first off-server copy: restore into a scratch stac
 - The server now sends security headers (HSTS, CSP, no framing) and caches `/assets/*` for a year. If Caddy also sets these headers, keep one place: remove them from Caddy or from the app (`apps/api/src/common/http-headers.ts`).
 - Sign-in limits use the address Caddy forwards (`X-Forwarded-For`). The app trusts it from loopback and private networks (`TRUST_PROXY`). Check after the update that two wrong sign-ins from your computer do not lock out a colleague.
 
+## Google Maps key (location picker, V3-51)
+
+Checkpoints, suppliers (loading point) and warehouses take their location from one picker. Without a key it uses the free
+map: tap to pin, type the latitude and longitude, or paste a Google Maps link. With a key it adds Google search and a
+draggable pin. The key is a **browser key**: it ends up in the page, so it is protected by its restrictions, not by secrecy.
+It is still never committed.
+
+1. Google Cloud console, the project with billing: enable **Maps JavaScript API** and **Places API (New)**.
+2. Credentials, Create credentials, API key. Restrictions: Application = Websites, referrers `https://app.btwglobal.org/*`
+   and, for local work, `http://localhost:5173/*`. API restrictions: the two APIs above only.
+3. Live: add one line to the server's `.env`, then build again (the key is read at build time):
+   ```bash
+   ssh btwGlobal 'cd /opt/btw && sed -i "/^VITE_GOOGLE_MAPS_KEY=/d" .env && echo "VITE_GOOGLE_MAPS_KEY=<the key>" >> .env'
+   pnpm live update --rebuild
+   ```
+   `pnpm live update` passes it to `docker build` as a build argument (`tools/live/remote/deploy.sh`). `--rebuild` is needed
+   when the code has not changed since the last build. To turn it off, delete the line and run the same update.
+4. Local: put `VITE_GOOGLE_MAPS_KEY=<the key>` in `apps/web/.env.local` (git-ignored, see `apps/web/.env.example`) and restart
+   the web app. Docker on this machine: `VITE_GOOGLE_MAPS_KEY=<the key> docker compose up -d --build`.
+5. Check: Master data, Routes & checkpoints, New checkpoint, Add the location: a search box shows above the map. A wrong
+   key or referrer shows "Google Maps refused the key for this address. Using the free map."
+
+The page Content-Security-Policy (`apps/api/src/common/http-headers.ts`) allows Google's Maps origins (`*.googleapis.com`,
+`*.gstatic.com`, `*.google.com`, `*.ggpht.com`, `*.googleusercontent.com`, Google fonts). It does not allow `unsafe-eval`. If
+the browser console shows a CSP error for `eval` once the key is set, that one word is the change to make there.
+
 ## Tests
 `node --test tools/live/test/*.test.mjs` runs the tool against a fake server in a temporary folder (real git and bash; fake ssh, docker and curl).
 

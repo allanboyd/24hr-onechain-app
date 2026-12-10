@@ -106,4 +106,10 @@ ok(nw.checkpointId && !R.hasPin(api.lookup.checkpoint(nw.checkpointId)), 'PIN-1 
     ok(out.sentAt && out.sentTo?.length === 2 && out.sentCc?.[0] === 'daniel@btw.example', 'EM-1 demo: sent to two and a copy, recorded');
   } }
 
+{ const { adminToday } = await import('../src/dashboards');
+  const b = api.ref();
+  const a = adminToday({ now: Date.now(), users: [], warehouses: b.warehouses, suppliers: b.suppliers, trucks: b.trucks, drivers: b.drivers, products: b.products, priceList: b.priceList, checkpoints: b.checkpoints });
+  const g = a.master.find((x) => x.key === 'places');
+  ok(g && g.count === b.checkpoints.filter((c) => !R.hasPin(c)).length && g.count > 0 && g.href.includes('loc=none'), 'PIN-1 admin Home: places without a location, linked to the filter', g); }
+
 console.log(failed ? `${failed} failed` : 'v3-51 ok'); process.exit(failed ? 1 : 0);

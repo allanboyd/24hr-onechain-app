@@ -34,7 +34,7 @@
   const staticEdit = $derived(can(user, 'master-data.static'));
   const full = $derived(staticEdit || can(user, 'master-data.transport'));
   const tabs = $derived(full ? [...ALL_TABS] : ALL_TABS.filter((t) => TRANSPORT.includes(t)));
-  const linked = ({ providers: 'Providers & trucks', trucks: 'Providers & trucks', drivers: 'Drivers', goods: 'Goods', products: 'Goods', suppliers: 'Suppliers', companies: 'Companies' } as Record<string, Tab>)[qp('tab')];
+  const linked = ({ providers: 'Providers & trucks', trucks: 'Providers & trucks', drivers: 'Drivers', goods: 'Goods', products: 'Goods', suppliers: 'Suppliers', companies: 'Companies', routes: 'Routes & checkpoints', checkpoints: 'Routes & checkpoints' } as Record<string, Tab>)[qp('tab')];
   let tab = $state<Tab>(untrack(() => linked ?? (can(user, 'master-data.static') || can(user, 'master-data.transport') ? 'Companies' : 'Providers & trucks')));
   let sd = $state<StaticDialog>();
   const audit = $derived(can(user, 'audit'));
@@ -97,7 +97,7 @@
   const kindName = (k?: string) => (k ? k[0].toUpperCase() + k.slice(1) : '-');
   const importXls = () => say('Excel import with a dry-run validation report comes with the backend');
   type Prod = (typeof r.products)[number];
-  let gq = $state(''), gf = $state({}), cq = $state(''), cf = $state({}), oq = $state(''), of = $state({});
+  let gq = $state(''), gf = $state({}), cq = $state(''), cf = $state<Record<string, string[]>>(untrack((): Record<string, string[]> => (qp('loc') === 'none' ? { loc: ['No location'] } : {}))), oq = $state(''), of = $state({});
   const packText = (x: Prod) => (packToConfirm(x) ? (sizeKnown(x) ? x.pack.replace(/\s*—.*$/, '') : 'To confirm') : x.pack);
   const goodsCols = $derived<Column<Prod>[]>([
     { key: 'brand', label: 'Brand', sticky: true, mobile: 'title', value: (x) => x.brand, class: 'strong' },
@@ -115,7 +115,7 @@
   const priceOf = (id: string) => r.priceList.find((x) => x.productId === id);
 
   type Rt = (typeof r.routes)[number]; type Cp = (typeof r.checkpoints)[number];
-  let rtab = $state<'routes' | 'checkpoints'>('routes');
+  let rtab = $state<'routes' | 'checkpoints'>(untrack(() => (qp('tab') === 'checkpoints' ? 'checkpoints' : 'routes')));
   const routeCols: Column<Rt>[] = [
     { key: 'name', label: 'Route', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
     { key: 'code', label: 'Code', value: (x) => x.code, class: 'mono small' },

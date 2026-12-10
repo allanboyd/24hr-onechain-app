@@ -72,6 +72,9 @@ main() {
     BUILD_DIR=$(mktemp -d "$STATE/build.XXXXXX") || stop 'cannot make a build folder'
     git archive "$TARGET" | tar -x -C "$BUILD_DIR" || stop 'cannot unpack the code'
     local -a args=(); local a; for a in "${BUILD_ARGS[@]}"; do args+=(--build-arg "$a"); done
+    # V3-51: the Google Maps browser key stays on the server (.env), never in the repository or the live tool settings
+    local gmk; gmk=$(grep -E '^VITE_GOOGLE_MAPS_KEY=' .env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d "\"' \r")
+    if [ -n "$gmk" ]; then args+=(--build-arg "VITE_GOOGLE_MAPS_KEY=$gmk"); fi
     quiet docker build --label "btw.commit=$TARGET" "${args[@]}" -t "$tag" "$BUILD_DIR" || { tail -n 25 "$RUNLOG"; stop 'the build failed'; }
     rm -rf "$BUILD_DIR"; BUILD_DIR=''
   fi

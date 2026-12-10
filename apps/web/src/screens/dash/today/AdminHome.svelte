@@ -54,7 +54,7 @@
   }, () => JSON.stringify(filter));
 
   const now = Date.now();
-  const a = $derived.by(() => { const b = ref(); return adminToday({ now, users: people, warehouses: b.warehouses, suppliers: b.suppliers, trucks: b.trucks, drivers: b.drivers, products: b.products, priceList: b.priceList }); });
+  const a = $derived.by(() => { const b = ref(); return adminToday({ now, users: people, warehouses: b.warehouses, suppliers: b.suppliers, trucks: b.trucks, drivers: b.drivers, products: b.products, priceList: b.priceList, checkpoints: b.checkpoints }); });
   const al = $derived(((res['alerts']?.data as { items?: DashAlert[] } | undefined)?.items) ?? []);
   const high = $derived(al.filter((x) => x.severity === 'critical' || x.severity === 'high'));
   const highNoOwner = $derived(high.filter((x) => !x.owner));
