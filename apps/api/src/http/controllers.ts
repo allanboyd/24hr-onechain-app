@@ -178,7 +178,10 @@ export class RefController {
   @Patch('masterdata/drivers/:id') editDriver(@Me() p: Principal, @Param('id') id: string, @Body() b: Partial<DriverInput> & { appLogin?: boolean }) { return this.platform.saveDriver(p, id, b ?? {}); }
   @Post('masterdata/providers') addProvider(@Me() p: Principal, @Body() b: Partial<ProviderInput>) { return this.platform.saveProvider(p, null, { kind: (b as { regular?: boolean })?.regular === false ? 'market' : 'company', ...(b ?? {}) }); }
   @Patch('masterdata/providers/:id') editProvider(@Me() p: Principal, @Param('id') id: string, @Body() b: Partial<ProviderInput>) { return this.platform.saveProvider(p, id, b ?? {}); }
-  @Post('masterdata/routes') addRoute(@Me() p: Principal, @Body() b: Parameters<PlatformService['addRoute']>[1]) { return this.platform.addRoute(p, b); }
+  @Post('masterdata/routes') addRoute(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveRoute(p, null, b); }
+  // V3-51: checkpoints (warehouse checkpoints stay with the warehouse form)
+  @Post('masterdata/checkpoints') addCheckpoint(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveCheckpoint(p, null, b); }
+  @Patch('masterdata/checkpoints/:id') editCheckpoint(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveCheckpoint(p, id, b); }
   @Post('masterdata/warehouses') addWarehouse(@Me() p: Principal, @Body() b: WarehouseInput) { return this.platform.saveWarehouse(p, null, b); }
   @Patch('masterdata/warehouses/:id') editWarehouse(@Me() p: Principal, @Param('id') id: string, @Body() b: Partial<WarehouseInput>) { return this.platform.saveWarehouse(p, id, b as WarehouseInput); }
   // Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — Kabonge and the directors
@@ -192,7 +195,7 @@ export class RefController {
   @Patch('masterdata/receiving-companies/:id') editRc(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveReceivingCompany(p, id, b); }
   /** docs/12 A-07: the audit log — ?userId&feature&from&to&q&page&pageSize (directors). */
   @Get('audit') audit(@Me() p: Principal, @Query() q: Record<string, unknown>) { return this.platform.audit(p, q ?? {}); }
-  @Patch('masterdata/routes/:id') route(@Me() p: Principal, @Param('id') id: string, @Body() b: { stops: RouteStop[] }) { return this.platform.updateRouteStops(p, id, b?.stops ?? []); }
+  @Patch('masterdata/routes/:id') route(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveRoute(p, id, b); }
 }
 
 @Controller('users')

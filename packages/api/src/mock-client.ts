@@ -1057,6 +1057,9 @@ export const masterdata = {
   async saveWarehouse(id: ID | null, input: Partial<WarehouseInput>): Promise<Warehouse> { return (await admin()).saveWarehouse(adminCtx(), id, input); },
   async addRoute(input: { name: string; code?: string; distanceKm?: number; stops: RouteStop[] }) { return (await admin()).addRoute(adminCtx(), input); },
   async updateRouteStops(routeId: ID, stops: RouteStop[]) { return (await admin()).updateRouteStops(adminCtx(), routeId, stops); },
+  // V3-51: routes and checkpoints, added and edited
+  async saveRoute(id: ID | null, input: Partial<import('./types').RouteInput>) { return (await admin()).saveRoute(adminCtx(), id, input); },
+  async saveCheckpoint(id: ID | null, input: Partial<import('./types').CheckpointInput>) { return (await admin()).saveCheckpoint(adminCtx(), id, input); },
   // ---- Transport onboarding (docs/10): providers, trucks, drivers — truck planners, fleet, planners, directors, admins ----
   async addTruck(input: TruckInput) { return masterdata.saveTruck(null, input); },
   async addDriver(input: DriverInput & { appLogin?: boolean }) { return masterdata.saveDriver(null, input); },
@@ -1182,8 +1185,8 @@ export const tracking = Object.assign(tracking0, {
       if (['Planned', 'Loaded'].includes(leg.status) || !ACTIVE(leg)) continue;
       const i = leg.passes.reduce((a, x, k) => (x.arrivedAt ? k : a), -1);
       const here = i >= 0 && !leg.passes[i].departedAt && i < leg.passes.length - 1 ? lookup.checkpoint(leg.passes[i].checkpointId)! : null;
-      if (here && distM(here, it) > here.radiusM * 1.5) { m.recordPass(leg.id, here.id, 'departed', 'geofence', at); events.push({ legId: leg.id, checkpointId: here.id, kind: 'departed' }); }
-      const next = leg.passes.slice(i + 1, i + 4).map((x) => lookup.checkpoint(x.checkpointId)!).find((c) => distM(c, it) <= c.radiusM);
+      if (R.hasPin(here) && distM(here, it) > here.radiusM * 1.5) { m.recordPass(leg.id, here.id, 'departed', 'geofence', at); events.push({ legId: leg.id, checkpointId: here.id, kind: 'departed' }); }
+      const next = leg.passes.slice(i + 1, i + 4).map((x) => lookup.checkpoint(x.checkpointId)!).find((c) => R.hasPin(c) && distM(c, it) <= c.radiusM);
       if (next) { m.recordPass(leg.id, next.id, 'arrived', 'geofence', at); events.push({ legId: leg.id, checkpointId: next.id, kind: 'arrived' }); }
     }
     return commit({ accepted: items.length, events });

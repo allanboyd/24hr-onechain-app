@@ -50,7 +50,7 @@
     const t = q.trim().toLowerCase(); const leg = currentLeg(s);
     return s.ref.toLowerCase().includes(t) || truckReg(leg).toLowerCase().includes(t) || cpShort(leg.toId).toLowerCase().includes(t);
   }));
-  const pins = $derived(list.filter((s) => FILTERS.road(s)).map((s) => { const leg = currentLeg(s); const p = legPosition(leg); return { id: s.id, lat: p.lat, lng: p.lng, label: truckReg(leg) || s.ref, late: s.status === 'Delayed' }; }));
+  const pins = $derived(list.filter((s) => FILTERS.road(s)).map((s) => { const leg = currentLeg(s); const p = legPosition(leg); return p ? [{ id: s.id, lat: p.lat, lng: p.lng, label: truckReg(leg) || s.ref, late: s.status === 'Delayed' }] : []; }).flat());
   let MapView = $state<any>(null);
   $effect(() => { if (mapView && !MapView) import('../../components/MapView.svelte').then((m) => (MapView = m.default)); });
 </script>

@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import { and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { db, schema as t } from '../db/client';
 import { randomInt } from 'node:crypto';
-import type { AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
+import type { CheckpointInput, LegStatus, RouteInput, AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
+import { CHECKPOINT_RADIUS, hasPin, routeBusyText, routeStopsChanged, suggestRouteCode, trucksOnRoute, uniqueCheckpointCodes, validateCheckpoint } from '@btw/api/rules';
 import { fullAccess, profileError, canEditTransport, checkpointCodes, countryCode, hasFeature, normPhone as toE164, normReg, TRUCK_CASES, validateDriver, validateProvider, validateRoute, validateTruck, validateWarehouse, truckOverride, truckOverrideError } from '@btw/api/rules';
 import { entityExtras, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
 import { auditNote } from '../common/audit-context';
@@ -25,6 +26,8 @@ const conflictOr422 = (errs: string[]) => fail(errs.join('; '), errs.some((e) =>
 
 /** Trimmed string or '' for any other input type. */
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+/** V3-51: the PostGIS point of a pin, or null for a place without one. */
+const geogOf = (lat: number | null | undefined, lng: number | null | undefined) => (typeof lat === 'number' && typeof lng === 'number' ? sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography` as unknown as string : null);
 
 @Injectable()
 export class PlatformService {
@@ -171,17 +174,67 @@ export class PlatformService {
   }
 
   // ---- Master data writes (MD-*) ------------------------------------------------------------
-  async updateRouteStops(p: Principal, routeId: string, stops: RouteStop[]) {
-    if (!canEditTransport(p.roles)) forbidden('Only Kabonge (static data) and the directors change routes');
-    const [r] = await db.select().from(t.routes).where(eq(t.routes.id, routeId));
-    if (!r) return notFound('Route');
-    if (stops.length !== r.stops.length || stops.some((s, i) => s.checkpointId !== r.stops[i].checkpointId)) fail('Only timings can change here; the checkpoint order is fixed');
-    if (stops.some((s, i) => s.plannedHours < 0 || s.plannedDwellHours < 0 || (i > 0 && s.plannedHours < stops[i - 1].plannedHours + stops[i - 1].plannedDwellHours))) fail('Planned hours must increase along the route (including dwell)');
-    await db.update(t.routes).set({ stops }).where(eq(t.routes.id, routeId));
-    this.ref.invalidate();
-    return { ...r, stops };
+  /** PATCH /masterdata/routes/:id. Timings, name, code and distance any time; V3-51: the checkpoints (add, remove,
+   *  reorder) only while no truck is on the route. */
+  async updateRouteStops(p: Principal, routeId: string, stops: RouteStop[]) { return this.saveRoute(p, routeId, { stops }); }
+  /** V3-51: add (id null) or edit a route. Same rules as the demo (rules.validateRoute). */
+  async saveRoute(p: Principal, id: string | null, body: unknown) {
+    if (!canEditTransport(p.roles)) forbidden(id ? 'Only Kabonge (static data) and the directors change routes' : 'Only Kabonge (static data) and the directors add routes');
+    const input = this.input<Partial<RouteInput>>(body);
+    const { bundle } = await this.ref.get();
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:routes'}))`);
+      const all = await tx.select().from(t.routes);
+      const cur = id ? all.find((x) => x.id === id) ?? notFound('Route') : null;
+      const stopsIn = input.stops !== undefined ? (Array.isArray(input.stops) ? input.stops.map((s) => ({ checkpointId: s?.checkpointId, plannedHours: Number(s?.plannedHours), plannedDwellHours: Number(s?.plannedDwellHours) || 0 })) : null) : cur!.stops;
+      if (!stopsIn) fail('stops must be a list', 400, 'bad-request');
+      const v = { name: input.name ?? cur?.name, code: input.code ?? cur?.code, distanceKm: input.distanceKm ?? cur?.distanceKm, stops: stopsIn! };
+      const errs = validateRoute(v, bundle.checkpoints.map((c) => c.id), all, id);
+      if (errs.length) conflictOr422(errs);
+      if (cur && routeStopsChanged(cur.stops, v.stops)) {
+        const legs = await tx.select({ routeId: t.legs.routeId, truckId: t.legs.truckId, status: t.legs.status }).from(t.legs).where(eq(t.legs.routeId, cur.id));
+        const n = trucksOnRoute(legs as { routeId: string; truckId: string; status: LegStatus }[], cur.id);
+        if (n) fail(routeBusyText(n), 409, 'route-in-use');
+      }
+      const cp = (cid: string) => bundle.checkpoints.find((c) => c.id === cid);
+      const row = { id: cur?.id ?? uid('r'), name: text(v.name), code: text(v.code).toUpperCase() || suggestRouteCode(cp(v.stops[0].checkpointId), cp(v.stops.at(-1)!.checkpointId)), distanceKm: v.distanceKm ?? 0, stops: v.stops };
+      if (!cur && all.some((x) => x.code.toUpperCase() === row.code)) row.code = `${row.code}-${all.length + 1}`.slice(0, 12);
+      if (cur) await tx.update(t.routes).set(row).where(eq(t.routes.id, cur.id)); else await tx.insert(t.routes).values(row);
+      const keys = cur ? Object.keys(input).filter((k) => ['name', 'code', 'distanceKm', 'stops'].includes(k)) : ['name', 'code', 'distanceKm', 'stops'];
+      const what = cur ? (routeStopsChanged(cur.stops, row.stops) ? 'checkpoints changed' : keys.includes('stops') && keys.length === 1 ? 'timings changed' : 'edited') : 'added';
+      auditNote({ recordType: 'route', recordId: row.id, summary: `Route ${row.name}: ${what}`, before: pick(cur, keys), after: pick(row, keys) });
+      this.ref.invalidate();
+      return row;
+    });
   }
-  /** Doc 08 §3: add or edit a warehouse (admin, director). The geofence is its warehouse checkpoint (used by routes and GPS). */
+  /** V3-51: add (id null) or edit a checkpoint: name, type, country, optional pin and geofence radius. Warehouse
+   *  checkpoints stay with the warehouse form. SMS codes are made from the name and kept unique. */
+  async saveCheckpoint(p: Principal, id: string | null, body: unknown) {
+    if (!canEditTransport(p.roles)) forbidden('Only Kabonge (static data) and the directors add or change checkpoints');
+    const input = this.input<Partial<CheckpointInput>>(body);
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:checkpoints'}))`);
+      const all = await tx.select({ id: t.checkpoints.id, name: t.checkpoints.name, kind: t.checkpoints.kind, country: t.checkpoints.country, lat: t.checkpoints.lat, lng: t.checkpoints.lng, radiusM: t.checkpoints.radiusM, code: t.checkpoints.code, aliases: t.checkpoints.aliases }).from(t.checkpoints);
+      const cur = id ? all.find((x) => x.id === id) ?? notFound('Checkpoint') : null;
+      if (cur?.kind === 'warehouse') fail('This is a warehouse. Change it in Master data, Warehouses', 422, 'rule');
+      const v = { name: cur?.name, kind: cur?.kind, country: cur?.country, lat: cur?.lat, lng: cur?.lng, radiusM: cur?.radiusM ?? CHECKPOINT_RADIUS.default, ...input };
+      const errs = validateCheckpoint(v, all, id);
+      if (errs.length) conflictOr422(errs);
+      const name = text(v.name), kind = v.kind as CheckpointInput['kind'], lat = v.lat ?? null, lng = v.lng ?? null;
+      const renamed = !cur || cur.name !== name || cur.kind !== kind;
+      const codes = renamed ? uniqueCheckpointCodes(name, kind, all.filter((x) => x.id !== id).flatMap((x) => [x.code, ...(x.aliases ?? [])])) : null;
+      const r = { id: cur?.id ?? uid('cp'), name, kind, country: countryCode(text(v.country)), lat, lng, radiusM: v.radiusM!, code: codes ? codes[0] : cur!.code, aliases: codes ?? cur!.aliases, geog: geogOf(lat, lng) };
+      if (cur) await tx.update(t.checkpoints).set(r).where(eq(t.checkpoints.id, cur.id)); else await tx.insert(t.checkpoints).values(r);
+      const { geog: _g, ...out } = r;
+      const keys = cur ? Object.keys(input) : ['name', 'kind', 'country', 'lat', 'lng', 'radiusM', 'code'];
+      auditNote({ recordType: 'checkpoint', recordId: r.id, summary: `Checkpoint ${name} (${out.code}): ${cur ? 'edited' : 'added'}${hasPin(out) ? '' : ', no location yet'}`, before: pick(cur, keys), after: pick(out, keys) });
+      return out;
+    });
+    this.ref.invalidate();
+    return row;
+  }
+  /** Doc 08 §3: add or edit a warehouse (admin, director). The geofence is its warehouse checkpoint (used by routes and GPS).
+   *  V3-51: the pin is optional (no pin = no geofence until one is added). */
   async saveWarehouse(p: Principal, id: string | null, input: WarehouseInput) {
     if (!has(p, 'admin', 'director')) forbidden('Only an admin or director manages warehouses');
     const { bundle } = await this.ref.get();
@@ -191,15 +244,17 @@ export class PlatformService {
     const errs = validateWarehouse(merged, bundle.receivingCompanies.map((r) => r.id));
     if (errs.length) fail(errs.join('; '));
     const w = { name: text(merged.name), country: text(merged.country), town: text(merged.town), receivingCompanyId: merged.receivingCompanyId!, active: merged.active ?? (cur as { active?: boolean } | null)?.active ?? true };
-    const point = { lat: merged.lat!, lng: merged.lng!, radiusM: merged.radiusM ?? 500 };
-    const geog = sql`ST_SetSRID(ST_MakePoint(${point.lng}, ${point.lat}), 4326)::geography` as unknown as string;
+    const point = { lat: merged.lat ?? null, lng: merged.lng ?? null, radiusM: merged.radiusM ?? 500 };
+    const geog = geogOf(point.lat, point.lng);
     const row = await db.transaction(async (tx) => {
       if (cur) {
         await tx.update(t.checkpoints).set({ name: w.name, country: countryCode(w.country), ...point, geog }).where(eq(t.checkpoints.id, cur.checkpointId));
         await tx.update(t.warehouses).set(w).where(eq(t.warehouses.id, cur.id));
         return { ...cur, ...w };
       }
-      const codes = checkpointCodes(`${w.name} ${w.town}`, 'warehouse');
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:checkpoints'}))`);
+      const taken = (await tx.select({ code: t.checkpoints.code, aliases: t.checkpoints.aliases }).from(t.checkpoints)).flatMap((x) => [x.code, ...x.aliases]);
+      const codes = uniqueCheckpointCodes(`${w.name} ${w.town}`, 'warehouse', taken);
       const cpId = uid('cp-wh');
       await tx.insert(t.checkpoints).values({ id: cpId, name: w.name, kind: 'warehouse', country: countryCode(w.country), ...point, code: codes[0], aliases: codes, geog });
       const nw = { id: uid('w'), checkpointId: cpId, ...w };
@@ -210,16 +265,7 @@ export class PlatformService {
     return row;
   }
   /** Doc 08 §3: a new route (pick checkpoints in order), e.g. one that ends at a new warehouse. */
-  async addRoute(p: Principal, input: { name: string; code?: string; distanceKm?: number; stops: RouteStop[] }) {
-    if (!canEditTransport(p.roles)) forbidden('Only Kabonge (static data) and the directors add routes');
-    const { bundle } = await this.ref.get();
-    const errs = validateRoute(input ?? {}, bundle.checkpoints.map((c) => c.id));
-    if (errs.length) fail(errs.join('; '));
-    const stops = input.stops.map((s) => ({ checkpointId: s.checkpointId, plannedHours: s.plannedHours, plannedDwellHours: s.plannedDwellHours }));
-    const short = (cpId: string) => (bundle.checkpoints.find((c) => c.id === cpId)?.code ?? 'X').slice(0, 3);
-    const row = { id: uid('r'), code: text(input.code) || `${short(stops[0].checkpointId)}-${short(stops.at(-1)!.checkpointId)}`, name: text(input.name), distanceKm: Number.isInteger(input.distanceKm) && input.distanceKm! > 0 ? input.distanceKm! : 0, stops };
-    await db.insert(t.routes).values(row); this.ref.invalidate(); return row;
-  }
+  async addRoute(p: Principal, input: unknown) { return this.saveRoute(p, null, input); }
   // ---- Transport onboarding (docs/10): providers, trucks, drivers ----------------------------------------
   private assertTransport(p: Principal) { if (!canEditTransport(p.roles)) forbidden('Only Kabonge (static data) and the directors manage transport providers, trucks and drivers'); }
   /** Add (id null) or edit a provider: company / sacco / individual / market, contact, regular, notes; `active: false` deactivates. */
@@ -333,12 +379,17 @@ export class PlatformService {
     const sid = cur?.id ?? (all.some((x) => x.id === `s-${code.toLowerCase()}`) ? uid('s') : `s-${code.toLowerCase()}`);
     const row = await db.transaction(async (tx) => {
       let checkpointId = cur?.checkpointId ?? '';
-      if (typeof v.lat === 'number' && typeof v.lng === 'number') {
-        const geog = sql`ST_SetSRID(ST_MakePoint(${v.lng}, ${v.lat}), 4326)::geography` as unknown as string;
-        const name = `${code} ${text(v.city)} (loading)`; const codes = checkpointCodes(name, 'loading');
-        const [cp] = checkpointId ? await tx.select({ id: t.checkpoints.id }).from(t.checkpoints).where(eq(t.checkpoints.id, checkpointId)) : [];
-        if (cp) await tx.update(t.checkpoints).set({ name, country: countryCode(text(v.country)), lat: v.lat, lng: v.lng, geog }).where(eq(t.checkpoints.id, cp.id));
-        else { checkpointId = uid('cp'); await tx.insert(t.checkpoints).values({ id: checkpointId, name, kind: 'loading', country: countryCode(text(v.country)), lat: v.lat, lng: v.lng, radiusM: 400, code: codes[0], aliases: codes, geog }); }
+      // V3-51: every supplier has its loading-point checkpoint (routes start there); the pin is optional
+      const pinSent = 'lat' in input || 'lng' in input;
+      const name = `${code} ${text(v.city)} (loading)`;
+      const [cp] = checkpointId ? await tx.select({ id: t.checkpoints.id }).from(t.checkpoints).where(eq(t.checkpoints.id, checkpointId)) : [];
+      const pin = { lat: v.lat ?? null, lng: v.lng ?? null };
+      if (cp) await tx.update(t.checkpoints).set({ name, country: countryCode(text(v.country)), ...(pinSent ? { ...pin, geog: geogOf(pin.lat, pin.lng) } : {}) }).where(eq(t.checkpoints.id, cp.id));
+      else {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:checkpoints'}))`);
+        const taken = (await tx.select({ code: t.checkpoints.code, aliases: t.checkpoints.aliases }).from(t.checkpoints)).flatMap((x) => [x.code, ...x.aliases]);
+        const codes = uniqueCheckpointCodes(name, 'loading', taken);
+        checkpointId = uid('cp'); await tx.insert(t.checkpoints).values({ id: checkpointId, name, kind: 'loading', country: countryCode(text(v.country)), ...pin, radiusM: 400, code: codes[0], aliases: codes, geog: geogOf(pin.lat, pin.lng) });
       }
       const r = { code, name: text(v.name), city: text(v.city), country: text(v.country), email: text(v.email), checkpointId, active: v.active !== false };
       if (cur) await tx.update(t.suppliers).set(r).where(eq(t.suppliers.id, cur.id)); else await tx.insert(t.suppliers).values({ id: sid, ...r });

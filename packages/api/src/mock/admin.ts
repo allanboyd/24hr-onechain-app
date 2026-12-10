@@ -47,11 +47,14 @@ export async function saveSupplier(c: Ctx, id: ID | null, input: Partial<Supplie
     const errs = SD.validateSupplier(v, seed.suppliers, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
     const code = v.code!.trim().toUpperCase();
     let checkpointId = cur?.checkpointId ?? '';
-    if (v.lat !== undefined && v.lng !== undefined) {
-      const cp = seed.checkpoints.find((c) => c.id === checkpointId);
-      const ncp: Checkpoint = { ...(cp ?? { id: `cp-${code.toLowerCase()}`, kind: 'loading' as const, radiusM: 400 }), name: `${code} ${v.city!.trim()} (loading)`, country: R.countryCode(v.country!), lat: v.lat, lng: v.lng };
-      checkpointId = ncp.id; m.db.checkpointEdits = upsert(m.db.checkpointEdits, ncp);
-    }
+    // V3-51: every supplier has its loading-point checkpoint (routes start there); the pin is optional
+    const cp = seed.checkpoints.find((c) => c.id === checkpointId);
+    const pinSent = 'lat' in input || 'lng' in input;
+    const pin = pinSent || !cp ? { lat: v.lat ?? null, lng: v.lng ?? null } : { lat: cp.lat, lng: cp.lng };
+    const newId = seed.checkpoints.some((c) => c.id === `cp-${code.toLowerCase()}`) ? m.uid('cp') : `cp-${code.toLowerCase()}`;
+    const lpName = `${code} ${v.city!.trim()} (loading)`;
+    const ncp: Checkpoint = { ...(cp ?? { id: newId, kind: 'loading' as const, radiusM: 400, ...(() => { const k = R.uniqueCheckpointCodes(lpName, 'loading', takenCodes()); return { code: k[0], aliases: k }; })() }), name: lpName, country: R.countryCode(v.country!), ...pin };
+    checkpointId = ncp.id; m.db.checkpointEdits = upsert(m.db.checkpointEdits, ncp);
     const x: Supplier = { id: cur?.id ?? `s-${code.toLowerCase()}`, code, name: v.name!.trim(), city: v.city!.trim(), country: v.country!.trim(), checkpointId, email: (v.email ?? '').trim(), active: v.active !== false };
     m.db.supplierEdits = upsert(m.db.supplierEdits, x); m.applyMasterEdits();
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/suppliers${cur ? `/${x.id}` : ''}`, { recordType: 'supplier', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
@@ -180,8 +183,8 @@ export async function saveWarehouse(c: Ctx, id: ID | null, input: Partial<Wareho
     const errs = R.validateWarehouse(v, seed.receivingCompanies.map((r) => r.id));
     if (errs.length) throw Object.assign(new Error(errs.join('; ')), { status: 422 });
     const name = v.name!.trim(), country = v.country!.trim(), town = v.town!.trim();
-    const codes = R.checkpointCodes(`${name} ${town}`, 'warehouse');
-    const ncp: Checkpoint = { ...(cp ?? { id: m.uid('cp-wh'), kind: 'warehouse' as const, code: codes[0], aliases: codes }), name, country: R.countryCode(country), lat: v.lat!, lng: v.lng!, radiusM: v.radiusM ?? 500 };
+    const codes = cp ? [] : R.uniqueCheckpointCodes(`${name} ${town}`, 'warehouse', takenCodes());
+    const ncp: Checkpoint = { ...(cp ?? { id: m.uid('cp-wh'), kind: 'warehouse' as const, code: codes[0], aliases: codes }), name, country: R.countryCode(country), lat: v.lat ?? null, lng: v.lng ?? null, radiusM: v.radiusM ?? 500 }; // V3-51: pin optional
     const nw: Warehouse = { ...(cur ?? { id: m.uid('w'), checkpointId: ncp.id }), name, country, town, receivingCompanyId: v.receivingCompanyId!, active: v.active !== false };
     const up = <T extends { id: ID }>(list: T[] | undefined, x: T) => [...(list ?? []).filter((y) => y.id !== x.id), x];
     m.db.warehouseEdits = up(m.db.warehouseEdits, nw); m.db.checkpointEdits = up(m.db.checkpointEdits, ncp);
@@ -189,19 +192,50 @@ export async function saveWarehouse(c: Ctx, id: ID | null, input: Partial<Wareho
     c.log(id ? 'PATCH' : 'POST', `/masterdata/warehouses${id ? `/${id}` : ''}`, { recordType: 'warehouse', recordId: nw.id, summary: nw.name, before: cur ? { ...cur } : null, after: nw });
     return c.commit(nw);
 }
-/** Doc 08 §3: a new route (checkpoints in order), e.g. ending at a new warehouse. */
-export async function addRoute(c: Ctx, input: { name: string; code?: string; distanceKm?: number; stops: RouteStop[] }) {
-    c.ensure(); canTransport(c);
-    const errs = R.validateRoute(input, seed.checkpoints.map((c) => c.id));
-    if (errs.length) throw Object.assign(new Error(errs.join('; ')), { status: 422 });
-    const short = (id: ID) => (seed.checkpoints.find((c) => c.id === id)?.code ?? R.checkpointCodes(seed.checkpoints.find((c) => c.id === id)?.name ?? 'X', 'town')[0]).slice(0, 3);
-    const r = { id: m.uid('r'), code: input.code?.trim() || `${short(input.stops[0].checkpointId)}-${short(input.stops.at(-1)!.checkpointId)}`, name: input.name.trim(), distanceKm: input.distanceKm ?? 0, stops: input.stops };
-    m.db.routes.push(r); c.log('POST', '/masterdata/routes', { recordType: 'route', recordId: r.id, summary: r.name, after: r }); return c.commit(r);
+/** V3-51: codes in use (seed checkpoints carry none: derived from the name as the demo shows them). */
+const takenCodes = (except: ID | null = null) => seed.checkpoints.filter((x) => x.id !== except).flatMap((x) => (x.code ? [x.code, ...(x.aliases ?? [])] : R.checkpointCodes(x.name, x.kind)));
+/** Doc 08 §3 + V3-51: add (id null) or edit a route; the checkpoints change only while no truck is on it. */
+export async function saveRoute(c: Ctx, id: ID | null, input: Partial<import('../types').RouteInput>) {
+    c.ensure();
+    if (!c.current || !R.canEditTransport(c.current.roles)) throw c.httpErr(id ? 'Only Kabonge (static data) and the directors change routes' : 'Only Kabonge (static data) and the directors add routes', 403);
+    const cur = id ? m.db.routes.find((x) => x.id === id) : null;
+    if (id && !cur) throw c.httpErr('Route not found', 404);
+    const stops = input.stops !== undefined ? input.stops.map((s) => ({ checkpointId: s.checkpointId, plannedHours: Number(s.plannedHours), plannedDwellHours: Number(s.plannedDwellHours) || 0 })) : cur!.stops;
+    const v = { name: input.name ?? cur?.name, code: input.code ?? cur?.code, distanceKm: input.distanceKm ?? cur?.distanceKm, stops };
+    const errs = R.validateRoute(v, seed.checkpoints.map((x) => x.id), m.db.routes, id);
+    if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
+    if (cur && R.routeStopsChanged(cur.stops, stops)) {
+      const n = R.trucksOnRoute(m.db.shipments.flatMap((sh) => sh.legs), cur.id);
+      if (n) throw c.httpErr(R.routeBusyText(n), 409);
+    }
+    const cp = (x: ID) => { const k = seed.checkpoints.find((y) => y.id === x); return k && { name: k.name, code: k.code ?? R.checkpointCodes(k.name, k.kind)[0] }; };
+    const r = { id: cur?.id ?? m.uid('r'), name: v.name!.trim(), code: (v.code ?? '').trim().toUpperCase() || R.suggestRouteCode(cp(stops[0].checkpointId), cp(stops.at(-1)!.checkpointId)), distanceKm: v.distanceKm ?? 0, stops };
+    if (!cur && m.db.routes.some((x) => x.code.toUpperCase() === r.code)) r.code = `${r.code}-${m.db.routes.length + 1}`.slice(0, 12);
+    const keys = cur ? Object.keys(input).filter((k) => ['name', 'code', 'distanceKm', 'stops'].includes(k)) : ['name', 'code', 'distanceKm', 'stops'];
+    const what = cur ? (R.routeStopsChanged(cur.stops, stops) ? 'checkpoints changed' : keys.length === 1 && keys[0] === 'stops' ? 'timings changed' : 'edited') : 'added';
+    c.log(cur ? 'PATCH' : 'POST', `/masterdata/routes${cur ? `/${cur.id}` : ''}`, { recordType: 'route', recordId: r.id, summary: `Route ${r.name}: ${what}`, before: cur ? pick(cur, keys) : null, after: pick(r, keys) });
+    if (cur) Object.assign(cur, r); else m.db.routes.push(r);
+    return c.commit(cur ?? r);
 }
-export async function updateRouteStops(c: Ctx, routeId: ID, stops: RouteStop[]) {
-    c.ensure(); canTransport(c); const r = m.db.routes.find((x) => x.id === routeId)!;
-    if (stops.some((s, i) => i > 0 && s.plannedHours < stops[i - 1].plannedHours + stops[i - 1].plannedDwellHours)) throw new Error('Planned hours must increase along the route (including dwell)');
-    r.stops = stops; return c.commit(r);
+export const addRoute = (c: Ctx, input: Partial<import('../types').RouteInput>) => saveRoute(c, null, input);
+export const updateRouteStops = (c: Ctx, routeId: ID, stops: RouteStop[]) => saveRoute(c, routeId, { stops });
+/** V3-51: add (id null) or edit a checkpoint; warehouse checkpoints stay with the warehouse form. */
+export async function saveCheckpoint(c: Ctx, id: ID | null, input: Partial<import('../types').CheckpointInput>): Promise<Checkpoint> {
+    c.ensure();
+    if (!c.current || !R.canEditTransport(c.current.roles)) throw c.httpErr('Only Kabonge (static data) and the directors add or change checkpoints', 403);
+    const cur = id ? seed.checkpoints.find((x) => x.id === id) : null;
+    if (id && !cur) throw c.httpErr('Checkpoint not found', 404);
+    if (cur?.kind === 'warehouse') throw c.httpErr('This is a warehouse. Change it in Master data, Warehouses', 422);
+    const v = { name: cur?.name, kind: cur?.kind, country: cur?.country, lat: cur?.lat, lng: cur?.lng, radiusM: cur?.radiusM ?? R.CHECKPOINT_RADIUS.default, ...input };
+    const errs = R.validateCheckpoint(v, seed.checkpoints, id);
+    if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
+    const name = v.name!.trim(), kind = v.kind as Checkpoint['kind'];
+    const codes = !cur || cur.name !== name || cur.kind !== kind ? R.uniqueCheckpointCodes(name, kind, takenCodes(id)) : (cur.code ? [cur.code, ...(cur.aliases ?? []).filter((a) => a !== cur.code)] : R.checkpointCodes(name, kind));
+    const x: Checkpoint = { id: cur?.id ?? m.uid('cp'), name, kind, country: R.countryCode(v.country!), lat: v.lat ?? null, lng: v.lng ?? null, radiusM: v.radiusM!, code: codes[0], aliases: codes };
+    const keys = cur ? Object.keys(input) : ['name', 'kind', 'country', 'lat', 'lng', 'radiusM', 'code'];
+    c.log(cur ? 'PATCH' : 'POST', `/masterdata/checkpoints${cur ? `/${x.id}` : ''}`, { recordType: 'checkpoint', recordId: x.id, summary: `Checkpoint ${name} (${x.code}): ${cur ? 'edited' : 'added'}${R.hasPin(x) ? '' : ', no location yet'}`, before: cur ? pick(cur, keys) : null, after: pick(x, keys) });
+    m.db.checkpointEdits = upsert(m.db.checkpointEdits, x); m.applyMasterEdits();
+    return c.commit(x);
 }
 export async function saveProvider(c: Ctx, id: ID | null, input: Partial<ProviderInput>): Promise<Provider> {
     c.ensure(); canTransport(c);

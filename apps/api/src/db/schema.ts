@@ -83,9 +83,10 @@ export const drivers = pgTable('drivers', { id: text('id').primaryKey(), name: t
 
 export const checkpoints = pgTable('checkpoints', {
   id: text('id').primaryKey(), name: text('name').notNull(), kind: text('kind').notNull(), country: text('country').notNull(),
-  lat: doublePrecision('lat').notNull(), lng: doublePrecision('lng').notNull(), radiusM: integer('radius_m').notNull(),
+  // V3-51: a checkpoint may have no pin yet (no geofence; marked by check-in, SMS or the office)
+  lat: doublePrecision('lat'), lng: doublePrecision('lng'), radiusM: integer('radius_m').notNull(),
   code: text('code').notNull(), aliases: text('aliases').array().notNull().default(sql`'{}'`),
-  geog: geography('geog').notNull(),
+  geog: geography('geog'),
 }, (t) => [index('checkpoints_geog_idx').using('gist', t.geog)]);
 export const routes = pgTable('routes', { id: text('id').primaryKey(), code: text('code').notNull(), name: text('name').notNull(), distanceKm: integer('distance_km').notNull(), stops: jsonb('stops').$type<RouteStop[]>().notNull() });
 

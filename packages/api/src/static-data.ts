@@ -55,8 +55,9 @@ export function validateSupplier(s: Partial<import('./types').SupplierInput>, ot
   if (!txt(s.city)) out.push('Enter the city of the loading point');
   if (!txt(s.country)) out.push('Enter the country');
   if (txt(s.email) && !EMAIL_RE.test(txt(s.email))) out.push('Email does not look right');
-  const hasLoc = s.lat !== undefined || s.lng !== undefined;
-  if ((!id || hasLoc) && !(typeof s.lat === 'number' && s.lat >= -90 && s.lat <= 90 && typeof s.lng === 'number' && s.lng >= -180 && s.lng <= 180)) out.push('Set the loading point location (latitude and longitude)');
+  // V3-51: the loading point's pin is optional; both or neither
+  const none = (v: unknown) => v === undefined || v === null;
+  if (!(none(s.lat) && none(s.lng)) && !(typeof s.lat === 'number' && s.lat >= -90 && s.lat <= 90 && typeof s.lng === 'number' && s.lng >= -180 && s.lng <= 180)) out.push('Loading point location: set both latitude and longitude, in range, or leave it empty');
   if (s.active !== undefined && typeof s.active !== 'boolean') out.push('active must be true or false');
   if (!id && others.length >= MASTER_LIMITS.suppliers) out.push(`There is room for ${MASTER_LIMITS.suppliers} suppliers — deactivate or edit one instead`);
   return out;
