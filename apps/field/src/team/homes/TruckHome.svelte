@@ -23,7 +23,7 @@
 </script>
 
 {#if loadsHere(user)}
-  <a class="load t-press" href="#/load"><span class="ic"><PackagePlus size={26} /></span><span class="t-main"><strong>{loadLabel(user)}</strong><span>Record a loading: quantities and documents, no prices</span></span><ChevronRight size={22} /></a>
+  <a class="load t-press" href="#/load"><span class="ic"><PackagePlus size={26} /></span><span class="t-main"><strong>{loadLabel(user)}</strong></span><ChevronRight size={22} /></a>
 {/if}
 
 <section aria-labelledby="fl-h">
@@ -39,8 +39,6 @@
 
 {#if canTransport(user)}
   <section class="t-card make">
-    <strong>Onboarding a transporter, sacco or truck?</strong>
-    <span class="t-meta">Provider, truck and driver forms work best on a computer.</span>
     <WebButton path="/master?tab=providers" label="Add provider or truck" />
   </section>
 {/if}
@@ -52,7 +50,6 @@
   .load .ic { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: rgb(255 255 255 / .18); flex: none; }
   .load .t-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .load strong { font: 800 18px var(--ff-display); }
-  .load span span { font-size: 14px; opacity: .9; }
   .make { display: flex; flex-direction: column; gap: 6px; }
   .make :global(.btn) { margin-top: 6px; }
 </style>

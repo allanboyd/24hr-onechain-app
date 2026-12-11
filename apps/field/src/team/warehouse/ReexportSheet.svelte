@@ -62,7 +62,6 @@
 
 <Sheet modal title={mode === 'new' ? 'New goods transfer' : mode === 'load' ? `Load ${order?.ref}` : 'Goods transfers'} onclose={mode === 'list' ? onclose : () => (mode = 'list')}>
   {#if mode === 'list'}
-    <p class="subline">From your warehouse to any other. No prices: the truck follow-up officer records the transport price.</p>
     <button class="btn btn-accent btn-lg btn-block" onclick={() => { mode = 'new'; pick = stock[0] ?? null; qty = 0; note = ''; error = ''; }} disabled={!stock.length}>New goods transfer</button>
     {#if !orders}<div class="skeleton" style="height:100px"></div>{/if}
     <ul class="list">

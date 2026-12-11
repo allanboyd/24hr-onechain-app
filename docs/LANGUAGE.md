@@ -43,6 +43,8 @@ The screen shows what the person needs to act. It does not explain the page, the
   "Supplier", "Goods", "Case".
 
 ## 4. Checking
-- `pnpm check:text` fails on: em dashes, spec codes, doc references, `description=` on `PageHeader`, and
-  "(unassigned)" in labels.
+- `pnpm check:text` (`scripts/check-ui-text.mjs`) fails on: em dashes, spec codes, `§`, `docs/` references,
+  a `description` on `PageHeader` (`description=` or `{description}`), and "(unassigned)". It checks text that
+  can reach the screen in the web app, the phone app and the API messages; comments, styles, tests and imports
+  are skipped. Each finding prints `file:line [rule] text`.
 - A new screen is reviewed against section 1 before it is merged.

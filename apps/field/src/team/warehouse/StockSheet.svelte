@@ -47,8 +47,7 @@
       <div class="seg" role="radiogroup" aria-label="Warehouse">{#each user.warehouseIds as w (w)}<button type="button" class="sel-ticked" class:on={wh === w} role="radio" aria-checked={wh === w} onclick={() => (wh = w)}>{lookup.warehouse(w)?.town ?? w}</button>{/each}</div>
     {/if}
     <input class="input" type="search" bind:value={q} placeholder="Find a brand" aria-label="Find a brand" />
-    <p class="caption">Cases held now. Tap a product to count it or record damage, goods moved out or found.</p>
-    {#if rows && rows.some((r) => lv(r).low)}{@const n = rows.filter((r) => lv(r).low).length}<p class="lowsum" role="status">{n} {n === 1 ? 'product is' : 'products are'} low: under 14 days of sales left. Tell the planner.</p>{/if}
+    {#if rows && rows.some((r) => lv(r).low)}{@const n = rows.filter((r) => lv(r).low).length}<p class="lowsum" role="status">{n} {n === 1 ? 'product is' : 'products are'} low: under 14 days of sales left</p>{/if}
     {#if !rows}<div class="skeleton" style="height:120px"></div>{/if}
     <ul class="list">
       {#each shown as r (`${r.entityId}|${r.productId}`)}

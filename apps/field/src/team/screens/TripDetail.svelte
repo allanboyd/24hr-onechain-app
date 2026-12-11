@@ -79,12 +79,11 @@
     </div>
     <Meter value={t.paid} max={t.transport} label="Paid of transport" />
     {#if t.agreedRecorded === false}
-      <p class="t-hint nr">Agreed transport price not recorded yet. The loader records no price.</p>
+      <p class="t-hint nr">Agreed transport price not recorded yet</p>
       {#if mayAgree && !readOnly}<button class="btn btn-accent btn-lg rec" onclick={() => { apAmount = 0; apCur = 'USD'; error = ''; agreeing = true; }}>Record agreed price</button>{/if}
     {/if}
-    {#if !mayPay}<p class="t-hint">The directors record and approve transport payments.</p>
-    {:else if !readOnly}<button class="btn btn-primary btn-lg rec" onclick={openPay}><Plus size={18} />Record payment</button>
-    {:else}<p class="t-hint">Group view is read-only. Switch to the trip's company to record a payment.</p>{/if}
+    {#if mayPay && !readOnly}<button class="btn btn-primary btn-lg rec" onclick={openPay}><Plus size={18} />Record payment</button>
+    {:else if mayPay}<p class="t-hint">Switch to the trip's company to record a payment.</p>{/if}
   </section>
 
   <h3 class="t-title">Payments</h3>
@@ -114,7 +113,7 @@
 
 {#if agreeing && t}
   <Sheet modal title="Agreed transport price" onclose={() => (agreeing = false)}>
-    <p class="t-hint">{t.shipment.ref} · agreed with the transporter after loading. It becomes the trip's transport cost.</p>
+    <p class="t-hint">{t.shipment.ref}</p>
     <label class="field"><span>Currency</span><select class="select" bind:value={apCur}>{#each ['USD', 'KES', 'UGX', 'TZS', 'RWF'] as c}<option>{c}</option>{/each}</select></label>
     <label class="field"><span>Agreed price</span><input class="input" type="number" inputmode="decimal" min="0" step="0.01" bind:value={apAmount} /></label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}

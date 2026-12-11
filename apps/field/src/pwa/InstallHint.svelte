@@ -24,11 +24,9 @@
   <img src="./icons/icon-192.png" alt="" width="48" height="48" />
   <div class="grow">
     <strong>Put this app on your home screen</strong>
-    {#if prompt}
-      <p>Opens full screen like an app, works with a weak signal.</p>
-    {:else if ios}
+    {#if !prompt && ios}
       <p>Tap <Share size={16} aria-label="Share" /> <b>Share</b>, then <SquarePlus size={16} aria-hidden="true" /> <b>Add to Home Screen</b>.</p>
-    {:else}
+    {:else if !prompt}
       <p>Open your browser menu <b>⋮</b> and choose <b>Install app</b> or <b>Add to Home screen</b>.</p>
     {/if}
     {#if prompt}<button class="btn btn-accent install" onclick={install}><Download size={18} />Install</button>{/if}
