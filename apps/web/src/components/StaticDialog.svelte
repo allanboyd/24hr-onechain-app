@@ -17,7 +17,13 @@
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import LocationPicker from './LocationPicker.svelte';
   import EmailChips from './EmailChips.svelte';
+  // V3-52 (MD-4 MD-5): goods have a size with its unit; the package label is built from the case, not typed
+  import SizeInput from './SizeInput.svelte';
+  import { defaultSizeUnit, packLabel } from '@btw/api/rules';
+  import type { SizeUnit } from '@btw/api';
+  const CATEGORY_NAMES: Record<string, string> = { spirits: 'Spirits', beer: 'Beer', wine: 'Wine', rtd: 'RTD & other' };
   let openCount = $state(0);
+  let sizeUnit = $state<SizeUnit>('ml'); // goods: the unit the size is shown and typed in
 
   let dlg = $state<HTMLDialogElement>();
   let kind = $state<StaticKind>('entity');
@@ -40,7 +46,7 @@
     if (kind === 'entity') return { code: f.code, name: f.name, shortName: f.shortName, poPrefix: f.poPrefix || undefined, email: f.email, tagline: f.tagline, reportingCurrency: f.reportingCurrency as Entity['reportingCurrency'], address: lines(f.address), phones: lines(f.phones), active: f.active,
       logo: f.logo || null, website: f.website, footerLine: f.footerLine, kraPin: f.kraPin, registrationNo: f.registrationNo, registeredOffice: f.registeredOffice, colors: { primary: f.primary, accent: f.accent } };
     if (kind === 'supplier') return { code: f.code, name: f.name, city: f.city, country: f.country, emails: f.emails, lat: f.lat, lng: f.lng, active: f.active };
-    if (kind === 'product') return { sku: f.sku, brand: f.brand, pack: f.pack, unitsPerCase: num(f.unitsPerCase), sizeMl: num(f.sizeMl), supplierId: f.supplierId, category: f.category || null, ...(num(f.price) !== undefined ? { price: num(f.price) } : {}), active: f.active };
+    if (kind === 'product') return { sku: f.sku, brand: f.brand, unitsPerCase: num(f.unitsPerCase), sizeMl: num(f.sizeMl), sizeUnit, supplierId: f.supplierId, category: f.category || null, ...(num(f.price) !== undefined ? { price: num(f.price) } : {}), active: f.active };
     return { name: f.name, countries: lines(f.countries), active: f.active };
   }
   const errors = $derived.by(() => {
@@ -62,6 +68,7 @@
     else if (rec && k === 'product') { const p = rec as Product; f = { ...base, sku: p.sku, brand: p.brand, pack: p.pack, unitsPerCase: p.unitsPerCase, sizeMl: p.sizeMl, supplierId: p.supplierId, category: p.category ?? '', price: r.priceList.find((x) => x.productId === p.id)?.price ?? '', active: p.active !== false }; }
     else if (rec) { const c = rec as ReceivingCompany; f = { ...base, name: c.name, countries: c.countries.join(', '), active: c.active !== false }; }
     else f = base;
+    sizeUnit = rec && k === 'product' ? ((rec as Product).sizeUnit ?? defaultSizeUnit((rec as Product).sizeMl)) : 'ml';
     dlg?.showModal();
   }
   const known = (x?: string | null) => (x && !/confirm/i.test(x) ? x : '');
@@ -123,10 +130,10 @@
         <label class="field"><span>SKU</span><input class="input mono" bind:value={f.sku} placeholder="KBL-132" /></label>
         <label class="field"><span>Supplier</span><select class="select" bind:value={f.supplierId}>{#each supplierChoices(f.supplierId) as s (s.id)}<option value={s.id}>{supplierName(s.id)}</option>{/each}</select></label>
         <label class="field"><span>Brand</span><input class="input" bind:value={f.brand} /></label>
-        <label class="field"><span>Pack</span><input class="input" bind:value={f.pack} placeholder="24 x 330 ml cans" /></label>
-        <label class="field"><span>Units per case</span><input class="input num" type="number" min="1" bind:value={f.unitsPerCase} /></label>
-        <label class="field"><span>Size (ml)</span><input class="input num" type="number" min="1" bind:value={f.sizeMl} /></label>
-        <label class="field"><span>Category</span><select class="select" bind:value={f.category}><option value="">-</option>{#each PRODUCT_CATEGORIES as c}<option>{c}</option>{/each}</select></label>
+        <SizeInput bind:ml={f.sizeMl} bind:unit={sizeUnit} label="Size" />
+        <label class="field"><span>Units per case</span><input class="input num" type="number" min="1" step="1" bind:value={f.unitsPerCase} /></label>
+        <div class="field"><span>Package</span><output class="input pack" aria-live="polite">{f.unitsPerCase !== '' && f.sizeMl !== '' && f.unitsPerCase !== null && f.sizeMl !== null ? packLabel(Number(f.unitsPerCase), Number(f.sizeMl), sizeUnit) : '-'}</output></div>
+        <label class="field"><span>Category</span><select class="select" bind:value={f.category}><option value="">-</option>{#each PRODUCT_CATEGORIES as c}<option value={c}>{CATEGORY_NAMES[c] ?? c}</option>{/each}</select></label>
         <label class="field"><span>Purchase price per case (USD, optional)</span><input class="input num" type="number" min="0" step="0.01" bind:value={f.price} /></label>
       {:else}
         <label class="field full"><span>Name</span><input class="input" bind:value={f.name} placeholder="Asie" /></label>
@@ -151,4 +158,5 @@
   .check { display: flex; align-items: center; gap: 6px; }
   .errs { margin: 0; padding-left: 18px; color: var(--danger); font-size: 14px; }
   .end { justify-content: flex-end; }
+  .pack { display: flex; align-items: center; background: var(--surface-sunken); color: var(--text); }
 </style>
