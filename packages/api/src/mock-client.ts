@@ -572,10 +572,15 @@ export const supplierMoney = {
     if (input.kind !== 'advance' || amt > 0) out.push({ ...base, id: m.uid('se'), kind: input.kind, amount: amt, amountUsd: usd(amt) });
     if (input.kind === 'advance' && use > 0) out.push({ ...base, id: m.uid('se'), kind: 'use', amount: use, amountUsd: usd(use), linkedId: out[0]?.id, document: null });
     if (out.length === 2) out[0].linkedId = out[1].id;
+    // V3-60: a pro-forma already paid in full records its payment at once
+    const paidNow = input.kind === 'proforma' && input.paidInFull === true && amt > 0;
+    const payStatus = money.approvalOn ? 'Pending approval' as const : 'Recorded' as const;
+    if (paidNow) out.push({ ...base, id: m.uid('se'), kind: 'advance', amount: amt, amountUsd: usd(amt), status: payStatus });
     (m.db.supplierEntries ??= []).push(...out);
     const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Advance payment';
-    const total = out.reduce((a, e) => a + e.amount, 0);
+    const total = out.filter((e) => e.kind === input.kind || e.kind === 'use').reduce((a, e) => a + e.amount, 0);
     log('POST', `/pos/${po.id}/supplier-money`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from money the supplier holds)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: out });
+    if (paidNow) m.notify(payStatus === 'Pending approval' ? 'Advance payment to approve' : 'Advance payment recorded', `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${amt.toLocaleString('en-US')} by ${current!.name}`, `#/pos/${po.id}`, ['director'], po.entityId);
     if (input.kind !== 'proforma') m.notify(status === 'Pending approval' ? `${what} to approve` : `${what} recorded`, `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${total.toLocaleString('en-US')} by ${current!.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from money the supplier holds)` : ''}`, `#/pos/${po.id}`, ['director'], po.entityId);
     return commit(out);
   },

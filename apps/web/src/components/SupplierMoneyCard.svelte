@@ -36,11 +36,12 @@
   type Kind = SupplierEntryInput['kind'];
   let kind = $state<Kind>('proforma');
   let form = $state({ amount: 0, useHeld: 0, date: '', reference: '', note: '' });
+  let paidInFull = $state(false); // V3-60: pro-forma already paid: record the payment with it
   let doc = $state<{ id: string; name: string; url: string } | null>(null);
   let error = $state(''), busy = $state(false);
   const today = () => new Date().toISOString().slice(0, 10);
   function open(k: Kind) {
-    kind = k; error = ''; doc = null;
+    kind = k; error = ''; doc = null; paidInFull = false;
     // V3-23: what the supplier already holds is offered first (held money is kept in USD)
     const open = m?.po.open ?? 0, use = k === 'advance' && m?.currency === 'USD' ? Math.max(0, Math.min(m.held.available, open)) : 0;
     form = { amount: k === 'advance' ? Math.round((open - use) * 100) / 100 : 0, useHeld: use, date: today(), reference: '', note: '' };
@@ -54,9 +55,9 @@
     e.preventDefault(); error = ''; busy = true;
     try {
       await supplierMoney.record(poId, { kind, amount: Number(form.amount) || 0, useHeld: kind === 'advance' ? Number(form.useHeld) || 0 : undefined, date: form.date || undefined,
-        reference: form.reference, note: form.note, documentFileId: doc?.id ?? null, documentName: doc?.name ?? null, documentUrl: doc?.url ?? null });
+        reference: form.reference, note: form.note, ...(kind === 'proforma' && paidInFull ? { paidInFull: true } : {}), documentFileId: doc?.id ?? null, documentName: doc?.name ?? null, documentUrl: doc?.url ?? null });
       dialog?.close();
-      say(kind === 'proforma' ? 'Pro-forma added' : kind === 'credit-note' ? 'Credit note recorded · the directors are told' : m?.approvalOn ? 'Advance recorded · waiting for a director' : 'Advance recorded · the directors are told');
+      say(kind === 'proforma' ? (paidInFull ? (m?.approvalOn ? 'Pro-forma added · the payment waits for a director' : 'Pro-forma added and paid') : 'Pro-forma added') : kind === 'credit-note' ? 'Credit note recorded · the directors are told' : m?.approvalOn ? 'Advance recorded · waiting for a director' : 'Advance recorded · the directors are told');
       w.retry();
     } catch (err) { error = (err as Error).message; }
     busy = false;
@@ -116,6 +117,7 @@
       <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} placeholder={kind === 'proforma' ? 'Pro-forma number' : kind === 'credit-note' ? 'Credit note number' : 'Transfer or slip number'} autocomplete="off" /></label>
     </div>
     {#if kind === 'advance' && (Number(form.amount) || 0) + (Number(form.useHeld) || 0) > m.po.open + 0.005}<p class="note small">{money((Number(form.amount) || 0) + (Number(form.useHeld) || 0) - m.po.open)} above the open pro-forma: it stays with the supplier for {company} and can be used on a later order.</p>{/if}
+    {#if kind === 'proforma'}<label class="check"><input type="checkbox" bind:checked={paidInFull} /> Paid in full</label>{/if}
     <label class="field"><span>Note</span><input class="input" bind:value={form.note} autocomplete="off" /></label>
     <div class="field"><span class="label">Document</span><FileDrop compact label="Document" names={doc ? [doc.name] : []} {busy} onchange={pick} onremove={() => (doc = null)} /></div>
     {#if error}<div class="error" role="alert">{error}</div>{/if}

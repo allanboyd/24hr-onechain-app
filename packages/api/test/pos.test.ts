@@ -72,7 +72,10 @@ const lines2 = [...(await api.pos.get(r1.id))!.plan.lines, ln(3, 900)];
 const r2 = await api.pos.update(r1.id, { title: 'PO test', lines: lines2, reason: 'Third truck' });
 ok(r2.ref === `${ref0}-rev002` && r2.lineChanges?.[0]?.kind === 'added', 'next update → rev002 (truck added)');
 await api.auth.login('u-daniel', ''); api.entities.setActive('e-btw');
-await api.supplierMoney.record(r2.id, { kind: 'proforma', amount: 1000 }); await api.supplierMoney.record(r2.id, { kind: 'advance', amount: 1000 }); // V3-23: new orders load once paid
+// V3-60: a pro-forma marked paid in full records its payment with it, so the order may load (new orders load once paid)
+const pf = await api.supplierMoney.record(r2.id, { kind: 'proforma', amount: 1000, paidInFull: true });
+const pm = await api.supplierMoney.forPo(r2.id);
+ok(pf.length === 2 && pf[0].kind === 'proforma' && pf[1].kind === 'advance' && pf[1].amount === 1000 && pm.po.open === 0, 'V3-60 pro-forma paid in full: the payment is recorded with it, nothing open', { pf, po: pm.po });
 // loading revision interleaves in the same counter
 await api.auth.login('u-joel', ''); api.entities.setActive('e-btw');
 const lds = (await api.loading.list('s-kbl')).filter((l) => l.poId === r2.id).sort((a, b) => a.truckNo - b.truckNo);
