@@ -432,20 +432,36 @@ export function tripStatement(costs: TripCost[], payments: TripPayment[]) {
     /** paid but the bank has not cleared it (cheques and transfers) */ notCleared: r2(paid.filter((l) => (l.payment.method === 'Cheque' || l.payment.method === 'Bank transfer') && !l.payment.clearedOn).reduce((a, l) => a + l.amount, 0)) };
 }
 // ---- FX-4: the cost sheet of a truck (the client's paper, 30 Nov) ---------------------------------------------------
-/** The client's list. `on`: 'congo' lines are for goods that go on to Congo; `cases`: charged per case. */
+/** The client's list. `on`: 'congo' lines are for goods that go on to Congo; `cases`: charged per case. CN-1 (11 Dec): plain
+ *  names, no country or side; a cost paid twice on one truck (parking money on each side) is added as a second line. */
 export const COST_ITEMS: { item: string; kind: TripCost['kind']; on?: 'congo'; cases?: true }[] = [
-  { item: 'Entry cards Uganda to Rwanda', kind: 'Taxes & duties' }, { item: 'Parking money Rwanda side', kind: 'Other' }, { item: 'Clearing fees Rwanda side', kind: 'Clearing & forwarding' },
-  { item: 'Tax clearance Congo side', kind: 'Taxes & duties', on: 'congo', cases: true }, { item: 'O.C.C', kind: 'Taxes & duties', on: 'congo' }, { item: 'Parking money Congo side', kind: 'Other', on: 'congo' },
-  { item: 'Clearing fees Congo side', kind: 'Clearing & forwarding', on: 'congo' }, { item: 'Manpower Congo side', kind: 'Loading & offloading', on: 'congo' }, { item: 'Road user Rwanda to Congo', kind: 'Taxes & duties', on: 'congo' },
-  { item: 'Entry cards Rwanda to Congo', kind: 'Taxes & duties', on: 'congo' }, { item: 'Road user Congo to Rwanda', kind: 'Taxes & duties', on: 'congo' }, { item: 'Entry cards Congo to Rwanda', kind: 'Taxes & duties', on: 'congo' },
+  { item: 'Entry cards', kind: 'Taxes & duties' }, { item: 'Parking money', kind: 'Other' }, { item: 'Clearing fees', kind: 'Clearing & forwarding' },
+  { item: 'Tax clearance', kind: 'Taxes & duties', on: 'congo', cases: true }, { item: 'O.C.C', kind: 'Taxes & duties', on: 'congo' },
+  { item: 'Manpower', kind: 'Loading & offloading', on: 'congo' }, { item: 'Road user', kind: 'Taxes & duties', on: 'congo' },
 ];
 export const costItemsFor = (destination: { country?: string } | null | undefined) => {
   const c = (destination?.country ?? '').toLowerCase();
   return /congo/.test(c) ? COST_ITEMS : /rwanda/.test(c) ? COST_ITEMS.filter((x) => !x.on) : [];
 };
+/** CN-1: the country or side ending of a cost name ("Rwanda side", "Uganda to Rwanda"), before an optional " · product".
+ *  The same pattern is in drizzle/0031_cost_names.sql (Postgres ARE), keep both alike. */
+const PLACE = String.raw`kenya|uganda|rwanda|congo|drc|tanzania|south\s+sudan|burundi`;
+export const COST_PLACE_PATTERN = String.raw`(\s*[,(-]\s*|\s+)(from\s+)?(${PLACE})(\s+side|\s+to\s+(${PLACE}))\)?(?=\s+·\s|\s*$)`;
+const placeRe = new RegExp(COST_PLACE_PATTERN, 'i');
+/** "Parking money Rwanda side" → "Parking money", "Entry cards Uganda to Rwanda" → "Entry cards"; other names as typed. */
+export function plainCostName(name: string): string {
+  const out = name.replace(placeRe, '').trim();
+  return out || name.trim();
+}
+/** CN-1: which of the sheet's rows each line of another truck fills (same name, each row once), null = a new row. Two
+ *  "Parking money" lines fill two rows, never the same one twice. */
+export function pairCostLines(rows: string[], from: string[]): (number | null)[] {
+  const used = new Set<number>(), key = (x: string) => x.trim().toLowerCase();
+  return from.map((f) => { const i = rows.findIndex((r, j) => !used.has(j) && key(r) === key(f)); if (i < 0) return null; used.add(i); return i; });
+}
 /** The group a typed line counts under in the reports: the list's own, else by its words, else Other. */
 export function costKindOf(item: string): TripCost['kind'] {
-  const t = item.trim().toLowerCase();
+  const t = plainCostName(item).toLowerCase();
   return COST_ITEMS.find((x) => x.item.toLowerCase() === t)?.kind ?? (/\btax|\bdut(y|ies)\b|entry card|road user|permit/.test(t) ? 'Taxes & duties' : /clearing|forwarding/.test(t) ? 'Clearing & forwarding' : /loading|manpower/.test(t) ? 'Loading & offloading' : /storage/.test(t) ? 'Storage' : 'Other');
 }
 export const sheetAmount = (l: { qty: number; unitPrice: number }) => r2(Number(l.qty) * Number(l.unitPrice));

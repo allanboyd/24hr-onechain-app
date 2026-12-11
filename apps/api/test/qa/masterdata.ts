@@ -1,6 +1,7 @@
 // V3-52: master data. An edited case shows at once (MD-6), sizes with a unit and the package label built from the case
 // (MD-4, MD-5), goods added many at a time, all or none (MD-3), a PO to the main address with the others in CC (MD-2).
 import { poRecipients, suggestSkus } from '@btw/api/static-data';
+import { costNamesSuite } from './cost-names';
 import { client, expectStatus, ok, section, waitFor, type Env } from './harness';
 
 export async function masterdataSuite(env: Env) {
@@ -139,4 +140,5 @@ export async function masterdataSuite(env: Env) {
   ok((await env.sql`select category from products where id = ${r.body[0]?.id ?? ''}`)[0]?.category === 'Cider', 'and stored');
   r = await req('POST', '/masterdata/products/bulk', T.kab, { supplierId: 's-kbl', rows: [rowOf({ brand: 'QA Cider Two', category: 'x'.repeat(41) })] });
   ok(r.status === 422 && /rows\[0\]\.category/.test(r.body.detail), 'a category over 40 characters is refused', r.body);
+  await costNamesSuite(env); // V3-59 CN-1
 }

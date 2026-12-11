@@ -2,7 +2,7 @@
   // FX-4: the associated transport costs of one truck, laid out like the client's paper: what it was, quantity, price,
   // amount; the total, the agreed transport, and what it cost in all. Saved as one. Open with `openSheet(shipmentId?, truckId?)`.
   import { withUnusualConfirm } from '@btw/api/amounts';
-  import { COST_ITEMS, CURRENCIES, costItemsFor, costSheetError, sheetAmount, tripStatement } from '@btw/api/money';
+  import { COST_ITEMS, CURRENCIES, costItemsFor, costSheetError, pairCostLines, sheetAmount, tripStatement } from '@btw/api/money';
   import { finance, lookup, type CostSheetLine, type Currency } from '@btw/api';
   import { fmtDate, fmtNum, say } from '@btw/ui';
   import { attempt } from '../../lib/load.svelte';
@@ -58,7 +58,11 @@
     return (trips ?? []).filter((x) => x.shipment.id !== t.shipment.id && x.shipment.legs[0]?.routeId === rt && x.costs.some((c) => c.item)).sort((a, b) => at(b) - at(a))[0] ?? null; });
   function copyPrices() {
     if (!last) return; const from = last.costs.filter((c) => c.item); currency = locked ? currency : from[0].currency;
-    for (const c of from) { const r = rows.find((x) => x.item.trim().toLowerCase() === c.item!.toLowerCase()); if (r) { if (!r.paid && !r.unitPrice) r.unitPrice = c.unitPrice ?? c.amount; } else rows.push(row({ item: c.item!, qty: COST_ITEMS.find((x) => x.item === c.item)?.cases ? trip?.cases || 1 : c.qty ?? 1, unitPrice: c.unitPrice ?? c.amount })); }
+    // CN-1: the same cost can be on a truck twice (two parking money lines): each line of the last truck fills its own row
+    const pos = pairCostLines(rows.map((r) => r.item), from.map((c) => c.item!)), add: Row[] = [];
+    from.forEach((c, k) => { const r = pos[k] == null ? null : rows[pos[k]!];
+      if (r) { if (!r.paid && !r.unitPrice) r.unitPrice = c.unitPrice ?? c.amount; } else add.push(row({ item: c.item!, qty: COST_ITEMS.find((x) => x.item === c.item)?.cases ? trip?.cases || 1 : c.qty ?? 1, unitPrice: c.unitPrice ?? c.amount })); });
+    rows.push(...add);
     rows = rows.filter((r) => r.id || r.item.trim());
   }
   function drop(r: Row) { if (r.id) removed = [...removed, r.id]; rows = rows.filter((x) => x.key !== r.key); }
