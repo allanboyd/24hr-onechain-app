@@ -81,7 +81,7 @@
   const sev = (n: number, high: DecisionItem['severity']): DecisionItem['severity'] => (n > 0 ? high : 'low');
   const decisions = $derived<DecisionItem[]>([
     { key: 'overdue', icon: CalendarClock, label: 'Order today', detail: week?.overdue ? 'Stock runs out before a new truck arrives' : 'Nothing overdue', count: week?.overdue ?? null, severity: sev(week?.overdue ?? 0, 'critical'), href: '#/pos/new' },
-    { key: 'plan', icon: TrendingDown, label: 'Plan lines not ordered yet', detail: m ? `${pctOf(m.ordered, m.planned)}% of the plan ordered · ${count(m.ordered)} of ${count(m.planned)} cases` : 'No plan in force today', count: m ? notOrdered : null, severity: sev(m ? notOrdered : 0, 'medium'), href: '#/period-plans?tab=actual' },
+    { key: 'plan', icon: TrendingDown, label: 'Plan lines not ordered yet', detail: m ? `${pctOf(m.ordered, m.planned)}% of the plan ordered · ${count(m.ordered)} of ${count(m.planned)} cases` : 'No plan in force today', count: m ? notOrdered : null, severity: sev(m ? notOrdered : 0, 'medium'), href: '#/dashboards/plan-vs-actual' },
     { key: 'notsent', icon: Send, label: 'Not sent to the supplier', detail: notSent ? 'Created, not yet emailed' : 'Every order is sent', count: notSent, severity: sev(notSent, 'high'), href: '#/pos?stage=Created' },
     { key: 'stuck', icon: Hourglass, label: 'Not fully loaded after 7 days', detail: stuck ? `Oldest ${oldest} days since issue` : 'None that old', count: stuck, severity: sev(stuck, 'high'), href: '#/pos' },
     { key: 'week', icon: CalendarClock, label: 'Order this week', detail: week?.thisWeek ? 'Suggested before stock runs low' : 'Nothing due this week', count: week?.thisWeek ?? null, severity: sev(week?.thisWeek ?? 0, 'medium'), href: '#/pos/new' },
@@ -102,7 +102,7 @@
       <section class="card plan" aria-labelledby="plan-h">
         <header><div><h3 id="plan-h">Plan in force today</h3>
           {#if plans?.length}<p class="pn">{planName} · {#each plans as p, i (p.id)}{i ? ', ' : ''}{periodLabel(p)}{plans.length > 1 || company.active === GROUP ? ` (${companyLabel(p.entityId)})` : ''}{/each}</p>{/if}</div>
-          <a href="#/period-plans?tab=actual">Open the plan</a></header>
+          <a href="#/dashboards/plan-vs-actual">Open the plan</a></header>
         {#if !plans?.length}
           <p class="none">No plan covers today. <a href="#/period-plans/new">Create the plan</a> to compare orders against it.</p>
         {:else if m}

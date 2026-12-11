@@ -11,7 +11,7 @@
   import PlanCreateDialog from '../components/PlanCreateDialog.svelte';
   import PlanYear from '../components/PlanYear.svelte';
   import { watch } from '../lib/load.svelte';
-  import { PageHeader, Tabs, readQuery, writeQuery } from '../components/page';
+  import { PageHeader, readQuery } from '../components/page';
   import { allCompanies, companyBrand, companyLabel } from '../lib/companies';
   import { GROUP, allowedIds, company } from '../lib/company.svelte';
   import { can } from '../lib/features';
@@ -32,9 +32,8 @@
   }, () => [year]);
   $effect(() => onPlanningChange(() => w.retry()));
 
-  let tab = $state<'year' | 'actual'>(readQuery('tab') === 'actual' ? 'actual' : 'year');
-  function setTab(k: 'year' | 'actual') { tab = k; writeQuery({ tab: k === 'actual' ? k : null }); }
-  const tabs = $derived([{ key: 'year' as const, label: 'The year' }, ...(seesActual ? [{ key: 'actual' as const, label: 'Plan vs actual' }] : [])]);
+  // V3-58: Plan vs actual is a report now (Reports & analytics, Plans and orders); the old address opens it there
+  $effect(() => { if (readQuery('tab') === 'actual') location.replace('#/dashboards/plan-vs-actual'); });
   let creating = $state(false), start = $state<{ ym: string; entityId?: string } | null>(null);
   const canCreate = $derived(canEditPeriodPlans(user));
   const ids = $derived(allCompanies().filter((c) => allowedIds(user).includes(c.id) && (company.active === GROUP || c.id === company.active)).map((c) => c.id));
@@ -58,13 +57,6 @@
   {#snippet primary()}{#if canCreate}<button class="btn btn-primary" type="button" onclick={() => { start = null; creating = true; }}><Plus size={18} aria-hidden="true" />New period plan</button>{/if}{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
-{#if tabs.length > 1}<Tabs label="Period plans" {tabs} value={tab} onselect={setTab} />{/if}
-
-{#if tab === 'actual' && seesActual}
-  <div class="card actual" aria-label="Plan vs actual">
-    {#await import('../components/reports/PlannedVsActualTab.svelte') then M}<M.default {user} />{/await}
-  </div>
-{:else}
   <div class="bar">
     <div class="yr" role="group" aria-label="Year">
       <button type="button" class="btn btn-ghost btn-sm" aria-label="Year before" disabled={year <= thisYear - 2} onclick={() => (year -= 1)}><ChevronLeft size={18} /></button>
@@ -82,10 +74,7 @@
   {#if list === null}<div class="card"><div class="skeleton" style="height:220px"></div></div>
   {:else}<PlanYear plans={list} entityIds={ids} {year} {today} {figures} selected={null} canAdd={canCreate} onpick={(p) => router.go(`/period-plans/${p.id}`)} onadd={add} />{/if}
 
-{/if}
-
 <PlanCreateDialog {user} {start} bind:open={creating} />
 
 <style>
-  .actual { padding: var(--space-4) var(--space-5); margin-top: var(--space-3); }
 </style>

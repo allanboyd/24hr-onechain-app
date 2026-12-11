@@ -35,6 +35,8 @@
   {/if}
   {#if page}
     {#await import('../management/Management.svelte') then M}<M.default params={{ page }} />{/await}
+  {:else if report?.key === 'plan-vs-actual'}
+    <div class="card pva" aria-label="Plan vs actual">{#await import('../../components/reports/PlannedVsActualTab.svelte') then M}<M.default {user} />{/await}</div>
   {:else if report?.key === 'companies'}
     {#await import('../../components/group/GroupDashboard.svelte') then m}<m.default {user} embedded />{/await}
   {:else if report}
@@ -45,5 +47,6 @@
 <style>
   .subs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-4); }
   .subs a { text-decoration: none; white-space: nowrap; }
+  .pva { padding: var(--space-4); }
   @media (max-width: 600px) { .subs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .subs a { flex: none; } }
 </style>

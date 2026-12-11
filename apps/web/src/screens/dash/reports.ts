@@ -26,6 +26,8 @@ export const REPORTS: Report[] = [
   live('business', 'business', 'Prices and landed cost'),
   { key: 'companies', topic: 'business', label: 'Companies', href: '#/overview' },
   mgmt('orders', 'plans', 'Plans and orders'),
+  // V3-58: moved here from the Period plans page
+  { key: 'plan-vs-actual', topic: 'orders', label: 'Plan vs actual', href: '#/dashboards/plan-vs-actual' },
   live('orders', 'purchasing', 'Purchase orders'),
   live('trucks', 'loading', 'Loading'),
   live('trucks', 'fleet', 'Shipments'),
@@ -55,6 +57,7 @@ export function reportsFor(u: User, groupView: boolean): Report[] {
   return REPORTS.filter((r) =>
     r.group ? known.has(r.group) && groups.has(r.group)
     : r.page ? can(u, 'reports')
+    : r.key === 'plan-vs-actual' ? can(u, 'planned-vs-actual')
     : groupView && isDirector(u));
 }
 /** Topic tabs with at least one report this person may open. */
