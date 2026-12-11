@@ -95,7 +95,7 @@ export class RefService {
     await db.insert(t.settings).values({ key, value: value as never }).onConflictDoUpdate({ target: t.settings.key, set: { value: value as never } });
     this.invalidate();
   }
-  async truckReg(id: string) { return (await this.get()).bundle.trucks.find((x) => x.id === id)?.reg ?? '—'; }
+  async truckReg(id: string) { return (await this.get()).bundle.trucks.find((x) => x.id === id)?.reg ?? '-'; }
   async priceOf() { const pl = (await this.get()).bundle.priceList; return (pid: string) => pl.find((x) => x.productId === pid)?.price ?? 0; }
   async user(id: string) { const [u] = await db.select().from(t.users).where(eq(t.users.id, id)); return u; }
 }

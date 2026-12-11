@@ -47,7 +47,7 @@ export function checkAmount(kind: AmountKind, amount: unknown, currency: unknown
   if (!/^[A-Z]{3}$/.test(cur) || !CURRENCIES.includes(cur as Currency)) return { ...base, level: 'impossible', message: 'Choose the currency of the amount (USD, KES, UGX, TZS or RWF)' };
   if (!Number.isFinite(a) || a <= 0) return { ...base, level: 'impossible', message: 'Enter an amount above zero' };
   let usd: number;
-  try { usd = cur === 'USD' ? a : Math.round((a / fxFor(rates, cur, at)) * 100) / 100; } catch { return { ...base, level: 'impossible', message: `No approved exchange rate for ${cur} — a director adds it under Settings → Exchange rates` }; }
+  try { usd = cur === 'USD' ? a : Math.round((a / fxFor(rates, cur, at)) * 100) / 100; } catch { return { ...base, level: 'impossible', message: `No approved exchange rate for ${cur}. A director adds it under Settings → Exchange rates` }; }
   const looksLocal = cur === 'USD' && a >= localAsUsdFrom(kind) ? localReadings(kind, a, rates, at) : [];
   const hint = looksLocal.length ? ` It looks like a local currency entered as USD: ${looksLocal.map((x) => `${money(x.currency, a)} ≈ USD ${n0(x.usd)}`).join(' or ')}. Check the currency.` : '';
   const shown = cur === 'USD' ? money('USD', a) : `${money(cur, a)} ≈ USD ${usd >= 100 ? n0(usd) : usd.toFixed(2)}`;

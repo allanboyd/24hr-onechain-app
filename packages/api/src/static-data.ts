@@ -81,7 +81,7 @@ export function validateEntity(e: Partial<import('./types').EntityInput>, others
   if (e.colors !== undefined && !(e.colors && [e.colors.primary, e.colors.accent].every((x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)))) out.push('Pick both company colours');
   for (const k of ['website', 'tagline', 'footerLine', 'kraPin', 'registrationNo', 'registeredOffice'] as const) if (e[k] !== undefined && e[k] !== null && (typeof e[k] !== 'string' || e[k]!.length > 200)) out.push(`${ENTITY_LABEL[k]}: text, 200 characters at most`);
   if (e.active !== undefined && typeof e.active !== 'boolean') out.push('active must be true or false');
-  if (!id && others.length >= MASTER_LIMITS.entities) out.push(`There is room for ${MASTER_LIMITS.entities} companies — deactivate or edit one instead`);
+  if (!id && others.length >= MASTER_LIMITS.entities) out.push(`There is room for ${MASTER_LIMITS.entities} companies. Deactivate or edit one instead`);
   return out;
 }
 /** Problems with a supplier form (unique code and name; a new supplier needs its loading-point location). */
@@ -99,7 +99,7 @@ export function validateSupplier(s: Partial<import('./types').SupplierInput>, ot
   const none = (v: unknown) => v === undefined || v === null;
   if (!(none(s.lat) && none(s.lng)) && !(typeof s.lat === 'number' && s.lat >= -90 && s.lat <= 90 && typeof s.lng === 'number' && s.lng >= -180 && s.lng <= 180)) out.push('Loading point location: set both latitude and longitude, in range, or leave it empty');
   if (s.active !== undefined && typeof s.active !== 'boolean') out.push('active must be true or false');
-  if (!id && others.length >= MASTER_LIMITS.suppliers) out.push(`There is room for ${MASTER_LIMITS.suppliers} suppliers — deactivate or edit one instead`);
+  if (!id && others.length >= MASTER_LIMITS.suppliers) out.push(`There is room for ${MASTER_LIMITS.suppliers} suppliers. Deactivate or edit one instead`);
   return out;
 }
 /** Problems with a goods (product) form: unique SKU, known supplier, pack and case size. */

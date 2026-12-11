@@ -188,12 +188,12 @@ export class PlanningService implements OnModuleInit {
   /** Approve (signature required) or reject (comment required → soft-deleted) a PO awaiting approval. Approvals on only. */
   async decidePo(p: Principal, id: string, action: 'approved' | 'rejected', comment?: string, signature?: string) {
     if (!has(p, 'director', 'admin')) forbidden('Only directors and the administrator approve purchase orders');
-    if (!appConfig.approvals.purchaseOrders) fail('Director approval of purchase orders is switched off (config.toml) — POs are approved automatically on create', 409, 'approvals-off');
+    if (!appConfig.approvals.purchaseOrders) fail('Director approval of purchase orders is switched off (config.toml). POs are approved automatically on create', 409, 'approvals-off');
     if (action !== 'approved' && action !== 'rejected') fail('action must be approved or rejected', 400, 'bad-request');
     const { po } = await this.chain(p, id, 'edit');
     if (po.status !== 'Awaiting approval') fail('Only purchase orders awaiting approval can be decided', 409, 'state');
     if (action === 'approved' && !signature) fail('Signature required to approve');
-    if (action === 'approved' && !isUsableImage(signature)) fail('The signature image could not be read — sign again');
+    if (action === 'approved' && !isUsableImage(signature)) fail('The signature image could not be read. Sign again');
     if (action === 'rejected' && !comment?.trim()) fail('Add a comment for the planner');
     if (action === 'rejected') return this.deletePo(p, po.id, `Rejected by ${p.name}: ${comment!.trim()}`, true);
     const out = await db.transaction(async (tx) => this.approveTx(tx, po, p.id, signature, 'director', comment, p.name));
@@ -226,14 +226,14 @@ export class PlanningService implements OnModuleInit {
     if (!has(p, ...PO_EDITORS)) forbidden('Only planners and directors update purchase orders');
     if (!input || typeof input !== 'object') fail('Send the changes', 400, 'bad-request');
     const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
-    if (!reason) fail('Give a reason for the update — it is kept with the revision');
+    if (!reason) fail('Give a reason for the update. It is kept with the revision');
     if (reason.length > 500) fail('Reason: at most 500 characters', 400, 'bad-request');
     const { po: cur0 } = await this.chain(p, id, 'edit');
     const res = await db.transaction(async (tx) => {
       // serialise with loadings of this order (a loading revision repoints the chain)
       const [cur1] = await tx.select().from(t.pos).where(eq(t.pos.id, cur0.id)).for('update');
       const cur = map.po(cur1);
-      if (cur.supersededById) fail('This purchase order changed meanwhile — reload and try again', 409, 'stale');
+      if (cur.supersededById) fail('This purchase order changed meanwhile. Reload and try again', 409, 'stale');
       const [planRow] = await tx.select().from(t.plans).where(eq(t.plans.id, cur.planId));
       const prev = map.plan(planRow);
       const lines0 = await this.cleanLines(p, cur.supplierId, input.lines, prev.lines);
@@ -248,7 +248,7 @@ export class PlanningService implements OnModuleInit {
       const lines = applyPlanLinks({ ...prev, lines: lines0 }, k.periodPlans, k.orders, k.destOf).lines;
       const changes = diffPoLines(prev.lines, lines, 'updated');
       const headChanged = head.title !== prev.title || head.requiredBy !== prev.requiredBy || head.currency !== prev.currency || head.instruction !== cur.instruction;
-      if (!changes.length && !headChanged) fail('Nothing changed — the purchase order stays as it is', 422, 'unchanged');
+      if (!changes.length && !headChanged) fail('Nothing changed. The purchase order stays as it is', 422, 'unchanged');
       const baseId = cur.revisionOf ?? cur.id;
       const chain = (await tx.select().from(t.pos).where(or(eq(t.pos.id, baseId), eq(t.pos.revisionOf, baseId)))).map(map.po);
       const base = chain.find((x) => x.id === baseId)!;
@@ -392,7 +392,7 @@ export class PlanningService implements OnModuleInit {
     const { loadedTrucks, loaded } = loadedOf(lds);
     const trucks = Math.max(new Set(c.plan.lines.map((l) => l.truckNo)).size, lds.length);
     const delBlock = poDeleteBlock(c.effective, lds, shs);
-    const updBlock = c.effective.status === 'Deleted' ? 'A deleted purchase order cannot be updated' : trucks > 0 && loadedTrucks.length >= trucks ? 'Every truck of this purchase order is loaded — it can no longer be updated' : null;
+    const updBlock = c.effective.status === 'Deleted' ? 'A deleted purchase order cannot be updated' : trucks > 0 && loadedTrucks.length >= trucks ? 'Every truck of this purchase order is loaded. It can no longer be updated' : null;
     const actions: PoActions = { update: editor && !updBlock, delete: editor && !delBlock, approve: has(p, 'director', 'admin') && appConfig.approvals.purchaseOrders && c.effective.status === 'Awaiting approval',
       ...(delBlock ? { deleteBlocked: delBlock } : {}), ...(updBlock ? { updateBlocked: updBlock } : {}) };
     const strip = (x: PurchaseOrder): PurchaseOrder => (money ? x : (({ signature: _s, ...rest }) => ({ ...rest, pricesHidden: true }))(x));
@@ -459,7 +459,7 @@ export class PlanningService implements OnModuleInit {
 
   /** Data handed to the PDF port's 'po-letter' template (§7.1/§7.2 layout). Any version of the chain has its own letter. */
   async poLetterData(p: Principal, id: string): Promise<PoLetterData> {
-    if (!seesPrices(p)) forbidden('The PO letter shows prices — loaders and receivers see the quantities on screen');
+    if (!seesPrices(p)) forbidden('The PO letter shows prices. Loaders and receivers see the quantities on screen');
     const { asked: po, chain } = await this.chain(p, id);
     const [planRow] = await db.select().from(t.plans).where(eq(t.plans.id, po.planId));
     const plan = map.plan(planRow);
@@ -507,8 +507,8 @@ export class PlanningService implements OnModuleInit {
     const down = (what: string) => (e: unknown): never => { console.error(`sendPo ${id}: ${what}`, e); return fail(`The ${what} is not available right now. The purchase order was not sent. Try again later.`, 503, 'unavailable'); };
     const pdf = await this.pdf.render('po-letter', data).catch(down('PDF service'));
     const supplier = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)!;
-    const rev = data.revision ? `Revision ${data.revision.n} of ${data.revision.of} — ` : '';
-    await this.mail.send({ to: toList, ...(ccList.length ? { cc: ccList } : {}), subject: `${data.entity.name} — ${rev}${data.title} / ${data.ref}`,
+    const rev = data.revision ? `Revision ${data.revision.n} of ${data.revision.of}: ` : '';
+    await this.mail.send({ to: toList, ...(ccList.length ? { cc: ccList } : {}), subject: `${data.entity.name}: ${rev}${data.title} / ${data.ref}`,
       text: `Dear ${supplier.name},\n\n${data.revision ? `Please note our ${data.revision.kind === 'updated' ? 'updated' : 'revised'} order ${data.ref} (revision ${data.revision.n} of ${data.revision.of}); it replaces the earlier version.\n${data.revision.changes.map((c) => `• ${c}`).join('\n')}\n\n` : ''}${data.instruction}\n\nPlease find our order ${data.ref} attached.\n\n${data.entity.name}`,
       attachments: [{ filename: `${data.ref}.pdf`, content: pdf, contentType: 'application/pdf' }] }).catch(down('email service'));
     auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref} emailed to ${toList.join(', ')}${ccList.length ? `, copy to ${ccList.join(', ')}` : ''}`, after: { to: toList, cc: ccList } });

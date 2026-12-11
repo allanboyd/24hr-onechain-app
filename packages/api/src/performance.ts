@@ -206,7 +206,7 @@ export function performanceReport(raw: PerformanceData, f: PerfFilter = {}): Per
     if (level === 'receiving') return allWh.filter((w) => rcOf.get(w) === r.receivingCompanyId && whOk(w));
     return allWh.filter(whOk);
   };
-  const keyOf = (r: PerfRow) => (level === 'product' ? r.productId! : level === 'warehouse' ? r.warehouseId! : level === 'company' ? r.entityId! : level === 'receiving' ? r.receivingCompanyId ?? '—' : 'all');
+  const keyOf = (r: PerfRow) => (level === 'product' ? r.productId! : level === 'warehouse' ? r.warehouseId! : level === 'company' ? r.entityId! : level === 'receiving' ? r.receivingCompanyId ?? '-' : 'all');
   const labelOf = (r: PerfRow) => keyOf(r); // screens resolve names
   const groups = new Map<string, PerfRow>();
   const sellers = new Map<string, Set<number | null>>();

@@ -297,7 +297,7 @@ export class PlatformService {
     { const e = truckOverrideError(input, cur, p.roles); if (e) fail(e.error, e.status, e.status === 403 ? 'forbidden' : undefined); } // V3-46 (TF-1)
     if (cur && v.active === false && cur.active) {
       const [q] = await db.select({ id: t.waitingEntries.id }).from(t.waitingEntries).where(and(eq(t.waitingEntries.truckId, cur.id), eq(t.waitingEntries.status, 'Waiting')));
-      if (q) fail(`${cur.reg} is in a loading queue — remove it from the queue first`, 409, 'state');
+      if (q) fail(`${cur.reg} is in a loading queue. Remove it from the queue first`, 409, 'state');
     }
     const documents: DocumentRef[] = (v.documents ?? []).map((d) => ({ id: typeof d.id === 'string' && d.id ? d.id : uid('doc'), kind: (['delivery-note', 'invoice', 'gate-pass', 'photo', 'signature', 'receipt', 'po-pdf'] as const).includes(d.kind as never) ? d.kind : 'photo', name: text(d.name).slice(0, 200), ...(typeof d.url === 'string' ? { url: d.url } : {}) }));
     const row = { id: cur?.id ?? uid('t'), providerId: v.providerId!, reg: normReg(v.reg), trailer: text(v.trailer).toUpperCase(), capacityCases: v.capacityCases!, defaultDriverId: v.defaultDriverId || null, fleetNo: cur?.fleetNo ?? null, note: v.note ?? null, active: v.active !== false, documents,
@@ -328,7 +328,7 @@ export class PlatformService {
       auditNote({ recordType: 'driver', recordId: row.id, summary: row.name, before: pick(cur, Object.keys(input)), after: pick(row, Object.keys(input)) });
       if (!(input.appLogin && row.hasApp)) return undefined;
       const [owner] = await tx.select().from(t.users).where(eq(t.users.phone, normalizePhone(phone)));
-      if (owner && !(owner.roles as Role[]).includes('driver')) fail('This phone number belongs to an office user — use another number for the driver', 409, 'duplicate');
+      if (owner && !(owner.roles as Role[]).includes('driver')) fail('This phone number belongs to an office user. Use another number for the driver', 409, 'duplicate');
       if (owner) { if (owner.driverId !== row.id) await tx.update(t.users).set({ driverId: row.id }).where(eq(t.users.id, owner.id)); return { userId: owner.id, username: owner.username }; }
       const taken = new Set((await tx.select({ u: t.users.username }).from(t.users)).map((x) => x.u));
       const base = (row.name.split(' ')[0].toLowerCase().replace(/[^a-z0-9.]/g, '') || 'driver').slice(0, 30);

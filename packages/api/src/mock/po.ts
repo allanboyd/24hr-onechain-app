@@ -128,7 +128,7 @@ export function approvePo(ctx: PoCtx, po: PurchaseOrder, approval: 'director' | 
 export function updatePo(ctx: PoCtx, id: ID, input: PoUpdateInput): PurchaseOrder {
   const { d, by } = ctx;
   const reason = input?.reason?.trim();
-  if (!reason) throw err('Give a reason for the update — it is kept with the revision');
+  if (!reason) throw err('Give a reason for the update. It is kept with the revision');
   const c = chainOf(d, id); if (!c) throw err('Purchase order not found', 404);
   const cur = c.effective, prev = c.plan;
   const lines0 = cleanLines(ctx, cur.supplierId, input.lines, prev.lines);
@@ -139,7 +139,7 @@ export function updatePo(ctx: PoCtx, id: ID, input: PoUpdateInput): PurchaseOrde
   if (block) throw err(block, 409);
   const lines = R.applyPlanLinks({ ...prev, lines: lines0 }, d.periodPlans ?? [], d.plans, destOf(d)).lines;
   const changes = R.diffPoLines(prev.lines, lines, 'updated');
-  if (!changes.length && head.title === prev.title && head.requiredBy === prev.requiredBy && head.currency === prev.currency && head.instruction === cur.instruction) throw err('Nothing changed — the purchase order stays as it is');
+  if (!changes.length && head.title === prev.title && head.requiredBy === prev.requiredBy && head.currency === prev.currency && head.instruction === cur.instruction) throw err('Nothing changed. The purchase order stays as it is');
   const base = c.chain[0];
   const no = R.nextRevisionNo(c.chain);
   const ref = R.revisionRef(base.ref, ctx.config.loading.revisionSuffix, no);
@@ -198,7 +198,7 @@ export function reviseAtLoading(ctx: PoCtx, ld: Loading, input: { loadedQty?: Re
   const summary = R.revisionSummary(changes, (pid) => seed.products.find((x) => x.id === pid)?.brand ?? pid);
   const lineChanges = R.diffPoLines(prev.lines, r.plan.lines, 'revised at loading');
   const next: PurchaseOrder = { ...po, id: poId, ref, planId: r.plan.id, version: 1, approvedById: by.id, approvedAt: at, signature: undefined, sentAt: undefined, approval: 'revision',
-    revisionOf: base.id, revision: no, changes, revisionReason: `Loaded truck ${ld.truckNo} differs from the PO (${summary || 'quantities'}) — revised automatically at loading`, createdBy: 'system', onBehalfOfId: by.id,
+    revisionOf: base.id, revision: no, changes, revisionReason: `Loaded truck ${ld.truckNo} differs from the PO (${summary || 'quantities'}), revised automatically at loading`, createdBy: 'system', onBehalfOfId: by.id,
     revisionKind: 'revised at loading', lineChanges };
   delete next.supersededById;
   d.plans.push(r.plan); d.pos.push(next);

@@ -171,7 +171,7 @@ export class LogisticsService implements InboundHandler {
       await tx.delete(t.waitingEntries).where(eq(t.waitingEntries.id, entryId));
       await this.renumber(tx, e.loadingPointId);
       await tx.insert(t.auditLog).values({ userId: p.id, channel: p.channel, method: 'DELETE', path: `/waiting/${entryId}`, status: 200, entityId: e.entityId, feature: 'waiting', recordType: 'waiting', recordId: entryId, summary: why || 'removed from the queue', detail: { loadingPointId: e.loadingPointId, truckId: e.truckId, position: e.position, reason: why || null } });
-      await this.notify.notify(tx, 'Truck removed from the queue', `${await this.lpCode(e.loadingPointId)}: ${await this.ref.truckReg(e.truckId)} removed by ${p.name}${why ? ` — ${why}` : ''}`, `#/trucks?tab=queues&lp=${e.loadingPointId}`, ['loader'], { entityId: e.entityId });
+      await this.notify.notify(tx, 'Truck removed from the queue', `${await this.lpCode(e.loadingPointId)}: ${await this.ref.truckReg(e.truckId)} removed by ${p.name}${why ? `: ${why}` : ''}`, `#/trucks?tab=queues&lp=${e.loadingPointId}`, ['loader'], { entityId: e.entityId });
       return true;
     });
   }
@@ -186,7 +186,7 @@ export class LogisticsService implements InboundHandler {
     const reg = text(input.reg).toUpperCase().replace(/\s+/g, ' ');
     const res = await db.transaction(async (tx) => {
       const [existing] = await tx.select().from(t.trucks).where(eq(t.trucks.reg, reg));
-      if (existing) fail(`${reg} is already registered — pick it from the list`, 409, 'duplicate');
+      if (existing) fail(`${reg} is already registered. Pick it from the list`, 409, 'duplicate');
       const company = input.company?.trim() || 'Market truck';
       let [provider] = await tx.select().from(t.providers).where(sql`lower(${t.providers.name}) = ${company.toLowerCase()}`);
       if (!provider) { provider = { id: uid('pr'), name: company, regular: false, phone: '', kind: 'market', contactName: '', email: '', notes: '', active: true }; await tx.insert(t.providers).values(provider); }
@@ -234,7 +234,7 @@ export class LogisticsService implements InboundHandler {
       const [x] = await db.select({ lp: t.loadings.loadingPointId, entityId: t.loadings.entityId }).from(t.loadings).where(eq(t.loadings.id, id));
       if (!x) return notFound('Loading');
       assertEntity(p, x.entityId);
-      if (!canRecordLoading(p, x.lp)) forbidden('Not your loading point — loadings are recorded by the loaders of that point');
+      if (!canRecordLoading(p, x.lp)) forbidden('Not your loading point. Loadings are recorded by the loaders of that point');
     }
     const { bundle } = await this.ref.get();
     const truck = bundle.trucks.find((x) => x.id === input?.truckId) ?? notFound('Truck');
@@ -258,13 +258,13 @@ export class LogisticsService implements InboundHandler {
       const ld = map.loading(row);
       assertEntity(p, ld.entityId);
       this.assertLp(p, ld.loadingPointId);
-      if (!canRecordLoading(p, ld.loadingPointId)) forbidden('Not your loading point — loadings are recorded by the loaders of that point');
+      if (!canRecordLoading(p, ld.loadingPointId)) forbidden('Not your loading point. Loadings are recorded by the loaders of that point');
       if (ld.status === 'Loaded') fail('This truck is already loaded', 409, 'state');
       await assertNotOnTrip(tx, truck); // V3-47 (QA-9)
       const [po0] = await tx.select().from(t.pos).where(eq(t.pos.id, ld.poId)).for('update');
       if (po0.entityId !== ld.entityId) fail('This loading belongs to another company', 409, 'entity-mismatch');
-      if (po0.status === 'Deleted') fail('This purchase order was deleted — nothing to load', 409, 'deleted');
-      if (po0.status === 'Awaiting approval') fail('This purchase order is awaiting approval — load it once a director has approved it', 409, 'state');
+      if (po0.status === 'Deleted') fail('This purchase order was deleted. Nothing to load', 409, 'deleted');
+      if (po0.status === 'Awaiting approval') fail('This purchase order is awaiting approval. Load it once a director has approved it', 409, 'state');
       // V3-23: new orders load once the whole pro-forma is paid (or a director allowed it)
       const { block } = await loadState(tx, po0.id);
       if (block) fail(block, 409, 'not-paid');
@@ -295,7 +295,7 @@ export class LogisticsService implements InboundHandler {
         // docs/09 §4: per-line before → after, kept with an immutable snapshot of this version (one counter with office updates)
         const lineChanges = diffPoLines(plan.lines, r.plan.lines, 'revised at loading');
         const next: PurchaseOrder = { ...po, id: poId, ref, planId: r.plan.id, version: 1, approvedById: p.id, approvedAt: iso(), signature: undefined, sentAt: undefined, approval: 'revision',
-          revisionOf: baseId, revision: n, changes, revisionReason: `Loaded truck ${ld.truckNo} differs from the PO (${summary || 'quantities'}) — revised automatically at loading`, createdBy: 'system', onBehalfOfId: p.id,
+          revisionOf: baseId, revision: n, changes, revisionReason: `Loaded truck ${ld.truckNo} differs from the PO (${summary || 'quantities'}), revised automatically at loading`, createdBy: 'system', onBehalfOfId: p.id,
           revisionKind: 'revised at loading', lineChanges };
         delete next.supersededById;
         await tx.insert(t.plans).values({ ...r.plan, poId, revisionOf: r.plan.revisionOf ?? null, revision: n, supersededById: null });
@@ -347,7 +347,7 @@ export class LogisticsService implements InboundHandler {
     });
     const driver = bundle.drivers.find((d) => d.id === input.driverId);
     const dest = bundle.checkpoints.find((c) => c.id === result.legs[0].toId);
-    void this.notify.pushToDriver(input.driverId, 'Loaded — trip assigned', `${truck.reg} · ${result.ref} to ${dest?.name ?? ''}. Slide “I’m leaving” when you depart.`, `#/trip/${result.legs[0].id}`);
+    void this.notify.pushToDriver(input.driverId, 'Loaded, trip assigned', `${truck.reg} · ${result.ref} to ${dest?.name ?? ''}. Slide “I’m leaving” when you depart.`, `#/trip/${result.legs[0].id}`);
     if (driver?.phone && !driver.hasApp) {
       const first = bundle.checkpoints.find((c) => c.id === result.legs[0].passes[1]?.checkpointId);
       await this.notify.smsTo(driver.phone, `BTW: ${truck.reg} loaded for ${result.ref}. At each checkpoint SMS: ARR ${first?.code ?? 'PLACE'} ${truck.reg.replace(/\s/g, '')} (DEP when leaving).`);
@@ -395,7 +395,7 @@ export class LogisticsService implements InboundHandler {
       if (p && !(dispatching ? canDispatch(p, leg, await this.tripCtx(p)) : canUpdateTrip(p, leg))) forbidden(has(p, 'driver') ? 'Not your trip' : 'Your role can view trips but not change them');
       // Offline check-ins carry the phone's time; allow small clock skew, never the future (it would fake punctuality).
       if (!Number.isFinite(at)) fail('Invalid check-in time', 400, 'bad-request');
-      if (at > Date.now() + 10 * 60_000) fail("Check-in time is in the future — check the phone's clock");
+      if (at > Date.now() + 10 * 60_000) fail("Check-in time is in the future. Check the phone's clock");
       if (!ACTIVE(leg)) fail(`This leg is already ${leg.status.toLowerCase()}`, 409, 'state');
       const cp = await this.ref.checkpoint(checkpointId) ?? notFound('Checkpoint');
       const ev = applyPass(leg, checkpointId, kind, source, cp.kind, at);
@@ -404,9 +404,9 @@ export class LogisticsService implements InboundHandler {
       const reg = await this.ref.truckReg(leg.truckId);
       if (ev === 'dispatched') {
         await this.notify.notify(tx, 'Truck dispatched', `${reg} left ${cp.name}`, `#/shipments/${sh.id}`, ['operations', 'fleet'], { entityId: sh.entityId });
-        if (source !== 'driver') { const next = leg.passes[1] ? await this.ref.checkpoint(leg.passes[1].checkpointId) : undefined; void this.notify.pushToDriver(leg.driverId, 'Handed over — you are on the road', `${reg} left ${cp.name}. Next: ${next?.name ?? 'destination'}.`, `#/trip/${leg.id}`); }
+        if (source !== 'driver') { const next = leg.passes[1] ? await this.ref.checkpoint(leg.passes[1].checkpointId) : undefined; void this.notify.pushToDriver(leg.driverId, 'Handed over, you are on the road', `${reg} left ${cp.name}. Next: ${next?.name ?? 'destination'}.`, `#/trip/${leg.id}`); }
       }
-      else if (ev === 'arrived') await this.notify.notify(tx, 'Truck arrived', `${reg} at ${cp.name} — awaiting acknowledgement`, `#/shipments/${sh.id}`, ['receiver', 'operations', 'director'], { entityId: sh.entityId });
+      else if (ev === 'arrived') await this.notify.notify(tx, 'Truck arrived', `${reg} at ${cp.name}, awaiting acknowledgement`, `#/shipments/${sh.id}`, ['receiver', 'operations', 'director'], { entityId: sh.entityId });
       else if (ev === 'border') await this.notify.notify(tx, 'Truck at border', `${reg} reached ${cp.name}`, `#/shipments/${sh.id}`, ['fleet', 'operations'], { entityId: sh.entityId });
       return leg;
     });
@@ -422,7 +422,7 @@ export class LogisticsService implements InboundHandler {
       const at = kind === 'arrived' ? before?.arrivedAt : before?.departedAt;
       // Drivers may undo their own check-in within 10 minutes; the office can correct any time.
       if (!office && kind === 'arrived' && before?.source && before.source !== 'driver') forbidden('Only check-ins you made yourself can be undone from the app');
-      if (!office && at && Date.now() - Date.parse(at) > 10 * 60_000) fail('Too late to undo from the app — call the fleet office to correct it');
+      if (!office && at && Date.now() - Date.parse(at) > 10 * 60_000) fail('Too late to undo from the app. Call the fleet office to correct it');
       undoPass(leg, checkpointId, kind, (id) => bundle.checkpoints.find((c) => c.id === id)?.kind ?? 'town');
       await this.derive(sh); await saveShipment(tx, sh);
       await tx.insert(t.auditLog).values({ userId: p.id, channel: p.channel, method: 'UNDO', path: `/legs/${legId}/passes`, status: 200, feature: 'legs', recordType: 'leg', recordId: legId, entityId: sh.entityId, summary: `${kind} undone`, before: { [kind]: at ?? null }, after: { [kind]: null }, detail: { checkpointId, kind, was: at ?? null } });
@@ -477,7 +477,7 @@ export class LogisticsService implements InboundHandler {
         if (!l.reason) delete l.reason;
         l.expected = onTruck.get(l.productId)!; // expected comes from the loading record, not the client
       }
-      if (input.signature !== undefined && input.signature !== null && input.signature !== '' && !isUsableImage(input.signature)) fail('The signature image could not be read — sign again');
+      if (input.signature !== undefined && input.signature !== null && input.signature !== '' && !isUsableImage(input.signature)) fail('The signature image could not be read. Sign again');
       const at = input.at ? Date.parse(input.at) : Date.now();
       const { bundle } = await this.ref.get();
       const wh = await this.ref.warehouseByCheckpoint(leg.toId);
@@ -671,7 +671,7 @@ export class LogisticsService implements InboundHandler {
           if (enter) { applyPass(leg, enter, 'arrived', 'geofence', (await this.ref.checkpoint(enter))!.kind, at); out.push({ legId, checkpointId: enter, kind: 'arrived' }); }
         }
         await this.derive(sh); await saveShipment(tx, sh);
-        for (const e of out) if (e.kind === 'arrived' && e.checkpointId === leg.toId) await this.notify.notify(tx, 'Truck arrived', `${await this.ref.truckReg(leg.truckId)} at ${(await this.ref.checkpoint(e.checkpointId))?.name} — awaiting acknowledgement`, `#/shipments/${sh.id}`, ['receiver', 'operations', 'director'], { entityId: sh.entityId });
+        for (const e of out) if (e.kind === 'arrived' && e.checkpointId === leg.toId) await this.notify.notify(tx, 'Truck arrived', `${await this.ref.truckReg(leg.truckId)} at ${(await this.ref.checkpoint(e.checkpointId))?.name}, awaiting acknowledgement`, `#/shipments/${sh.id}`, ['receiver', 'operations', 'director'], { entityId: sh.entityId });
         return out;
       });
       events.push(...evs);
@@ -723,7 +723,7 @@ export class LogisticsService implements InboundHandler {
       const reason = c.kind === 'offloading' ? 'Waiting to offload' : reasons[(c.reason ?? '').toLowerCase()] ?? (c.reason?.trim() || 'Problem reported by SMS');
       const at = c.kind === 'offloading' ? onLeg.at(-1) : hereCp ?? onLeg[Math.max(0, lastIdx)];
       await this.issue(null, leg.id, { at: iso(), place: at?.name ?? '', checkpointId: at?.id, reason });
-      return { ok: true, reply: `BTW: noted for ${reg} — ${reason}. The fleet office will follow up.` };
+      return { ok: true, reply: `BTW: noted for ${reg}, ${reason}. The fleet office will follow up.` };
     }
     const code = c.checkpointCode.trim().toUpperCase();
     const cp = code ? onLeg.find((k) => k.code === code || k.aliases.includes(code)) : c.kind === 'arrived' ? nextCp : hereCp;
@@ -731,7 +731,7 @@ export class LogisticsService implements InboundHandler {
     try {
       await this.pass(null, leg.id, cp.id, c.kind, 'sms');
       return { ok: true, reply: `BTW: ${reg} ${c.kind === 'arrived' ? 'arrived at' : 'left'} ${cp.name}. Thank you.` };
-    } catch (e) { return { ok: false, reply: `BTW: could not record — ${(e as Error).message}` }; }
+    } catch (e) { return { ok: false, reply: `BTW: could not record. ${(e as Error).message}` }; }
   }
   async driverStatus(phone: string) {
     const { leg, truck } = await this.legForSms('', phone);
