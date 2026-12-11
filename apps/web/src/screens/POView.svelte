@@ -4,6 +4,7 @@
   import RecordFor from '../components/RecordFor.svelte';
   import PoStepsCard from '../components/PoStepsCard.svelte';
   import SupplierMoneyCard from '../components/SupplierMoneyCard.svelte';
+  let stepsCard = $state<PoStepsCard>(), moneyCard = $state<SupplierMoneyCard>(), payOk = $state(false); // V3-61: Record payment next to the block
   import { amount, lookup, pos, type PlanLine, type PoDetail, type PoVersion, type User } from '@btw/api';
   import { approvalText, lineChangeText } from '@btw/api/rules';
   import { Badge, SignaturePad, fmtDate, fmtDateTime, fmtNum, router, say } from '@btw/ui';
@@ -195,9 +196,9 @@
     <!-- V3-46 (PL-1): what the loaded trucks did not take is not lost; the planner decides -->
     <div class="card flag-warning note no-print" role="status"><strong>{fmtNum(data.po.notLoaded)} cases not loaded.</strong> The loaded trucks took less than ordered (see the versions below). Nothing is ordered again on its own: raise a new order if these cases are still needed.</div>
   {/if}
-  {#if !deleted}<PoStepsCard poId={data.po.id} />{/if}
+  {#if !deleted}<PoStepsCard bind:this={stepsCard} poId={data.po.id} onpay={payOk ? () => moneyCard?.openPayment() : undefined} />{/if}
   <!-- V3-12 step 3: the supplier's pro-forma, advances and credit notes (prices only; Management reads these) -->
-  {#if !noPrice && !deleted}<SupplierMoneyCard poId={data.po.id} issued={!awaiting} />{/if}
+  {#if !noPrice && !deleted}<SupplierMoneyCard bind:this={moneyCard} bind:canRecord={payOk} onchange={() => stepsCard?.refresh()} poId={data.po.id} issued={!awaiting} />{/if}
 
   <section class="card versions no-print" aria-labelledby="ver-h">
     <header class="row between"><h3 id="ver-h" class="row"><History size={18} />Versions</h3><span class="caption">{versions.length === 1 ? 'Original only' : `${versions.length - 1} revision${versions.length > 2 ? 's' : ''}`}</span></header>

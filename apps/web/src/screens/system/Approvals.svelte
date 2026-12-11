@@ -24,7 +24,7 @@
   function ask(on: boolean) { next = on; confirmDlg?.showModal(); }
   async function apply() {
     busy = true; error = '';
-    try { money = await settings.setMoney({ advanceApproval: next }); say(next ? 'Advance payments now wait for a director' : 'Advance payments count when recorded'); confirmDlg?.close(); }
+    try { money = await settings.setMoney({ advanceApproval: next }); say(next ? 'Payments to suppliers now wait for a director' : 'Payments to suppliers count when recorded'); confirmDlg?.close(); }
     catch (e) { error = (e as Error).message; } finally { busy = false; }
   }
 </script>
@@ -35,8 +35,8 @@
 {#if money}
   <section class="card set">
     <div class="row-set">
-      <div class="grow lbl">Advance payments to suppliers need director approval</div>
-      <Switch on={money.advanceApproval} label="Advance payments need director approval" disabled={busy} onchange={ask} />
+      <div class="grow lbl">Payments to suppliers need director approval</div>
+      <Switch on={money.advanceApproval} label="Payments to suppliers need director approval" disabled={busy} onchange={ask} />
     </div>
   </section>
 {/if}
@@ -49,7 +49,7 @@
 <dialog class="sheet" bind:this={confirmDlg} style="width:min(460px,calc(100vw - 32px))" aria-labelledby="ap-h">
   <div class="body stack">
     <h3 id="ap-h">{next ? 'Turn approval on?' : 'Turn approval off?'}</h3>
-    <p class="small">{next ? 'New advance payments will wait for a director before they count. Advances already recorded stay as they are.' : 'New advance payments will count as soon as they are recorded. Advances already waiting still need a decision.'}</p>
+    <p class="small">{next ? 'New payments to suppliers will wait for a director before they count. Payments already recorded stay as they are.' : 'New payments to suppliers will count as soon as they are recorded. Payments already waiting still need a decision.'}</p>
     <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => confirmDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy} onclick={apply}>{next ? 'Turn on' : 'Turn off'}</button></div>
   </div>
 </dialog>

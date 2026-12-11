@@ -407,13 +407,13 @@ export class MoneyService {
       const payStatus = money.approvalOn ? 'Pending approval' : 'Recorded';
       if (paidNow) rows.push({ ...common, id: uid('se'), kind: 'advance', amount: amt, amountUsd: usd(amt), status: payStatus, document: doc, linkedId: null });
       const saved = (await tx.insert(t.supplierEntries).values(rows).returning()).map((r) => this.entryOut(r));
-      const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Advance payment';
+      const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Payment';
       const total = amt + use;
       auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from money the supplier holds)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: saved });
       if (paidNow) {
-        auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: advance payment ${po.currency} ${amt} (pro-forma paid in full)${payStatus === 'Pending approval' ? ' · waiting for a director' : ''}` });
+        auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: payment ${po.currency} ${amt} (pro-forma paid in full)${payStatus === 'Pending approval' ? ' · waiting for a director' : ''}` });
         const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)?.code ?? '';
-        await this.notify.notifyMoney(tx, payStatus === 'Pending approval' ? 'Advance payment to approve' : 'Advance payment recorded', `${po.ref} · ${sup}: ${po.currency} ${amt.toLocaleString('en-US')} by ${p.name}`, `#/pos/${po.id}`, po.entityId);
+        await this.notify.notifyMoney(tx, payStatus === 'Pending approval' ? 'Payment to approve' : 'Payment recorded', `${po.ref} · ${sup}: ${po.currency} ${amt.toLocaleString('en-US')} by ${p.name}`, `#/pos/${po.id}`, po.entityId);
       }
       if (input.kind !== 'proforma') {
         const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)?.code ?? '';
@@ -426,10 +426,10 @@ export class MoneyService {
   }
   /** A director approves or rejects a waiting advance (and the held money it uses). */
   async decideSupplierEntry(p: Principal, id: string, approve: boolean) {
-    if (!fullAccess(p.roles)) forbidden('A director approves advance payments');
+    if (!fullAccess(p.roles)) forbidden('A director approves payments to suppliers');
     return db.transaction(async (tx) => {
       const [e] = await tx.select().from(t.supplierEntries).where(eq(t.supplierEntries.id, id));
-      if (!e || !canSeeEntity(p, e.entityId)) notFound('Advance');
+      if (!e || !canSeeEntity(p, e.entityId)) notFound('Payment');
       if (e!.status !== 'Pending approval') fail('Already decided', 409, 'conflict');
       const ids = [e!.id, e!.linkedId].filter((x): x is string => !!x);
       const rows = await tx.update(t.supplierEntries).set({ status: approve ? 'Recorded' : 'Rejected', decidedById: p.id, decidedAt: iso() }).where(inArray(t.supplierEntries.id, ids)).returning();

@@ -341,7 +341,7 @@ export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { pro
   if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return 'Give the date as YYYY-MM-DD';
   if (input.kind === 'proforma' || input.kind === 'credit-note') return amt > 0 ? null : 'Enter the amount';
   if (!(amt + use > 0)) return 'Enter the amount paid';
-  if (!(po.proforma > 0)) return 'Add the supplier\'s pro-forma first: an advance is paid against it';
+  if (!(po.proforma > 0)) return 'Add the supplier\'s pro-forma first: a payment is made against it';
   if (use > 0 && usd(use) > available + 0.005) return `The supplier holds USD ${available.toFixed(2)} for this company`;
   // V3-41: money paid now may go above the pro-forma (the rest stays with the supplier); held money only covers what is open
   if (use > po.open + 0.005) return `Money the supplier holds can cover only what is open on the pro-forma (${po.open.toFixed(2)})`;
