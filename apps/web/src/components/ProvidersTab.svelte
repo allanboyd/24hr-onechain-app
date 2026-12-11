@@ -8,6 +8,7 @@
   import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import History from '@lucide/svelte/icons/history';
   import { DataTable, Tabs, type Column } from './page';
   import { can } from '../lib/features';
   import { describe } from '../lib/errors';
@@ -19,6 +20,7 @@
   $effect(() => onChange(() => v++));
   const r = $derived.by(() => { void v; return ref(); });
   const canEdit = $derived(can(user, 'master-data.transport'));
+  const audit = $derived(can(user, 'audit')); // MD-9: History, like the other tabs
   // V3-46 (TF-1): a truck's own minimum and maximum (directors and the administrator); empty = the Settings default
   const canLimits = $derived(fullAccess(user.roles));
   const kindLabel = (k?: string) => PROVIDER_KINDS.find((x) => x.kind === k)?.label ?? 'Transport company';
@@ -73,7 +75,7 @@
     pErr = validateProvider(pf, r.providers, pId);
     if (pErr.length) return;
     busy = true;
-    try { const x = await masterdata.saveProvider(pId, $state.snapshot(pf)); pDlg?.close(); say(pId ? `${x.name} saved` : `${x.name} added, now add its trucks`); }
+    try { const x = await masterdata.saveProvider(pId, $state.snapshot(pf)); pDlg?.close(); say(pId ? `${x.name} saved` : `${x.name} added`); }
     catch (err) { pErr = [describe(err).message]; } finally { busy = false; }
   }
   async function toggleProvider(p: Provider) {
@@ -126,10 +128,10 @@
   {#if canEdit}{#if tab === 'trucks'}<button class="btn btn-primary" onclick={() => openTruck(null, tflt.provider?.[0])}><Plus size={16} />Add truck</button>{:else}<button class="btn btn-primary" onclick={() => openProvider(null)}><Plus size={16} />Add provider</button>{/if}{/if}
 </div>
 {#if tab === 'providers'}
-  <DataTable id="md-providers" label="Transport providers" noun="providers" rows={r.providers} columns={provCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'name', dir: 'asc' }} filename="providers"
+  <DataTable id="md-providers" label="Transport providers" noun="providers" rows={[...r.providers]} columns={provCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'name', dir: 'asc' }} filename="providers"
     searchable searchPlaceholder="Provider, contact, phone…" bind:search={pq} bind:filters={pflt} emptyTitle="No provider matches" />
 {:else}
-  <DataTable id="md-trucks" label="Trucks" noun="trucks" rows={r.trucks} columns={truckCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'reg', dir: 'asc' }} filename="trucks"
+  <DataTable id="md-trucks" label="Trucks" noun="trucks" rows={[...r.trucks]} columns={truckCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'reg', dir: 'asc' }} filename="trucks"
     searchable searchPlaceholder="Truck, trailer, driver…" bind:search={tq} bind:filters={tflt} emptyTitle="No truck matches" />
 {/if}
 
@@ -137,29 +139,29 @@
 {#snippet trucksCell(p: Provider)}<button class="btn btn-ghost btn-sm" onclick={() => showTrucks(p)} aria-label="Trucks of {p.name}">{trucksOf(p.id)}</button>{/snippet}
 {#snippet driverCell(t: Truck)}{@const d = driverOf(t)}{#if d}{d.name}{:else}<span class="tbc">To confirm</span>{/if}{/snippet}
 {#snippet capCell(t: Truck)}<span class="cap">{#if t.note}<span class="q" role="img" aria-label={t.note} title={t.note}><CircleHelp size={14} aria-hidden="true" /></span>{/if}{fmtNum(t.capacityCases)}</span>{/snippet}
-{#snippet provActs(p: Provider)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(null, p.id)} disabled={p.active === false}><Plus size={14} />Truck</button><button class="btn btn-ghost btn-sm" onclick={() => openProvider(p)} aria-label="Edit {p.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleProvider(p)} aria-label="{p.active === false ? 'Reactivate' : 'Deactivate'} {p.name}">{p.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}
-{#snippet truckActs(t: Truck)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(t)} aria-label="Edit {t.reg}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleTruck(t)} aria-label="{t.active === false ? 'Reactivate' : 'Deactivate'} {t.reg}">{t.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}
+{#snippet provActs(p: Provider)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(null, p.id)} disabled={p.active === false}><Plus size={14} />Truck</button><button class="btn btn-ghost btn-sm" onclick={() => openProvider(p)} aria-label="Edit {p.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleProvider(p)} aria-label="{p.active === false ? 'Reactivate' : 'Deactivate'} {p.name}">{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.name}"><History size={14} /></a>{/if}</div>{/snippet}
+{#snippet truckActs(t: Truck)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => openTruck(t)} aria-label="Edit {t.reg}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleTruck(t)} aria-label="{t.active === false ? 'Reactivate' : 'Deactivate'} {t.reg}">{t.active === false ? 'Reactivate' : 'Deactivate'}</button>{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={t.id}" aria-label="History of {t.reg}"><History size={14} /></a>{/if}</div>{/snippet}
 
 <dialog class="sheet" bind:this={pDlg} aria-labelledby="pr-title">
-  <form class="body stack" onsubmit={saveProvider}>
-    <div><h3 id="pr-title">{pId ? 'Edit provider' : 'Add transport provider'}</h3></div>
+  <form class="body stack" onsubmit={saveProvider} novalidate>
+    <div><h3 id="pr-title">{pId ? 'Edit provider' : 'Add provider'}</h3></div>
     <div class="form-grid">
       <label class="field"><span>Name</span><input class="input" bind:value={pf.name} required maxlength="120" placeholder="e.g. Umoja Truckers Sacco" /></label>
       <label class="field"><span>Kind</span><select class="select" bind:value={pf.kind} onchange={() => { if (pf.kind === 'market') pf.regular = false; }}>{#each PROVIDER_KINDS as k}<option value={k.kind}>{k.label}</option>{/each}</select></label>
       <label class="field"><span>Contact person</span><input class="input" bind:value={pf.contactName} /></label>
       <label class="field"><span>Phone</span><input class="input" type="tel" bind:value={pf.phone} placeholder="+254 7xx xxx xxx" /></label>
       <label class="field"><span>Email</span><input class="input" type="email" bind:value={pf.email} /></label>
-      <label class="field chkfield"><span>Arrangement</span><label class="small chk"><input type="checkbox" bind:checked={pf.regular} />Regular transporter (not a one-off market hire)</label></label>
+      <label class="field chkfield"><span>Arrangement</span><label class="small chk"><input type="checkbox" bind:checked={pf.regular} />Regular transporter</label></label>
     </div>
     <label class="field"><span>Notes</span><textarea class="input" rows="3" bind:value={pf.notes} maxlength="2000" placeholder="Rates agreed, payment terms, who allocates the trucks …"></textarea></label>
-    {#if pId}<label class="small chk"><input type="checkbox" bind:checked={pf.active} />Active (deactivated providers are kept for history)</label>{/if}
+    {#if pId}<label class="small chk"><input type="checkbox" bind:checked={pf.active} />Active</label>{/if}
     {#if pErr.length}<ul class="errs" role="alert">{#each pErr as x}<li>{x}</li>{/each}</ul>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => pDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{pId ? 'Save' : 'Add provider'}</button></div>
+    <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => pDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{pId ? 'Save changes' : 'Add provider'}</button></div>
   </form>
 </dialog>
 
 <dialog class="sheet" bind:this={tDlg} aria-labelledby="tr-title">
-  <form class="body stack" onsubmit={saveTruck}>
+  <form class="body stack" onsubmit={saveTruck} novalidate>
     <div><h3 id="tr-title">{tId ? `Edit ${tf.reg}` : 'Add truck'}</h3></div>
     <div class="form-grid">
       <label class="field"><span>Provider</span><select class="select" bind:value={tf.providerId}>{#each r.providers.filter((p) => p.active !== false || p.id === tf.providerId) as p}<option value={p.id}>{p.name}</option>{/each}</select></label>
@@ -181,9 +183,9 @@
       <span class="label">Papers (optional)</span>
       <FileDrop multiple label="Attach truck papers" hint="Insurance, inspection, transit licence. Photos or PDF" names={(tf.documents ?? []).map((d) => d.name)} busy={upBusy} onchange={addDocs} onremove={(i) => (tf.documents = tf.documents!.filter((_, k) => k !== i))} />
     </div>
-    {#if tId}<label class="small chk"><input type="checkbox" bind:checked={tf.active} />Active (deactivated trucks are not offered for queues)</label>{/if}
+    {#if tId}<label class="small chk"><input type="checkbox" bind:checked={tf.active} />Active</label>{/if}
     {#if tErr.length}<ul class="errs" role="alert">{#each tErr as x}<li>{x}</li>{/each}</ul>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => tDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy || upBusy}>{tId ? 'Save' : 'Add truck'}</button></div>
+    <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => tDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy || upBusy}>{tId ? 'Save changes' : 'Add truck'}</button></div>
   </form>
 </dialog>
 
@@ -195,5 +197,7 @@
   .acts { display: flex; gap: 2px; justify-content: flex-end; flex-wrap: nowrap; }
   .tbc { color: var(--warning); }
   .errs { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6); background: var(--danger-subtle); color: var(--danger); border-radius: var(--radius-md); font-weight: 600; }
+  /* MD-9: the buttons stay in view while the form scrolls */
+  .foot { position: sticky; bottom: calc(-1 * var(--fp, var(--space-6))); z-index: 1100; justify-content: flex-end; margin: 0 calc(-1 * var(--fp, var(--space-6))) calc(-1 * var(--fp, var(--space-6))); padding: var(--space-3) var(--fp, var(--space-6)) var(--fp, var(--space-6)); background: var(--surface-raised); border-top: 1px solid var(--border); }
   .stack-xs { display: flex; flex-direction: column; gap: 4px; }
 </style>

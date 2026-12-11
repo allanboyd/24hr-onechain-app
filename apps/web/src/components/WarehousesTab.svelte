@@ -6,6 +6,7 @@
   import { tick } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import History from '@lucide/svelte/icons/history';
   import { DataTable, type Column } from './page';
   import { listWarehouses, saveWarehouse, serverBacked, warehouseLabel, type WarehouseInput, type WarehouseRow } from '../lib/warehouses';
   import LocationPicker from './LocationPicker.svelte';
@@ -14,13 +15,15 @@
   import type RouteDialogT from './routes/RouteDialog.svelte';
   let { user }: { user: User } = $props();
 
-  const r = ref();
+  // MD-9: the receivers and routes follow a change made elsewhere
+  let rv = $state(0);
+  const r = $derived.by(() => { void rv; return ref(); });
   const canEdit = $derived(user.roles.some((x) => x === 'admin' || x === 'director'));
   let rows = $state<WarehouseRow[]>(listWarehouses());
   // V3-52 (MD-7): the routes that end at each warehouse, and a route added from here ends at this warehouse.
   // The route form loads when first opened (it brings the map).
   const canRoutes = $derived(can(user, 'master-data.transport'));
-  let rv = $state(0);
+  const audit = $derived(can(user, 'audit')); // MD-9: History, like the other tabs
   $effect(() => onChange(() => { rv++; rows = listWarehouses(); }));
   const routesOf = (w: WarehouseRow | null | undefined) => { void rv; return routesEndingAt(ref().routes, w?.checkpointId); };
   let RouteDialog = $state<typeof RouteDialogT | null>(null), rd = $state<RouteDialogT>();
@@ -39,9 +42,9 @@
     { key: 'rc', label: 'Received by', value: (w) => companyName(w.receivingCompanyId), filter: 'select' },
     { key: 'routes', label: 'Routes', align: 'right', sortValue: (w) => routesOf(w).length, value: (w) => String(routesOf(w).length), cell: routesCell },
     { key: 'pin', label: 'Location', value: (w) => (w.lat != null && w.lng != null ? 'On the map' : '-'), class: 'small', hideBelow: 1000 },
-    { key: 'fence', label: 'Geofence', align: 'right', sortValue: (w) => w.radiusM ?? 0, value: (w) => (w.radiusM ? `${fmtNum(w.radiusM)} m` : '-'), hideBelow: 1000 },
-    { key: 'status', label: 'Status', value: (w) => (w.active === false ? 'Inactive' : 'Active'), cell: statusCell, filter: 'select', mobile: 'aside' },
-    ...(canEdit || canRoutes ? [{ key: 'edit', label: '', sortable: false, csv: false as const, cell: editCell, mobile: 'actions' as const }] : []),
+    { key: 'fence', label: 'Radius', align: 'right', sortValue: (w) => w.radiusM ?? 0, value: (w) => (w.radiusM ? `${fmtNum(w.radiusM)} m` : '-'), hideBelow: 1000 },
+    { key: 'status', label: 'Status', value: (w) => (w.active === false ? 'Deactivated' : 'Active'), cell: statusCell, filter: 'select', mobile: 'aside' },
+    ...(canEdit || canRoutes || audit ? [{ key: 'edit', label: '', sortable: false, csv: false as const, cell: editCell, mobile: 'actions' as const }] : []),
   ]);
   let dialog = $state<HTMLDialogElement>();
   let editing = $state<string | null>(null);
@@ -62,7 +65,7 @@
   function place(p: { name?: string; country?: string }) { if (!form.country.trim() && p.country) form.country = p.country; if (!form.town.trim() && p.name) form.town = p.name; }
   async function save(e: Event) {
     e.preventDefault();
-    if (!form.country.trim() || !form.town.trim()) { error = 'Enter the country and the town.'; return; }
+    if (!form.country.trim() || !form.town.trim()) { error = 'Enter the country and the town'; return; }
     if (!form.name.trim()) form.name = `${companyName(form.receivingCompanyId)} ${form.town.trim()}`;
     try {
       const { local } = await saveWarehouse(editing, { ...form, country: form.country.trim(), town: form.town.trim(), name: form.name.trim() });
@@ -80,9 +83,9 @@
   searchable searchPlaceholder="Destination or who receives…" bind:search={wq} bind:filters={wf} />
 
 {#snippet destCell(w: WarehouseRow)}<strong>{warehouseLabel(w)}</strong>{/snippet}
-{#snippet statusCell(w: WarehouseRow)}{#if w.active === false}<Badge tone="neutral">Inactive</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
+{#snippet statusCell(w: WarehouseRow)}{#if w.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
 {#snippet routesCell(w: WarehouseRow)}{@const n = routesOf(w).length}<button class="count num" onclick={(e) => { e.stopPropagation(); showRoutes(w); }} aria-label="Routes to {warehouseLabel(w)}: {n}">{n}</button>{/snippet}
-{#snippet editCell(w: WarehouseRow)}<div class="acts">{#if canRoutes && w.checkpointId}<button class="btn btn-ghost btn-sm" onclick={() => routeForm(null, w)} aria-label="Add route to {warehouseLabel(w)}"><Plus size={14} />Add route</button>{/if}{#if canEdit}<button class="btn btn-ghost btn-sm" onclick={() => open(w)} aria-label="Edit {warehouseLabel(w)}"><Pencil size={14} />Edit</button>{/if}</div>{/snippet}
+{#snippet editCell(w: WarehouseRow)}<div class="acts">{#if canRoutes && w.checkpointId}<button class="btn btn-ghost btn-sm" onclick={() => routeForm(null, w)} aria-label="Add route to {warehouseLabel(w)}"><Plus size={14} />Add route</button>{/if}{#if canEdit}<button class="btn btn-ghost btn-sm" onclick={() => open(w)} aria-label="Edit {warehouseLabel(w)}"><Pencil size={14} />Edit</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={w.id}" aria-label="History of {warehouseLabel(w)}"><History size={14} /></a>{/if}</div>{/snippet}
 
 {#snippet routeList(w: WarehouseRow)}
   {@const list = routesOf(w)}
@@ -101,7 +104,7 @@
     <div class="body stack">
       <h3 id="wh-routes-title">Routes to {warehouseLabel(listed)}</h3>
       {@render routeList(listed)}
-      <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => listDialog?.close()}>Close</button>{#if canRoutes && listed.checkpointId}<button type="button" class="btn btn-primary" onclick={() => routeForm(null, listed!)}><Plus size={16} />Add route</button>{/if}</div>
+      <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => listDialog?.close()}>Close</button>{#if canRoutes && listed.checkpointId}<button type="button" class="btn btn-primary" onclick={() => routeForm(null, listed!)}><Plus size={16} />Add route</button>{/if}</div>
     </div>
   {/if}
 </dialog>
@@ -114,8 +117,8 @@
       <label class="field"><span>Town / city</span><input class="input" bind:value={form.town} placeholder="e.g. Bukavu" /></label>
       <label class="field"><span>Warehouse name</span><input class="input" bind:value={form.name} placeholder="e.g. Bukavu main" /></label>
       <label class="field"><span>Received by</span><select class="select" bind:value={form.receivingCompanyId}>{#each r.receivingCompanies as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
-      <label class="field"><span>Geofence radius (m)</span><input class="input num" type="number" min="100" step="50" bind:value={form.radiusM} /></label>
-      <label class="field check"><input type="checkbox" bind:checked={form.active} /><span>Active (offered as a destination)</span></label>
+      <label class="field"><span>Radius (m)</span><input class="input num" type="number" min="100" step="50" bind:value={form.radiusM} /></label>
+      <label class="field check"><input type="checkbox" bind:checked={form.active} /><span>Active</span></label>
     </div>
     <datalist id="wh-countries">{#each [...new Set(rows.map((w) => w.country).filter(Boolean))] as c}<option value={c}></option>{/each}</datalist>
     {#key key}<LocationPicker bind:lat={form.lat} bind:lng={form.lng} radiusM={Number(form.radiusM) || undefined} onplace={place} />{/key}
@@ -126,7 +129,7 @@
       </section>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary">Save warehouse</button></div>
+    <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary">{editing ? 'Save changes' : 'Add warehouse'}</button></div>
   </form>
 </dialog>
 {#if RouteDialog}<RouteDialog bind:this={rd} onsaved={() => rv++} />{/if}
@@ -145,4 +148,6 @@
   .rn { display: flex; flex-direction: column; min-width: 0; }
   .none { margin: 0; }
   h4 { margin: 0; }
+  /* MD-9: the buttons stay in view while the form scrolls */
+  .foot { position: sticky; bottom: calc(-1 * var(--fp, var(--space-6))); z-index: 1100; justify-content: flex-end; margin: 0 calc(-1 * var(--fp, var(--space-6))) calc(-1 * var(--fp, var(--space-6))); padding: var(--space-3) var(--fp, var(--space-6)) var(--fp, var(--space-6)); background: var(--surface-raised); border-top: 1px solid var(--border); }
 </style>

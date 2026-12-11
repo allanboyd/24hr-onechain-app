@@ -139,7 +139,7 @@
 </div>
 <div class="lg-foot">
   <button type="button" class="btn btn-secondary btn-sm" onclick={() => add()} disabled={disabled || rows.length >= max}><Plus size={16} />{addLabel}</button>
-  <span class="caption">{rows.length} {rows.length === 1 ? 'row' : 'rows'}. Paste from Excel to add many.</span>
+  <span class="caption">{rows.length} {rows.length === 1 ? 'row' : 'rows'}</span>
   {#if footer}<div class="lg-extra">{@render footer(rows)}</div>{/if}
 </div>
 
@@ -152,7 +152,7 @@
   .lg tfoot td, .lg tfoot th { border-top: 1px solid var(--border-strong); border-bottom: 0; background: var(--surface-sunken); padding: var(--space-2); }
   .lg .right { text-align: right; }
   .lg .input { height: var(--control-sm); padding: 0 var(--space-2); }
-  .lg select.input { padding-right: 28px; background-position: right 6px center; }
+  .lg select.input { padding-right: 28px; background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; } /* MD-9: the two strokes of the arrow */
   .lg .input[aria-invalid='true'] { border-color: var(--danger); }
   .num-col { text-align: right; color: var(--text-subtle); font-size: var(--fs-caption); padding-top: 10px !important; font-variant-numeric: tabular-nums; }
   .calc { display: block; padding: 6px var(--space-2) 0; font-variant-numeric: tabular-nums; }

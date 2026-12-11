@@ -133,7 +133,7 @@
 
 <dialog class="sheet rtd" bind:this={dlg} aria-labelledby="rtd-title">
   <form class="body stack" onsubmit={save} novalidate>
-    <h3 id="rtd-title">{id ? 'Edit route' : 'New route'}</h3>
+    <h3 id="rtd-title">{id ? 'Edit route' : 'Add route'}</h3>
     <div class="ends">
       <PlacePicker label="From" options={fromOptions} bind:value={fromId} placeholder="Search a loading point" error={show.from} empty="No loading point matches" />
       <PlacePicker label="To" options={toOptions} bind:value={toId} placeholder="Search a warehouse" disabled={toFixed} error={show.to} empty="No warehouse matches" />
@@ -174,7 +174,7 @@
           <span class="rail"><span class="dot plus"><Plus size={12} /></span></span>
           <div class="addbox">
             <PlacePicker label="Add a stop" keep={false} options={stopOptions} placeholder="Search a town, weighbridge or border" empty="No checkpoint matches" onpick={add} />
-            <button type="button" class="btn btn-secondary" onclick={newCheckpoint}><Plus size={16} />New checkpoint</button>
+            <button type="button" class="btn btn-secondary" onclick={newCheckpoint}><Plus size={16} />Add checkpoint</button>
           </div>
         </div>
         {@render end(toId, stops.length - 1)}
@@ -185,7 +185,7 @@
 
     {#if show.other.length}<ul class="errs" role="alert">{#each show.other as e}<li>{e}</li>{/each}</ul>{/if}
     {#if serverErr?.at === 'form'}<p class="errs" role="alert">{serverErr.text}</p>{/if}
-    <div class="row end"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save route' : 'Add route'}</button></div>
+    <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : 'Add route'}</button></div>
   </form>
 </dialog>
 <CheckpointDialog bind:this={cpd} />
@@ -213,7 +213,8 @@
   dialog.rtd { width: min(880px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
   .ends { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
   .basics { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-  .end { justify-content: flex-end; }
+  /* MD-9: the buttons stay in view while the form scrolls */
+  .foot { position: sticky; bottom: calc(-1 * var(--fp, var(--space-6))); z-index: 1100; justify-content: flex-end; margin: 0 calc(-1 * var(--fp, var(--space-6))) calc(-1 * var(--fp, var(--space-6))); padding: var(--space-3) var(--fp, var(--space-6)) var(--fp, var(--space-6)); background: var(--surface-raised); border-top: 1px solid var(--border); }
   .field.bad .input { border-color: var(--danger); }
   .field > label { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; }
   .use { border: 0; background: none; padding: 0; margin-left: var(--space-1); color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
@@ -251,7 +252,7 @@
   .errs { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); }
   p.errs { padding-left: var(--space-3); }
   @media (max-width: 640px) {
-    dialog.rtd > .body { padding: var(--space-4); }
+    dialog.rtd > .body { padding: var(--space-4); --fp: var(--space-4); }
     .ends { grid-template-columns: 1fr; }
     .basics { grid-template-columns: 1fr 1fr; } .basics > :first-child { grid-column: 1 / -1; }
     .dot { top: 30px; } .first .rail::before { top: 30px; } .last .rail::before { bottom: calc(100% - 30px); }

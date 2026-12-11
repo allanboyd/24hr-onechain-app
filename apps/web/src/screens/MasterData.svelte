@@ -17,7 +17,7 @@
   import { can } from '../lib/features';
   import { destinationLabel } from '../lib/planning';
   import { qp } from '../lib/tab';
-  import { hasPin } from '@btw/api/rules';
+  import { checkpointCodes, hasPin } from '@btw/api/rules';
   import type RouteDialogT from '../components/routes/RouteDialog.svelte';
   import type CheckpointDialogT from '../components/routes/CheckpointDialog.svelte';
   import { untrack } from 'svelte';
@@ -47,7 +47,7 @@
   let sq = $state(''), sf = $state({}), eq = $state(''), ef = $state({}), rq = $state(''), rf = $state({});
   const supCols = $derived<Column<Sup>[]>([
     { key: 'code', label: 'Code', sticky: true, mobile: 'title', value: (x) => x.code, class: 'strong' },
-    { key: 'name', label: 'Export section', value: (x) => x.name },
+    { key: 'name', label: 'Name', value: (x) => x.name },
     { key: 'city', label: 'City', value: (x) => x.city, hideBelow: 900 },
     { key: 'country', label: 'Country', value: (x) => x.country, filter: 'select' },
     { key: 'email', label: 'Emails', value: (x) => (x.emails?.length ? x.emails : [x.email]).filter(Boolean).join(', ') || '-', class: 'small', hideBelow: 1100 },
@@ -104,7 +104,7 @@
   function routeSaved(x: Rt) { original[x.id] = x.stops.map((st) => ({ ...st })); timings[x.id] = x.stops.map((st) => ({ ...st })); route = x.id; tErr = ''; }
   // FX-19: the type is not a state, so it has no state colour
   const kindName = (k?: string) => (k ? k[0].toUpperCase() + k.slice(1) : '-');
-  const importXls = () => say('Excel import with a dry-run validation report comes with the backend');
+  const importXls = () => say('Import from Excel is not available yet');
   type Prod = (typeof r.products)[number];
   let gq = $state(''), gf = $state({}), cq = $state(''), cf = $state<Record<string, string[]>>(untrack((): Record<string, string[]> => (qp('loc') === 'none' ? { loc: ['No location'] } : {}))), oq = $state(''), of = $state({});
   // V3-52 (MD-4 MD-5 MD-6): a confirmed item shows its package label ("12 x 750 ml"), its size with the unit and its units
@@ -137,14 +137,14 @@
   ];
   const cpCols = $derived<Column<Cp>[]>([
     { key: 'name', label: 'Name', sticky: true, mobile: 'title', value: (x) => x.name, class: 'strong' },
-    { key: 'code', label: 'SMS code', value: (x) => x.code ?? '-', class: 'mono small', hideBelow: 1100 },
+    { key: 'code', label: 'SMS code', value: (x) => x.code ?? checkpointCodes(x.name, x.kind)[0] ?? '-', // MD-9: the demo's seeded places carry no stored code
+      class: 'mono small', hideBelow: 1100 },
     { key: 'kind', label: 'Type', value: (x) => kindName(x.kind), cell: kindCell, filter: 'select' },
     { key: 'country', label: 'Country', value: (x) => x.country, filter: 'select' },
-    // V3-51: a place may have no pin yet (no geofence); filter "No location" to find them
-    { key: 'loc', label: 'Location', value: (x) => (hasPin(x) ? 'Set' : 'No location'), filter: 'select', hidden: true },
-    { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (x) => (hasPin(x) ? `${x.lat.toFixed(4)}, ${x.lng.toFixed(4)}` : '-'), class: 'small', hideBelow: 1000 },
-    { key: 'fence', label: 'Geofence', align: 'right', sortValue: (x) => (hasPin(x) ? x.radiusM : -1), value: (x) => (hasPin(x) ? `${fmtNum(x.radiusM)} m` : '-') },
-    ...(canEdit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: cpActs, mobile: 'actions' as const }] : []),
+    // V3-51: a place may have no pin yet; filter "No location" to find them. MD-9: in words, no coordinates on screen
+    { key: 'loc', label: 'Location', value: (x) => (hasPin(x) ? 'On the map' : 'No location'), filter: 'select', class: 'small', hideBelow: 1000 },
+    { key: 'fence', label: 'Radius', align: 'right', sortValue: (x) => (hasPin(x) ? x.radiusM : -1), value: (x) => (hasPin(x) ? `${fmtNum(x.radiusM)} m` : '-') },
+    ...(canEdit || audit ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: cpActs, mobile: 'actions' as const }] : []),
   ]);
   // Route timings (plan §9 item 7)
   const original: Record<string, Rt['stops']> = $state(Object.fromEntries(untrack(() => ref()).routes.map((x) => [x.id, x.stops.map((st) => ({ ...st }))])));
@@ -163,7 +163,7 @@
     { key: 'kind', label: 'Type', sortable: false, cell: stopKindCell },
     { key: 'hours', label: 'Arrives after (hours)', align: 'right', sortable: false, cell: hoursCell, total: () => `${stops.at(-1)!.plannedHours} h` },
     { key: 'dwell', label: 'Stays (hours)', align: 'right', sortable: false, cell: dwellCell, total: () => `${totalDwell} h` },
-    { key: 'fence', label: 'Geofence', align: 'right', sortable: false, class: 'small', value: (x) => `${fmtNum(lookup.checkpoint(x.st.checkpointId)?.radiusM ?? 0)} m` },
+    { key: 'fence', label: 'Radius', align: 'right', sortable: false, class: 'small', value: (x) => `${fmtNum(lookup.checkpoint(x.st.checkpointId)?.radiusM ?? 0)} m` },
   ]);
   const borderDwell = $derived(stops.filter((st) => lookup.checkpoint(st.checkpointId)?.kind === 'border').reduce((a, st) => a + (st.plannedDwellHours || 0), 0));
   const fmtH = (h: number) => { const x = Math.round(h); return h >= 24 ? `${Math.floor(x / 24)} d ${x % 24} h` : `${h} h`; };
@@ -183,7 +183,7 @@
 
 <div class="page-head">
   <div><div class="overline crumb">Admin</div><h1>{full ? 'Master data' : 'Transport master data'}</h1></div>
-  {#if canEdit && tab === 'Routes & checkpoints'}<div class="row">{#if rtab === 'routes'}<button class="btn btn-primary" onclick={() => editRoute(null)}><Plus size={16} />New route</button>{:else}<button class="btn btn-primary" onclick={() => editCheckpoint(null)}><Plus size={16} />New checkpoint</button>{/if}</div>{/if}
+  {#if canEdit && tab === 'Routes & checkpoints'}<div class="row">{#if rtab === 'routes'}<button class="btn btn-primary" onclick={() => editRoute(null)}><Plus size={16} />Add route</button>{:else}<button class="btn btn-primary" onclick={() => editCheckpoint(null)}><Plus size={16} />Add checkpoint</button>{/if}</div>{/if}
   {#if staticEdit && (tab === 'Goods' || tab === 'Suppliers' || tab === 'Companies' || tab === 'Received by')}<div class="row"><button class="btn btn-secondary" onclick={importXls}><Upload size={16} />Import from Excel</button><button class="btn btn-primary" onclick={() => (tab === 'Goods' ? addGoods() : sd?.open(tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'entity' : 'receiving-company', null))}><Plus size={16} />Add {tab === 'Goods' ? 'goods' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'company' : 'receiving company'}</button></div>{/if}
 </div>
 <StaticDialog bind:this={sd} />
@@ -193,19 +193,19 @@
 <Tabs label="Master data" tabs={tabs.map((t) => ({ key: t, label: t }))} value={tab} onselect={(k) => (tab = k)} />
 
 {#if tab === 'Goods'}
-  <p class="caption room">{fmtNum(r.products.length)} products{tbcPacks ? ` · ${fmtNum(tbcPacks)} without a pack size` : ''}</p>
-  <DataTable id="md-goods" label="Goods" noun="products" rows={r.products} columns={goodsCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'brand', dir: 'asc' }} filename="goods"
+  <p class="caption room">{fmtNum(r.products.length)} products{tbcPacks ? ` · ${fmtNum(tbcPacks)} with the case size to confirm` : ''}</p>
+  <DataTable id="md-goods" label="Goods" noun="products" rows={[...r.products]} columns={goodsCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'brand', dir: 'asc' }} filename="goods"
     searchable searchPlaceholder="Brand, package, SKU…" bind:search={gq} bind:filters={gf} emptyTitle="No product matches these filters" />
 {:else if tab === 'Suppliers'}
-  <p class="caption room">{r.suppliers.length} of {MASTER_LIMITS.suppliers} suppliers (room for {Math.max(0, MASTER_LIMITS.suppliers - r.suppliers.length)} more)</p>
-  <DataTable id="md-suppliers" label="Suppliers" noun="suppliers" rows={r.suppliers} columns={supCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'code', dir: 'asc' }} filename="suppliers"
+  <p class="caption room">{r.suppliers.length} of {MASTER_LIMITS.suppliers} suppliers</p>
+  <DataTable id="md-suppliers" label="Suppliers" noun="suppliers" rows={[...r.suppliers]} columns={supCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'code', dir: 'asc' }} filename="suppliers"
     searchable searchPlaceholder="Code, name, city, email…" bind:search={sq} bind:filters={sf} />
 {:else if tab === 'Companies'}
-  <p class="caption room">{r.entities.length} of {MASTER_LIMITS.entities} companies (room for {Math.max(0, MASTER_LIMITS.entities - r.entities.length)} more)</p>
-  <DataTable id="md-companies" label="Companies" noun="companies" rows={r.entities} columns={entCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'code', dir: 'asc' }} filename="companies"
+  <p class="caption room">{r.entities.length} of {MASTER_LIMITS.entities} companies</p>
+  <DataTable id="md-companies" label="Companies" noun="companies" rows={[...r.entities]} columns={entCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'code', dir: 'asc' }} filename="companies"
     searchable searchPlaceholder="Code, name, address…" bind:search={eq} bind:filters={ef} />
 {:else if tab === 'Received by'}
-  <DataTable id="md-receiving" label="Received by" noun="receivers" rows={r.receivingCompanies} columns={rcCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'name', dir: 'asc' }} filename="receiving-companies"
+  <DataTable id="md-receiving" label="Received by" noun="receivers" rows={[...r.receivingCompanies]} columns={rcCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'name', dir: 'asc' }} filename="receiving-companies"
     searchable searchPlaceholder="Name, country, warehouse…" bind:search={rq} bind:filters={rf} />
 {:else if tab === 'Providers & trucks'}
   <ProvidersTab {user} />
@@ -216,7 +216,7 @@
 {:else if tab === 'Routes & checkpoints'}
   <Tabs label="Routes and checkpoints" tabs={[{ key: 'routes', label: 'Routes', n: r.routes.length }, { key: 'checkpoints', label: 'Checkpoints', n: r.checkpoints.length }]} value={rtab} onselect={(k) => (rtab = k as typeof rtab)} />
   {#if rtab === 'routes'}
-    <DataTable id="md-routes" label="Routes" noun="routes" rows={r.routes} columns={routeCols} rowKey={(x) => x.id} selected={route} onrowclick={(x) => { route = x.id; tErr = ''; }} initialSort={{ key: 'name', dir: 'asc' }} filename="routes"
+    <DataTable id="md-routes" label="Routes" noun="routes" rows={[...r.routes]} columns={routeCols} rowKey={(x) => x.id} selected={route} onrowclick={(x) => { route = x.id; tErr = ''; }} initialSort={{ key: 'name', dir: 'asc' }} filename="routes"
       searchable searchPlaceholder="Route or code…" bind:search={oq} bind:filters={of} maxHeight="360px" />
     <div class="stack timings">
       <section class="card flush">
@@ -229,7 +229,7 @@
       </section>
     </div>
   {:else}
-    <DataTable id="md-checkpoints" label="Checkpoints" noun="checkpoints" rows={r.checkpoints} columns={cpCols} rowKey={(x) => x.id} initialSort={{ key: 'name', dir: 'asc' }} filename="checkpoints"
+    <DataTable id="md-checkpoints" label="Checkpoints" noun="checkpoints" rows={[...r.checkpoints]} columns={cpCols} rowKey={(x) => x.id} initialSort={{ key: 'name', dir: 'asc' }} filename="checkpoints"
       searchable searchPlaceholder="Name, type, country…" bind:search={cq} bind:filters={cf} />
   {/if}
 {/if}
@@ -240,9 +240,9 @@
 {#snippet statusCell(x: { active?: boolean })}{#if x.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
 {#snippet packCell(x: Prod)}{packText(x)}{#if packToConfirm(x) && sizeKnown(x)}<div class="caption tbc">case size to confirm</div>{/if}{/snippet}
 {#snippet priceCell(x: Prod)}{@const pl = priceOf(x.id)}{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{#if priceToConfirm(x)}<div class="caption tbc">to confirm</div>{/if}{:else}-{/if}{/snippet}
-{#snippet cpActs(x: Cp)}<div class="acts">{#if x.kind === 'warehouse'}<span class="caption">In Warehouses</span>{:else}<button class="btn btn-ghost btn-sm" onclick={() => editCheckpoint(x)} aria-label="Edit {x.name}"><Pencil size={14} />Edit</button>{/if}</div>{/snippet}
+{#snippet cpActs(x: Cp)}<div class="acts">{#if x.kind === 'warehouse'}<span class="caption">In Warehouses</span>{:else if canEdit}<button class="btn btn-ghost btn-sm" onclick={() => editCheckpoint(x)} aria-label="Edit {x.name}"><Pencil size={14} />Edit</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={x.id}" aria-label="History of {x.name}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet kindCell(x: Cp)}<Badge tone="neutral">{kindName(x.kind)}</Badge>{/snippet}
-{#snippet goodsActs(p: Prod)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {p.pack}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${p.pack}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div>{/snippet}
+{#snippet goodsActs(p: Prod)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {packText(p)}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${packText(p)}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet supActs(s: Sup)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('supplier', s)} aria-label="Edit {s.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('supplier', s.id, s.active === false, s.code)}>{s.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={s.id}" aria-label="History of {s.code}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet entActs(e: Ent)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('entity', e)} aria-label="Edit {e.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('entity', e.id, e.active === false, e.shortName || e.code)}>{e.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={e.id}" aria-label="History of {e.code}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet rcActs(c: Rc)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('receiving-company', c)} aria-label="Edit {c.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('receiving-company', c.id, c.active === false, c.name)}>{c.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={c.id}" aria-label="History of {c.name}"><History size={14} /></a>{/if}</div>{/snippet}
@@ -254,6 +254,6 @@
   .timings .input { width: 88px; height: 32px; margin-left: auto; }
   /* rows drawn by DataTable get the class too (V3-8 batch 2) */
   :global(tr.off) { opacity: .55; }
-  .acts { display: flex; flex-wrap: nowrap; gap: 2px; justify-content: flex-end; }
+  .acts { display: flex; flex-wrap: nowrap; gap: 2px; justify-content: flex-end; align-items: center; }
   .room { margin: 0 0 var(--space-3); }
 </style>
