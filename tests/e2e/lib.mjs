@@ -62,7 +62,12 @@ export function stopInstance() { try { server?.kill(); } catch { /* gone */ } }
 // ---------------------------------------------------------------------------------------------
 // People: one browser context each (separate storage = separate phones/PCs), with error capture.
 let browser;
-export async function launch() { browser = await chromium.launch(); return browser; }
+// E2E_HEADED=1 shows the browser (to watch a run); E2E_SLOWMO=<ms> slows each action down (default 400 when headed)
+export async function launch() {
+  const headed = process.env.E2E_HEADED === '1';
+  browser = await chromium.launch(headed ? { headless: false, slowMo: Number(process.env.E2E_SLOWMO ?? 400), args: ['--start-maximized'] } : {});
+  return browser;
+}
 export async function closeBrowser() { await browser?.close(); }
 
 export const VIEW = { desktop: { width: 1440, height: 900 }, laptop: { width: 1024, height: 768 }, phone: { width: 390, height: 844 } };
