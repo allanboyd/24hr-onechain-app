@@ -97,45 +97,76 @@
       dlg?.close(); say(`${'name' in x ? x.name : (x as Product).brand} ${id ? 'saved' : 'added'}`);
     } catch (err) { serverErr = describe(err).message; } finally { busy = false; }
   }
+  const wide = $derived(kind === 'entity' || kind === 'supplier');
   const room = $derived(kind === 'entity' ? `${ref().entities.length} of ${MASTER_LIMITS.entities} companies` : kind === 'supplier' ? `${ref().suppliers.length} of ${MASTER_LIMITS.suppliers} suppliers` : '');
 </script>
 
-<dialog class="sheet wide sd" bind:this={dlg} aria-label="{id ? 'Edit' : 'Add'} {TITLE[kind]}">
-  <form class="body" onsubmit={save} novalidate>
-    <div class="row between head"><h3>{id ? 'Edit' : 'Add'} {TITLE[kind]}</h3>{#if room && !id}<span class="caption">{room}</span>{/if}</div>
-    <div class="scroll stack">
-    <div class="form-grid">
-      {#if kind === 'entity'}
-        <div class="logo full">
-          <span class="pic">{#if shownLogo}<img src={shownLogo} alt="Company logo" />{:else}<ImagePlus size={24} aria-hidden="true" />{/if}</span>
-          <div class="up"><strong>Logo</strong><FileDrop label="Logo" hint="PNG, JPG or WebP. Shown in the app and printed on purchase orders" accept="image/png,image/jpeg,image/webp" onchange={pickLogo} />{#if f.logo}<button type="button" class="btn btn-ghost btn-sm" onclick={() => (f.logo = '')}>Remove logo</button>{/if}</div>
+<dialog class="sheet form-wide sd" class:fw-narrow={!wide} bind:this={dlg} aria-label="{id ? 'Edit' : 'Add'} {TITLE[kind]}">
+  <form onsubmit={save} novalidate>
+    <div class="fw-head"><h3>{id ? 'Edit' : 'Add'} {TITLE[kind]}</h3>{#if room && !id}<span class="caption">{room}</span>{/if}</div>
+    <div class="fw-body">
+    {#if kind === 'entity'}
+      <div class="fw-cols">
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Company">
+            <h4>Company</h4>
+            <div class="field full"><span>Logo</span>
+              <div class="logo">
+                <span class="pic">{#if shownLogo}<img src={shownLogo} alt="Company logo" />{:else}<ImagePlus size={20} aria-hidden="true" />{/if}</span>
+                <div class="up"><FileDrop compact label="Logo" hint="PNG, JPG or WebP" accept="image/png,image/jpeg,image/webp" onchange={pickLogo} />{#if f.logo}<button type="button" class="btn btn-ghost btn-sm" onclick={() => (f.logo = '')}>Remove logo</button>{/if}</div>
+              </div>
+            </div>
+            <label class="field"><span>Code</span><input class="input mono" bind:value={f.code} placeholder="BTW" /></label>
+            <label class="field"><span>Display name</span><input class="input" bind:value={f.shortName} placeholder="BTW" /></label>
+            <label class="field full"><span>Legal name</span><input class="input" bind:value={f.name} /></label>
+            <label class="field"><span>PO prefix</span><input class="input mono" bind:value={f.poPrefix} placeholder="{f.code || 'BTW'}-PO" /></label>
+            <label class="field"><span>Reporting currency</span><select class="select" bind:value={f.reportingCurrency}>{#each CURRENCIES as c}<option>{c}</option>{/each}</select></label>
+            <label class="check full"><input type="checkbox" bind:checked={f.active} /> Active</label>
+          </section>
         </div>
-        <label class="field"><span>Code</span><input class="input mono" bind:value={f.code} placeholder="BTW" /></label>
-        <label class="field"><span>Display name</span><input class="input" bind:value={f.shortName} placeholder="BTW" /></label>
-        <label class="field full"><span>Legal name</span><input class="input" bind:value={f.name} /></label>
-        <label class="field"><span>PO prefix</span><input class="input mono" bind:value={f.poPrefix} placeholder="{f.code || 'BTW'}-PO" /></label>
-        <label class="field"><span>Reporting currency</span><select class="select" bind:value={f.reportingCurrency}>{#each CURRENCIES as c}<option>{c}</option>{/each}</select></label>
-        <h4 class="full">Contact</h4>
-        <label class="field"><span>Email</span><input class="input" type="email" bind:value={f.email} /></label>
-        <label class="field"><span>Phones (comma separated)</span><input class="input" bind:value={f.phones} /></label>
-        <label class="field full"><span>Address (one line each)</span><textarea class="textarea" rows="2" bind:value={f.address}></textarea></label>
-        <label class="field full"><span>Website</span><input class="input" bind:value={f.website} maxlength="200" /></label>
-        <h4 class="full">On documents</h4>
-        <label class="field"><span>KRA PIN</span><input class="input" bind:value={f.kraPin} maxlength="200" /></label>
-        <label class="field"><span>Registration number</span><input class="input" bind:value={f.registrationNo} maxlength="200" /></label>
-        <label class="field full"><span>Registered office</span><input class="input" bind:value={f.registeredOffice} maxlength="200" /></label>
-        <label class="field"><span>Tagline</span><input class="input" bind:value={f.tagline} maxlength="200" /></label>
-        <label class="field"><span>Footer line</span><input class="input" bind:value={f.footerLine} maxlength="200" /></label>
-        <label class="field"><span>Main colour</span><input class="input color" type="color" bind:value={f.primary} /></label>
-        <label class="field"><span>Second colour</span><input class="input color" type="color" bind:value={f.accent} /></label>
-      {:else if kind === 'supplier'}
-        <label class="field"><span>Code</span><input class="input mono" bind:value={f.code} placeholder="KBL" /></label>
-        <label class="field"><span>Name</span><input class="input" bind:value={f.name} placeholder="KBL Export Section" /></label>
-        <div class="full"><EmailChips id="sd-emails" label="Emails" bind:list={f.emails} mainable /></div>
-        <div class="full stack loc"><h4>Location</h4>{#key openCount}<LocationPicker bind:lat={f.lat} bind:lng={f.lng} radiusM={400} onplace={pickPlace} />{/key}</div>
-        <label class="field"><span>City</span><input class="input" bind:value={f.city} /></label>
-        <label class="field"><span>Country</span><input class="input" bind:value={f.country} /></label>
-      {:else if kind === 'product'}
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Contact">
+            <h4>Contact</h4>
+            <label class="field"><span>Email</span><input class="input" type="email" bind:value={f.email} placeholder="office@company.com" /></label>
+            <label class="field"><span>Phones</span><input class="input" bind:value={f.phones} placeholder="+254 700 000 000, +254 711 …" /></label>
+            <label class="field full"><span>Address</span><textarea class="textarea" rows="2" bind:value={f.address} placeholder={'P.O. Box 00100 Nairobi\nMombasa Road'}></textarea></label>
+            <label class="field full"><span>Website</span><input class="input" bind:value={f.website} maxlength="200" /></label>
+          </section>
+          <section class="fw-sec" aria-label="On documents">
+            <h4>On documents</h4>
+            <label class="field"><span>KRA PIN</span><input class="input" bind:value={f.kraPin} maxlength="200" /></label>
+            <label class="field"><span>Registration number</span><input class="input" bind:value={f.registrationNo} maxlength="200" /></label>
+            <label class="field full"><span>Registered office</span><input class="input" bind:value={f.registeredOffice} maxlength="200" /></label>
+            <label class="field"><span>Tagline</span><input class="input" bind:value={f.tagline} maxlength="200" /></label>
+            <label class="field"><span>Footer line</span><input class="input" bind:value={f.footerLine} maxlength="200" /></label>
+            <label class="field"><span>Main colour</span><input class="input color" type="color" bind:value={f.primary} /></label>
+            <label class="field"><span>Second colour</span><input class="input color" type="color" bind:value={f.accent} /></label>
+          </section>
+        </div>
+      </div>
+    {:else if kind === 'supplier'}
+      <div class="fw-cols">
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Supplier">
+            <h4>Supplier</h4>
+            <label class="field"><span>Code</span><input class="input mono" bind:value={f.code} placeholder="KBL" /></label>
+            <label class="field"><span>Name</span><input class="input" bind:value={f.name} placeholder="KBL Export Section" /></label>
+            <div class="full"><EmailChips id="sd-emails" label="Emails" bind:list={f.emails} mainable /></div>
+            <label class="check full"><input type="checkbox" bind:checked={f.active} /> Active</label>
+          </section>
+        </div>
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Location">
+            <h4>Location</h4>
+            <div class="full">{#key openCount}<LocationPicker bind:lat={f.lat} bind:lng={f.lng} radiusM={400} onplace={pickPlace} />{/key}</div>
+            <label class="field"><span>City</span><input class="input" bind:value={f.city} /></label>
+            <label class="field"><span>Country</span><input class="input" bind:value={f.country} /></label>
+          </section>
+        </div>
+      </div>
+    {:else}
+      <div class="form-grid">
+      {#if kind === 'product'}
         <label class="field"><span>SKU</span><input class="input mono" bind:value={f.sku} placeholder="KBL-132" /></label>
         <label class="field"><span>Supplier</span><select class="select" bind:value={f.supplierId}>{#each supplierChoices(f.supplierId) as s (s.id)}<option value={s.id}>{supplierName(s.id)}</option>{/each}</select></label>
         <label class="field"><span>Brand</span><input class="input" bind:value={f.brand} /></label>
@@ -146,33 +177,27 @@
         <label class="field"><span>Purchase price per case (USD, optional)</span><input class="input num" type="number" min="0" step="0.01" bind:value={f.price} /></label>
       {:else}
         <label class="field full"><span>Name</span><input class="input" bind:value={f.name} placeholder="Asie" /></label>
-        <label class="field full"><span>Countries (comma separated)</span><input class="input" bind:value={f.countries} placeholder="Rwanda, DR Congo" /></label>
+        <label class="field full"><span>Countries</span><input class="input" bind:value={f.countries} placeholder="Rwanda, DR Congo" /></label>
       {/if}
-      <label class="check full"><input type="checkbox" bind:checked={f.active} /> Active</label>
-    </div>
+        <label class="check full"><input type="checkbox" bind:checked={f.active} /> Active</label>
+      </div>
+    {/if}
     {#if (touched || id) && errors.length}<ul class="errs" role="alert">{#each errors as e}<li>{e}</li>{/each}</ul>{/if}
     {#if serverErr}<p class="error" role="alert">{serverErr}</p>{/if}
     </div>
-    <div class="row end foot"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : `Add ${TITLE[kind]}`}</button></div>
+    <div class="fw-foot"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : `Add ${TITLE[kind]}`}</button></div>
   </form>
 </dialog>
 
 <style>
-  /* the header and the buttons stay, the fields scroll between them */
-  dialog.sd[open] { display: flex; max-height: calc(100dvh - 32px); overflow: hidden; }
-  dialog.sd > form.body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
-  .head { padding: var(--space-6) var(--space-6) var(--space-3); }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-1) var(--space-6) var(--space-4); }
-  .foot { padding: var(--space-3) var(--space-6); border-top: 1px solid var(--border); }
+  /* the layout (header, two columns of sections, buttons in view) is the shared .form-wide in packages/ui base.css */
   .full { grid-column: 1 / -1; }
-  h4 { margin: var(--space-2) 0 0; font-size: var(--fs-label); }
-  .logo { display: flex; gap: var(--space-4); align-items: center; }
-  .pic { flex: none; display: grid; place-items: center; width: 96px; height: 96px; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: #fff; color: var(--text-muted); overflow: hidden; }
+  .logo { display: flex; gap: var(--space-3); align-items: center; }
+  .pic { flex: none; display: grid; place-items: center; width: 56px; height: 56px; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-md); background: #fff; color: var(--text-muted); overflow: hidden; }
   .pic img { max-width: 100%; max-height: 100%; object-fit: contain; }
-  .up { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; } .up .btn { align-self: flex-start; }
+  .up { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); } .up > :global(.fd) { flex: 1; } .up .btn { flex: none; }
   .color { padding: 4px; cursor: pointer; }
   .check { display: flex; align-items: center; gap: 6px; }
   .errs { margin: 0; padding-left: 18px; color: var(--danger); font-size: 14px; }
-  .end { justify-content: flex-end; }
   .pack { display: flex; align-items: center; background: var(--surface-sunken); color: var(--text); }
 </style>

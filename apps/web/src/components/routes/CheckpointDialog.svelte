@@ -43,27 +43,38 @@
   }
 </script>
 
-<dialog class="sheet cpd" bind:this={dlg} onclose={() => { done?.(null); done = null; }} aria-labelledby="cpd-title">
-  <form class="body stack" onsubmit={save} novalidate>
-    <h3 id="cpd-title">{id ? 'Edit checkpoint' : 'Add checkpoint'}</h3>
-    <div class="form-grid">
-      <label class="field"><span>Name</span><input class="input" bind:value={f.name} placeholder="e.g. Busia border" maxlength="80" /></label>
-      <label class="field"><span>Type</span><select class="select" bind:value={f.kind}>{#each CHECKPOINT_KINDS as k}<option value={k}>{KIND_LABEL[k]}</option>{/each}</select></label>
-      <label class="field"><span>Country</span><input class="input" bind:value={f.country} placeholder="e.g. Kenya or KE" list="cpd-countries" maxlength="40" /></label>
-      <label class="field"><span>Radius (m)</span><input class="input num" type="number" min={CHECKPOINT_RADIUS.min} max={CHECKPOINT_RADIUS.max} step="50" bind:value={f.radiusM} /></label>
+<dialog class="sheet form-wide" bind:this={dlg} onclose={() => { done?.(null); done = null; }} aria-labelledby="cpd-title">
+  <form onsubmit={save} novalidate>
+    <div class="fw-head"><h3 id="cpd-title">{id ? 'Edit checkpoint' : 'Add checkpoint'}</h3></div>
+    <div class="fw-body">
+      <div class="fw-cols">
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Checkpoint">
+            <h4>Checkpoint</h4>
+            <label class="field full"><span>Name</span><input class="input" bind:value={f.name} placeholder="e.g. Busia border" maxlength="80" /></label>
+            <label class="field"><span>Type</span><select class="select" bind:value={f.kind}>{#each CHECKPOINT_KINDS as k}<option value={k}>{KIND_LABEL[k]}</option>{/each}</select></label>
+            <label class="field"><span>Country</span><input class="input" bind:value={f.country} placeholder="e.g. Kenya or KE" list="cpd-countries" maxlength="40" /></label>
+            <label class="field"><span>Radius (m)</span><input class="input num" type="number" min={CHECKPOINT_RADIUS.min} max={CHECKPOINT_RADIUS.max} step="50" bind:value={f.radiusM} /></label>
+          </section>
+        </div>
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Location">
+            <h4>Location</h4>
+            <div class="full">{#key key}<LocationPicker bind:lat={f.lat} bind:lng={f.lng} radiusM={f.radiusM === '' ? undefined : Number(f.radiusM)} onplace={place} />{/key}</div>
+          </section>
+        </div>
+      </div>
+      <datalist id="cpd-countries">{#each countries as c}<option value={c}></option>{/each}</datalist>
+      {#if (touched || id) && errors.length}<ul class="errs" role="alert">{#each errors as e}<li>{e}</li>{/each}</ul>{/if}
+      {#if serverErr}<p class="errs" role="alert">{serverErr}</p>{/if}
     </div>
-    <datalist id="cpd-countries">{#each countries as c}<option value={c}></option>{/each}</datalist>
-    {#key key}<LocationPicker bind:lat={f.lat} bind:lng={f.lng} radiusM={f.radiusM === '' ? undefined : Number(f.radiusM)} onplace={place} />{/key}
-    {#if (touched || id) && errors.length}<ul class="errs" role="alert">{#each errors as e}<li>{e}</li>{/each}</ul>{/if}
-    {#if serverErr}<p class="errs" role="alert">{serverErr}</p>{/if}
-    <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => finish(null)}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : 'Add checkpoint'}</button></div>
+    <div class="fw-foot"><button type="button" class="btn btn-ghost" onclick={() => finish(null)}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : 'Add checkpoint'}</button></div>
   </form>
 </dialog>
 
 <style>
-  dialog.cpd { width: min(680px, calc(100vw - 32px)); }
-  /* MD-9: the buttons stay in view while the form scrolls */
-  .foot { position: sticky; bottom: calc(-1 * var(--fp, var(--space-6))); z-index: 1100; justify-content: flex-end; margin: 0 calc(-1 * var(--fp, var(--space-6))) calc(-1 * var(--fp, var(--space-6))); padding: var(--space-3) var(--fp, var(--space-6)) var(--fp, var(--space-6)); background: var(--surface-raised); border-top: 1px solid var(--border); }
+  /* the layout is the shared .form-wide in packages/ui base.css */
+  .full { grid-column: 1 / -1; }
   .errs { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); }
   p.errs { padding-left: var(--space-3); }
 </style>

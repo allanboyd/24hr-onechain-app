@@ -116,27 +116,39 @@
   {/if}
 </dialog>
 
-<dialog class="sheet wide" bind:this={dialog}>
-  <form class="body stack" onsubmit={save}>
-    <h3>{editing ? 'Edit warehouse' : 'Add warehouse'}</h3>
-    <div class="form-grid">
-      <label class="field"><span>Country</span><input class="input" bind:value={form.country} placeholder="e.g. Congo" list="wh-countries" /></label>
-      <label class="field"><span>Town / city</span><input class="input" bind:value={form.town} placeholder="e.g. Bukavu" /></label>
-      <label class="field"><span>Warehouse name</span><input class="input" bind:value={form.name} placeholder="e.g. Bukavu main" /></label>
-      <label class="field"><span>Received by</span><select class="select" bind:value={form.receivingCompanyId}>{#each r.receivingCompanies as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
-      <label class="field"><span>Radius (m)</span><input class="input num" type="number" min="100" step="50" bind:value={form.radiusM} /></label>
-      {#if editing}<label class="field check"><input type="checkbox" bind:checked={form.active} /><span>Active</span></label>{/if}
+<dialog class="sheet form-wide" bind:this={dialog} aria-labelledby="wh-form-title">
+  <form onsubmit={save}>
+    <div class="fw-head"><h3 id="wh-form-title">{editing ? 'Edit warehouse' : 'Add warehouse'}</h3></div>
+    <div class="fw-body">
+      <div class="fw-cols">
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Warehouse">
+            <h4>Warehouse</h4>
+            <label class="field"><span>Country</span><input class="input" bind:value={form.country} placeholder="e.g. Congo" list="wh-countries" /></label>
+            <label class="field"><span>Town / city</span><input class="input" bind:value={form.town} placeholder="e.g. Bukavu" /></label>
+            <label class="field full"><span>Warehouse name</span><input class="input" bind:value={form.name} placeholder="e.g. Bukavu main" /></label>
+            <label class="field"><span>Received by</span><select class="select" bind:value={form.receivingCompanyId}>{#each r.receivingCompanies as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
+            <label class="field"><span>Radius (m)</span><input class="input num" type="number" min="100" step="50" bind:value={form.radiusM} /></label>
+            {#if editing}<label class="field check full"><input type="checkbox" bind:checked={form.active} /><span>Active</span></label>{/if}
+          </section>
+          {#if editingRow}
+            <section class="stack-sm" aria-labelledby="wh-routes-h">
+              <div class="row between rhead"><h4 id="wh-routes-h">Routes</h4>{#if canRoutes && editingRow.checkpointId}<button type="button" class="btn btn-secondary btn-sm" onclick={() => routeForm(null, editingRow!)}><Plus size={14} />Add route</button>{/if}</div>
+              {@render routeList(editingRow)}
+            </section>
+          {/if}
+        </div>
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Location">
+            <h4>Location</h4>
+            <div class="full">{#key key}<LocationPicker bind:lat={form.lat} bind:lng={form.lng} radiusM={Number(form.radiusM) || undefined} onplace={place} />{/key}</div>
+          </section>
+        </div>
+      </div>
+      <datalist id="wh-countries">{#each [...new Set(rows.map((w) => w.country).filter(Boolean))] as c}<option value={c}></option>{/each}</datalist>
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
     </div>
-    <datalist id="wh-countries">{#each [...new Set(rows.map((w) => w.country).filter(Boolean))] as c}<option value={c}></option>{/each}</datalist>
-    {#key key}<LocationPicker bind:lat={form.lat} bind:lng={form.lng} radiusM={Number(form.radiusM) || undefined} onplace={place} />{/key}
-    {#if editingRow}
-      <section class="stack-sm" aria-labelledby="wh-routes-h">
-        <div class="row between"><h4 id="wh-routes-h">Routes</h4>{#if canRoutes && editingRow.checkpointId}<button type="button" class="btn btn-secondary btn-sm" onclick={() => routeForm(null, editingRow!)}><Plus size={14} />Add route</button>{/if}</div>
-        {@render routeList(editingRow)}
-      </section>
-    {/if}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary">{editing ? 'Save changes' : 'Add warehouse'}</button></div>
+    <div class="fw-foot"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary">{editing ? 'Save changes' : 'Add warehouse'}</button></div>
   </form>
 </dialog>
 {#if RouteDialog}<RouteDialog bind:this={rd} onsaved={() => rv++} />{/if}
@@ -144,8 +156,9 @@
 <style>
   .head { margin-bottom: var(--space-3); justify-content: flex-end; }
   :global(tr.off td) { color: var(--text-subtle); }
-  dialog.wide { width: min(720px, calc(100vw - 32px)); }
-  .check { flex-direction: row; align-items: center; gap: var(--space-2); align-self: end; }
+  .check { flex-direction: row; align-items: center; gap: var(--space-2); }
+  .full { grid-column: 1 / -1; }
+  .rhead { padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); } .rhead h4 { font-size: var(--fs-body); }
   .acts { display: flex; gap: var(--space-1); justify-content: flex-end; }
   .count { min-width: 32px; height: 26px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
   .count:hover { background: var(--primary-subtle); }
