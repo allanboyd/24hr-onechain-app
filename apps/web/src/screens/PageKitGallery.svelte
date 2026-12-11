@@ -14,6 +14,11 @@
   import SunMoon from '@lucide/svelte/icons/sun-moon';
   import MapIcon from '@lucide/svelte/icons/map';
   import SearchX from '@lucide/svelte/icons/search-x';
+  import LineGrid from '../components/LineGrid.svelte';
+  import SizeInput from '../components/SizeInput.svelte';
+  import type { GridColumn } from '../components/line-grid';
+  import { fmtSize, packLabel } from '@btw/api/rules';
+  import type { SizeUnit } from '@btw/api';
   let { user }: { user: User } = $props();
 
   function toggleTheme() {
@@ -78,7 +83,28 @@
     { key: 'noprice', label: 'Price not recorded', value: null },
   ];
   let chip = $state('');
+
+  // V3-52: the editable rows grid and the size input (sample goods lines; nothing is saved)
+  type Line = { brand: string; category: string; sizeMl: number | ''; sizeUnit: SizeUnit; units: number | ''; price: number | '' };
+  const newLine = (): Line => ({ brand: '', category: '', sizeMl: 330, sizeUnit: 'ml', units: 24, price: '' });
+  let lines = $state<Line[]>([
+    { brand: 'Tusker Lager cans', category: 'beer', sizeMl: 500, sizeUnit: 'ml', units: 24, price: 14 },
+    { brand: "Gordon's Gin", category: 'spirits', sizeMl: 1000, sizeUnit: 'L', units: 12, price: 144 },
+    { brand: '', category: 'wine', sizeMl: 750, sizeUnit: 'cl', units: 0, price: 60 },
+  ]);
+  const usd = (n: number) => `USD ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const lineColumns: GridColumn<Line>[] = [
+    { key: 'brand', label: 'Brand', width: '14rem', placeholder: 'e.g. Tusker Lager', required: true },
+    { key: 'category', label: 'Category', width: '9rem', kind: 'select', placeholder: 'Pick', options: [{ value: 'beer', label: 'Beer' }, { value: 'spirits', label: 'Spirits' }, { value: 'wine', label: 'Wine' }, { value: 'rtd', label: 'RTD' }] },
+    { key: 'size', label: 'Size', width: '10rem', kind: 'snippet', cell: sizeCell },
+    { key: 'units', label: 'Units / case', width: '7rem', kind: 'number', min: 1, step: 1, required: true },
+    { key: 'pack', label: 'Package', width: '8rem', value: (l) => (l.units && l.sizeMl ? packLabel(Number(l.units), Number(l.sizeMl), l.sizeUnit) : '-') },
+    { key: 'price', label: 'Price / case', width: '8rem', kind: 'number', min: 0, step: 0.01, total: (ls) => usd(ls.reduce((a, l) => a + (Number(l.price) || 0), 0)) },
+  ];
+  const lineErrors = $derived(Object.fromEntries(lines.map((l, i) => [i, { ...(!l.brand.trim() ? { brand: 'Enter the brand' } : {}), ...(!(Number(l.units) > 0) ? { units: 'Whole number, 1 or more' } : {}) }]).filter(([, e]) => Object.keys(e as object).length)));
+  let oneMl = $state<number | ''>(750), oneUnit = $state<SizeUnit>('cl');
 </script>
+{#snippet sizeCell(l: Line, i: number)}<SizeInput bind:ml={l.sizeMl} bind:unit={l.sizeUnit} compact label="Size, row {i + 1}" />{/snippet}
 
 {#snippet refCell(r: Row)}<button type="button" class="linkbtn mono" onclick={(e) => { e.stopPropagation(); show(r); }}>{r.ref}</button><div class="caption">{r.co}</div>{/snippet}
 {#snippet truckCell(r: Row)}<strong class="nowrap">{r.truck}</strong><div class="caption">{r.driver}</div>{/snippet}
@@ -156,6 +182,16 @@
     <ChipGroup label="Payment" bind:value={chip} options={[{ value: 'cash', label: 'Cash', n: 41 }, { value: 'credit', label: 'Credit', n: 12 }, { value: 'part', label: 'Part paid', n: 3 }]} />
   </FilterBar>
   <div class="row wrapgap"><NeedsActionBadge n={3} /><NeedsActionBadge n={1} urgent one="overdue" /><AnalysisLink group="purchasing" /><AnalysisLink group="fees" /></div>
+</section>
+
+<h2 class="sec">Rows grid and size input (goods, PO and plan lines)</h2>
+<section class="card demo">
+  <p class="small muted">One row per line, + or Enter in the last cell adds a row, paste several lines from Excel into a cell. Errors show under the cell. The package is built from the case and the size.</p>
+  <LineGrid label="Sample goods lines" columns={lineColumns} bind:rows={lines} newRow={newLine} errors={lineErrors} min={1} addLabel="Add a line" />
+  <div class="row wrapgap">
+    <div style:width="16rem"><SizeInput bind:ml={oneMl} bind:unit={oneUnit} label="Bottle size" help="Kept in ml for every calculation" /></div>
+    <span class="caption">Saved as {oneMl === '' ? '-' : `${oneMl} ml`}, shown as {oneMl === '' ? '-' : fmtSize({ sizeMl: Number(oneMl), sizeUnit: oneUnit })}</span>
+  </div>
 </section>
 {/if}
 

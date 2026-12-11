@@ -32,9 +32,11 @@ export function securityHeaders(o: { production: boolean; scriptHashes: string[]
   // V3-51 (LP-3): Google Maps (location picker), the origins of Google's CSP guide for the Maps JavaScript API. No
   // 'unsafe-inline' (ignored next to the hashes anyway) and no 'unsafe-eval'.
   const G = { script: 'https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com', img: 'https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com', connect: 'https://*.googleapis.com https://*.google.com https://*.gstatic.com' };
+  // V3-52 (MD-1): the free place search (Photon, OpenStreetMap data) when there is no Google key
+  const PHOTON = 'https://photon.komoot.io';
   const page = [
     "default-src 'self'", `script-src 'self' ${o.scriptHashes.join(' ')} ${G.script} blob:`.replace(/ +/g, ' '), "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    `img-src ${self} data: blob: https://*.tile.openstreetmap.org ${G.img}`, "font-src 'self' data: https://fonts.gstatic.com", `connect-src ${self} ${G.connect} data: blob:`, `frame-src 'self' ${api} blob: https://*.google.com`.replace(/ +/g, ' '),
+    `img-src ${self} data: blob: https://*.tile.openstreetmap.org ${G.img}`, "font-src 'self' data: https://fonts.gstatic.com", `connect-src ${self} ${G.connect} ${PHOTON} data: blob:`, `frame-src 'self' ${api} blob: https://*.google.com`.replace(/ +/g, ' '),
     "worker-src 'self' blob:", "manifest-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
   ].join('; ');
   const report = ["default-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:", "object-src 'none'", "frame-ancestors 'self'"].join('; ');
