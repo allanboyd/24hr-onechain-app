@@ -2,7 +2,7 @@
 // transport fees with ageing flags (B-04), selling prices (B-05), landed cost v2 + combined performance (B-06/B-07) and
 // shortage / damage reasons on acknowledgements (B-08) — each with its access rules (receivers own warehouse only and no
 // values; Testfie no goods value; directors only for prices and performance).
-import { client, expectStatus, ok, section, type Env } from './harness';
+import { client, expectStatus, ok, section, waitFor, type Env } from './harness';
 
 export async function moneySuite(env: Env) {
   const c = client(env.base);
@@ -126,6 +126,40 @@ export async function moneySuite(env: Env) {
   fr = (await req('GET', '/finance/fees', T.dir)).body.find((f: any) => f.shipmentId === nr.shipmentId);
   ok(fr.status === 'Part paid' && fr.paidUsd === 400 && fr.balanceUsd === 1400 && fr.references.includes('MPESA QA1'), 'part paid, balance 1,400, reference searchable', fr);
   for (const [who, t] of [['Kabonge', T.kab], ['Asie', T.asie], ['a loader', T.joel]] as const) expectStatus(await req('GET', '/finance/fees', t), 403, `${who}: no transport fees`);
+
+  section('Money · PM-1 PM-2 several transport payments at once');
+  {
+    const R = (await req('GET', '/ref', T.dir)).body; const provOf = (truckId: string) => R.trucks.find((x: any) => x.id === truckId)?.providerId;
+    const trips = (await req('GET', '/finance/trips', T.dir)).body as any[];
+    const open = trips.flatMap((t: any) => { const k = t.costs.find((c: any) => c.kind === 'Transport'); if (!k || k.currency !== 'USD') return [];
+      const bal = Math.round((k.amount - t.payments.filter((p: any) => p.costId === k.id).reduce((a: number, p: any) => a + p.amount, 0)) * 100) / 100;
+      return bal > 1 ? [{ id: t.shipment.id, ref: t.shipment.ref, prov: provOf(t.shipment.legs[0].truckId), bal, at: t.shipment.legs[0].departedAt ?? '' }] : []; }).sort((a: any, b: any) => a.at.localeCompare(b.at));
+    const provs = [...new Set(open.map((x: any) => x.prov))].filter((pv) => open.filter((x: any) => x.prov === pv).length >= 2);
+    ok(provs.length >= 2, 'seed: two providers with at least two USD trucks to pay', provs);
+    const [p1, p2] = provs; const a = open.filter((x: any) => x.prov === p1), b = open.filter((x: any) => x.prov === p2);
+    const body = (groups: any[], extra: any = {}) => ({ reference: 'TT QA-BULK', method: 'Bank transfer', paidOn: today, note: 'QA', confirmUnusual: true, groups, ...extra });
+    const g1 = { providerId: p1, lines: [{ shipmentId: a[0].id, amount: a[0].bal }, { shipmentId: a[1].id, amount: Math.round(a[1].bal / 2 * 100) / 100 }] }, g2 = { providerId: p2, lines: [{ shipmentId: b[0].id, amount: b[0].bal }] };
+    const count = async () => (await env.sql`select count(*)::int n from trip_payments where reference = 'TT QA-BULK'`)[0].n;
+    expectStatus(await req('POST', '/finance/payments/bulk', T.tf, body([g1])), 403, 'Testfie cannot record payments in one go (same as a single payment)');
+    expectStatus(await req('POST', '/finance/payments/bulk', T.kab, body([g1])), 403, 'Kabonge cannot either');
+    let r = await req('POST', '/finance/payments/bulk', T.dir, body([g1, { providerId: p2, lines: [{ shipmentId: b[0].id, amount: b[0].bal + 50 }] }]));
+    ok(r.status === 422 && r.body.shipmentId === b[0].id && /more than the balance/.test(r.body.title), 'over-payment on one truck: 422, the truck named', r.body);
+    ok(await count() === 0, 'all or none: the good trucks of the same request are not paid either');
+    r = await req('POST', '/finance/payments/bulk', T.dir, body([{ providerId: p2, lines: [{ shipmentId: a[0].id, amount: 1 }] }]));
+    ok(r.status === 422 && r.body.shipmentId === a[0].id && /not .*'s/.test(r.body.title), 'a truck of another provider is refused', r.body);
+    expectStatus(await req('POST', '/finance/payments/bulk', T.dir, body([g1, { providerId: p2, lines: [{ shipmentId: a[0].id, amount: 1 }] }])), 422, 'the same truck twice is refused');
+    expectStatus(await req('POST', '/finance/payments/bulk', T.dir, body([g1], { reference: ' ' })), 422, 'the reference is needed');
+    expectStatus(await req('POST', '/finance/payments/bulk', T.dir, body([g1], { paidOn: '2099-01-01' })), 422, 'the date paid cannot be after today');
+    r = await req('POST', '/finance/payments/bulk', T.dir, body([g1, g2]));
+    ok(r.status === 200 && r.body.payments.length === 3 && r.body.payments.every((p: any) => p.reference === 'TT QA-BULK' && p.method === 'Bank transfer' && p.paidOn === today), 'three payments in one request, one reference, date and method', r.body);
+    ok(await count() === 3, 'one payment per truck in the database');
+    const fr = (await req('GET', '/finance/fees', T.dir)).body; const st = (id: string) => fr.find((f: any) => f.shipmentId === id);
+    ok(r.body.payments.some((p: any) => p.status === 'Pending approval') ? true : st(a[0].id).status === 'Paid', 'the oldest is paid in full (unless it waits for approval)', st(a[0].id));
+    const [au] = await waitFor(async () => { const x = await env.sql`select summary, after from audit_log where path like ${'%/finance/payments/bulk'} and status < 300 order by id desc limit 1`; return x.length ? x : null; });
+    ok(/^Payments to .+: 2 trucks, USD [\d,.]+; .+: 1 truck, USD [\d,.]+ · TT QA-BULK/.test(au.summary) && au.after.payments.length === 3 && au.after.note === 'QA', 'one audit row: "Payments to …: 2 trucks, USD …"', au);
+    r = await req('POST', '/finance/payments/bulk', T.dir, body([{ providerId: p1, lines: [{ shipmentId: a[0].id, amount: 1 }] }], { reference: 'TT QA-BULK2' }));
+    ok(r.status === 409 && /already paid/.test(r.body.title), 'a paid truck is refused', r.body);
+  }
 
   section('Money · B-05 selling prices (directors) and new sales');
   r = await req('GET', '/selling-prices', T.dir);

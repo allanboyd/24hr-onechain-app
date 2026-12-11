@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { costKindOf, costSheetError, paidDay, payInfoError, sheetAmount } from '@btw/api/money';
-import type { CostSheetInput, Currency, TripCost, TripPayInfo } from '@btw/api/types';
+import { costKindOf, costSheetError, moneyByCurrency, paidDay, payInfoError, payManyError, sheetAmount } from '@btw/api/money';
+import type { CostSheetInput, Currency, TripCost, TripPayInfo, TripPayManyInput, TripPayManyResult } from '@btw/api/types';
 import { canRecordPayment, seesShipment } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { fail, forbidden, notFound } from '../common/errors';
@@ -160,6 +160,68 @@ export class FinanceService {
     });
     auditNote({ recordType: 'payment', recordId: row.id, entityId: s.entityId, summary: `${s.ref}: paid ${cost!.currency} ${input.amount} · ${row.reference}${unusualNote(check)}` });
     return map.payment(row as typeof t.tripPayments.$inferSelect);
+  }
+  /** PM-1 PM-2: several transport payments at once (one per truck, the Transport line of each), all or none, with the same
+   *  reference, date and method. Each truck must be the provider's, still owe, and not get more than its balance. */
+  async payMany(p: Principal, input: TripPayManyInput): Promise<TripPayManyResult> {
+    if (!canRecordPayment(p)) forbidden('Only the directors record payments');
+    const bad = payManyError(input, iso().slice(0, 10)); if (bad) fail(bad, 422);
+    const info = { kind: input.kind ?? undefined, method: input.method ?? undefined, paidOn: input.paidOn || undefined, clearedOn: input.clearedOn || undefined };
+    const reference = input.reference.trim(), note = input.note?.trim() || null;
+    const lines = input.groups.flatMap((g) => g.lines.map((l) => ({ ...l, providerId: g.providerId })));
+    const ids = lines.map((l) => l.shipmentId);
+    const [ships, legs, providers] = await Promise.all([
+      db.select().from(t.shipments).where(inArray(t.shipments.id, ids)), db.select().from(t.legs).where(inArray(t.legs.shipmentId, ids)), db.select().from(t.providers),
+    ]);
+    const truckIds = [...new Set(legs.map((l) => l.truckId))];
+    const trucks = truckIds.length ? await db.select().from(t.trucks).where(inArray(t.trucks.id, truckIds)) : [];
+    const provName = (id: string) => providers.find((x) => x.id === id)?.name ?? id;
+    // what is wrong with one truck: the message names it, and `shipmentId` lets the form show it on its row
+    const rowFail = (shipmentId: string, msg: string, status = 422, code = 'rule'): never => fail(msg, status, code, { shipmentId });
+    const plan = lines.map((l) => {
+      const s = ships.find((x) => x.id === l.shipmentId); if (!s) return rowFail(l.shipmentId, 'Shipment not found', 404, 'not-found');
+      assertEntity(p, s.entityId);
+      const leg0 = legs.filter((x) => x.shipmentId === s.id).sort((a, b) => a.seq - b.seq)[0];
+      const truck = trucks.find((x) => x.id === leg0?.truckId);
+      if (!truck || truck.providerId !== l.providerId) rowFail(s.id, `${s.ref}: this truck is not ${provName(l.providerId)}'s`);
+      return { ...l, s, reg: truck!.reg };
+    });
+    const checks: string[] = [];
+    const costsOf = await db.select().from(t.tripCosts).where(inArray(t.tripCosts.shipmentId, ids));
+    for (const x of plan) {
+      const cost = costsOf.filter((c) => c.shipmentId === x.s.id && c.kind === 'Transport').sort((a, b) => a.id.localeCompare(b.id))[0];
+      if (!cost) rowFail(x.s.id, `${x.s.ref}: record the agreed price first`);
+      const c = await saneAmount(db, 'payment', x.amount, cost!.currency as Currency, Date.now(), input.confirmUnusual); const n = unusualNote(c); if (n) checks.push(`${x.s.ref}${n}`);
+    }
+    const threshold = (await this.ref.get()).bundle.settings.paymentApprovalThreshold;
+    return db.transaction(async (tx) => {
+      const rows: (typeof t.tripPayments.$inferInsert)[] = [];
+      const done: { provider: string; currency: Currency; amount: number }[] = [];
+      for (const x of plan) {
+        // the balance is read under a lock on the Transport line (V3-47), so a single payment at the same time cannot overpay it
+        const [cost] = await tx.select().from(t.tripCosts).where(and(eq(t.tripCosts.shipmentId, x.s.id), eq(t.tripCosts.kind, 'Transport'))).orderBy(t.tripCosts.id).limit(1).for('update');
+        if (!cost) return rowFail(x.s.id, `${x.s.ref}: record the agreed price first`);
+        const paidSoFar = (await tx.select().from(t.tripPayments).where(eq(t.tripPayments.costId, cost.id))).reduce((a, y) => a + y.amount, 0);
+        const balance = Math.round((cost.amount - paidSoFar) * 100) / 100;
+        if (balance <= 0.005) rowFail(x.s.id, `${x.s.ref}: already paid`, 409, 'state');
+        if (x.amount > balance + 0.005) rowFail(x.s.id, `${x.s.ref}: that is more than the balance of ${cost.currency} ${balance.toFixed(2)}`);
+        const fxRate = cost.fxRate || 1, amountUsd = Math.round((x.amount / fxRate) * 100) / 100;
+        const status = amountUsd > threshold ? 'Pending approval' : 'Paid';
+        rows.push({ id: uid('pay'), entityId: x.s.entityId, fxRate, amountUsd, shipmentId: x.s.id, costId: cost.id, amount: x.amount, at: iso(), reference, status, approvedById: null, receiptFileId: null, kind: info.kind ?? null, method: info.method ?? null, paidOn: info.paidOn ?? null, clearedOn: info.clearedOn ?? null });
+        done.push({ provider: provName(x.providerId), currency: cost.currency as Currency, amount: x.amount });
+      }
+      await tx.insert(t.tripPayments).values(rows);
+      const pending = rows.filter((r) => r.status === 'Pending approval');
+      for (const e of [...new Set(pending.map((r) => r.entityId))]) {
+        const mine = pending.filter((r) => r.entityId === e);
+        await this.notify.notify(tx, 'Payment needs approval', `${mine.length} payment${mine.length === 1 ? '' : 's'} · ${reference}`, '#/trucks?tab=costs&by=trips', ['director'], { email: true, entityId: e });
+      }
+      const byProv = [...new Set(done.map((d) => d.provider))].map((pv) => { const ds = done.filter((d) => d.provider === pv); return `${pv}: ${ds.length} truck${ds.length === 1 ? '' : 's'}, ${moneyByCurrency(ds)}`; });
+      auditNote({ recordType: 'payment', recordId: rows[0].id, entityId: rows.every((r) => r.entityId === rows[0].entityId) ? rows[0].entityId : null,
+        summary: `Payments to ${byProv.join('; ')} · ${reference}${checks.length ? ` · ${checks.join(' · ')}` : ''}`,
+        after: { reference, ...info, note, payments: rows.map((r, i) => ({ id: r.id, shipment: plan[i].s.ref, truck: plan[i].reg, amount: r.amount, currency: done[i].currency, status: r.status })) } });
+      return { payments: rows.map((r) => map.payment(r as typeof t.tripPayments.$inferSelect)), pending: pending.length };
+    });
   }
   /** V3-22: the day the bank cleared a payment (null takes it back). Does not change what is paid or owed. */
   async clear(p: Principal, paymentId: string, clearedOn: string | null) {

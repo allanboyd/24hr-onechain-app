@@ -10,6 +10,7 @@
   import type { TransportFeeRow } from '@btw/api';
   import CostDialog from '../costs/CostDialog.svelte';
   import CostSheet from '../costs/CostSheet.svelte';
+  import PayManyDialog from '../costs/PayManyDialog.svelte';
   import { canPayTrip, canSetPrice, refOfFee, refOfTrip, type CostAct, type TripRef } from '../costs/costs';
   import { inScope } from '../../lib/company.svelte';
   let { trips, fees }: { trips: Trip[] | null; fees: TransportFeeRow[] | null } = $props();
@@ -28,7 +29,11 @@
   /** The cost sheet of a truck's latest trip (from the board drawer). */
   export function openCost(truckId?: string) { sheet?.openSheet('', truckId); }
   export function openAgreed(shipmentId = '') { act('price', shipmentId); }
+  /** PM-1 PM-2: several payments at once, per provider, oldest first. */
+  export function openMany() { many?.openMany(); }
+  let many = $state<PayManyDialog>();
 </script>
 
 <CostSheet bind:this={sheet} {trips} />
+<PayManyDialog bind:this={many} {trips} {fees} />
 <CostDialog bind:open {kind} shipmentId={ship} trips={ship ? refs.filter((r) => r.shipmentId === ship) : forAct(kind)} />

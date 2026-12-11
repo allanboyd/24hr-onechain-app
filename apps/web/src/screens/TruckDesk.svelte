@@ -117,6 +117,9 @@
       <ActionInCompany label="Record agreed price" what="agreed price" variant="secondary" icon={false} intent="agreed-price" onclick={() => money?.openAgreed()} />
       {#if canPay}<ActionInCompany label="Record costs" what="truck" variant="secondary" intent="trip-expense" onclick={() => money?.openCost()} />{/if}
     {/if}
+    <!-- V3-59 (PM-1): several payments at once, next to the single one. A provider's trucks can belong to several companies,
+         so in Group view it opens on all the companies this person may pay for (each payment keeps its truck's company). -->
+    {#if tab === 'costs' && canPay}<button type="button" class="btn btn-secondary" onclick={() => money?.openMany()}>Record payments</button>{/if}
   {/snippet}
   {#snippet primary()}
     {#if tab === 'queues' && canQueue}<ActionInCompany label="Add truck to queue" what="truck" feature="loading" href={inGroup ? intentHref('add-truck', { tab: 'queues', lp: qlp }) : undefined} onclick={() => queues?.openAdd()} />

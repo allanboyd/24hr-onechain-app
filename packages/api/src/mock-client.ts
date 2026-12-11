@@ -11,7 +11,7 @@ import * as RP from './reports';
 import * as PO from './mock/po';
 import type {
   AckLine, AppConfig, AuditFilter, AuditPage, BulkInput, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
-  ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
+  ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, TripPayManyInput, TripPayManyResult, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
 
@@ -788,6 +788,40 @@ export const finance = {
     m.db.payments.push(p); log('POST', '/finance/payments', { recordType: 'payment', recordId: p.id, entityId: p.entityId, summary: `${reference} · ${cost.currency} ${amount}${note}` });
     if (status === 'Pending approval') m.notify('Payment needs approval', `USD ${amountUsd} · ${reference}`, '#/trucks?tab=costs&by=trips', ['director'], sh!.entityId);
     return commit(p);
+  },
+  /** PM-1 PM-2: several transport payments at once, one per truck, all or none (the same checks as the API). */
+  async payMany(input: TripPayManyInput, threshold = 500): Promise<TripPayManyResult> {
+    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only the directors record payments', 403);
+    const M = await import('./money'); const S = await import('./mock/sanity');
+    const bad = M.payManyError(input, new Date().toISOString().slice(0, 10)); if (bad) throw httpErr(bad, 422);
+    const rowErr = (shipmentId: ID, msg: string, code = 422) => Object.assign(httpErr(msg, code), { shipmentId });
+    const provName = (id: ID) => m.db.providers.find((x) => x.id === id)?.name ?? id;
+    const info = { kind: input.kind, method: input.method, paidOn: input.paidOn || undefined, clearedOn: input.clearedOn || undefined };
+    const reference = input.reference.trim(); const notes: string[] = [];
+    const plan = input.groups.flatMap((g) => g.lines.map((l) => {
+      const sh = m.db.shipments.find((x) => x.id === l.shipmentId); if (!sh || !seesSh(sh)) throw rowErr(l.shipmentId, 'Shipment not found', 404);
+      assertScope(sh.entityId);
+      const truck = m.db.trucks.find((x) => x.id === sh.legs[0]?.truckId);
+      if (!truck || truck.providerId !== g.providerId) throw rowErr(sh.id, `${sh.ref}: this truck is not ${provName(g.providerId)}'s`);
+      const cost = m.db.costs.filter((c) => c.shipmentId === sh.id && c.kind === 'Transport').sort((a, b) => a.id.localeCompare(b.id))[0];
+      if (!cost) throw rowErr(sh.id, `${sh.ref}: record the agreed price first`);
+      const balance = Math.round((cost.amount - m.db.payments.filter((p) => p.costId === cost.id).reduce((a, p) => a + p.amount, 0)) * 100) / 100;
+      if (balance <= 0.005) throw rowErr(sh.id, `${sh.ref}: already paid`, 409);
+      if (l.amount > balance + 0.005) throw rowErr(sh.id, `${sh.ref}: that is more than the balance of ${cost.currency} ${balance.toFixed(2)}`);
+      const { note } = S.mockSane('payment', l.amount, cost.currency, Date.now(), input.confirmUnusual); if (note) notes.push(`${sh.ref}${note}`);
+      return { sh, cost, amount: l.amount, provider: provName(g.providerId) };
+    }));
+    const at = new Date().toISOString();
+    const pays = plan.map(({ sh, cost, amount }) => {
+      const rate = cost.fxRate ?? 1, amountUsd = Math.round((amount / rate) * 100) / 100;
+      return { id: m.uid('pay'), entityId: sh.entityId, shipmentId: sh.id, costId: cost.id, amount, at, reference, status: amountUsd > threshold ? 'Pending approval' as const : 'Paid' as const, fxRate: rate, amountUsd, ...info };
+    });
+    m.db.payments.push(...pays);
+    const byProv = [...new Set(plan.map((x) => x.provider))].map((pv) => { const xs = plan.filter((x) => x.provider === pv); return `${pv}: ${xs.length} truck${xs.length === 1 ? '' : 's'}, ${M.moneyByCurrency(xs.map((x) => ({ currency: x.cost.currency, amount: x.amount })))}`; });
+    log('POST', '/finance/payments/bulk', { recordType: 'payment', recordId: pays[0].id, summary: `Payments to ${byProv.join('; ')} · ${reference}${notes.length ? ` · ${notes.join(' · ')}` : ''}`, after: { reference, ...info, note: input.note?.trim() || null, payments: pays.map((p) => ({ id: p.id, amount: p.amount, status: p.status })) } });
+    const pending = pays.filter((p) => p.status === 'Pending approval');
+    if (pending.length) m.notify('Payment needs approval', `${pending.length} payment${pending.length === 1 ? '' : 's'} · ${reference}`, '#/trucks?tab=costs&by=trips', ['director'], pending[0].entityId);
+    return commit({ payments: pays, pending: pending.length });
   },
   /** docs/14 B-04: each trip's transport fee — paid / part paid / unpaid against references, with its age (Testfie, directors). */
   fees: mo('fees'),

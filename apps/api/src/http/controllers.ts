@@ -19,7 +19,7 @@ import { PeriodPlansService } from '../domain/period-plans.service';
 import { PlanningService } from '../domain/planning.service';
 import { PlatformService } from '../domain/platform.service';
 import { DriverPapersService } from '../domain/driver-papers.service';
-import type { DriverPaperInput } from '@btw/api/types';
+import type { DriverPaperInput, TripPayManyInput } from '@btw/api/types';
 import { bundleFor, RefService } from '../domain/ref.service';
 import { StockService } from '../domain/stock.service';
 import { SyncService, type SyncItem } from '../domain/sync.service';
@@ -332,6 +332,8 @@ export class FinanceController {
   @Put('trips/:id/cost-sheet') costSheet(@Me() p: Principal, @Param('id') id: string, @Body() b: Parameters<FinanceService['saveCostSheet']>[2]) { return this.finance.saveCostSheet(p, id, b); }
   @Post('costs') cost(@Me() p: Principal, @Body() b: Omit<TripCost, 'id'>) { return this.finance.addCost(p, b); }
   @Post('payments') pay(@Me() p: Principal, @Body() b: Parameters<FinanceService['pay']>[1]) { return this.finance.pay(p, b); }
+  /** PM-1 PM-2: several transport payments at once, all or none */
+  @Post('payments/bulk') @HttpCode(200) payMany(@Me() p: Principal, @Body() b: TripPayManyInput, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'finance.pay-many', () => this.finance.payMany(p, b ?? ({} as TripPayManyInput))).then((r) => r.result); }
   @Post('payments/:id/cleared') @HttpCode(200) cleared(@Me() p: Principal, @Param('id') id: string, @Body() b: { clearedOn?: string | null }) { return this.finance.clear(p, id, b?.clearedOn ?? null); }
   @Post('payments/:id/approve') @HttpCode(200) approve(@Me() p: Principal, @Param('id') id: string) { return this.finance.approve(p, id); }
 }

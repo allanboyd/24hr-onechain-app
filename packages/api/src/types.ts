@@ -488,6 +488,10 @@ export interface CostSheetInput { currency: Currency; lines: CostSheetLine[]; re
 export type TripPayKind = 'Deposit' | 'Payment';
 export type TripPayMethod = 'Cheque' | 'Bank transfer' | 'Cash' | 'Mobile money';
 export interface TripPayInfo { kind?: TripPayKind; method?: TripPayMethod; /** day it was paid, YYYY-MM-DD */ paidOn?: string; /** day the bank cleared it */ clearedOn?: string }
+/** PM-1 PM-2: several transport payments in one go, one per truck, all or none. The shared fields once; per provider the
+ *  trucks and what each gets (in its Transport line's currency). */
+export interface TripPayManyInput extends TripPayInfo { reference: string; note?: string; confirmUnusual?: boolean; groups: { providerId: ID; lines: { shipmentId: ID; amount: number }[] }[] }
+export interface TripPayManyResult { payments: TripPayment[]; /** how many wait for a director's approval */ pending: number }
 export interface TripPayment extends TripPayInfo { id: ID; entityId: ID; shipmentId: ID; costId: ID; amount: number; at: ISODate; reference: string; approvedById?: ID; status: 'Pending approval' | 'Approved' | 'Paid'; fxRate?: number; amountUsd?: number }
 
 // ---- Warehouse money and data (docs/14, workstream B) ------------------------------------------------------

@@ -4,7 +4,7 @@
 import { warehouseName } from './names';
 import type {
   AckLine, Acknowledgement, AppConfig, Currency, FeeFlag, FeeStatus, ID, ReexportOrder, Role, SellingPrice, Shipment, StockAdjustKind,
-  StockAdjustment, CostSheetInput, TransportFeeRow, TripCost, TripPayment, WarehouseExpense, WarehouseExpenseCategory, WarehouseExpenseInput, WarehouseStockRow,
+  StockAdjustment, CostSheetInput, TransportFeeRow, TripPayManyInput, TripCost, TripPayment, WarehouseExpense, WarehouseExpenseCategory, WarehouseExpenseInput, WarehouseStockRow,
 } from './types';
 import type { StockMove } from './rules';
 import { fxFor } from './rules';
@@ -462,6 +462,58 @@ export function costSheetError(x: Partial<CostSheetInput> | null | undefined): s
   }
   return null;
 }
+// ---- PM-1 PM-2: several transport payments at once, oldest first ---------------------------------------------------------
+/** A trip that still has transport to pay: its Transport cost line, in that line's currency. `paid` counts every payment on
+ *  the line, also those waiting for approval (the same balance a single payment is checked against). */
+export interface PayableTrip { shipmentId: ID; ref: string; entityId: ID; truckId: ID; providerId: ID | null; routeId: ID; loadedAt: string | null; costId: ID; currency: Currency; fee: number; paid: number; balance: number }
+/** The trips with a balance to pay (unpaid and part paid), oldest loading first (no loading date last, then by reference). */
+export function payableTrips(trips: (Omit<PayableTrip, 'costId' | 'currency' | 'fee' | 'paid' | 'balance'> & { costs: Pick<TripCost, 'id' | 'kind' | 'amount' | 'currency'>[]; paidOf: (costId: ID) => number })[]): PayableTrip[] {
+  return oldestFirst(trips.flatMap(({ costs, paidOf, ...t }) => {
+    const c = costs.find((x) => x.kind === 'Transport'); if (!c) return [];
+    const paid = r2(paidOf(c.id)), balance = r2(c.amount - paid);
+    return balance > 0.005 ? [{ ...t, costId: c.id, currency: c.currency, fee: c.amount, paid, balance }] : [];
+  }));
+}
+export const oldestFirst = <T extends { loadedAt: string | null; ref: string }>(xs: T[]) => [...xs].sort((a, b) => (a.loadedAt && b.loadedAt ? a.loadedAt.localeCompare(b.loadedAt) : a.loadedAt ? -1 : b.loadedAt ? 1 : 0) || a.ref.localeCompare(b.ref));
+/** The amount paid to a provider, spread over its trips oldest first: each balance is paid in full before the next, the
+ *  last one gets the rest as a part payment. Returns the share of each trip that gets money (key = shipmentId) and what is
+ *  left over when the amount is more than all the balances. */
+export function spreadOldestFirst(rows: Pick<PayableTrip, 'shipmentId' | 'balance' | 'loadedAt' | 'ref'>[], amount: number): { shares: Record<ID, number>; left: number } {
+  const shares: Record<ID, number> = {};
+  let left = Math.max(0, r2(Number(amount) || 0));
+  for (const r of oldestFirst(rows)) {
+    if (left <= 0) break;
+    const x = r2(Math.min(left, r.balance)); if (x <= 0) continue;
+    shares[r.shipmentId] = x; left = r2(left - x);
+  }
+  return { shares, left };
+}
+/** The form of several payments: the shared fields (as a single payment asks them) and each provider's trucks. */
+export function payManyError(x: Partial<TripPayManyInput> | null | undefined, today: string): string | null {
+  if (!x || !Array.isArray(x.groups) || !x.groups.length) return 'Pick a transport provider';
+  if (typeof x.reference !== 'string' || !x.reference.trim()) return 'Enter the payment reference';
+  if (x.reference.trim().length > 120) return 'Payment reference: 120 characters at most';
+  if (x.note !== undefined && x.note !== null && (typeof x.note !== 'string' || x.note.length > 500)) return 'Note: 500 characters at most';
+  const bad = payInfoError({ kind: x.kind, method: x.method, paidOn: x.paidOn || undefined, clearedOn: x.clearedOn || undefined }, today); if (bad) return bad;
+  const seen = new Set<string>(); let n = 0;
+  for (const g of x.groups) {
+    if (!g || typeof g.providerId !== 'string' || !g.providerId || !Array.isArray(g.lines)) return 'Pick a transport provider';
+    if (!g.lines.length) return 'Tick at least one truck for each provider';
+    for (const l of g.lines) {
+      if (!l || typeof l.shipmentId !== 'string' || !l.shipmentId) return 'Unknown truck';
+      if (seen.has(l.shipmentId)) return 'The same truck is in the list twice';
+      seen.add(l.shipmentId); n++;
+      if (!(typeof l.amount === 'number' && Number.isFinite(l.amount) && l.amount > 0)) return 'Enter an amount above zero for each ticked truck';
+    }
+  }
+  return n > 200 ? 'At most 200 trucks in one go' : null;
+}
+/** "USD 4,950" or "USD 4,950 + RWF 200,000": totals by currency, in the order met. */
+export function moneyByCurrency(xs: { currency: Currency; amount: number }[]) {
+  const by = new Map<Currency, number>(); for (const x of xs) by.set(x.currency, r2((by.get(x.currency) ?? 0) + x.amount));
+  return [...by].map(([c, a]) => `${c} ${a.toLocaleString('en-US', { maximumFractionDigits: 2 })}`).join(' + ');
+}
+
 /** What each receiving company and warehouse has as cash at start, and the part of the company amount not split by warehouse. */
 export function cashCompanies(entries: CashEntry[], warehouses: { id: ID; name: string; receivingCompanyId: ID }[], companies: { id: ID; name: string }[]) {
   const open = entries.filter((e) => e.kind === 'opening');

@@ -6,7 +6,7 @@ import * as RP from './reports';
 import { placedWarehouse } from './names';
 import type {
   AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
-  ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
+  ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, TripPayManyInput, TripPayManyResult, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
   PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, CostSheetInput, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
   DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
@@ -66,7 +66,8 @@ const expiredSubs = new Set<() => void>();
 
 // ---- transport ----------------------------------------------------------------------------------
 /** `conflicts`: on a period-plan overlap (409 'overlap') the Active plans already covering the period. */
-export class ApiError extends Error { conflicts?: import('./types').PeriodPlanConflict[]; constructor(message: string, public status: number, public code?: string, extra?: { conflicts?: import('./types').PeriodPlanConflict[] }) { super(message); if (extra?.conflicts) this.conflicts = extra.conflicts; } }
+/** `shipmentId`: the truck of a several-payments request that was refused (PM-1), so the form shows it on that row. */
+export class ApiError extends Error { conflicts?: import('./types').PeriodPlanConflict[]; shipmentId?: string; constructor(message: string, public status: number, public code?: string, extra?: { conflicts?: import('./types').PeriodPlanConflict[]; shipmentId?: string }) { super(message); if (extra?.conflicts) this.conflicts = extra.conflicts; if (extra?.shipmentId) this.shipmentId = extra.shipmentId; } }
 let refreshing: Promise<boolean> | null = null;
 /** SEC-1: every tab of the office app shares one session in localStorage, and refresh tokens rotate (reusing an old one
  *  ends the session on the server). So a tab first adopts a newer session another tab stored, and only one tab at a time
@@ -118,9 +119,9 @@ async function call<T>(method: string, path: string, body?: unknown, opts: { ide
     expire();
   }
   if (!res.ok) {
-    let title = `${res.status} ${res.statusText}`; let code: string | undefined; let conflicts: import('./types').PeriodPlanConflict[] | undefined;
-    try { const p = await res.json(); title = p.title ?? p.message ?? title; code = p.code; conflicts = Array.isArray(p.conflicts) ? p.conflicts : undefined; } catch { /* not JSON */ }
-    throw new ApiError(title, res.status, code, { conflicts });
+    let title = `${res.status} ${res.statusText}`; let code: string | undefined; let conflicts: import('./types').PeriodPlanConflict[] | undefined; let shipmentId: string | undefined;
+    try { const p = await res.json(); title = p.title ?? p.message ?? title; code = p.code; conflicts = Array.isArray(p.conflicts) ? p.conflicts : undefined; shipmentId = typeof p.shipmentId === 'string' ? p.shipmentId : undefined; } catch { /* not JSON */ }
+    throw new ApiError(title, res.status, code, { conflicts, shipmentId });
   }
   if (opts.blob) return (await res.blob()) as T;
   if (res.status === 204) return undefined as T;
@@ -314,6 +315,8 @@ export const finance = {
   saveCostSheet: (shipmentId: ID, input: CostSheetInput) => mutate(call<{ grn: string | null; costs: TripCost[] }>('PUT', `/finance/trips/${shipmentId}/cost-sheet`, input)),
   addCost: (c: Omit<TripCost, 'id'> & { confirmUnusual?: boolean }) => mutate(post<TripCost>('/finance/costs', c)),
   pay: (shipmentId: ID, costId: ID, amount: number, reference: string, _threshold?: number, opts: { confirmUnusual?: boolean } & TripPayInfo = {}) => mutate(post<TripPayment>('/finance/payments', { shipmentId, costId, amount, reference, kind: opts.kind, method: opts.method, paidOn: opts.paidOn, clearedOn: opts.clearedOn, ...(opts.confirmUnusual ? { confirmUnusual: true } : {}) })),
+  /** PM-1 PM-2: several transport payments at once (one per truck), all or none. */
+  payMany: (input: TripPayManyInput) => mutate(post<TripPayManyResult>('/finance/payments/bulk', input, key())),
   /** V3-22: the day the bank cleared a payment (null takes it back). */
   clear: (paymentId: ID, clearedOn: string | null) => mutate(post<TripPayment>(`/finance/payments/${paymentId}/cleared`, { clearedOn })),
   approve: (paymentId: ID) => mutate(post<TripPayment>(`/finance/payments/${paymentId}/approve`)),
