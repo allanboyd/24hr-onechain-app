@@ -148,7 +148,7 @@ export function mergeProduct(cur: StoredProduct | null | undefined, input: Parti
 }
 
 // ---- V3-52 (MD-3): goods added many at a time, one supplier, all rows saved or none --------------------------------
-export const MAX_PRODUCT_ROWS = 100;
+export const MAX_PRODUCT_ROWS = 500; // V3-54: an Excel import may bring a whole price list (the rows form keeps 100)
 /** Errors of a rows grid: row index → field → message (what LineGrid's `errors` takes). */
 export type RowErrors = Record<number, Record<string, string>>;
 /** Next free SKUs for a supplier: `suggestSkus('KBL', ['KBL-131', 'kbl-7'], 2)` = ['KBL-132', 'KBL-133'] (after the
@@ -166,14 +166,19 @@ export const suggestSku = (supplierCode: string, existing: string[]) => suggestS
  *  Rows are checked as sent: fill missing SKUs first (`fillRowSkus`). */
 export function validateProductRows(input: { supplierId?: unknown; rows?: unknown }, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }): { rows: RowErrors; list: string[] } {
   const rows: RowErrors = {}, list: string[] = [];
-  if (!ctx.supplierIds.includes(input.supplierId as ID)) list.push('supplierId: Pick the supplier');
+  // V3-54 (IM-1): a row may name its own supplier (an import with a "Supplier code" column); the others take the top one
+  const own = (r: unknown) => { const s = r && typeof r === 'object' ? (r as { supplierId?: unknown }).supplierId : undefined; return typeof s === 'string' && s ? s : undefined; };
+  const topSent = input.supplierId !== undefined && input.supplierId !== null && input.supplierId !== '';
+  const needTop = !Array.isArray(input.rows) || !input.rows.length || input.rows.some((r) => !own(r));
+  if ((needTop || topSent) && !ctx.supplierIds.includes(input.supplierId as ID)) list.push('supplierId: Pick the supplier');
   if (!Array.isArray(input.rows) || !input.rows.length) { list.push('rows: Add at least one row'); return { rows, list }; }
   if (input.rows.length > MAX_PRODUCT_ROWS) { list.push(`rows: at most ${MAX_PRODUCT_ROWS} rows at a time`); return { rows, list }; }
   const seen = new Map<string, number>();
   input.rows.forEach((raw, i) => {
     const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<ProductInput>;
-    const e: Record<string, string> = { ...productFieldErrors({ ...r, supplierId: input.supplierId as ID, active: undefined }, ctx) };
-    delete e.supplierId; // named once above
+    const mine = own(raw);
+    const e: Record<string, string> = { ...productFieldErrors({ ...r, supplierId: (mine ?? input.supplierId) as ID, active: undefined }, ctx) };
+    if (!mine) delete e.supplierId; // named once above
     const sku = txt(r.sku).toUpperCase();
     if (!e.sku && seen.has(sku)) e.sku = `SKU ${sku} is in row ${seen.get(sku)! + 1} too`;
     if (sku && !seen.has(sku)) seen.set(sku, i);
@@ -187,6 +192,15 @@ export function fillRowSkus<T extends { sku?: string }>(rows: T[], supplierCode:
   const free = suggestSkus(supplierCode, taken, rows.filter((r) => !txt(r?.sku)).length);
   return rows.map((r) => ({ ...r, sku: txt(r?.sku) || free.shift()! }));
 }
+/** V3-54 (IM-1): as `fillRowSkus`, each row with the code of its own supplier (`supplierId` on the row, else `supplierId`). */
+export function fillBulkSkus<T extends { sku?: string; supplierId?: ID }>(rows: T[], supplierId: unknown, suppliers: { id: ID; code: string }[], existing: string[]): (T & { sku: string })[] {
+  const out = rows.map((r) => ({ ...r, sku: txt(r?.sku) }));
+  const taken = [...existing, ...out.map((r) => r.sku).filter(Boolean)];
+  const groups = new Map<string, number[]>();
+  out.forEach((r, i) => { if (r.sku) return; const sid = (typeof r.supplierId === 'string' && r.supplierId) || supplierId; const code = suppliers.find((s) => s.id === sid)?.code ?? ''; groups.set(code, [...(groups.get(code) ?? []), i]); });
+  for (const [code, idx] of groups) { const free = suggestSkus(code, taken, idx.length); idx.forEach((i, k) => { out[i].sku = free[k]; taken.push(free[k]); }); }
+  return out;
+}
 
 /** Problems with a receiving-company form (unique name, at least one country). */
 export function validateReceivingCompany(r: Partial<import('./types').ReceivingCompanyInput>, others: { id: ID; name: string }[], id?: ID | null): string[] {
@@ -197,4 +211,57 @@ export function validateReceivingCompany(r: Partial<import('./types').ReceivingC
   if (!(Array.isArray(r.countries) && r.countries.length && r.countries.every((c) => typeof c === 'string' && c.trim()))) out.push('Add at least one country');
   if (r.active !== undefined && typeof r.active !== 'boolean') out.push('active must be true or false');
   return out;
+}
+
+// ---- V3-54 (IM-1 IM-2): companies, suppliers and receiving companies imported many at a time, all or none ----------
+/** Rows one import may bring (goods: `MAX_PRODUCT_ROWS`). */
+export const MAX_IMPORT_ROWS = 200;
+/** `RowErrors` for a bulk add plus the API's message parts ("rows[3].code: Code KBL is already used"). */
+export interface BulkCheck { rows: RowErrors; list: string[] }
+type Unique<T> = { field: string; of: (r: Partial<T>) => string; label: (v: string) => string };
+/** Each row checked by the form's own validator (`one`), its messages put on a field (`fieldOf`), values that must be
+ *  unique checked across the batch too ("Code KBL is in row 2 too"). A room limit refuses the whole import. */
+function bulkCheck<T>(raw: unknown, one: (r: Partial<T>, i: number) => string[], fieldOf: (msg: string) => string, uniques: Unique<T>[], room?: { now: number; max: number; noun: string }): BulkCheck {
+  const rows: RowErrors = {}, list: string[] = [];
+  if (!Array.isArray(raw) || !raw.length) return { rows, list: ['rows: Add at least one row'] };
+  if (raw.length > MAX_IMPORT_ROWS) return { rows, list: [`rows: at most ${MAX_IMPORT_ROWS} rows at a time`] };
+  if (room && room.now + raw.length > room.max) list.push(`rows: ${roomText(room.noun, room.max, room.now)}`);
+  const seen = uniques.map(() => new Map<string, number>());
+  raw.forEach((x, i) => {
+    const r = (x && typeof x === 'object' && !Array.isArray(x) ? x : {}) as Partial<T>;
+    const e: Record<string, string> = {};
+    for (const msg of one(r, i)) { const f = fieldOf(msg); if (!e[f]) e[f] = msg; }
+    uniques.forEach((u, k) => {
+      const v = u.of(r), key = v.toLowerCase(); if (!key) return;
+      const j = seen[k].get(key);
+      if (j === undefined) seen[k].set(key, i); else if (!e[u.field]) e[u.field] = `${u.label(v)} is in row ${j + 1} too`;
+    });
+    if (Object.keys(e).length) { rows[i] = e; for (const [k, msg] of Object.entries(e)) list.push(`rows[${i}].${k}: ${msg}`); }
+  });
+  return { rows, list };
+}
+/** "There is room for 7 suppliers and 5 are in the list. Import 2 at most" */
+export const roomText = (noun: string, max: number, now: number) => `There is room for ${max} ${noun} and ${now} ${now === 1 ? 'is' : 'are'} in the list. Import ${Math.max(0, max - now)} at most`;
+const fieldBy = (rules: [RegExp, string][]) => (msg: string) => rules.find(([re]) => re.test(msg))?.[1] ?? 'row';
+// A row's own id (`import-<i>`) keeps the form validator's room check out of the row: the import checks the room once.
+/** Suppliers to import: each as the supplier form, codes and names unique, room for `MASTER_LIMITS.suppliers`. */
+export function validateSupplierRows(input: { rows?: unknown }, others: { id: ID; code: string; name: string }[]): BulkCheck {
+  return bulkCheck<import('./types').SupplierInput>(input?.rows, (r, i) => validateSupplier(r, others, `import-${i}`),
+    fieldBy([[/^Code/, 'code'], [/supplier name|already registered/, 'name'], [/city/, 'city'], [/country/, 'country'], [/^Email/, 'emails'], [/location/, 'location'], [/^active/, 'active']]),
+    [{ field: 'code', of: (r) => txt(r.code).toUpperCase(), label: (v) => `Code ${v}` }, { field: 'name', of: (r) => txt(r.name), label: (v) => v }],
+    { now: others.length, max: MASTER_LIMITS.suppliers, noun: 'suppliers' });
+}
+/** Companies to import: each as the company form, codes, names and PO prefixes unique, room for `MASTER_LIMITS.entities`. */
+export function validateEntityRows(input: { rows?: unknown }, others: { id: ID; code: string; name: string; poPrefix: string }[]): BulkCheck {
+  return bulkCheck<import('./types').EntityInput>(input?.rows, (r, i) => validateEntity(r, others, `import-${i}`),
+    fieldBy([[/^Code/, 'code'], [/legal name|name is too long|already registered/, 'name'], [/^PO prefix/, 'poPrefix'], [/^Email/, 'email'], [/currency/, 'reportingCurrency'], [/^address/, 'address'], [/^phones/, 'phones'], [/^Website/, 'website'], [/^Tagline/, 'tagline']]),
+    [{ field: 'code', of: (r) => txt(r.code).toUpperCase(), label: (v) => `Code ${v}` }, { field: 'name', of: (r) => txt(r.name), label: (v) => v },
+      { field: 'poPrefix', of: (r) => txt(r.poPrefix || (txt(r.code) ? `${txt(r.code)}-PO` : '')).toUpperCase(), label: (v) => `PO prefix ${v}` }],
+    { now: others.length, max: MASTER_LIMITS.entities, noun: 'companies' });
+}
+/** Receiving companies to import: each as the form, names unique. */
+export function validateReceivingCompanyRows(input: { rows?: unknown }, others: { id: ID; name: string }[]): BulkCheck {
+  return bulkCheck<import('./types').ReceivingCompanyInput>(input?.rows, (r, i) => validateReceivingCompany(r, others, `import-${i}`),
+    fieldBy([[/company name|already registered/, 'name'], [/country/, 'countries'], [/^active/, 'active']]),
+    [{ field: 'name', of: (r) => txt(r.name), label: (v) => v }]);
 }

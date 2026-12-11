@@ -20,7 +20,9 @@
     "@tanstack/svelte-table": "^9.3.2",
     "@tanstack/table-core": "9.3.1",
     "leaflet": "^1.9.4",
-    "plotly.js-cartesian-dist-min": "^4.1.2"
+    "plotly.js-cartesian-dist-min": "^4.1.2",
+    "read-excel-file": "^9.3.26",
+    "write-excel-file": "^4.1.12"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.1.1",

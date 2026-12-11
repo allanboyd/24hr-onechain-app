@@ -10,7 +10,7 @@ import * as A from './access';
 import * as RP from './reports';
 import * as PO from './mock/po';
 import type {
-  AckLine, AppConfig, AuditFilter, AuditPage, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
+  AckLine, AppConfig, AuditFilter, AuditPage, BulkInput, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
   ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
@@ -1089,6 +1089,10 @@ export const masterdata = {
   async saveProduct(id: ID | null, input: Partial<ProductInput>): Promise<Product> { return (await admin()).saveProduct(adminCtx(), id, input); },
   /** V3-52 (MD-3): several goods of one supplier, all or none; rows without a SKU get the next free ones. */
   async saveProducts(input: ProductBulkInput): Promise<Product[]> { return (await admin()).saveProducts(adminCtx(), input); },
+  /** V3-54 (IM-1): import from Excel, new records only, all or none. */
+  async saveEntities(input: BulkInput<Partial<EntityInput>>): Promise<Entity[]> { return (await admin()).saveEntities(adminCtx(), input); },
+  async saveSuppliers(input: BulkInput<Partial<SupplierInput>>): Promise<Supplier[]> { return (await admin()).saveSuppliers(adminCtx(), input); },
+  async saveReceivingCompanies(input: BulkInput<Partial<ReceivingCompanyInput>>): Promise<ReceivingCompany[]> { return (await admin()).saveReceivingCompanies(adminCtx(), input); },
   async saveReceivingCompany(id: ID | null, input: Partial<ReceivingCompanyInput>): Promise<ReceivingCompany> { return (await admin()).saveReceivingCompany(adminCtx(), id, input); },
 };
 

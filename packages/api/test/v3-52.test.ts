@@ -2,7 +2,7 @@
 // once (MD-6), goods added many at a time (MD-3), PO recipients main in To and the rest in CC (MD-2). Rules + the demo.
 import * as api from '../src/index';
 import * as R from '../src/rules';
-import { fillRowSkus, mergeProduct, poRecipients, suggestSku, suggestSkus, validateProduct, validateProductRows } from '../src/static-data';
+import { MAX_PRODUCT_ROWS, fillRowSkus, mergeProduct, poRecipients, suggestSku, suggestSkus, validateProduct, validateProductRows } from '../src/static-data';
 import { packToConfirm } from '../../../apps/web/src/lib/products';
 let failed = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { failed++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d)); } else console.log('ok  ', m); };
 const err = async (f: () => Promise<unknown>) => { try { await f(); return null; } catch (e) { return e as Error & { status?: number }; } };
@@ -46,7 +46,7 @@ ok(vr.list.length === 0 && Object.keys(vr.rows).length === 0, 'MD-3 three good r
 vr = validateProductRows({ supplierId: 's-kbl', rows: [row(), row({ sku: 'KBL-201', brand: ' ', unitsPerCase: 0 }), row({ sku: 'kbl-200' }), row({ sku: 'KBL-1' })] }, ctx);
 ok(vr.rows[1]?.brand && vr.rows[1]?.unitsPerCase && vr.list.includes('rows[1].brand: Enter the brand'), 'MD-3 errors name the row and field', vr);
 ok(/row 1/.test(vr.rows[2]?.sku ?? '') && /already used/.test(vr.rows[3]?.sku ?? '') && !vr.rows[0], 'MD-3 the same SKU twice in the batch, and one already used, are refused', vr.rows);
-ok(validateProductRows({ supplierId: 's-nope', rows: [row()] }, ctx).list[0] === 'supplierId: Pick the supplier' && validateProductRows({ supplierId: 's-kbl', rows: [] }, ctx).list.length === 1 && validateProductRows({ supplierId: 's-kbl', rows: Array.from({ length: 101 }, () => row()) }, ctx).list.length === 1, 'MD-3 supplier known, 1 to 100 rows');
+ok(validateProductRows({ supplierId: 's-nope', rows: [row()] }, ctx).list[0] === 'supplierId: Pick the supplier' && validateProductRows({ supplierId: 's-kbl', rows: [] }, ctx).list.length === 1 && validateProductRows({ supplierId: 's-kbl', rows: Array.from({ length: MAX_PRODUCT_ROWS + 1 }, () => row()) }, ctx).list.length === 1, 'MD-3 supplier known, 1 to MAX_PRODUCT_ROWS rows (V3-54: 500 for an import)');
 // ---- MD-2 recipients ------------------------------------------------------------------------------------------------------
 ok(JSON.stringify(poRecipients({ email: 'a@x.co', emails: ['a@x.co', 'b@x.co', ' c@x.co '] })) === '{"to":["a@x.co"],"cc":["b@x.co","c@x.co"]}', 'MD-2 main address in To, the others in CC');
 ok(JSON.stringify(poRecipients({ email: 'a@x.co' })) === '{"to":["a@x.co"],"cc":[]}' && JSON.stringify(poRecipients({ email: '' })) === '{"to":[],"cc":[]}', 'MD-2 one address, or none');

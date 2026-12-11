@@ -23,6 +23,7 @@
   import { untrack } from 'svelte';
   import { CATEGORIES, categoryOf, groupProducts, packToConfirm, priceToConfirm, sourceCode, type Category } from '../lib/products';
   import type GoodsRowsDialogT from '../components/GoodsRowsDialog.svelte';
+  import type ImportDialogT from '../components/ImportDialog.svelte';
   import { fmtSize, packLabel } from '@btw/api/rules';
   let { user }: { params?: any; user: User } = $props();
   let v = $state(0);
@@ -104,7 +105,13 @@
   function routeSaved(x: Rt) { original[x.id] = x.stops.map((st) => ({ ...st })); timings[x.id] = x.stops.map((st) => ({ ...st })); route = x.id; tErr = ''; }
   // FX-19: the type is not a state, so it has no state colour
   const kindName = (k?: string) => (k ? k[0].toUpperCase() + k.slice(1) : '-');
-  const importXls = () => say('Import from Excel is not available yet');
+  // V3-54 (IM-1): "Import from Excel" opens the import dialog, loaded the first time
+  let Importer = $state<typeof ImportDialogT | null>(null), imd = $state<ImportDialogT>();
+  async function importXls() {
+    if (!Importer) Importer = (await import('../components/ImportDialog.svelte')).default;
+    await new Promise((res) => setTimeout(res, 0));
+    imd?.open(tab === 'Goods' ? 'product' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'entity' : 'receiving-company');
+  }
   type Prod = (typeof r.products)[number];
   let gq = $state(''), gf = $state({}), cq = $state(''), cf = $state<Record<string, string[]>>(untrack((): Record<string, string[]> => (qp('loc') === 'none' ? { loc: ['No location'] } : {}))), oq = $state(''), of = $state({});
   // V3-52 (MD-4 MD-5 MD-6): a confirmed item shows its package label ("12 x 750 ml"), its size with the unit and its units
@@ -188,6 +195,7 @@
 </div>
 <StaticDialog bind:this={sd} />
 {#if GoodsRows}<GoodsRows bind:this={grd} />{/if}
+{#if Importer}<Importer bind:this={imd} />{/if}
 {#if dialogs}<dialogs.RouteDialog bind:this={rd} onsaved={routeSaved} /><dialogs.CheckpointDialog bind:this={cd} />{/if}
 
 <Tabs label="Master data" tabs={tabs.map((t) => ({ key: t, label: t }))} value={tab} onselect={(k) => (tab = k)} />

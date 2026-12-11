@@ -10,7 +10,7 @@ import type {
   PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, CostSheetInput, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
   DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
-  AuditFilter, AuditPage, Currency, EntityInput, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair,
+  AuditFilter, AuditPage, BulkInput, Currency, EntityInput, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair,
   ExpenseFilter, ReexportInput, ReexportLoadInput, ReexportOrder, SellingPrice, SellingPriceInput, StockAdjustInput, StockAdjustment, TransportFeeRow,
   WarehouseExpense, WarehouseExpenseInput, WarehouseStockRow,
 } from './types';
@@ -393,6 +393,10 @@ export const masterdata = {
   saveProduct: (id: ID | null, input: Partial<ProductInput>) => withRef(id ? call<Product>('PATCH', `/masterdata/products/${id}`, input) : post<Product>('/masterdata/products', input)),
   /** V3-52 (MD-3): several goods of one supplier, all or none; rows without a SKU get the next free ones. */
   saveProducts: (input: ProductBulkInput) => withRef(post<Product[]>('/masterdata/products/bulk', input)),
+  /** V3-54 (IM-1): import from Excel, new records only, all or none. */
+  saveEntities: (input: BulkInput<Partial<EntityInput>>) => withRef(post<Entity[]>('/masterdata/entities/bulk', input)),
+  saveSuppliers: (input: BulkInput<Partial<SupplierInput>>) => withRef(post<Supplier[]>('/masterdata/suppliers/bulk', input)),
+  saveReceivingCompanies: (input: BulkInput<Partial<ReceivingCompanyInput>>) => withRef(post<ReceivingCompany[]>('/masterdata/receiving-companies/bulk', input)),
   saveReceivingCompany: (id: ID | null, input: Partial<ReceivingCompanyInput>) => withRef(id ? call<ReceivingCompany>('PATCH', `/masterdata/receiving-companies/${id}`, input) : post<ReceivingCompany>('/masterdata/receiving-companies', input)),
 };
 /** docs/12 A-07: the audit log (directors). */

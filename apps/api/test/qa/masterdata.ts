@@ -75,4 +75,57 @@ export async function masterdataSuite(env: Env) {
   const mail = (await req('GET', '/dev/mail', T.dir)).body as any[];
   const m = mail.find((x) => x.subject.includes(po.body.ref));
   ok(m && m.to.join() === three[0] && m.cc.join() === three.slice(1).join(), 'the email itself has the copies in CC', m);
+
+  section('V3-54 · IM-1 IM-2 import from Excel, all or none');
+  const count = async (tbl: string) => Number((await env.sql`select count(*)::int n from ${env.sql(tbl)}`)[0].n);
+  const tag = () => `Q${Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X')}`;
+  // suppliers
+  const supOf = (code: string, x: object = {}) => ({ code, name: `QA import ${code}`, city: 'Kampala', country: 'Uganda', emails: [`orders@${code.toLowerCase()}.example`], ...x });
+  const s0 = await count('suppliers');
+  expectStatus(await req('POST', '/masterdata/suppliers/bulk', T.joel, { rows: [supOf(tag())] }), 403, 'a loader cannot import suppliers');
+  r = await req('POST', '/masterdata/suppliers/bulk', T.kab, { rows: [supOf(tag()), supOf(tag(), { city: '' })] });
+  ok(r.status === 422 && /rows\[1\]\.city/.test(r.body.detail) && (await count('suppliers')) === s0, 'one bad row: 422 naming the row, nothing saved', r.body);
+  r = await req('POST', '/masterdata/suppliers/bulk', T.kab, { rows: [supOf('KBL', { name: 'QA dup' })] });
+  ok(r.status === 409 && /rows\[0\]\.code: Code KBL is already used/.test(r.body.detail), 'a code already there: 409', r.body);
+  r = await req('POST', '/masterdata/suppliers/bulk', T.kab, { rows: Array.from({ length: 8 - s0 }, () => supOf(tag())) });
+  ok(r.status === 422 && /room for 7 suppliers/.test(r.body.detail) && (await count('suppliers')) === s0, 'past the room for 7: the whole import refused', r.body);
+  if (s0 < 7) {
+    const code = tag();
+    r = await req('POST', '/masterdata/suppliers/bulk', T.kab, { rows: [supOf(code)] });
+    ok(r.status === 201 && r.body.length === 1 && r.body[0].code === code && r.body[0].emails.length === 1 && (await count('suppliers')) === s0 + 1, 'a supplier imported', r.body);
+    const [cp] = await env.sql`select kind from checkpoints where id = ${r.body[0].checkpointId}`;
+    ok(cp?.kind === 'loading', 'with its loading-point checkpoint', cp);
+    const a = await waitFor(async () => (await env.sql`select summary from audit_log where record_type = 'supplier' and record_id = ${r.body[0].id}`)[0] ?? null);
+    ok(a && a.summary === `1 supplier imported: ${code}`, 'one audit row', a);
+  } else ok(true, 'no room left for a supplier (checked the refusal above)');
+  // companies
+  const e0 = await count('entities');
+  const entOf = (code: string, x: object = {}) => ({ code, name: `QA company ${code}`, reportingCurrency: 'USD', address: ['PO Box 1', 'Nairobi'], ...x });
+  expectStatus(await req('POST', '/masterdata/entities/bulk', T.joel, { rows: [entOf(tag())] }), 403, 'a loader cannot import companies');
+  r = await req('POST', '/masterdata/entities/bulk', T.kab, { rows: [entOf(tag()), entOf(tag(), { reportingCurrency: 'EUR' })] });
+  ok(r.status === 422 && /rows\[1\]\.reportingCurrency/.test(r.body.detail) && (await count('entities')) === e0, 'companies: one bad row, nothing saved', r.body);
+  r = await req('POST', '/masterdata/entities/bulk', T.kab, { rows: Array.from({ length: 6 - e0 }, () => entOf(tag())) });
+  ok(r.status === 422 && /room for 5 companies/.test(r.body.detail), 'companies: past the room for 5, refused', r.body);
+  if (e0 < 5) {
+    const code = tag();
+    r = await req('POST', '/masterdata/entities/bulk', T.kab, { rows: [entOf(code)] });
+    ok(r.status === 201 && r.body[0].code === code && r.body[0].poPrefix === `${code}-PO` && r.body[0].address.join() === 'PO Box 1,Nairobi', 'a company imported', r.body);
+    const [me] = await env.sql`select entity_ids from users where username = 'kabonge'`;
+    ok(me.entity_ids.includes(r.body[0].id), 'Kabonge works in it at once', me);
+  }
+  // receiving companies
+  const rc0 = await count('receiving_companies');
+  expectStatus(await req('POST', '/masterdata/receiving-companies/bulk', T.joel, { rows: [{ name: 'QA RC', countries: ['Rwanda'] }] }), 403, 'a loader cannot import receiving companies');
+  r = await req('POST', '/masterdata/receiving-companies/bulk', T.kab, { rows: [{ name: 'QA RC One', countries: ['Rwanda'] }, { name: 'qa rc one', countries: ['Burundi'] }] });
+  ok(r.status === 422 && /rows\[1\]\.name: qa rc one is in row 1 too/.test(r.body.detail) && (await count('receiving_companies')) === rc0, 'a name twice in the file: refused, nothing saved', r.body);
+  r = await req('POST', '/masterdata/receiving-companies/bulk', T.kab, { rows: [{ name: `QA RC ${tag()}`, countries: ['Rwanda', 'Burundi'] }, { name: `QA RC ${tag()}`, countries: ['DR Congo'] }] });
+  ok(r.status === 201 && r.body.length === 2 && r.body[0].countries.join() === 'Rwanda,Burundi' && (await count('receiving_companies')) === rc0 + 2, 'two receiving companies imported', r.body);
+  // goods: each row with its own supplier (the "Supplier code" column), no top supplier
+  const p0 = await count('products');
+  const [kblNext] = suggestSkus('KBL', (await env.sql`select sku from products`).map((x: any) => x.sku), 1);
+  r = await req('POST', '/masterdata/products/bulk', T.kab, { rows: [rowOf({ brand: 'QA Imp One', supplierId: 's-kbl' }), rowOf({ brand: 'QA Imp Two', supplierId: 's-nope' })] });
+  ok(r.status === 422 && /rows\[1\]\.supplierId/.test(r.body.detail) && (await count('products')) === p0, 'goods: an unknown supplier on a row, nothing saved', r.body);
+  const other2 = (await ref()).suppliers.find((x: any) => x.id !== 's-kbl' && x.active !== false);
+  r = await req('POST', '/masterdata/products/bulk', T.kab, { rows: [rowOf({ brand: 'QA Imp One', supplierId: 's-kbl' }), rowOf({ brand: 'QA Imp Two', supplierId: other2.id, sizeMl: 750, unitsPerCase: 6 })] });
+  ok(r.status === 201 && r.body[0].supplierId === 's-kbl' && r.body[0].sku === kblNext && r.body[1].supplierId === other2.id && r.body[1].sku.startsWith(`${other2.code}-`) && r.body[1].pack === '6 x 750 ml', 'goods of two suppliers in one import, SKUs by supplier code', r.body);
 }

@@ -4,7 +4,7 @@ import * as m from './db';
 import * as seed from './seed';
 import * as R from '../rules';
 import * as SD from '../static-data';
-import type { ProductBulkInput, ProductRowInput, CostSheetInput, Currency, Driver, DriverInput, Provider, ProviderInput, RouteStop, SavedDriver, Shipment, TripCost, Truck, TruckInput, Warehouse, WarehouseInput, AuditFilter, AuditPage, Checkpoint, Entity, EntityInput, ID, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Role, Supplier, SupplierInput, User, UserAdmin, UserPair } from '../types';
+import type { BulkInput, ProductBulkInput, ProductRowInput, CostSheetInput, Currency, Driver, DriverInput, Provider, ProviderInput, RouteStop, SavedDriver, Shipment, TripCost, Truck, TruckInput, Warehouse, WarehouseInput, AuditFilter, AuditPage, Checkpoint, Entity, EntityInput, ID, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Role, Supplier, SupplierInput, User, UserAdmin, UserPair } from '../types';
 import type { Subject } from '../access';
 
 export interface Ctx {
@@ -27,6 +27,12 @@ export async function saveEntity(c: Ctx, id: ID | null, input: Partial<EntityInp
     if (id && !cur) throw c.httpErr('Company not found', 404);
     const v = { code: cur?.code, name: cur?.name, shortName: cur?.shortName, poPrefix: cur?.poPrefix, address: cur?.address, phones: cur?.phones, email: cur?.email, website: cur?.website, tagline: cur?.tagline, reportingCurrency: cur?.reportingCurrency, active: cur?.active ?? true, logo: cur?.logo, footerLine: cur?.footerLine, kraPin: cur?.kraPin, registrationNo: cur?.registrationNo, registeredOffice: cur?.registeredOffice, colors: cur?.colors, ...input } as Partial<EntityInput>;
     const errs = SD.validateEntity(v, seed.entities, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
+    const x = entityRecord(c, v, cur);
+    c.log(cur ? 'PATCH' : 'POST', `/masterdata/entities${cur ? `/${x.id}` : ''}`, { recordType: 'entity', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
+    return c.commit(x);
+}
+/** The company record from merged form values, stored; a new one is reached by its maker and the directors (FX-8). */
+function entityRecord(c: Ctx, v: Partial<EntityInput>, cur: Entity | null | undefined): Entity {
     const code = v.code!.trim().toUpperCase();
     const base = cur ?? { ...seed.entities[0], id: `e-${code.toLowerCase()}`, logoKey: code.toLowerCase(), colors: { primary: '#334155', accent: '#0EA5E9', ink: '#0F172A' }, letterhead: { header: '', footer: '' }, kraPin: 'to confirm', registrationNo: 'to confirm', registeredOffice: 'to confirm', footerLine: '' };
     const x: Entity = { ...base, code, name: v.name!.trim(), shortName: (v.shortName ?? '').trim() || code, poPrefix: (v.poPrefix || `${code}-PO`).trim().toUpperCase(), address: v.address ?? [], phones: v.phones ?? [], email: (v.email ?? '').trim(), website: v.website, tagline: (v.tagline ?? '').trim(), reportingCurrency: v.reportingCurrency ?? 'USD', active: v.active !== false, ...SD.entityExtras(v, cur) };
@@ -35,8 +41,7 @@ export async function saveEntity(c: Ctx, id: ID | null, input: Partial<EntityInp
     // FX-8: whoever adds a company works in it at once; directors and the administrator reach every company
     if (!cur) for (const u of c.allUsers()) if (R.fullAccess(u.roles) || u.id === c.current!.id) { if (!u.entityIds.includes(x.id)) u.entityIds = [...u.entityIds, x.id]; if (!u.allowedEntityIds.includes(x.id)) u.allowedEntityIds = [...u.allowedEntityIds, x.id]; }
     if (!cur && !c.current!.allowedEntityIds.includes(x.id)) c.current!.allowedEntityIds = [...c.current!.allowedEntityIds, x.id];
-    c.log(cur ? 'PATCH' : 'POST', `/masterdata/entities${cur ? `/${x.id}` : ''}`, { recordType: 'entity', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
-    return c.commit(x);
+    return x;
 }
 /** Add or edit a supplier (export section). A new supplier gets a loading-point checkpoint at lat/lng. Room for 7. */
 export async function saveSupplier(c: Ctx, id: ID | null, input: Partial<SupplierInput>): Promise<Supplier> {
@@ -46,6 +51,12 @@ export async function saveSupplier(c: Ctx, id: ID | null, input: Partial<Supplie
     const emails = SD.mergeSupplierEmails(cur, input); // V3-51: several addresses, main first
     const v = { code: cur?.code, name: cur?.name, city: cur?.city, country: cur?.country, active: cur?.active ?? true, ...input, emails, email: emails[0] ?? '' } as Partial<SupplierInput>;
     const errs = SD.validateSupplier(v, seed.suppliers, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
+    const x = supplierRecord(v, emails, cur, input);
+    c.log(cur ? 'PATCH' : 'POST', `/masterdata/suppliers${cur ? `/${x.id}` : ''}`, { recordType: 'supplier', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
+    return c.commit(x);
+}
+/** The supplier record and its loading-point checkpoint (V3-51: every supplier has one; the pin is optional), stored. */
+function supplierRecord(v: Partial<SupplierInput>, emails: string[], cur: Supplier | null | undefined, input: Partial<SupplierInput>): Supplier {
     const code = v.code!.trim().toUpperCase();
     let checkpointId = cur?.checkpointId ?? '';
     // V3-51: every supplier has its loading-point checkpoint (routes start there); the pin is optional
@@ -58,8 +69,7 @@ export async function saveSupplier(c: Ctx, id: ID | null, input: Partial<Supplie
     checkpointId = ncp.id; m.db.checkpointEdits = upsert(m.db.checkpointEdits, ncp);
     const x: Supplier = { id: cur?.id ?? `s-${code.toLowerCase()}`, code, name: v.name!.trim(), city: v.city!.trim(), country: v.country!.trim(), checkpointId, email: emails[0] ?? '', emails, active: v.active !== false };
     m.db.supplierEdits = upsert(m.db.supplierEdits, x); m.applyMasterEdits();
-    c.log(cur ? 'PATCH' : 'POST', `/masterdata/suppliers${cur ? `/${x.id}` : ''}`, { recordType: 'supplier', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
-    return c.commit(x);
+    return x;
 }
 /** Add or edit goods: SKU, brand, units per case, size and unit, supplier, category; optional purchase price (USD).
  *  V3-52: the package label is built when not sent (MD-4); an edit of the case confirms the pack (MD-6). */
@@ -84,12 +94,12 @@ const setPrice = (x: Product, price: number) => { const pl: PriceListItem = { pr
 /** V3-52 (MD-3): several goods of one supplier at once, all or none (same checks and SKU suggestions as the API). */
 export async function saveProducts(c: Ctx, input: ProductBulkInput): Promise<Product[]> {
     c.ensure(); canStatic(c);
-    const sup = seed.suppliers.find((x) => x.id === input?.supplierId);
-    const rows = Array.isArray(input?.rows) ? SD.fillRowSkus(input.rows, sup?.code ?? '', seed.products.map((p) => p.sku)) : input?.rows;
+    // V3-54: a row may name its own supplier (an import); SKUs follow each row's supplier code
+    const rows = Array.isArray(input?.rows) ? SD.fillBulkSkus(input.rows.map((r) => (r && typeof r === 'object' ? r : {}) as ProductRowInput), input.supplierId, seed.suppliers, seed.products.map((p) => p.sku)) : input?.rows;
     const ctx = { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id) };
     const { list } = SD.validateProductRows({ supplierId: input?.supplierId, rows }, ctx);
     if (list.length) throw c.httpErr(list.join('; '), list.some((e) => /already used/.test(e)) ? 409 : 422);
-    const out = (rows as (ProductRowInput & { sku: string })[]).map((r) => { const { v } = SD.mergeProduct(null, { ...r, supplierId: sup!.id }); return { x: productRecord(null, v, true), price: r.price }; });
+    const out = (rows as (ProductRowInput & { sku: string })[]).map(({ supplierId: own, ...r }) => { const { v } = SD.mergeProduct(null, { ...r, supplierId: own || input.supplierId! }); return { x: productRecord(null, v, true), price: r.price }; });
     for (const { x, price } of out) { m.db.productEdits = upsert(m.db.productEdits, x); if (typeof price === 'number') setPrice(x, price); }
     m.applyMasterEdits();
     c.log('POST', '/masterdata/products/bulk', { recordType: 'product', recordId: out[0].x.id, summary: `${out.length} goods added: ${out.map(({ x }) => `${x.brand} ${x.pack}`).join(', ')}`, before: null, after: { items: out.map(({ x, price }) => ({ ...x, price })) } });
@@ -106,6 +116,37 @@ export async function saveReceivingCompany(c: Ctx, id: ID | null, input: Partial
     m.db.receivingCompanyEdits = upsert(m.db.receivingCompanyEdits, x); m.applyMasterEdits();
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/receiving-companies${cur ? `/${x.id}` : ''}`, { recordType: 'receiving-company', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
     return c.commit(x);
+}
+
+// ---- V3-54 (IM-1 IM-2): import from Excel, new records only, all or none, one audit row each (same checks as the API) ----
+const rowsOf = <T>(input: BulkInput<T> | undefined) => (Array.isArray(input?.rows) ? input.rows.map((r) => (r && typeof r === 'object' && !Array.isArray(r) ? r : {}) as T) : input?.rows);
+const refuse = (c: Ctx, list: string[]) => { throw c.httpErr(list.join('; '), list.some((e) => /already/.test(e)) ? 409 : 422); };
+const imported = (noun: [string, string], names: string[]) => `${names.length} ${names.length === 1 ? noun[0] : noun[1]} imported: ${names.join(', ')}`;
+export async function saveEntities(c: Ctx, input: BulkInput<Partial<EntityInput>>): Promise<Entity[]> {
+    c.ensure(); canStatic(c);
+    const rows = rowsOf(input);
+    const { list } = SD.validateEntityRows({ rows }, seed.entities); if (list.length) refuse(c, list);
+    const out = (rows as Partial<EntityInput>[]).map((r) => entityRecord(c, { ...r, active: true }, null));
+    c.log('POST', '/masterdata/entities/bulk', { recordType: 'entity', recordId: out[0].id, summary: imported(['company', 'companies'], out.map((x) => x.code)), before: null, after: { items: out } });
+    return c.commit(out);
+}
+export async function saveSuppliers(c: Ctx, input: BulkInput<Partial<SupplierInput>>): Promise<Supplier[]> {
+    c.ensure(); canStatic(c);
+    const rows = rowsOf(input);
+    const { list } = SD.validateSupplierRows({ rows }, seed.suppliers); if (list.length) refuse(c, list);
+    const out = (rows as Partial<SupplierInput>[]).map((r) => { const emails = SD.supplierEmails(r); return supplierRecord({ ...r, active: true, emails, email: emails[0] ?? '' }, emails, null, r); });
+    c.log('POST', '/masterdata/suppliers/bulk', { recordType: 'supplier', recordId: out[0].id, summary: imported(['supplier', 'suppliers'], out.map((x) => x.code)), before: null, after: { items: out } });
+    return c.commit(out);
+}
+export async function saveReceivingCompanies(c: Ctx, input: BulkInput<Partial<ReceivingCompanyInput>>): Promise<ReceivingCompany[]> {
+    c.ensure(); canStatic(c);
+    const rows = rowsOf(input);
+    const { list } = SD.validateReceivingCompanyRows({ rows }, seed.receivingCompanies); if (list.length) refuse(c, list);
+    const out: ReceivingCompany[] = (rows as Partial<ReceivingCompanyInput>[]).map((r) => ({ id: m.uid('rc'), name: r.name!.trim(), countries: r.countries!.map((x) => x.trim()), active: true }));
+    for (const x of out) m.db.receivingCompanyEdits = upsert(m.db.receivingCompanyEdits, x);
+    m.applyMasterEdits();
+    c.log('POST', '/masterdata/receiving-companies/bulk', { recordType: 'receiving-company', recordId: out[0].id, summary: imported(['receiving company', 'receiving companies'], out.map((x) => x.name)), before: null, after: { items: out } });
+    return c.commit(out);
 }
 
 type UserScopeInput = { entityIds?: ID[]; loadingPointIds?: ID[]; warehouseIds?: ID[]; pairs?: UserPair[]; routeIds?: ID[] };
