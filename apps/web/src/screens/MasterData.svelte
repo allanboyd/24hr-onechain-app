@@ -22,6 +22,8 @@
   import type CheckpointDialogT from '../components/routes/CheckpointDialog.svelte';
   import { untrack } from 'svelte';
   import { CATEGORIES, categoryOf, groupProducts, packToConfirm, priceToConfirm, sourceCode, type Category } from '../lib/products';
+  import type GoodsRowsDialogT from '../components/GoodsRowsDialog.svelte';
+  import { fmtSize, packLabel } from '@btw/api/rules';
   let { user }: { params?: any; user: User } = $props();
   let v = $state(0);
   $effect(() => onChange(() => v++));
@@ -90,6 +92,13 @@
     if (!dialogs) { const [a, b] = await Promise.all([import('../components/routes/RouteDialog.svelte'), import('../components/routes/CheckpointDialog.svelte')]); dialogs = { RouteDialog: a.default, CheckpointDialog: b.default }; }
     await new Promise((res) => setTimeout(res, 0));
   }
+  // V3-52 (MD-3): "Add goods" opens the rows form, loaded the first time
+  let GoodsRows = $state<typeof GoodsRowsDialogT | null>(null), grd = $state<GoodsRowsDialogT>();
+  async function addGoods() {
+    if (!GoodsRows) GoodsRows = (await import('../components/GoodsRowsDialog.svelte')).default;
+    await new Promise((res) => setTimeout(res, 0));
+    grd?.open();
+  }
   async function editRoute(x: Rt | null) { await forms(); rd?.open(x); }
   async function editCheckpoint(x: Cp | null) { await forms(); await cd?.open(x); }
   function routeSaved(x: Rt) { original[x.id] = x.stops.map((st) => ({ ...st })); timings[x.id] = x.stops.map((st) => ({ ...st })); route = x.id; tErr = ''; }
@@ -98,14 +107,16 @@
   const importXls = () => say('Excel import with a dry-run validation report comes with the backend');
   type Prod = (typeof r.products)[number];
   let gq = $state(''), gf = $state({}), cq = $state(''), cf = $state<Record<string, string[]>>(untrack((): Record<string, string[]> => (qp('loc') === 'none' ? { loc: ['No location'] } : {}))), oq = $state(''), of = $state({});
-  const packText = (x: Prod) => (packToConfirm(x) ? (sizeKnown(x) ? x.pack.replace(/\s*—.*$/, '') : 'To confirm') : x.pack);
+  // V3-52 (MD-4 MD-5 MD-6): a confirmed item shows its package label ("12 x 750 ml"), its size with the unit and its units
+  // per case; an item whose case size is still to confirm shows the size the sheet gave, or "To confirm".
+  const packText = (x: Prod) => (packToConfirm(x) ? (sizeKnown(x) ? fmtSize(x) : 'To confirm') : x.pack && !/confirm/i.test(x.pack) ? x.pack : packLabel(x.unitsPerCase, x.sizeMl, x.sizeUnit));
   const goodsCols = $derived<Column<Prod>[]>([
     { key: 'brand', label: 'Brand', sticky: true, mobile: 'title', value: (x) => x.brand, class: 'strong' },
     { key: 'pack', label: 'Package', value: packText, cell: packCell },
     { key: 'supplier', label: 'Supplier', value: (x) => sourceCode(x), filter: 'select' },
     { key: 'category', label: 'Category', value: (x) => categoryOf(x), filter: 'select' },
     { key: 'units', label: 'Units / case', align: 'right', sortValue: (x) => (packToConfirm(x) ? -1 : x.unitsPerCase), value: (x) => (packToConfirm(x) ? '-' : fmtNum(x.unitsPerCase)), hideBelow: 1000 },
-    { key: 'size', label: 'Size (ml)', align: 'right', sortValue: (x) => x.sizeMl ?? -1, value: (x) => ((packToConfirm(x) && !sizeKnown(x)) || !x.sizeMl ? '-' : fmtNum(x.sizeMl)), hideBelow: 1000 },
+    { key: 'size', label: 'Size', align: 'right', sortValue: (x) => x.sizeMl ?? -1, value: (x) => ((packToConfirm(x) && !sizeKnown(x)) || !x.sizeMl ? '-' : fmtSize(x)), hideBelow: 1000 },
     { key: 'sku', label: 'SKU', value: (x) => x.sku, class: 'mono small nowrap' },
     { key: 'price', label: 'Price / case', align: 'right', sortValue: (x) => priceOf(x.id)?.price ?? -1, value: (x) => { const pl = priceOf(x.id); return pl ? `${pl.currency} ${fmtNum(pl.price, 2)}` : '-'; }, csv: (x) => priceOf(x.id)?.price ?? '', cell: priceCell },
     { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },
@@ -173,9 +184,10 @@
 <div class="page-head">
   <div><div class="overline crumb">Admin</div><h1>{full ? 'Master data' : 'Transport master data'}</h1>{#if full}<p class="muted small">The companies, goods, suppliers, warehouses, routes and trucks every page uses.</p>{:else}<p class="muted small">Transport providers, trucks, trailers and drivers. Read only for your role (Kabonge and the directors keep them up to date).</p>{/if}</div>
   {#if canEdit && tab === 'Routes & checkpoints'}<div class="row">{#if rtab === 'routes'}<button class="btn btn-primary" onclick={() => editRoute(null)}><Plus size={16} />New route</button>{:else}<button class="btn btn-primary" onclick={() => editCheckpoint(null)}><Plus size={16} />New checkpoint</button>{/if}</div>{/if}
-  {#if staticEdit && (tab === 'Goods' || tab === 'Suppliers' || tab === 'Companies' || tab === 'Received by')}<div class="row"><button class="btn btn-secondary" onclick={importXls}><Upload size={16} />Import from Excel</button><button class="btn btn-primary" onclick={() => sd?.open(tab === 'Goods' ? 'product' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'entity' : 'receiving-company', null)}><Plus size={16} />Add {tab === 'Goods' ? 'goods' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'company' : 'receiving company'}</button></div>{/if}
+  {#if staticEdit && (tab === 'Goods' || tab === 'Suppliers' || tab === 'Companies' || tab === 'Received by')}<div class="row"><button class="btn btn-secondary" onclick={importXls}><Upload size={16} />Import from Excel</button><button class="btn btn-primary" onclick={() => (tab === 'Goods' ? addGoods() : sd?.open(tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'entity' : 'receiving-company', null))}><Plus size={16} />Add {tab === 'Goods' ? 'goods' : tab === 'Suppliers' ? 'supplier' : tab === 'Companies' ? 'company' : 'receiving company'}</button></div>{/if}
 </div>
 <StaticDialog bind:this={sd} />
+{#if GoodsRows}<GoodsRows bind:this={grd} />{/if}
 {#if dialogs}<dialogs.RouteDialog bind:this={rd} onsaved={routeSaved} /><dialogs.CheckpointDialog bind:this={cd} />{/if}
 
 <Tabs label="Master data" tabs={tabs.map((t) => ({ key: t, label: t }))} value={tab} onselect={(k) => (tab = k)} />
