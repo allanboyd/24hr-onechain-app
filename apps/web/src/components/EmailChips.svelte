@@ -1,7 +1,7 @@
 <script lang="ts">
-  // V3-51: a list of email addresses as chips. Type an address and press Enter or a comma (or Add); a pasted list
+  // V3-51 + V3-52 (MD-2): a list of email addresses as chips. Type an address and press Enter or a comma (or Add); a pasted list
   // ("a@x.com; b@y.com c@z.com") becomes one chip each. With `mainable`, the first is the main address and any other
-  // can be made main.
+  // can be made main ("Main" tag on the first).
   import { isEmail, splitEmails } from '@btw/api/static-data';
   import X from '@lucide/svelte/icons/x';
   let { list = $bindable([]), label, placeholder = 'name@company.com', mainable = false, id }: { list?: string[]; label: string; placeholder?: string; mainable?: boolean; id: string } = $props();
@@ -24,7 +24,7 @@
 </script>
 
 <div class="field">
-  <label for={id}>{label}</label>
+  <label class="label" for={id}>{label}</label>
   <div class="chips input">
     {#each list as e, i (e)}
       <span class="chip" class:bad={!isEmail(e)} class:main={mainable && i === 0}>
@@ -45,7 +45,7 @@
   .chip.main { border-color: var(--primary); }
   .chip.bad { background: var(--danger-subtle); border-color: var(--danger); color: var(--danger); }
   .addr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tag { font-size: var(--fs-caption); font-weight: 700; color: var(--primary); }
+  .tag { padding: 0 6px; border-radius: 999px; background: var(--primary); color: var(--text-on-primary); font-size: var(--fs-caption); font-weight: 700; }
   .mk { border: 0; background: none; color: var(--text-muted); font-size: var(--fs-caption); cursor: pointer; padding: 0 2px; text-decoration: underline; }
   .rm { display: inline-flex; border: 0; background: none; color: inherit; cursor: pointer; padding: 2px; border-radius: 999px; }
   .rm:hover, .mk:hover { color: var(--text); }

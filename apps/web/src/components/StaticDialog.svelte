@@ -4,6 +4,7 @@
 <script lang="ts">
   // docs/12 A-05: add / edit / deactivate companies, suppliers, goods and receiving companies (Kabonge, directors).
   // Live validation with the same rules the API and the mock run (packages/api rules validate*); every save is in the audit log.
+  import { tick } from 'svelte';
   import { supplierChoices, supplierName } from '../lib/planning';
   import { masterdata, ref, type Entity, type Product, type ReceivingCompany, type Supplier } from '@btw/api';
   import { supplierEmails, CURRENCIES, MASTER_LIMITS, PRODUCT_CATEGORIES, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
@@ -17,6 +18,7 @@
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import LocationPicker from './LocationPicker.svelte';
   import EmailChips from './EmailChips.svelte';
+  import { fillFromPlace } from '../lib/place-fill';
   let openCount = $state(0);
 
   let dlg = $state<HTMLDialogElement>();
@@ -52,7 +54,7 @@
   });
 
   export function open(k: StaticKind, rec: Entity | Supplier | Product | ReceivingCompany | null) {
-    kind = k; id = rec?.id ?? null; serverErr = ''; touched = false; openCount++;
+    kind = k; id = rec?.id ?? null; serverErr = ''; touched = false; openCount++; placeAuto = { city: '', country: '' };
     const r = ref();
     const base = { code: '', name: '', shortName: '', poPrefix: '', email: '', tagline: '', reportingCurrency: 'USD', address: '', phones: '', logo: '', website: '', footerLine: '', kraPin: '', registrationNo: '', registeredOffice: '', primary: '#062953', accent: '#FE7514', city: '', country: '', emails: [] as string[], lat: null as number | null, lng: null as number | null,
       sku: '', brand: '', pack: '', unitsPerCase: 24 as number | '', sizeMl: 330 as number | '', supplierId: r.suppliers[0]?.id ?? '', category: '', price: '' as number | '', countries: '', active: true };
@@ -64,6 +66,12 @@
     else f = base;
     dlg?.showModal();
   }
+  // V3-52 (MD-1): a picked place fills city and country, never over what the person typed
+  let placeAuto = { city: '', country: '' };
+  function pickPlace(p: { name?: string; city?: string; country?: string }) {
+    const r = fillFromPlace({ city: f.city, country: f.country }, placeAuto, p);
+    f.city = r.fields.city; f.country = r.fields.country; placeAuto = r.auto;
+  }
   const known = (x?: string | null) => (x && !/confirm/i.test(x) ? x : '');
   async function pickLogo(e: Event) {
     const el = e.target as HTMLInputElement; const file = el.files?.[0]; if (!file) return;
@@ -73,7 +81,7 @@
   const shownLogo = $derived(f.logo || (kind === 'entity' && id ? (ref().entities.find((x) => x.id === id)?.logo ? '' : companyBrand(id).logo ?? '') : ''));
   async function save(e: Event) {
     e.preventDefault(); touched = true;
-    if (errors.length) return;
+    if (errors.length) { await tick(); dlg?.querySelector('.errs')?.scrollIntoView({ block: 'nearest' }); return; }
     busy = true; serverErr = '';
     try {
       const v = $state.snapshot(input()) as never;
@@ -85,9 +93,10 @@
   const room = $derived(kind === 'entity' ? `${ref().entities.length} of ${MASTER_LIMITS.entities} companies` : kind === 'supplier' ? `${ref().suppliers.length} of ${MASTER_LIMITS.suppliers} suppliers` : '');
 </script>
 
-<dialog class="sheet wide" bind:this={dlg} aria-label="{id ? 'Edit' : 'Add'} {TITLE[kind]}">
-  <form class="body stack" onsubmit={save} novalidate>
-    <div class="row between"><h3>{id ? 'Edit' : 'Add'} {TITLE[kind]}</h3>{#if room && !id}<span class="caption">{room}</span>{/if}</div>
+<dialog class="sheet wide sd" bind:this={dlg} aria-label="{id ? 'Edit' : 'Add'} {TITLE[kind]}">
+  <form class="body" onsubmit={save} novalidate>
+    <div class="row between head"><h3>{id ? 'Edit' : 'Add'} {TITLE[kind]}</h3>{#if room && !id}<span class="caption">{room}</span>{/if}</div>
+    <div class="scroll stack">
     <div class="form-grid">
       {#if kind === 'entity'}
         <div class="logo full">
@@ -114,11 +123,11 @@
         <label class="field"><span>Second colour</span><input class="input color" type="color" bind:value={f.accent} /></label>
       {:else if kind === 'supplier'}
         <label class="field"><span>Code</span><input class="input mono" bind:value={f.code} placeholder="KBL" /></label>
-        <label class="field"><span>Export section name</span><input class="input" bind:value={f.name} /></label>
-        <label class="field"><span>City (loading point)</span><input class="input" bind:value={f.city} /></label>
+        <label class="field"><span>Name</span><input class="input" bind:value={f.name} placeholder="KBL Export Section" /></label>
+        <div class="full"><EmailChips id="sd-emails" label="Emails" bind:list={f.emails} mainable /></div>
+        <div class="full stack loc"><h4>Location</h4>{#key openCount}<LocationPicker bind:lat={f.lat} bind:lng={f.lng} radiusM={400} onplace={pickPlace} />{/key}</div>
+        <label class="field"><span>City</span><input class="input" bind:value={f.city} /></label>
         <label class="field"><span>Country</span><input class="input" bind:value={f.country} /></label>
-        <div class="full"><EmailChips id="sd-emails" label="Emails (PO letters go here, main first)" bind:list={f.emails} mainable /></div>
-        <div class="full stack loc"><h4>Loading point location</h4>{#key openCount}<LocationPicker bind:lat={f.lat} bind:lng={f.lng} radiusM={400} onplace={(p) => { if (!f.country.trim() && p.country) f.country = p.country; }} />{/key}</div>
       {:else if kind === 'product'}
         <label class="field"><span>SKU</span><input class="input mono" bind:value={f.sku} placeholder="KBL-132" /></label>
         <label class="field"><span>Supplier</span><select class="select" bind:value={f.supplierId}>{#each supplierChoices(f.supplierId) as s (s.id)}<option value={s.id}>{supplierName(s.id)}</option>{/each}</select></label>
@@ -136,11 +145,18 @@
     </div>
     {#if (touched || id) && errors.length}<ul class="errs" role="alert">{#each errors as e}<li>{e}</li>{/each}</ul>{/if}
     {#if serverErr}<p class="error" role="alert">{serverErr}</p>{/if}
-    <div class="row end"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : 'Add'}</button></div>
+    </div>
+    <div class="row end foot"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : 'Add'}</button></div>
   </form>
 </dialog>
 
 <style>
+  /* the header and the buttons stay, the fields scroll between them */
+  dialog.sd[open] { display: flex; max-height: calc(100dvh - 32px); overflow: hidden; }
+  dialog.sd > form.body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+  .head { padding: var(--space-6) var(--space-6) var(--space-3); }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-1) var(--space-6) var(--space-4); }
+  .foot { padding: var(--space-3) var(--space-6); border-top: 1px solid var(--border); }
   .full { grid-column: 1 / -1; }
   h4 { margin: var(--space-2) 0 0; font-size: var(--fs-label); }
   .logo { display: flex; gap: var(--space-4); align-items: center; }
