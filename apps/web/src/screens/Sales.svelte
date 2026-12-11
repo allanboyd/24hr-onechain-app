@@ -222,8 +222,7 @@
   }
 </script>
 
-<PageHeader overline="Stock & sales" title="Sales" description="Cash and credit sales from our warehouses." analysis={own ? undefined : 'sales'}
-  info="Stock reduces when a sale is saved. Amounts are in USD at the approved month rate; in the Group view sales between our own companies are left out of the figures. Returns and credit notes that restore stock come in a later release.">
+<PageHeader overline="Stock & sales" title="Sales" analysis={own ? undefined : 'sales'}>
   {#snippet secondary()}<ExportMenu name="sales" rows={exportRows} />{/snippet}
   {#snippet primary()}<ActionInCompany label="New sale" what="sale" feature={['sales', 'sales.own']} intent="new-sale" onclick={openNew} />{/snippet}
 </PageHeader>

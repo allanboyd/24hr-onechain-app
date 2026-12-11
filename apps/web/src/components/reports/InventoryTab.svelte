@@ -43,10 +43,10 @@
     <StatTile label="Overstock or not selling" value={String(r.riskCounts.overstock + r.riskCounts.dead)} upIsGood={false} hint="over 60 days of cover, or no sale in 30 days" onclick={() => drill('/stock', { level: 'Overstock' })} />
   </div>
   <div class="charts-grid">
-    <ChartCard title="Stock value by warehouse" subtitle="click to open the stock list" filename="stock-by-warehouse" rows={() => [['Warehouse', 'Cases', 'Value (USD)', 'Days of cover', 'Items needing attention'], ...r!.byWarehouse.map((x) => [x.name, x.cases, x.value, x.coverDays ?? '', x.risks])]}>
+    <ChartCard title="Stock value by warehouse" filename="stock-by-warehouse" rows={() => [['Warehouse', 'Cases', 'Value (USD)', 'Days of cover', 'Items needing attention'], ...r!.byWarehouse.map((x) => [x.name, x.cases, x.value, x.coverDays ?? '', x.risks])]}>
       <BarChart label="Stock value by warehouse" horizontal categories={r.byWarehouse.map((x) => x.name)} series={[{ name: 'Value', values: r.byWarehouse.map((x) => x.value) }]} format={usd} onselect={(c) => drill('/stock', { wh: r!.byWarehouse.find((x) => x.name === c)?.warehouseId })} />
     </ChartCard>
-    <ChartCard title="Stock age" subtitle="how long the cases on hand have been in the warehouse (first in, first out)" filename="stock-ageing" rows={() => [['Age', 'Cases', 'Value (USD)'], ...r!.ageing.map((a) => [a.label, a.cases, a.value])]}>
+    <ChartCard title="Stock age" filename="stock-ageing" rows={() => [['Age', 'Cases', 'Value (USD)'], ...r!.ageing.map((a) => [a.label, a.cases, a.value])]}>
       <BarChart label="Stock by age" categories={r.ageing.map((a) => a.label)} series={[{ name: 'Value', values: r.ageing.map((a) => a.value), slot: 3 }]} format={usd} />
     </ChartCard>
     <ChartCard span={2} title="Stock by brand and warehouse" filename="stock-lines" rows={() => [['Brand', 'Pack', 'Warehouse', 'Cases', 'In transit', 'Value (USD)', 'Per day', 'Days of cover', 'Oldest (days)', 'Status'], ...r!.rows.map((x) => [x.brand, x.pack, wname(x.warehouseId), x.closing, x.inTransit, x.value, x.perDay, x.coverDays ?? '', x.ageDays, RISK[x.risk].label])]}>

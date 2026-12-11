@@ -39,21 +39,21 @@
       <LineChart label="Revenue by {r.groupBy}" labels={r.series.map((s) => s.key)} format={usd} filename="sales-trend"
         series={[{ name: 'This period', values: r.series.map((s) => s.revenue), area: true }, ...(hasLy ? [{ name: 'Last year', values: r.series.map((s) => s.lyRevenue), dashed: true, slot: 8 }] : [])]} />
     </ChartCard>
-    <ChartCard title="Revenue by brand" subtitle="click a brand to filter the report" filename="sales-by-brand" rows={() => [['Brand', 'Pack', 'Revenue (USD)', 'Cases', 'Share', 'Change vs previous'], ...r!.byBrand.map((b) => [b.brand, b.pack, b.revenue, b.cases, pct(b.share, 1), b.change === null ? '' : pct(b.change, 1)])]}>
+    <ChartCard title="Revenue by brand" filename="sales-by-brand" rows={() => [['Brand', 'Pack', 'Revenue (USD)', 'Cases', 'Share', 'Change vs previous'], ...r!.byBrand.map((b) => [b.brand, b.pack, b.revenue, b.cases, pct(b.share, 1), b.change === null ? '' : pct(b.change, 1)])]}>
       <BarChart label="Revenue by brand" horizontal categories={r.byBrand.map((b) => b.brand)} series={[{ name: 'Revenue', values: r.byBrand.map((b) => b.revenue) }]} format={usd}
         onselect={(c) => { const b = r!.byBrand.find((x) => x.brand === c); if (b) onfilter('prod', b.productId); }} />
     </ChartCard>
-    <ChartCard title="Revenue by warehouse" subtitle="click to filter the report" filename="sales-by-warehouse" rows={() => [['Warehouse', 'Revenue (USD)', 'Cases', 'Share', 'Change vs previous'], ...r!.byWarehouse.map((b) => [b.name, b.revenue, b.cases, pct(b.share, 1), b.change === null ? '' : pct(b.change, 1)])]}>
+    <ChartCard title="Revenue by warehouse" filename="sales-by-warehouse" rows={() => [['Warehouse', 'Revenue (USD)', 'Cases', 'Share', 'Change vs previous'], ...r!.byWarehouse.map((b) => [b.name, b.revenue, b.cases, pct(b.share, 1), b.change === null ? '' : pct(b.change, 1)])]}>
       <BarChart label="Revenue by warehouse" horizontal categories={r.byWarehouse.map((b) => b.name)} series={[{ name: 'Revenue', values: r.byWarehouse.map((b) => b.revenue), slot: 1 }]} format={usd}
         onselect={(c) => { const b = r!.byWarehouse.find((x) => x.name === c); if (b) onfilter('wh', b.warehouseId); }} />
     </ChartCard>
-    <ChartCard title="Sales by type" subtitle="click to see those sales" filename="sales-by-kind" rows={() => [['Type', 'Revenue (USD)', 'Sales'], ...r!.byKind.map((k) => [k.kind, k.revenue, k.orders])]}>
+    <ChartCard title="Sales by type" filename="sales-by-kind" rows={() => [['Type', 'Revenue (USD)', 'Sales'], ...r!.byKind.map((k) => [k.kind, k.revenue, k.orders])]}>
       <Donut label="Sales by type" data={r.byKind.map((k) => ({ label: k.kind, value: k.revenue }))} format={usd} center={usd(r.totals.revenue)} onselect={(l) => drill('/sales', { kind: l })} />
     </ChartCard>
     <ChartCard title="Receivables ageing" subtitle="unpaid customer balances at the end of the period" filename="receivables-ageing" rows={() => [['Age', 'Amount (USD)', 'Sales'], ...r!.receivables.buckets.map((b) => [b.label, b.amount, b.count])]}>
       <BarChart label="Receivables by age" categories={r.receivables.buckets.map((b) => b.label)} series={[{ name: 'Unpaid', values: r.receivables.buckets.map((b) => b.amount), slot: 2 }]} format={usd} onselect={() => drill('/sales', { show: 'owed' })} />
     </ChartCard>
-    <ChartCard span={2} title="Top customers" subtitle="click a customer to see their sales" filename="top-customers" rows={() => [['Customer', 'Revenue (USD)', 'Cases', 'Sales', 'Outstanding (USD)'], ...r!.topCustomers.map((c) => [c.customer, c.revenue, c.cases, c.orders, c.outstanding])]}>
+    <ChartCard span={2} title="Top customers" filename="top-customers" rows={() => [['Customer', 'Revenue (USD)', 'Cases', 'Sales', 'Outstanding (USD)'], ...r!.topCustomers.map((c) => [c.customer, c.revenue, c.cases, c.orders, c.outstanding])]}>
       <DataTable plain label="Top customers" rows={r.topCustomers} columns={customerCols} rowKey={(c) => c.customer} onrowclick={(c) => drill('/sales', { cust: c.customer })} />
     </ChartCard>
   </div>

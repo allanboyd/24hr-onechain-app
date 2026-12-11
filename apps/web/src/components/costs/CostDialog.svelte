@@ -34,12 +34,6 @@
   const today = new Date().toISOString().slice(0, 10);
   let payKind = $state<TripPayKind>('Payment'), method = $state<TripPayMethod>('Bank transfer'), paidOn = $state(today), clearedOn = $state('');
   const TITLE: Record<CostAct, string> = { price: 'Record agreed price', expense: 'Trip expense', pay: 'Record payment' };
-  // V3-44: one line under the title says what the record does
-  const DESC: Record<CostAct, string> = {
-    price: 'The price agreed with the transporter after loading. It becomes the trip\'s transport cost.',
-    expense: 'A cost of this trip besides the agreed transport price.',
-    pay: `A payment to the transporter with its reference. Above USD ${PAY_THRESHOLD} it waits for a director.`,
-  };
   const SAVED: Record<CostAct, string> = { price: 'Agreed price recorded', expense: 'Truck expense added', pay: 'Payment recorded' };
 
   function reset() {
@@ -86,7 +80,7 @@
 
 <dialog class="sheet" bind:this={dlg} onclose={() => (open = false)} aria-labelledby="cost-dlg-title">
   <form class="body stack" onsubmit={save}>
-    <div><h3 id="cost-dlg-title">{TITLE[kind]}</h3><p class="caption sub">{DESC[kind]}</p></div>
+    <h3 id="cost-dlg-title">{TITLE[kind]}</h3>
     {#if !shipmentId}
       <label class="field"><span>Trip</span>
         <select class="select" value={pick} onchange={(e) => choose(e.currentTarget.value)} aria-label="Trip">
@@ -126,7 +120,6 @@
 
 <style>
   .error { color: var(--danger); margin: 0; }
-  .sub { margin: 2px 0 0; }
   .money { grid-column: 1 / -1; }
   .cur-amt { display: flex; gap: var(--space-2); } .cur-amt .cur { flex: 0 0 96px; width: 96px; } .cur-amt .input { flex: 1; min-width: 0; }
   .note.warn { background: var(--warning-subtle); color: var(--warning); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }

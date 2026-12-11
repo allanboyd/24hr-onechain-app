@@ -20,7 +20,7 @@
   import { untrack } from 'svelte';
   import { company, GROUP } from '../lib/company.svelte';
   import { companyBrand } from '../lib/companies';
-  import { poApprovals, prefillLeft, revTag, takePrefill } from '../lib/orders';
+  import { prefillLeft, revTag, takePrefill } from '../lib/orders';
   import { destinationLabel, lineWarehouseId, supplierChoices, supplierName, planContext, type LineContext } from '../lib/planning';
   import { describe } from '../lib/errors';
   let { poId, mode = 'all', user, onclose }: { poId?: string; mode?: 'all' | 'details' | 'lines'; user: User; onclose: () => void } = $props();
@@ -29,7 +29,6 @@
   const INSTRUCTION = 'Kindly process and avail stock for loading.';
   const editing = untrack(() => !!poId);
   const detailsRO = untrack(() => mode === 'lines'), linesRO = untrack(() => mode === 'details');
-  const approvals = poApprovals();
   const today = new Date().toISOString().slice(0, 10);
   type Form = { supplierId: string; title: string; date: string; requiredBy: string; currency: Currency; instruction: string; lines: PlanLine[] };
   let form = $state<Form | null>(null);
@@ -230,7 +229,7 @@
 <div class="pof">
   <header class="top">
     <div class="tt"><h2 id="pof-h">{editing ? (mode === 'details' ? 'Edit order details' : mode === 'lines' ? 'Edit trucks and goods' : 'Update purchase order') : 'Create purchase order'}</h2>
-      {#if editing && detail}<span class="mono ref">{detail.po.ref}</span><Badge tone="accent">saves as {revTag(nextRev)}</Badge>{:else if !editing && approvals}<span class="caption">It waits for a director before it goes to the supplier.</span>{/if}</div>
+      {#if editing && detail}<span class="mono ref">{detail.po.ref}</span><Badge tone="accent">saves as {revTag(nextRev)}</Badge>{/if}</div>
     <div class="row">
       <button type="button" class="btn btn-ghost cancel" onclick={onclose}>Cancel</button>
       {#if canEdit && form && !editing && company.active === GROUP}
@@ -301,7 +300,6 @@
     <dialog class="sheet" bind:this={dialog} aria-labelledby="upd-title">
       <div class="body stack">
         <h3 id="upd-title">Save as <span class="mono">{baseRef}-{revTag(nextRev)}</span></h3>
-        <p class="muted small">The current version stays in the history; the supplier gets the revised letter when you send it.</p>
         <div class="card flag-info changes">
           <strong>{changes.length} line change{changes.length === 1 ? '' : 's'}{headerChanged ? ' + order details' : ''}</strong>
           <ul class="small">{#each changes as c}<li><Badge tone={c.kind === 'added' ? 'success' : c.kind === 'removed' ? 'danger' : 'info'}>{c.kind}</Badge> {lineChangeText(c, pname)}</li>{/each}</ul>

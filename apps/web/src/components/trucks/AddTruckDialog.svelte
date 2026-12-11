@@ -141,7 +141,7 @@
       <div class="drv">
         <div class="row between"><span class="label">Driver</span>{#if truck && !changingDriver}<button type="button" class="link" onclick={() => { changingDriver = true; driverQ = ''; }}>Change</button>{/if}</div>
         {#if !truck}
-          <p class="caption">Pick a truck: its usual driver is filled in.</p>
+          <p class="caption">Pick a truck first</p>
         {:else if !changingDriver && driver}
           <div class="picked"><strong>{driver.name}</strong> <span class="muted">· {driver.phone}</span>{#if !driver.hasApp}<Badge tone="warning">no app</Badge>{/if}{#if driver.id === truck.defaultDriverId}<span class="caption"> · usual driver of {truck.reg}</span>{/if}</div>
         {:else}
@@ -152,7 +152,6 @@
         {/if}
       </div>
     {:else}
-      <p class="caption">Hired from the market when regular trucks are not available. Recorded with company, truck, trailer and driver; the driver gets SMS check-ins.</p>
       <div class="form-grid">
         <label class="field"><span>Transport company</span><input class="input" bind:value={mk.company} placeholder="e.g. Company Y" /></label>
         <label class="field"><span>Capacity (cases)</span><input class="input num" type="number" min="0" bind:value={mk.capacityCases} /></label>

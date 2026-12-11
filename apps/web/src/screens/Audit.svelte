@@ -65,7 +65,7 @@
 </script>
 
 <div class="page-head">
-  <div><h1>Audit log</h1><p class="muted small">Every change is recorded: who, when, from which channel, and the values before and after a record edit. Directors only.</p></div>
+  <div><h1>Audit log</h1></div>
   {#if days.length > 1}
     <figure class="spark" aria-label="Actions per day">
       <svg viewBox="-2 -2 304 44" preserveAspectRatio="none" role="img" aria-label="{fmtNum(data?.total ?? 0)} actions from {days[0].day} to {days.at(-1)!.day}"><polyline points={spark} /></svg>

@@ -92,7 +92,7 @@
 
 <dialog class="sheet rtd" bind:this={dlg} aria-labelledby="rtd-title">
   <form class="body stack" onsubmit={save} novalidate>
-    <div><h3 id="rtd-title">{id ? 'Edit route' : 'New route'}</h3><p class="caption">The checkpoints a truck passes, in order, and the planned hours from the start. Purchase orders offer routes that start at the supplier's loading point.</p></div>
+    <h3 id="rtd-title">{id ? 'Edit route' : 'New route'}</h3>
     <div class="form-grid">
       <label class="field wide"><span>Route name</span><input class="input" bind:value={name} placeholder="e.g. Nairobi to Kampala" maxlength="100" /></label>
       <label class="field"><span>Code</span><input class="input mono" bind:value={code} oninput={() => (codeTouched = true)} placeholder={suggested || 'NBO-KLA'} maxlength="12" /></label>
