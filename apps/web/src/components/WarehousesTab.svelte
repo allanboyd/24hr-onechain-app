@@ -1,31 +1,51 @@
 <script lang="ts">
   // Destination warehouses (doc 08 §3): the owner adds a warehouse in any country/town, pins it on the map
   // (geofence for automatic check-ins) and can deactivate it. Shown everywhere as "Country – Town".
-  import { ref, type User } from '@btw/api';
+  import { lookup, onChange, ref, type Route, type User } from '@btw/api';
   import { Badge, fmtNum, say } from '@btw/ui';
+  import { tick } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import { DataTable, type Column } from './page';
   import { listWarehouses, saveWarehouse, serverBacked, warehouseLabel, type WarehouseInput, type WarehouseRow } from '../lib/warehouses';
   import LocationPicker from './LocationPicker.svelte';
+  import { can } from '../lib/features';
+  import { routesEndingAt, tripHours, tripText } from './routes/route-logic';
+  import type RouteDialogT from './routes/RouteDialog.svelte';
   let { user }: { user: User } = $props();
 
   const r = ref();
   const canEdit = $derived(user.roles.some((x) => x === 'admin' || x === 'director'));
   let rows = $state<WarehouseRow[]>(listWarehouses());
+  // V3-52 (MD-7): the routes that end at each warehouse, and a route added from here ends at this warehouse.
+  // The route form loads when first opened (it brings the map).
+  const canRoutes = $derived(can(user, 'master-data.transport'));
+  let rv = $state(0);
+  $effect(() => onChange(() => { rv++; rows = listWarehouses(); }));
+  const routesOf = (w: WarehouseRow | null | undefined) => { void rv; return routesEndingAt(ref().routes, w?.checkpointId); };
+  let RouteDialog = $state<typeof RouteDialogT | null>(null), rd = $state<RouteDialogT>();
+  async function routeForm(route: Route | null, w: WarehouseRow) {
+    if (!RouteDialog) { RouteDialog = (await import('./routes/RouteDialog.svelte')).default; await tick(); }
+    rd?.open(route, { toId: w.checkpointId });
+  }
+  let listDialog = $state<HTMLDialogElement>(), listed = $state<WarehouseRow | null>(null);
+  function showRoutes(w: WarehouseRow) { listed = w; listDialog?.showModal(); }
+  const startName = (x: Route) => lookup.checkpoint(x.stops[0]?.checkpointId)?.name.replace(/\s*\(.*?\)/g, '') ?? '-';
   // V3-8 batch 2: the shared table (search, Company / Status filters, CSV, phone cards)
   let wq = $state(''), wf = $state({});
   const columns = $derived<Column<WarehouseRow>[]>([
     { key: 'dest', label: 'Destination', sticky: true, mobile: 'title', value: (w) => warehouseLabel(w), cell: destCell },
     { key: 'name', label: 'Warehouse', value: (w) => w.name, hidden: true },
     { key: 'rc', label: 'Received by', value: (w) => companyName(w.receivingCompanyId), filter: 'select' },
-    { key: 'pin', label: 'Pin (lat, lng)', align: 'right', value: (w) => (w.lat != null && w.lng != null ? `${w.lat.toFixed(4)}, ${w.lng.toFixed(4)}` : '-'), class: 'small', hideBelow: 1000 },
+    { key: 'routes', label: 'Routes', align: 'right', sortValue: (w) => routesOf(w).length, value: (w) => String(routesOf(w).length), cell: routesCell },
+    { key: 'pin', label: 'Location', value: (w) => (w.lat != null && w.lng != null ? 'On the map' : '-'), class: 'small', hideBelow: 1000 },
     { key: 'fence', label: 'Geofence', align: 'right', sortValue: (w) => w.radiusM ?? 0, value: (w) => (w.radiusM ? `${fmtNum(w.radiusM)} m` : '-'), hideBelow: 1000 },
     { key: 'status', label: 'Status', value: (w) => (w.active === false ? 'Inactive' : 'Active'), cell: statusCell, filter: 'select', mobile: 'aside' },
-    ...(canEdit ? [{ key: 'edit', label: '', sortable: false, csv: false as const, cell: editCell, mobile: 'actions' as const }] : []),
+    ...(canEdit || canRoutes ? [{ key: 'edit', label: '', sortable: false, csv: false as const, cell: editCell, mobile: 'actions' as const }] : []),
   ]);
   let dialog = $state<HTMLDialogElement>();
   let editing = $state<string | null>(null);
+  const editingRow = $derived(editing ? rows.find((w) => w.id === editing) ?? null : null);
   let form = $state<WarehouseInput>(blank());
   let error = $state('');
   let key = $state(0);
@@ -61,7 +81,30 @@
 
 {#snippet destCell(w: WarehouseRow)}<strong>{warehouseLabel(w)}</strong>{/snippet}
 {#snippet statusCell(w: WarehouseRow)}{#if w.active === false}<Badge tone="neutral">Inactive</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
-{#snippet editCell(w: WarehouseRow)}<button class="btn btn-ghost btn-sm" onclick={() => open(w)} aria-label="Edit {warehouseLabel(w)}"><Pencil size={14} />Edit</button>{/snippet}
+{#snippet routesCell(w: WarehouseRow)}{@const n = routesOf(w).length}<button class="count num" onclick={(e) => { e.stopPropagation(); showRoutes(w); }} aria-label="Routes to {warehouseLabel(w)}: {n}">{n}</button>{/snippet}
+{#snippet editCell(w: WarehouseRow)}<div class="acts">{#if canRoutes && w.checkpointId}<button class="btn btn-ghost btn-sm" onclick={() => routeForm(null, w)} aria-label="Add route to {warehouseLabel(w)}"><Plus size={14} />Add route</button>{/if}{#if canEdit}<button class="btn btn-ghost btn-sm" onclick={() => open(w)} aria-label="Edit {warehouseLabel(w)}"><Pencil size={14} />Edit</button>{/if}</div>{/snippet}
+
+{#snippet routeList(w: WarehouseRow)}
+  {@const list = routesOf(w)}
+  {#if list.length}
+    <ul class="rlist">
+      {#each list as x (x.id)}
+        <li><span class="rn"><strong>{x.name}</strong><span class="caption">{x.code} · from {startName(x)} · {tripText(tripHours(x.stops))}{x.distanceKm ? ` · ${fmtNum(x.distanceKm)} km` : ''}</span></span>
+          {#if canRoutes}<button type="button" class="btn btn-ghost btn-sm" onclick={() => routeForm(x, w)} aria-label="Edit {x.name}"><Pencil size={14} />Edit</button>{/if}</li>
+      {/each}
+    </ul>
+  {:else}<p class="caption none">No routes yet</p>{/if}
+{/snippet}
+
+<dialog class="sheet" bind:this={listDialog} aria-labelledby="wh-routes-title">
+  {#if listed}
+    <div class="body stack">
+      <h3 id="wh-routes-title">Routes to {warehouseLabel(listed)}</h3>
+      {@render routeList(listed)}
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => listDialog?.close()}>Close</button>{#if canRoutes && listed.checkpointId}<button type="button" class="btn btn-primary" onclick={() => routeForm(null, listed!)}><Plus size={16} />Add route</button>{/if}</div>
+    </div>
+  {/if}
+</dialog>
 
 <dialog class="sheet wide" bind:this={dialog}>
   <form class="body stack" onsubmit={save}>
@@ -76,14 +119,30 @@
     </div>
     <datalist id="wh-countries">{#each [...new Set(rows.map((w) => w.country).filter(Boolean))] as c}<option value={c}></option>{/each}</datalist>
     {#key key}<LocationPicker bind:lat={form.lat} bind:lng={form.lng} radiusM={Number(form.radiusM) || undefined} onplace={place} />{/key}
+    {#if editingRow}
+      <section class="stack-sm" aria-labelledby="wh-routes-h">
+        <div class="row between"><h4 id="wh-routes-h">Routes</h4>{#if canRoutes && editingRow.checkpointId}<button type="button" class="btn btn-secondary btn-sm" onclick={() => routeForm(null, editingRow!)}><Plus size={14} />Add route</button>{/if}</div>
+        {@render routeList(editingRow)}
+      </section>
+    {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary">Save warehouse</button></div>
   </form>
 </dialog>
+{#if RouteDialog}<RouteDialog bind:this={rd} onsaved={() => rv++} />{/if}
 
 <style>
   .head { margin-bottom: var(--space-3); align-items: flex-start; }
   :global(tr.off td) { color: var(--text-subtle); }
   dialog.wide { width: min(720px, calc(100vw - 32px)); }
   .check { flex-direction: row; align-items: center; gap: var(--space-2); align-self: end; }
+  .acts { display: flex; gap: var(--space-1); justify-content: flex-end; }
+  .count { min-width: 32px; height: 26px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
+  .count:hover { background: var(--primary-subtle); }
+  .rlist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-md); }
+  .rlist li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+  .rlist li + li { border-top: 1px solid var(--border); }
+  .rn { display: flex; flex-direction: column; min-width: 0; }
+  .none { margin: 0; }
+  h4 { margin: 0; }
 </style>
