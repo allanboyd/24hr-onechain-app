@@ -36,7 +36,7 @@ F = view + change · O = own scope only · V = read only · — = no access.
 | Feature (§7) | Daniel, Michael | Kabonge | Testfie | Joel, Eric | Moses | Asie | Yonas | Drivers |
 |---|---|---|---|---|---|---|---|---|
 | Users and roles | F | — | — | — | — | — | — | — |
-| Companies, suppliers, goods, receivers | F | F (to confirm) | — | — | — | — | — | — |
+| Companies, suppliers, goods, receivers, warehouses | F | F (to confirm) | — | — | — | — | — | — |
 | Transport providers, trucks, trailers, drivers | F | F | V | V | V | V | — | — |
 | Purchase plans | F | O (his pairs' lines) | — | — | — | — ¹ | — | — |
 | Purchase orders | F | O (create / update / delete his pairs) | V (GBI) | V (KBL, no prices) | V (UBL, no prices) | V ¹ (to her, no prices) | V (to her, no prices) | — |
@@ -84,6 +84,7 @@ Kabonge and the directors (`master-data.static`) add, edit and deactivate:
 - **Suppliers** — code, name, city, country, email; a new supplier needs its loading-point location (a `loading` checkpoint is created). **Room for 7** (KBL, UBL, GBI, SBL + 3), to confirm. No new orders from a deactivated supplier or company (409).
 - **Goods** — SKU (unique), brand, pack, units per case, size (ml), supplier, category (spirits / beer / wine / rtd) and an optional purchase price (USD, replaces the price-list row).
 - **Receiving companies** — name (unique), countries.
+- **Warehouses** (WH-1, V3-54) — country, town, name, received by, optional pin and radius (its `warehouse` checkpoint). Same people: static data, the directors and the administrator (`rules.canEditWarehouses`, used by the API, the mock and the web). Endpoints `POST/PATCH /v1/masterdata/warehouses[/:id]`; Deactivate / Reactivate on the row (`PATCH { active }`), each change in the audit log.
 - Transport (providers, trucks, drivers) moved from the truck planner to **Kabonge and the directors**; Testfie, loaders and Asie view.
 - Validators: `packages/api/src/static-data.ts` (its own module so the web entry stays small), used by the web forms, the mock and the API (422 invalid, 409 duplicate). Endpoints: `POST/PATCH /v1/masterdata/{entities|suppliers|products|receiving-companies}[/:id]`. Deactivate = `PATCH { active: false }`.
 - **Change history** = the audit log (each edit stores the changed fields before / after); the Master data screen links a record to its history for directors.

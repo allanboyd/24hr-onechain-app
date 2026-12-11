@@ -52,6 +52,26 @@ export async function accessSuite(env: Env) {
   expectStatus(await req('PATCH', `/masterdata/suppliers/${sup.id}`, T.kab, { active: false }), 200, 'deactivates the supplier (kept for history)');
   expectStatus(await req('POST', '/pos', T.dir, { entityId: 'e-nud', supplierId: sup.id, title: 'x', lines: [] }, { 'x-entity-id': 'e-nud' }), 409, 'no new orders from a deactivated supplier');
 
+  section('Access · warehouses (WH-1): static data, directors and the administrator');
+  const rc0 = (await req('GET', '/ref', T.kab)).body.receivingCompanies[0].id;
+  r = await req('POST', '/masterdata/warehouses', T.kab, { name: 'QA Uvira', country: 'DR Congo', town: 'Uvira', receivingCompanyId: rc0 });
+  ok(r.status === 201 && r.body.id && r.body.checkpointId, 'Kabonge (static data) adds a warehouse', { status: r.status, body: r.body });
+  if (r.status === 201) {
+    const wh = r.body;
+    r = await req('PATCH', `/masterdata/warehouses/${wh.id}`, T.kab, { town: 'Uvira port' });
+    ok(r.status === 200 && r.body.town === 'Uvira port' && r.body.name === 'QA Uvira', 'Kabonge edits it (other fields kept)', r.body);
+    r = await req('PATCH', `/masterdata/warehouses/${wh.id}`, T.kab, { active: false });
+    ok(r.status === 200 && r.body.active === false, 'Kabonge deactivates it (kept for history)', r.body);
+    r = await req('PATCH', `/masterdata/warehouses/${wh.id}`, T.kab, { active: true });
+    ok(r.status === 200 && r.body.active === true, 'and reactivates it', r.body);
+    const log = (await req('GET', `/audit?q=${wh.id}`, T.dir)).body;
+    ok(log.rows?.some((x: any) => x.recordId === wh.id), 'the warehouse changes are in the audit log', log.rows?.length);
+  }
+  for (const [who, t] of [['Testfie', T.tf], ['a loader', T.joel], ['a receiver', T.yonas]] as const) {
+    expectStatus(await req('POST', '/masterdata/warehouses', t, { name: 'QA no', country: 'DR Congo', town: 'Beni', receivingCompanyId: rc0 }), 403, `${who} cannot add a warehouse`);
+    expectStatus(await req('PATCH', '/masterdata/warehouses/w-juba', t, { active: false }), 403, `${who} cannot edit a warehouse`);
+  }
+
   section('Access · audit log (A-07)');
   for (const [who, t] of [['Kabonge', T.kab], ['Testfie', T.tf], ['a loader', T.joel], ['a receiver', T.asie], ['a driver', T.drv1]] as const) expectStatus(await req('GET', '/audit', t), 403, `${who} cannot read the audit log`);
   r = await req('GET', '/audit?pageSize=5', T.dir);

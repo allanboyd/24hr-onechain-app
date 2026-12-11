@@ -16,6 +16,7 @@ import { accessOf } from '../auth/entity-scope';
 import { clearLoginLock } from '../auth/auth.service';
 import { normalizePhone } from '../auth/auth.service';
 import { RefService } from './ref.service';
+import { canEditWarehouses } from '@btw/api/rules'; // WH-1
 
 const ROLES: Role[] = ['director', 'planner', 'operations', 'loader', 'fleet', 'truck_planner', 'receiver', 'reexport', 'sales', 'accounts', 'driver', 'admin'];
 /** Changed fields only (audit before / after). */
@@ -238,10 +239,10 @@ export class PlatformService {
     this.ref.invalidate();
     return row;
   }
-  /** Doc 08 §3: add or edit a warehouse (admin, director). The geofence is its warehouse checkpoint (used by routes and GPS).
+  /** Doc 08 §3: add or edit a warehouse (WH-1: static master data, directors, admin; `active: false` deactivates). The geofence is its warehouse checkpoint (used by routes and GPS).
    *  V3-51: the pin is optional (no pin = no geofence until one is added). */
   async saveWarehouse(p: Principal, id: string | null, input: WarehouseInput) {
-    if (!has(p, 'admin', 'director')) forbidden('Only an admin or director manages warehouses');
+    if (!canEditWarehouses(p.roles)) forbidden('Only Kabonge (static data) and the directors manage warehouses');
     const { bundle } = await this.ref.get();
     const cur = id ? bundle.warehouses.find((w) => w.id === id) ?? notFound('Warehouse') : null;
     const cp = cur ? bundle.checkpoints.find((c) => c.id === cur.checkpointId) : null;
@@ -255,6 +256,8 @@ export class PlatformService {
       if (cur) {
         await tx.update(t.checkpoints).set({ name: w.name, country: countryCode(w.country), ...point, geog }).where(eq(t.checkpoints.id, cur.checkpointId));
         await tx.update(t.warehouses).set(w).where(eq(t.warehouses.id, cur.id));
+        const keys = Object.keys(input ?? {}), was = (cur as { active?: boolean }).active !== false; // WH-1: the change in the audit log
+        auditNote({ recordType: 'warehouse', recordId: cur.id, summary: `Warehouse ${w.name}: ${was && !w.active ? 'deactivated' : !was && w.active ? 'reactivated' : 'edited'}`, before: pick(cur, keys), after: pick(w, keys) });
         return { ...cur, ...w };
       }
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:checkpoints'}))`);
@@ -264,6 +267,7 @@ export class PlatformService {
       await tx.insert(t.checkpoints).values({ id: cpId, name: w.name, kind: 'warehouse', country: countryCode(w.country), ...point, code: codes[0], aliases: codes, geog });
       const nw = { id: uid('w'), checkpointId: cpId, ...w };
       await tx.insert(t.warehouses).values(nw);
+      auditNote({ recordType: 'warehouse', recordId: nw.id, summary: `Warehouse ${w.name}: added`, after: nw }); // WH-1
       return nw;
     });
     this.ref.invalidate();

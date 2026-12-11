@@ -131,5 +131,20 @@ await as('u-daniel'); await api.users.update('u-testfie', { routeIds: [] });
   await api.profile.update({ name: me0.name, email: me0.email });
 }
 
+// ---- WH-1 (V3-54): static master data (Kabonge), directors and the administrator add and edit warehouses --------------
+{ const R = await import('../src/rules');
+  ok(typeof R.canEditWarehouses === 'function' && R.canEditWarehouses(['planner']) && R.canEditWarehouses(['director']) && R.canEditWarehouses(['admin']), 'WH-1 Kabonge (static data), directors and the administrator edit warehouses');
+  ok(typeof R.canEditWarehouses === 'function' && !R.canEditWarehouses(['loader']) && !R.canEditWarehouses(['sales']) && !R.canEditWarehouses(['truck_planner']) && !R.canEditWarehouses(['receiver']) && !R.canEditWarehouses([]), 'WH-1 loaders, sales, truck planners and receivers do not');
+  const rc = api.ref().receivingCompanies[0].id;
+  await as('u-kabonge');
+  let w: { id: string; active?: boolean } | null = null;
+  try { w = await api.masterdata.saveWarehouse(null, { name: 'QA Uvira', country: 'DR Congo', town: 'Uvira', receivingCompanyId: rc }); } catch (e) { ok(false, `WH-1 demo: Kabonge adds a warehouse → ${(e as Error).message}`); }
+  if (w) { ok(true, 'WH-1 demo: Kabonge adds a warehouse');
+    const off = await api.masterdata.saveWarehouse(w.id, { active: false });
+    ok(off.active === false && api.ref().warehouses.find((x) => x.id === w!.id)?.active === false, 'WH-1 demo: and deactivates it (kept for history)');
+    ok((await api.masterdata.saveWarehouse(w.id, { active: true })).active === true, 'WH-1 demo: and reactivates it'); }
+  for (const id of ['u-joel', 'u-testfie', 'u-yonas']) { await as(id); await rejects(api.masterdata.saveWarehouse(null, { name: 'QA no', country: 'DR Congo', town: 'Beni', receivingCompanyId: rc }), /403/, `WH-1 demo: ${id} cannot add a warehouse`); }
+}
+
 console.log(failed ? `\n${failed} access check(s) FAILED` : '\nall access checks passed');
 if (failed) process.exitCode = 1;
