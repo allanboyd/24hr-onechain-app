@@ -185,14 +185,18 @@ export class RefController {
   @Post('masterdata/warehouses') addWarehouse(@Me() p: Principal, @Body() b: WarehouseInput) { return this.platform.saveWarehouse(p, null, b); }
   @Patch('masterdata/warehouses/:id') editWarehouse(@Me() p: Principal, @Param('id') id: string, @Body() b: Partial<WarehouseInput>) { return this.platform.saveWarehouse(p, id, b as WarehouseInput); }
   // Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — Kabonge and the directors
+  /** V3-54 (IM-1): import from Excel, all or none */
+  @Post('masterdata/entities/bulk') addEntities(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveEntities(p, b); }
   @Post('masterdata/entities') addEntity(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveEntity(p, null, b); }
   @Patch('masterdata/entities/:id') editEntity(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveEntity(p, id, b); }
+  @Post('masterdata/suppliers/bulk') addSuppliers(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveSuppliers(p, b); }
   @Post('masterdata/suppliers') addSupplier(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveSupplier(p, null, b); }
   @Patch('masterdata/suppliers/:id') editSupplier(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveSupplier(p, id, b); }
   @Post('masterdata/products') addProduct(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveProduct(p, null, b); }
   /** V3-52 (MD-3): several goods of one supplier, all or none */
   @Post('masterdata/products/bulk') addProducts(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveProducts(p, b); }
   @Patch('masterdata/products/:id') editProduct(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveProduct(p, id, b); }
+  @Post('masterdata/receiving-companies/bulk') addRcs(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveReceivingCompanies(p, b); }
   @Post('masterdata/receiving-companies') addRc(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveReceivingCompany(p, null, b); }
   @Patch('masterdata/receiving-companies/:id') editRc(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveReceivingCompany(p, id, b); }
   /** docs/12 A-07: the audit log — ?userId&feature&from&to&q&page&pageSize (directors). */

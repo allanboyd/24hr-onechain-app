@@ -84,9 +84,11 @@ export type SizeUnit = 'ml' | 'cl' | 'L';
 /** V3-52 (MD-4): `pack` is optional; without it the label is built from units per case and size ("24 x 330 ml"). */
 export interface ProductInput { sku: string; brand: string; pack?: string; unitsPerCase: number; sizeMl: number; /** V3-52: shown in (default ml) */ sizeUnit?: SizeUnit; supplierId: ID; category?: string | null; /** purchase price (USD) for the price list */ price?: number; active?: boolean }
 /** V3-52 (MD-3): one row of a bulk add; the supplier is chosen once for all rows. No `sku` → the next free one is given. */
-export type ProductRowInput = Omit<ProductInput, 'supplierId' | 'sku' | 'active'> & { sku?: string };
+export type ProductRowInput = Omit<ProductInput, 'supplierId' | 'sku' | 'active'> & { sku?: string; /** V3-54: this row's own supplier (an import) */ supplierId?: ID };
 /** V3-52 (MD-3): `POST /masterdata/products/bulk`, saved all or none. */
-export interface ProductBulkInput { supplierId: ID; rows: ProductRowInput[] }
+export interface ProductBulkInput { /** V3-54: may be left out when every row names its supplier */ supplierId?: ID; rows: ProductRowInput[] }
+/** V3-54 (IM-1): an import from Excel, `POST /masterdata/<kind>/bulk`, saved all or none (new records only). */
+export interface BulkInput<T> { rows: T[] }
 export interface ReceivingCompanyInput { name: string; countries: string[]; active?: boolean }
 /** One audit-log row (docs/12 A-07): who did what, when, with before/after values where the change is a record edit. */
 export interface AuditEntry {

@@ -3,10 +3,10 @@ import bcrypt from 'bcryptjs';
 import { and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { db, schema as t } from '../db/client';
 import { randomInt } from 'node:crypto';
-import type { CheckpointInput, LegStatus, RouteInput, AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductBulkInput, ProductInput, ProductRowInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
+import type { BulkInput, CheckpointInput, LegStatus, RouteInput, AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductBulkInput, ProductInput, ProductRowInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
 import { CHECKPOINT_RADIUS, hasPin, routeBusyText, routeStopsChanged, suggestRouteCode, trucksOnRoute, uniqueCheckpointCodes, validateCheckpoint } from '@btw/api/rules';
 import { fullAccess, profileError, canEditTransport, checkpointCodes, countryCode, hasFeature, normPhone as toE164, normReg, TRUCK_CASES, validateDriver, validateProvider, validateRoute, validateTruck, validateWarehouse, truckOverride, truckOverrideError } from '@btw/api/rules';
-import { mergeSupplierEmails, entityExtras, fillRowSkus, mergeProduct, validateEntity, validateProduct, validateProductRows, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
+import { mergeSupplierEmails, entityExtras, fillBulkSkus, mergeProduct, supplierEmails, validateEntity, validateEntityRows, validateProduct, validateProductRows, validateReceivingCompany, validateReceivingCompanyRows, validateSupplier, validateSupplierRows } from '@btw/api/static-data';
 import { auditNote } from '../common/audit-context';
 import { invalidateEntities } from '../auth/entity-scope';
 import { fail, forbidden, notFound } from '../common/errors';
@@ -33,6 +33,15 @@ const conflictOr422 = (errs: string[]) => fail(errs.join('; '), errs.some((e) =>
 /** Trimmed string or '' for any other input type. */
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 /** V3-51: the PostGIS point of a pin, or null for a place without one. */
+/** The stored company columns from merged form values. */
+const entityRow = (v: Partial<EntityInput>, cur: Parameters<typeof entityExtras>[1]) => { const code = text(v.code).toUpperCase();
+  return { code, name: text(v.name), shortName: text(v.shortName) || code, poPrefix: (text(v.poPrefix) || `${code}-PO`).toUpperCase(), address: v.address ?? [], phones: v.phones ?? [], email: text(v.email), website: text(v.website) || null, tagline: text(v.tagline), reportingCurrency: v.reportingCurrency ?? 'USD', active: v.active !== false, ...entityExtras(v, cur) }; };
+/** V3-54: the audit line of an import ("3 suppliers imported: KBL, NRB, MSA"). */
+const importSummary = (noun: [string, string], names: string[]) => `${names.length} ${names.length === 1 ? noun[0] : noun[1]} imported: ${names.join(', ')}`;
+/** A drizzle transaction (the callback argument of `db.transaction`). */
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** V3-54: the rows of an import, each a plain object (anything else is checked as an empty row). */
+const importRows = <T>(b: unknown): Partial<T>[] | unknown => { const rows = b && typeof b === 'object' ? (b as { rows?: unknown }).rows : undefined; return Array.isArray(rows) ? rows.map((r) => (r && typeof r === 'object' && !Array.isArray(r) ? r : {}) as Partial<T>) : rows; };
 const geogOf = (lat: number | null | undefined, lng: number | null | undefined) => (typeof lat === 'number' && typeof lng === 'number' ? sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography` as unknown as string : null);
 
 @Injectable()
@@ -366,7 +375,7 @@ export class PlatformService {
     const errs = validateEntity(v, all, id); if (errs.length) conflictOr422(errs);
     const code = text(v.code).toUpperCase();
     const newId = cur?.id ?? (all.some((x) => x.id === `e-${code.toLowerCase()}`) ? uid('e') : `e-${code.toLowerCase()}`);
-    const row = { code, name: text(v.name), shortName: text(v.shortName) || code, poPrefix: (text(v.poPrefix) || `${code}-PO`).toUpperCase(), address: v.address ?? [], phones: v.phones ?? [], email: text(v.email), website: text(v.website) || null, tagline: text(v.tagline), reportingCurrency: v.reportingCurrency ?? 'USD', active: v.active !== false, ...entityExtras(v, cur) };
+    const row = entityRow(v, cur);
     if (cur) await db.update(t.entities).set(row).where(eq(t.entities.id, cur.id));
     else await db.insert(t.entities).values({ id: newId, ...row, logoKey: code.toLowerCase(), letterhead: { header: '', footer: '' } });
     // FX-8: whoever adds a company works in it at once (directors and the administrator already reach every company)
@@ -387,27 +396,30 @@ export class PlatformService {
     const errs = validateSupplier(v, all, id); if (errs.length) conflictOr422(errs);
     const code = text(v.code).toUpperCase();
     const sid = cur?.id ?? (all.some((x) => x.id === `s-${code.toLowerCase()}`) ? uid('s') : `s-${code.toLowerCase()}`);
-    const row = await db.transaction(async (tx) => {
-      let checkpointId = cur?.checkpointId ?? '';
-      // V3-51: every supplier has its loading-point checkpoint (routes start there); the pin is optional
-      const pinSent = 'lat' in input || 'lng' in input;
-      const name = `${code} ${text(v.city)} (loading)`;
-      const [cp] = checkpointId ? await tx.select({ id: t.checkpoints.id }).from(t.checkpoints).where(eq(t.checkpoints.id, checkpointId)) : [];
-      const pin = { lat: v.lat ?? null, lng: v.lng ?? null };
-      if (cp) await tx.update(t.checkpoints).set({ name, country: countryCode(text(v.country)), ...(pinSent ? { ...pin, geog: geogOf(pin.lat, pin.lng) } : {}) }).where(eq(t.checkpoints.id, cp.id));
-      else {
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:checkpoints'}))`);
-        const taken = (await tx.select({ code: t.checkpoints.code, aliases: t.checkpoints.aliases }).from(t.checkpoints)).flatMap((x) => [x.code, ...x.aliases]);
-        const codes = uniqueCheckpointCodes(name, 'loading', taken);
-        checkpointId = uid('cp'); await tx.insert(t.checkpoints).values({ id: checkpointId, name, kind: 'loading', country: countryCode(text(v.country)), ...pin, radiusM: 400, code: codes[0], aliases: codes, geog: geogOf(pin.lat, pin.lng) });
-      }
-      const r = { code, name: text(v.name), city: text(v.city), country: text(v.country), email: emails[0] ?? '', emails, checkpointId, active: v.active !== false };
-      if (cur) await tx.update(t.suppliers).set(r).where(eq(t.suppliers.id, cur.id)); else await tx.insert(t.suppliers).values({ id: sid, ...r });
-      return { id: sid, ...r };
-    });
+    const row = await db.transaction((tx) => this.writeSupplier(tx, sid, cur, input, v, emails));
     this.ref.invalidate();
     auditNote({ recordType: 'supplier', recordId: sid, summary: row.name, before: pick(cur, Object.keys(input)), after: pick(row, Object.keys(input)) });
     return row;
+  }
+  /** The supplier row and its loading-point checkpoint, inside the caller's transaction (one save or an import). */
+  private async writeSupplier(tx: Tx, sid: string, cur: { id: string; checkpointId: string } | null, input: Partial<SupplierInput>, v: Partial<SupplierInput>, emails: string[]) {
+    const code = text(v.code).toUpperCase();
+    let checkpointId = cur?.checkpointId ?? '';
+    // V3-51: every supplier has its loading-point checkpoint (routes start there); the pin is optional
+    const pinSent = 'lat' in input || 'lng' in input;
+    const name = `${code} ${text(v.city)} (loading)`;
+    const [cp] = checkpointId ? await tx.select({ id: t.checkpoints.id }).from(t.checkpoints).where(eq(t.checkpoints.id, checkpointId)) : [];
+    const pin = { lat: v.lat ?? null, lng: v.lng ?? null };
+    if (cp) await tx.update(t.checkpoints).set({ name, country: countryCode(text(v.country)), ...(pinSent ? { ...pin, geog: geogOf(pin.lat, pin.lng) } : {}) }).where(eq(t.checkpoints.id, cp.id));
+    else {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:checkpoints'}))`);
+      const taken = (await tx.select({ code: t.checkpoints.code, aliases: t.checkpoints.aliases }).from(t.checkpoints)).flatMap((x) => [x.code, ...x.aliases]);
+      const codes = uniqueCheckpointCodes(name, 'loading', taken);
+      checkpointId = uid('cp'); await tx.insert(t.checkpoints).values({ id: checkpointId, name, kind: 'loading', country: countryCode(text(v.country)), ...pin, radiusM: 400, code: codes[0], aliases: codes, geog: geogOf(pin.lat, pin.lng) });
+    }
+    const r = { code, name: text(v.name), city: text(v.city), country: text(v.country), email: emails[0] ?? '', emails, checkpointId, active: v.active !== false };
+    if (cur) await tx.update(t.suppliers).set(r).where(eq(t.suppliers.id, cur.id)); else await tx.insert(t.suppliers).values({ id: sid, ...r });
+    return { id: sid, ...r };
   }
   /** Add or edit goods (SKU, brand, units per case, size and unit, supplier, category) and optionally its purchase price
    *  (USD). V3-52: the package label is built when not sent (MD-4); an edit of the case confirms the pack (MD-6). */
@@ -440,12 +452,12 @@ export class PlatformService {
     const saved = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:products'}))`);
       const [all, sups] = await Promise.all([tx.select({ id: t.products.id, sku: t.products.sku }).from(t.products), tx.select({ id: t.suppliers.id, code: t.suppliers.code }).from(t.suppliers)]);
-      const sup = sups.find((x) => x.id === input.supplierId);
-      const rows = Array.isArray(input.rows) ? fillRowSkus(input.rows.map((r) => (r && typeof r === 'object' ? r : {}) as ProductRowInput), sup?.code ?? '', all.map((x) => x.sku)) : input.rows;
+      // V3-54: a row may name its own supplier (an import); SKUs are suggested with each row's supplier code
+      const rows = Array.isArray(input.rows) ? fillBulkSkus(input.rows.map((r) => (r && typeof r === 'object' ? r : {}) as ProductRowInput), input.supplierId, sups, all.map((x) => x.sku)) : input.rows;
       const { list } = validateProductRows({ supplierId: input.supplierId, rows }, { products: all, supplierIds: sups.map((x) => x.id) });
       if (list.length) conflictOr422(list);
-      const out = (rows as (ProductRowInput & { sku: string })[]).map((r) => {
-        const { v } = mergeProduct(null, { ...r, supplierId: sup!.id });
+      const out = (rows as (ProductRowInput & { sku: string })[]).map(({ supplierId: own, ...r }) => {
+        const { v } = mergeProduct(null, { ...r, supplierId: own || input.supplierId! });
         return { id: uid('p'), ...productRow(v, true), price: r.price };
       });
       await tx.insert(t.products).values(out.map(({ price: _price, ...x }) => ({ ...x, sheetNo: null })));
@@ -472,6 +484,70 @@ export class PlatformService {
     this.ref.invalidate();
     auditNote({ recordType: 'receiving-company', recordId: rid, summary: row.name, before: pick(cur, Object.keys(input)), after: pick(row, Object.keys(input)) });
     return { id: rid, ...row };
+  }
+
+  // ---- V3-54 (IM-1 IM-2): import from Excel, many new records at once, all or none, one audit row each ----------------
+  /** Companies from an import (`{ rows }`): each checked as the company form, names the row in errors, room for 5. */
+  async saveEntities(p: Principal, body: unknown) {
+    this.assertStatic(p);
+    const rows = importRows<EntityInput>(this.input<BulkInput<EntityInput>>(body));
+    const saved = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:entities'}))`);
+      const all = await tx.select().from(t.entities);
+      const { list } = validateEntityRows({ rows }, all); if (list.length) conflictOr422(list);
+      const ids = new Set(all.map((x) => x.id));
+      const out = (rows as Partial<EntityInput>[]).map((r) => {
+        const row = entityRow({ ...r, active: true }, null);
+        const id = ids.has(`e-${row.code.toLowerCase()}`) ? uid('e') : `e-${row.code.toLowerCase()}`; ids.add(id);
+        return { id, ...row, logoKey: row.code.toLowerCase(), letterhead: { header: '', footer: '' } };
+      });
+      await tx.insert(t.entities).values(out);
+      // FX-8: whoever adds a company works in it at once (directors and the administrator already reach every company)
+      if (!fullAccess(p.roles)) { const [me] = await tx.select({ e: t.users.entityIds }).from(t.users).where(eq(t.users.id, p.id)); if (me) await tx.update(t.users).set({ entityIds: [...new Set([...me.e, ...out.map((x) => x.id)])] }).where(eq(t.users.id, p.id)); }
+      return out;
+    });
+    invalidateEntities(); this.ref.invalidate();
+    auditNote({ recordType: 'entity', recordId: saved[0].id, summary: importSummary(['company', 'companies'], saved.map((x) => x.code)), before: null, after: { items: saved.map((x) => withoutLogo(x)) } });
+    const { toEntity } = await import('./companies');
+    return (await db.select().from(t.entities).where(inArray(t.entities.id, saved.map((x) => x.id)))).map(toEntity);
+  }
+  /** Suppliers from an import: each as the supplier form (its loading-point checkpoint made too), room for 7. */
+  async saveSuppliers(p: Principal, body: unknown) {
+    this.assertStatic(p);
+    const rows = importRows<SupplierInput>(this.input<BulkInput<SupplierInput>>(body));
+    const saved = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:suppliers'}))`);
+      const all = await tx.select().from(t.suppliers);
+      const { list } = validateSupplierRows({ rows }, all); if (list.length) conflictOr422(list);
+      const ids = new Set(all.map((x) => x.id));
+      const out = [];
+      for (const r of rows as Partial<SupplierInput>[]) {
+        const emails = supplierEmails(r);
+        const code = text(r.code).toUpperCase();
+        const sid = ids.has(`s-${code.toLowerCase()}`) ? uid('s') : `s-${code.toLowerCase()}`; ids.add(sid);
+        out.push(await this.writeSupplier(tx, sid, null, r, { ...r, active: true }, emails));
+      }
+      return out;
+    });
+    this.ref.invalidate();
+    auditNote({ recordType: 'supplier', recordId: saved[0].id, summary: importSummary(['supplier', 'suppliers'], saved.map((x) => x.code)), before: null, after: { items: saved } });
+    return saved;
+  }
+  /** Receiving companies from an import: each as the form, names unique. */
+  async saveReceivingCompanies(p: Principal, body: unknown) {
+    this.assertStatic(p);
+    const rows = importRows<ReceivingCompanyInput>(this.input<BulkInput<ReceivingCompanyInput>>(body));
+    const saved = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:receiving-companies'}))`);
+      const all = await tx.select().from(t.receivingCompanies);
+      const { list } = validateReceivingCompanyRows({ rows }, all); if (list.length) conflictOr422(list);
+      const out = (rows as Partial<ReceivingCompanyInput>[]).map((r) => ({ id: uid('rc'), name: text(r.name), countries: (r.countries ?? []).map((c) => text(c)), active: true }));
+      await tx.insert(t.receivingCompanies).values(out);
+      return out;
+    });
+    this.ref.invalidate();
+    auditNote({ recordType: 'receiving-company', recordId: saved[0].id, summary: importSummary(['receiving company', 'receiving companies'], saved.map((x) => x.name)), before: null, after: { items: saved } });
+    return saved;
   }
 
   // ---- Audit log (docs/12 A-07): directors view and search ----------------------------------------------------
