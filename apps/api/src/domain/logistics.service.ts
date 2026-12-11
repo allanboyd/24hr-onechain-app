@@ -1,5 +1,5 @@
 import { expectedFor, stopsForDays } from '@btw/api/money';
-import { expectedDays, loadBlocks, loadState, truckSettings } from './po-steps';
+import { expectedDays, loadBlocks, truckBlock, truckSettings } from './po-steps';
 import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -215,13 +215,13 @@ export class LogisticsService implements InboundHandler {
     // (truck planners see loadings but not purchase orders).
     const pos = (await db.select({ id: t.pos.id, ref: t.pos.ref, revisionOf: t.pos.revisionOf, revision: t.pos.revision }).from(t.pos));
     const byId = new Map(pos.map((x) => [x.id, x]));
-    const blocks = await loadBlocks(db, [...new Set(mine.filter((l) => l.status === 'Pending').map((l) => l.poId))]); // V3-23: unpaid orders
+    const blocks = await loadBlocks(db, [...new Set(mine.filter((l) => l.status === 'Pending').map((l) => l.poId))]); // V3-23, V3-62: trucks not paid for yet
     return mine.map((l0) => {
       let l: Loading = { ...l0, poRef: byId.get(l0.poId)?.ref ?? '' };
       if (l.status !== 'Pending') return l;
       const po = byId.get(l.poId); if (!po) return l;
       const baseId = po.revisionOf ?? po.id;
-      const why = blocks.get(baseId); if (why) l = { ...l, blocked: why }; const base = byId.get(baseId) ?? po;
+      const why = blocks.get(baseId)?.get(l.truckNo); if (why) l = { ...l, blocked: why }; const base = byId.get(baseId) ?? po;
       const n = pos.filter((x) => x.revisionOf === baseId).reduce((a, x) => Math.max(a, x.revision ?? 0), 0) + 1;
       return { ...l, nextRevisionRef: revisionRef(base.ref, appConfig.loading.revisionSuffix, n) };
     });
@@ -265,8 +265,8 @@ export class LogisticsService implements InboundHandler {
       if (po0.entityId !== ld.entityId) fail('This loading belongs to another company', 409, 'entity-mismatch');
       if (po0.status === 'Deleted') fail('This purchase order was deleted. Nothing to load', 409, 'deleted');
       if (po0.status === 'Awaiting approval') fail('This purchase order is awaiting approval. Load it once a director has approved it', 409, 'state');
-      // V3-23: new orders load once the whole pro-forma is paid (or a director allowed it)
-      const { block } = await loadState(tx, po0.id);
+      // V3-62 (TS-1): a truck loads once the payments cover the trucks loaded so far and its own share (or a director allowed it)
+      const block = await truckBlock(tx, po0.id, ld.truckNo);
       if (block) fail(block, 409, 'not-paid');
       let po = map.po(po0);
       if (input.alternatives !== undefined && !Array.isArray(input.alternatives)) fail('alternatives must be a list', 400, 'bad-request');

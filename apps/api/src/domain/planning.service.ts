@@ -1,6 +1,6 @@
 import { confirmationError, expectedDates, expectedFor, hasSteps, poSteps } from '@btw/api/money';
 import type { PoConfirmation, PoConfirmationInput, PoStepsView } from '@btw/api/types';
-import { expectedDays, loadState, truckSettings } from './po-steps';
+import { expectedDays, loadState, stepsState, truckSettings } from './po-steps';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
@@ -409,13 +409,13 @@ export class PlanningService implements OnModuleInit {
   async steps(p: Principal, id: string): Promise<PoStepsView> {
     const c = await this.chain(p, id);
     const base = c.chain.find((x) => !x.revisionOf) ?? c.chain[0];
-    const [st, lds, exp] = await Promise.all([loadState(db, base.id), db.select().from(t.loadings).where(inArray(t.loadings.poId, c.chain.map((x) => x.id))), expectedDays()]);
+    const [st, tr, lds, exp] = await Promise.all([loadState(db, base.id), stepsState(db, base.id), db.select().from(t.loadings).where(inArray(t.loadings.poId, c.chain.map((x) => x.id))), expectedDays()]);
     const open = c.effective.status === 'Issued' || !c.effective.status;
     const loaded = lds.filter((l) => l.status === 'Loaded').length;
     const route = c.plan.lines[0]?.routeId ?? null;
     const dates = expectedDates(base.date, expectedFor(exp, base.supplierId, route));
     return {
-      applies: hasSteps(base), block: open && loaded < lds.length ? st.block : null, confirmed: base.confirmed ?? null, override: base.loadOverride ?? null,
+      applies: hasSteps(base), block: open && loaded < lds.length ? tr.block : null, cover: open ? tr.cover : null, confirmed: base.confirmed ?? null, override: base.loadOverride ?? null,
       steps: poSteps({ base, revised: c.chain.some((x) => x.revisionKind === 'updated'), sent: c.chain.some((x) => !!x.sentAt), money: st.money, loadedTrucks: loaded, trucks: lds.length }),
       canConfirm: open && hasSteps(base) && this.mayConfirm(p, base), canOverride: open && hasSteps(base) && !!st.block && fullAccess(p.roles),
       expectedLoad: loaded && loaded === lds.length ? null : dates.load, expectedArrive: dates.arrive,

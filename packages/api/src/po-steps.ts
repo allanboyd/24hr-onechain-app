@@ -4,14 +4,31 @@ import type { ExpectedDays, ID, PurchaseOrder } from './types';
 
 /** Orders made before this was introduced have no steps and load as before. */
 export const hasSteps = (base: Pick<PurchaseOrder, 'steps'>) => base.steps === true;
-/** Why trucks of this order may not be loaded yet, in words without amounts (loaders see it). Null = they may. */
-export function loadBlock(base: Pick<PurchaseOrder, 'steps' | 'loadOverride'>, m: { proforma: number; advances: number; pending: number }): string | null {
+export type Money = { proforma: number; advances: number; pending: number };
+export type Base = Pick<PurchaseOrder, 'steps' | 'loadOverride'>;
+export function why(base: Base, m: Money, need: number, who: string): string | null {
   if (!hasSteps(base) || base.loadOverride) return null;
-  if (!(m.proforma > 0)) return 'This order cannot be loaded yet: the supplier\'s pro-forma is not recorded';
-  if (m.advances >= m.proforma - 0.005) return null;
-  return m.pending > 0 && m.advances + m.pending >= m.proforma - 0.005
-    ? 'This order cannot be loaded yet: the payment is waiting for a director'
-    : 'This order cannot be loaded yet: the pro-forma is not fully paid';
+  if (!(m.proforma > 0)) return `${who} cannot be loaded yet: the supplier's pro-forma is not recorded`;
+  if (m.advances >= need - 0.005) return null;
+  return `${who} cannot be loaded yet: ` + (m.pending > 0 && m.advances + m.pending >= need - 0.005 ? 'the payment is waiting for a director' : 'the pro-forma is not fully paid');
+}
+/** Why not every truck of this order may be loaded yet, in words without amounts (loaders see it). Null = they may. */
+export const loadBlock = (base: Base, m: Money) => why(base, m, m.proforma, 'This order');
+/** V3-62 (TS-1): each truck's share of the pro-forma, by value (cases × price) or by cases when there are no prices. */
+export function truckShares(lines: { truckNo: number; qty: number; price?: number }[], proforma: number): Record<number, number> {
+  const byValue = lines.some((l) => (l.price ?? 0) > 0), w = (l: { qty: number; price?: number }) => (byValue ? l.qty * (l.price ?? 0) : l.qty);
+  const total = lines.reduce((a, l) => a + w(l), 0), out: Record<number, number> = {};
+  for (const l of lines) out[l.truckNo] = (out[l.truckNo] ?? 0) + (total > 0 ? (proforma * w(l)) / total : 0);
+  return out;
+}
+/** V3-62 (TS-1): a truck loads when paid covers the shares of the trucks loaded so far and its own (no amounts in the words). */
+export const loadBlockForTruck = (base: Base, m: Money, t: { loaded: number; share: number }, who = 'This truck') =>
+  why(base, m, Math.min(m.proforma, t.loaded + t.share), who);
+/** V3-62: truck number → why it may not be loaded yet, for the trucks not loaded yet of one order. */
+export function truckBlocks(base: Base, m: Money, lines: { truckNo: number; qty: number; price?: number }[], trucks: { truckNo: number; loaded: boolean }[]) {
+  const sh = truckShares(lines, m.proforma), loaded = trucks.reduce((a, t) => a + (t.loaded ? sh[t.truckNo] ?? 0 : 0), 0), out = new Map<number, string>();
+  for (const t of trucks) { const w = t.loaded ? null : loadBlockForTruck(base, m, { loaded, share: sh[t.truckNo] ?? 0 }); if (w) out.set(t.truckNo, w); }
+  return out;
 }
 /** V3-44: the short badge for a truck line that cannot be loaded yet (the full sentence of loadBlock goes in its title). */
 export function loadBlockShort(why: string): string {
