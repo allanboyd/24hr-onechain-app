@@ -154,7 +154,7 @@ function toPayload(kind: ImportKind, c: Record<string, string>, raw: (k: string)
   const price = cellNumber(raw('price'));
   const units = cellNumber(raw('unitsPerCase'));
   const catKey = headerKey(c.category);
-  return { brand: c.brand ?? '', category: catKey ? CATEGORY_WORDS[catKey] ?? (c.category ?? '').toLowerCase() : null,
+  return { brand: c.brand ?? '', category: catKey ? CATEGORY_WORDS[catKey] ?? (c.category ?? '').trim().replace(/\s+/g, ' ') : null, // V3-56: a new category keeps its name
     sizeMl: size.ml === '' ? (sizeTxt ? NaN : undefined) : size.ml, sizeUnit: size.ml === '' ? unit : size.unit,
     unitsPerCase: units, ...(price !== undefined ? { price } : {}), ...(c.sku ? { sku: c.sku.toUpperCase() } : {}),
     supplierId: code ? sup?.id ?? `?${code}` : ctx.supplierId ?? '' } as Partial<ProductRowInput> & { supplierId: string };

@@ -9,11 +9,14 @@
   import { say } from '@btw/ui';
   import { tick, untrack } from 'svelte';
   import LineGrid from './LineGrid.svelte';
+  import SearchSelect from './SearchSelect.svelte';
   import SizeInput from './SizeInput.svelte';
-  import type { GridColumn, GridErrors } from './line-grid';
+  import { isGridPaste, pasteRows, type GridColumn, type GridErrors } from './line-grid';
+  import { brandOptions, categoryOptions, exactOption, type SelectOption } from '../lib/search-select';
+  import { categoryValue } from '../lib/products';
   import { describe } from '../lib/errors';
   import { supplierChoices } from '../lib/planning';
-  import { CATEGORY_OPTIONS, errorsFromMessage, newGoodsRow, parseSize, rowSkus, toGridErrors, toPayload, type GoodsRow } from '../lib/goods-rows';
+  import { errorsFromMessage, newGoodsRow, parseSize, rowSkus, toGridErrors, toPayload, type GoodsRow } from '../lib/goods-rows';
 
   let v = $state(0);
   $effect(() => onChange(() => v++));
@@ -29,25 +32,33 @@
   export async function open(sup?: string) {
     supplierId = sup ?? ''; touched = false; busy = false; server = { rows: {}, other: [], for: '' };
     rows = [newGoodsRow(lastCat, lastUnit)];
-    sq = ''; sopen = false;
     dlg?.showModal();
     await tick();
-    (supplierId ? (dlg?.querySelector('[data-r="0"]') as HTMLElement | null) : supInput)?.focus();
+    (supplierId ? (dlg?.querySelector('[data-r="0"]') as HTMLElement | null) : (dlg?.querySelector('#gr-sup') as HTMLElement | null))?.focus();
   }
   const newRow = () => { const l = rows.at(-1); return newGoodsRow(l?.category ?? lastCat, l?.sizeUnit ?? lastUnit); };
 
-  // ---- supplier: a search field with a list ----
+  // ---- supplier: a search select (V3-56: its list is never cut off by the form) ----
   const sups = $derived.by(() => { void v; return supplierChoices(); });
-  const supText = (s: (typeof sups)[number]) => `${s.code} · ${s.city}, ${s.country}`;
   const chosen = $derived(sups.find((s) => s.id === supplierId));
-  let sq = $state(''), sopen = $state(false), sact = $state(0), supInput = $state<HTMLInputElement>();
-  const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shownSups = $derived(sups.filter((s) => words(sq).every((w) => `${s.code} ${s.name} ${s.city} ${s.country}`.toLowerCase().includes(w))));
-  function pickSup(s: (typeof sups)[number]) { supplierId = s.id; sq = ''; sopen = false; }
-  function supKey(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!sopen) { sopen = true; return; } const n = shownSups.length; if (n) sact = (sact + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; }
-    else if (e.key === 'Enter') { e.preventDefault(); if (sopen && shownSups[sact]) { pickSup(shownSups[sact]); (dlg?.querySelector('[data-r="0"]') as HTMLElement | null)?.focus(); } }
-    else if (e.key === 'Escape' && sopen) { e.preventDefault(); e.stopPropagation(); sopen = false; sq = ''; }
+  const supOptions = $derived<SelectOption[]>(sups.map((s) => ({ value: s.id, label: s.code, hint: `${s.city}, ${s.country}` })));
+  const firstCell = () => (dlg?.querySelector('[data-r="0"]') as HTMLElement | null)?.focus();
+
+  // ---- category and brand: search selects with add (V3-56 GP-2) ----
+  const catOptions = $derived.by(() => { void v; return categoryOptions([...ref().products.map((p) => p.category), ...rows.map((r) => r.category)]); });
+  const brandOpts = $derived.by(() => { void v; return brandOptions(ref().products, supplierId, rows.map((r) => r.brand)); });
+  /** the editable cells in order, for Enter in a search select cell */
+  const order = ['category', 'brand', 'sizeMl', 'unitsPerCase', 'price', 'sku'];
+  function nextCell(i: number, k: string) {
+    const at = order.indexOf(k);
+    (dlg?.querySelector(`[data-r="${i}"][data-k="${order[at + 1]}"]`) as HTMLElement | null)?.focus();
+  }
+  /** Several lines or cells pasted into a search select cell fill the grid, as in the other cells. */
+  function cellPaste(e: ClipboardEvent, i: number, k: string) {
+    const t = e.clipboardData?.getData('text/plain') ?? '';
+    if (!isGridPaste(t)) return;
+    e.preventDefault();
+    rows = pasteRows(rows, columns, i, k, t, newRow, 100);
   }
 
   // ---- SKUs: suggested for every row that has none typed by hand; they follow the supplier and the rows ----
@@ -90,8 +101,8 @@
   }
 
   const columns: GridColumn<GoodsRow>[] = [
-    { key: 'category', label: 'Category', kind: 'select', options: CATEGORY_OPTIONS, placeholder: '-', width: '9rem' },
-    { key: 'brand', label: 'Brand', required: true },
+    { key: 'category', label: 'Category', kind: 'snippet', cell: categoryCell, width: '10rem', parse: (t) => exactOption(catOptions, t)?.value ?? categoryValue(t) },
+    { key: 'brand', label: 'Brand', kind: 'snippet', cell: brandCell, required: true, parse: (t) => exactOption(brandOpts, t)?.value ?? t.trim().replace(/\s+/g, ' ') },
     { key: 'sizeMl', label: 'Size', kind: 'snippet', cell: sizeCell, width: '10.5rem', required: true,
       parse: (t, row) => { const s = parseSize(t, row.sizeUnit); if (s.ml !== '') row.sizeUnit = s.unit; return s.ml; } },
     { key: 'unitsPerCase', label: 'Units per case', kind: 'number', step: 1, min: 1, width: '7.5rem', required: true },
@@ -112,25 +123,8 @@
     <h3>Add goods</h3>
     <div class="field sup">
       <label for="gr-sup">Supplier</label>
-      <div class="combo">
-        <input id="gr-sup" class="input" bind:this={supInput} role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded={sopen} aria-controls="gr-sups"
-          aria-activedescendant={sopen && shownSups[sact] ? `gr-sup-${shownSups[sact].id}` : undefined} aria-invalid={touched && check.supplier} aria-describedby={touched && check.supplier ? 'gr-sup-e' : undefined}
-          placeholder="Search code, city or country" value={sopen ? sq : chosen ? supText(chosen) : ''}
-          onfocus={() => { sq = ''; sact = Math.max(0, shownSups.findIndex((s) => s.id === supplierId)); sopen = true; }}
-          oninput={(e) => { sq = (e.currentTarget as HTMLInputElement).value; sact = 0; sopen = true; }}
-          onblur={() => { sopen = false; sq = ''; }} onkeydown={supKey} onclick={() => (sopen = true)} />
-        {#if sopen}
-          <ul class="opts" id="gr-sups" role="listbox" aria-label="Suppliers">
-            {#each shownSups as s, k (s.id)}
-              <li id="gr-sup-{s.id}" role="option" aria-selected={s.id === supplierId} class:on={k === sact} onpointerdown={(e) => { e.preventDefault(); pickSup(s); }}>
-                <strong>{s.code}</strong> <span class="muted">{s.city}, {s.country}</span>
-              </li>
-            {:else}
-              <li class="none" role="option" aria-selected="false" aria-disabled="true">No supplier matches</li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
+      <SearchSelect id="gr-sup" options={supOptions} bind:value={supplierId} placeholder="Search code, city or country" listLabel="Suppliers" empty="No supplier matches"
+        invalid={touched && check.supplier} describedby={touched && check.supplier ? 'gr-sup-e' : undefined} onpick={firstCell} disabled={busy} />
       {#if touched && check.supplier}<span class="err" id="gr-sup-e">Pick the supplier</span>{/if}
     </div>
     <LineGrid label="Goods to add" {columns} bind:rows {newRow} {errors} min={1} max={100} addLabel="Add row" minWidth="1160px" disabled={busy} />
@@ -141,6 +135,15 @@
     </div>
   </form>
 </dialog>
+
+{#snippet categoryCell(r: GoodsRow, i: number)}
+  <SearchSelect compact options={catOptions} bind:value={r.category} allowAdd onadd={categoryValue} label="Category, row {i + 1}" placeholder="-" listLabel="Categories"
+    data-r={i} data-k="category" invalid={!!errors[i]?.category} disabled={busy} onenter={() => nextCell(i, 'category')} onpaste={(e) => cellPaste(e, i, 'category')} minListWidth={200} />
+{/snippet}
+{#snippet brandCell(r: GoodsRow, i: number)}
+  <SearchSelect compact options={brandOpts} bind:value={r.brand} allowAdd label="Brand, row {i + 1}" listLabel="Brands"
+    data-r={i} data-k="brand" invalid={!!errors[i]?.brand} disabled={busy} onenter={() => nextCell(i, 'brand')} onpaste={(e) => cellPaste(e, i, 'brand')} minListWidth={240} />
+{/snippet}
 
 {#snippet sizeCell(r: GoodsRow, i: number)}
   <!-- the grid moves focus to [data-r][data-k]: the wrapper passes it on to the number, and Enter moves on -->
@@ -154,17 +157,8 @@
 <style>
   dialog.goods { width: min(1240px, calc(100vw - 16px)); }
   .sup { max-width: 26rem; }
-  .combo { position: relative; }
-  .opts { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: var(--space-1); list-style: none; max-height: 260px; overflow: auto;
-    background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-2); }
-  .opts li { padding: var(--space-2); border-radius: var(--radius-sm); cursor: pointer; }
-  .opts li.on, .opts li:hover { background: var(--surface-sunken); }
-  .opts li[aria-selected='true'] strong { color: var(--primary); }
-  .opts .none { color: var(--text-muted); cursor: default; }
-  .muted { color: var(--text-muted); }
   .err { color: var(--danger); font-size: var(--fs-caption); }
   .size-cell { outline: none; }
-  .input[aria-invalid='true'] { border-color: var(--danger); }
   /* MD-9: the buttons stay in view while the form scrolls */
   .foot { position: sticky; bottom: calc(-1 * var(--fp, var(--space-6))); z-index: 1100; justify-content: flex-end; margin: 0 calc(-1 * var(--fp, var(--space-6))) calc(-1 * var(--fp, var(--space-6))); padding: var(--space-3) var(--fp, var(--space-6)) var(--fp, var(--space-6)); background: var(--surface-raised); border-top: 1px solid var(--border); }
   @media (max-width: 600px) { dialog.goods > .body { padding: var(--space-4); --fp: var(--space-4); } }

@@ -121,7 +121,8 @@ export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { 
   if (!(Number.isInteger(p.unitsPerCase) && (p.unitsPerCase as number) > 0 && (p.unitsPerCase as number) <= 200)) out.unitsPerCase = 'Units per case must be a whole number (1–200)';
   if (!(Number.isInteger(p.sizeMl) && (p.sizeMl as number) > 0 && (p.sizeMl as number) <= 20000)) out.sizeMl = 'Size must be 1 ml to 20 L';
   if (p.sizeUnit !== undefined && !isSizeUnit(p.sizeUnit)) out.sizeUnit = 'Unit must be ml, cl or L';
-  if (p.category !== undefined && p.category !== null && p.category !== '' && !(PRODUCT_CATEGORIES as readonly string[]).includes(p.category)) out.category = 'Category must be spirits, beer, wine or rtd';
+  // V3-56 (GP-2): one of PRODUCT_CATEGORIES or a category added by hand ("Cider"), at most 40 characters
+  if (p.category !== undefined && p.category !== null && p.category !== '' && !(typeof p.category === 'string' && p.category.trim() && p.category.trim().length <= 40)) out.category = 'Category: at most 40 characters';
   if (p.price !== undefined && p.price !== null && !(typeof p.price === 'number' && p.price >= 0 && p.price < 1e6)) out.price = 'Price must be a number ≥ 0';
   if (p.active !== undefined && typeof p.active !== 'boolean') out.active = 'active must be true or false';
   return out;
