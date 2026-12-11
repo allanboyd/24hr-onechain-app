@@ -498,7 +498,7 @@ export function findLeg(legId: ID) {
   for (const sh of db.shipments) { const leg = sh.legs.find((l) => l.id === legId); if (leg) return { sh, leg }; }
   throw new Error('Leg not found');
 }
-export const truckReg = (id: ID) => db.trucks.find((t) => t.id === id)?.reg ?? '—';
+export const truckReg = (id: ID) => db.trucks.find((t) => t.id === id)?.reg ?? '-';
 
 export function addIssue(legId: ID, issue: Omit<TruckIssue, 'id'>) {
   const { sh, leg } = findLeg(legId);

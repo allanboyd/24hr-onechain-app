@@ -199,7 +199,7 @@ export const lookup = {
   truck: (id: ID) => ref().trucks.find((p) => p.id === id),
   driver: (id: ID) => ref().drivers.find((p) => p.id === id),
   provider: (id: ID) => ref().providers.find((p) => p.id === id),
-  poRef: (poId: ID) => poRefs.get(poId) ?? '—',
+  poRef: (poId: ID) => poRefs.get(poId) ?? '-',
   checkpoint: (id: ID) => ref().checkpoints.find((p) => p.id === id),
   route: (id: ID) => ref().routes.find((p) => p.id === id),
   warehouse: (id: ID) => placedWarehouse(ref().warehouses.find((p) => p.id === id)),

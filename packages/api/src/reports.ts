@@ -99,7 +99,7 @@ function prep(dt: ReportData, f: { entityId?: ID }): ReportData {
     if (!f.entityId || (cur?.length === 1 && cur[0] === f.entityId)) return dt;
     return scopeData(dt, [f.entityId]);
   }
-  if (f.entityId && dt.entityScope && !dt.entityScope.includes(f.entityId)) return scopeData(dt, ['—none—']);
+  if (f.entityId && dt.entityScope && !dt.entityScope.includes(f.entityId)) return scopeData(dt, ['-none-']);
   return scopeData(dt, f.entityId ? [f.entityId] : dt.entityScope ?? null);
 }
 
@@ -663,7 +663,7 @@ export function financeReport(dt: ReportData, f: ReportFilter = {}): FinanceRepo
   const sx = salesIn(dt, from, to, f); const bp = new Map<ID, { revenue: number; cases: number }>();
   for (const s of sx) for (const l of s.lines) { const b = bp.get(l.productId) ?? { revenue: 0, cases: 0 }; b.revenue += l.qty * l.price; b.cases += l.qty; bp.set(l.productId, b); }
   const prov = new Map<ID, { trips: number; agreed: number; paid: number; missing: number }>();
-  for (const x of inR) { const tr = dt.trucks.find((y) => y.id === x.s.legs[0].truckId); const id = tr?.providerId ?? '—'; const b = prov.get(id) ?? { trips: 0, agreed: 0, paid: 0, missing: 0 }; b.trips++; b.agreed += x.transport; b.paid += x.paid; if (!x.agreedRecorded) b.missing++; prov.set(id, b); }
+  for (const x of inR) { const tr = dt.trucks.find((y) => y.id === x.s.legs[0].truckId); const id = tr?.providerId ?? '-'; const b = prov.get(id) ?? { trips: 0, agreed: 0, paid: 0, missing: 0 }; b.trips++; b.agreed += x.transport; b.paid += x.paid; if (!x.agreedRecorded) b.missing++; prov.set(id, b); }
   const open = all.filter((x) => x.transport - x.paid > 1);
   const overdueT = open.filter((x) => dt.now - x.loadedAt > 30 * DAY); // §17.5 follow-up period
   const mix = new Map<TripCost['kind'], number>(); for (const x of inR) for (const c of x.costs) mix.set(c.kind, (mix.get(c.kind) ?? 0) + c.amount);
@@ -746,7 +746,7 @@ export function periodPlan(dt: ReportData, f: ReportFilter = {}): PeriodForecast
     const cases = gapTrucks * cap;
     rows.push({
       warehouseId: r.warehouseId, warehouse: wh ? warehouseName(wh) : r.warehouseId, productId: r.productId, brand: dt.products.find((p) => p.id === r.productId)?.brand ?? r.productId, pack: dt.products.find((p) => p.id === r.productId)?.pack ?? '',
-      supplierId: lane?.supplierId ?? null, supplier: sup?.code ?? '—', lane: lane?.name ?? 'No lane on record', routeIds: lane?.routeIds ?? [],
+      supplierId: lane?.supplierId ?? null, supplier: sup?.code ?? '-', lane: lane?.name ?? 'No lane on record', routeIds: lane?.routeIds ?? [],
       demand: Math.round(demand), startStock: Math.round(startStock), arriving, alreadyPlanned, projectedClosing: Math.round(stock + alreadyPlanned),
       stockOutDate: out === null ? null : new Date(out).toISOString(), requiredCases, gapCases, gapTrucks, orderBy: orderBy === null ? null : new Date(orderBy).toISOString(), leadTimeDays: lane?.leadDays ?? null, capacity: cap,
       estPurchase: r2(cases * price(r.productId)), estLanding: r2(cases * (landed.get(r.productId) ?? price(r.productId) * 1.21)), plannedRefs: [...new Set(myPlanned.map((x) => x.ref))],
@@ -834,7 +834,7 @@ export function captureCheck(dt: ReportData, f: ReportFilter = {}): CaptureCheck
     if (!ld.documents?.length) add({ area: 'Loading', kind: 'No loading documents', severity: 'medium', text: `${po?.ref ?? ''} truck ${ld.truckNo} (${reg(ld.truckId)}) loaded with no delivery note, invoice or gate-pass photo.`, at: ld.loadedAt!, link, ref: po?.ref });
     // docs/12 A-04: the agreed price is recorded after loading (Truck desk) — flag it while it is still missing
     const agreed = Number(ld.agreedTransport) > 0 || (!!sh && dt.costs.some((c) => c.shipmentId === sh.id && c.kind === 'Transport'));
-    if (!agreed) add({ area: 'Loading', kind: 'Agreed transport price not recorded', severity: 'high', text: `${po?.ref ?? ''} truck ${ld.truckNo} (${reg(ld.truckId)}): agreed transport price not recorded yet — record it on the Truck desk.`, at: ld.loadedAt!, link: '#/trucks', ref: po?.ref });
+    if (!agreed) add({ area: 'Loading', kind: 'Agreed transport price not recorded', severity: 'high', text: `${po?.ref ?? ''} truck ${ld.truckNo} (${reg(ld.truckId)}): agreed transport price not recorded yet. Record it on the Truck desk.`, at: ld.loadedAt!, link: '#/trucks', ref: po?.ref });
     for (const l of ld.lines) if (l.orderedQty && Math.abs(l.loadedQty - l.orderedQty) / l.orderedQty > 0.02)
       add({ area: 'Quantities', kind: 'Loaded ≠ ordered', severity: 'low', text: `${po?.ref ?? ''} truck ${ld.truckNo}: ordered ${l.orderedQty}, loaded ${l.loadedQty} cases of ${dt.products.find((p) => p.id === l.productId)?.brand ?? l.productId}.`, at: ld.loadedAt!, link, ref: po?.ref });
   }
@@ -868,7 +868,7 @@ export function captureCheck(dt: ReportData, f: ReportFilter = {}): CaptureCheck
     if (usual < 0.5) continue;
     for (let d = dayStart(from); d < dayStart(to); d += DAY) {
       if (days.has(ymd(d))) continue;
-      add({ area: 'Sales', kind: 'No sales recorded on a trading day', severity: 'medium', text: `${w.name} recorded no sales on ${new Date(d).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })} (usually ${Math.round(usual)} a day) — possible missed capture.`, at: iso(d), link: '#/sales', ref: w.name });
+      add({ area: 'Sales', kind: 'No sales recorded on a trading day', severity: 'medium', text: `${w.name} recorded no sales on ${new Date(d).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })} (usually ${Math.round(usual)} a day). Possible missed capture.`, at: iso(d), link: '#/sales', ref: w.name });
     }
   }
   // Stock ledger: rows without reference; balances that went negative
@@ -883,7 +883,7 @@ export function captureCheck(dt: ReportData, f: ReportFilter = {}): CaptureCheck
       count('Stock ledger');
       const [wh, pid] = k.split('|');
       if (!m.ref?.trim()) add({ area: 'Stock ledger', kind: 'Ledger entry without reference', severity: 'medium', text: `${m.kind} of ${m.qty} cases of ${dt.products.find((p) => p.id === pid)?.brand ?? pid} at ${dt.warehouses.find((w) => w.id === wh)?.name ?? wh} on ${fmt(t(m.at))} has no document reference.`, at: m.at, link: '#/stock' });
-      if (run < 0 && !flagged) { flagged = true; add({ area: 'Stock ledger', kind: 'Stock went negative', severity: 'high', text: `${dt.products.find((p) => p.id === pid)?.brand ?? pid} at ${dt.warehouses.find((w) => w.id === wh)?.name ?? wh} fell to ${run} cases on ${fmt(t(m.at))} — a receipt was probably not captured.`, at: m.at, link: '#/stock' }); }
+      if (run < 0 && !flagged) { flagged = true; add({ area: 'Stock ledger', kind: 'Stock went negative', severity: 'high', text: `${dt.products.find((p) => p.id === pid)?.brand ?? pid} at ${dt.warehouses.find((w) => w.id === wh)?.name ?? wh} fell to ${run} cases on ${fmt(t(m.at))}. A receipt was probably not captured.`, at: m.at, link: '#/stock' }); }
     }
   }
   const areasAll: CaptureArea[] = ['Tracking', 'Receiving', 'Loading', 'Purchase orders', 'Transport payments', 'Sales', 'Stock ledger', 'Quantities'];

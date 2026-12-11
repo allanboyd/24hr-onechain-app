@@ -37,7 +37,7 @@ export function fxFor(rates: FxRate[], currency: Currency | string, at: string |
   const m = monthOf(at);
   const mine = rates.filter((r) => r.currency === currency).sort((a, b) => a.month.localeCompare(b.month));
   const hit = mine.filter((r) => r.month <= m).at(-1) ?? mine[0];
-  if (!hit) throw new Error(`No approved ${currency} rate — a director must add one (Settings → Exchange rates)`);
+  if (!hit) throw new Error(`No approved ${currency} rate. A director must add one (Settings → Exchange rates)`);
   return basis === 'avg' ? hit.avg : hit.closing;
 }
 export const toUsd = (amount: number, currency: Currency | string, rates: FxRate[], at: string | number, basis: 'avg' | 'closing' = 'avg') =>
@@ -256,7 +256,7 @@ export function computeVelocity(stockRows: StockRow[], sales: Pick<Sale, 'entity
   return out;
 }
 
-const FLAG_TEXT: Record<string, string> = { 'slow-moving': 'Slow moving', overstock: 'Overstock', 'stock-out-risk': 'Stock-out risk', 'dead-stock': 'Dead stock', 'cross-compare': 'Fast elsewhere — consider transfer' };
+const FLAG_TEXT: Record<string, string> = { 'slow-moving': 'Slow moving', overstock: 'Overstock', 'stock-out-risk': 'Stock-out risk', 'dead-stock': 'Dead stock', 'cross-compare': 'Fast elsewhere, consider transfer' };
 export function flagsFrom(rows: VelocityRow[], now = Date.now()): Flag[] {
   return rows.flatMap((v) => v.flags.map((f) => ({ id: `${v.entityId}-${v.warehouseId}-${v.productId}-${f}`, entityId: v.entityId, kind: f, productId: v.productId, warehouseId: v.warehouseId, text: FLAG_TEXT[f], at: iso(now) })));
 }
@@ -632,7 +632,7 @@ export function poStage(po: Pick<PurchaseOrder, 'status' | 'sentAt'>, loadings: 
 /** A PO may be deleted only while nothing was loaded against it (no loading Loaded, no shipment). `null` = allowed. */
 export function poDeleteBlock(po: Pick<PurchaseOrder, 'status'>, loadings: Pick<Loading, 'status'>[], shipments: unknown[]): string | null {
   if (po.status === 'Deleted') return 'This purchase order is already deleted';
-  if (loadings.some((l) => l.status === 'Loaded') || shipments.length) return 'Trucks have been loaded against this purchase order — it can no longer be deleted. Update it instead (the change is kept as a revision).';
+  if (loadings.some((l) => l.status === 'Loaded') || shipments.length) return 'Trucks have been loaded against this purchase order. It can no longer be deleted. Update it instead (the change is kept as a revision).';
   return null;
 }
 /**
@@ -642,16 +642,16 @@ export function poDeleteBlock(po: Pick<PurchaseOrder, 'status'>, loadings: Pick<
  */
 export function poUpdateBlock(po: Pick<PurchaseOrder, 'status'>, prev: PlanLine[], next: Pick<PlanLine, 'id' | 'truckNo' | 'productId' | 'qty' | 'routeId' | 'deliveredToId'>[], loadedTrucks: number[], loaded: Record<ID, number>, truckCount: number): string | null {
   if (po.status === 'Deleted') return 'A deleted purchase order cannot be updated';
-  if (truckCount > 0 && loadedTrucks.length >= truckCount) return 'Every truck of this purchase order is loaded — it can no longer be updated';
+  if (truckCount > 0 && loadedTrucks.length >= truckCount) return 'Every truck of this purchase order is loaded. It can no longer be updated';
   for (const a of prev) {
     if (!loadedTrucks.includes(a.truckNo)) continue;
     const b = next.find((x) => x.id === a.id);
     const got = loaded[a.id] ?? 0;
-    if (!b) { if (got > 0) return `Truck ${a.truckNo} is already loaded — its ${fmtN(got)} loaded cases can't be removed`; continue; }
-    if (b.qty < got) return `Truck ${a.truckNo} already loaded ${fmtN(got)} cases on this line — the quantity can't go below that`;
-    if (b.productId !== a.productId || b.routeId !== a.routeId || b.deliveredToId !== a.deliveredToId || b.truckNo !== a.truckNo) return `Truck ${a.truckNo} is already loaded — its lines can't change product, truck, route or destination`;
+    if (!b) { if (got > 0) return `Truck ${a.truckNo} is already loaded. Its ${fmtN(got)} loaded cases can't be removed`; continue; }
+    if (b.qty < got) return `Truck ${a.truckNo} already loaded ${fmtN(got)} cases on this line. The quantity can't go below that`;
+    if (b.productId !== a.productId || b.routeId !== a.routeId || b.deliveredToId !== a.deliveredToId || b.truckNo !== a.truckNo) return `Truck ${a.truckNo} is already loaded. Its lines can't change product, truck, route or destination`;
   }
-  for (const b of next) if (!prev.some((a) => a.id === b.id) && loadedTrucks.includes(b.truckNo)) return `Truck ${b.truckNo} is already loaded — add the goods on another truck`;
+  for (const b of next) if (!prev.some((a) => a.id === b.id) && loadedTrucks.includes(b.truckNo)) return `Truck ${b.truckNo} is already loaded. Add the goods on another truck`;
   return null;
 }
 /** The audit / letter line of how a PO was approved: "Approved automatically · Kabonge · 26 Oct 2026". */
@@ -705,7 +705,7 @@ function loadingCheckStrict(
   for (const l of lines) { const q = qty(l); if (q !== l.orderedQty) changes.push({ planLineId: l.planLineId, productId: l.productId, ordered: l.orderedQty, loaded: q, kind: q === 0 ? 'missing' : 'qty' }); }
   for (const a of alts) {
     const q = Math.round(Number(a.qty));
-    if (!cfg.allowAlternatives) error ??= 'Alternatives are switched off — load what the PO says, or ask the planner to change the PO';
+    if (!cfg.allowAlternatives) error ??= 'Alternatives are switched off. Load what the PO says, or ask the planner to change the PO';
     if (!Number.isInteger(Number(a.qty)) || q <= 0) error ??= 'An alternative needs a whole number of cases above zero';
     const prod = opts.products?.find((x) => x.id === a.productId);
     if (opts.products && !prod) error ??= 'Unknown alternative product';

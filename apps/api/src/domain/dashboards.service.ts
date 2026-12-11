@@ -25,7 +25,7 @@ export class DashboardsService {
   async get(p: Principal, keys: string[], f: DashFilter): Promise<DashResponse> {
     const unknown = keys.filter((k) => !dashDef(k));
     if (unknown.length) fail(`Unknown dashboard: ${unknown.join(', ')}`, 404, 'not-found');
-    if (!dashboardsFor(p).length) forbidden('Dashboards are not part of your work — use the field app');
+    if (!dashboardsFor(p).length) forbidden('Dashboards are not part of your work. Use the field app');
     const want = (keys.length ? keys : homeFor(p).filter((k) => !dashDef(k)?.client)) as DashKey[];
     const bad = invalidKeys(p, want);
     if (bad.length) forbidden(`Not available for your role: ${bad.join(', ')}`);

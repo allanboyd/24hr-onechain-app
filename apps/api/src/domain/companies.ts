@@ -24,7 +24,7 @@ export async function fxRates(q: Q = db): Promise<FxRate[]> {
 export async function usdOf(q: Q, amount: number, currency: string, at: string | number = Date.now()) {
   if (currency === 'USD') return { fxRate: 1, amountUsd: amount };
   let rate: number;
-  try { rate = fxFor(await fxRates(q), currency, at, 'avg'); } catch { return fail(`No approved exchange rate for ${currency} — a director adds it under Settings → Exchange rates`); }
+  try { rate = fxFor(await fxRates(q), currency, at, 'avg'); } catch { return fail(`No approved exchange rate for ${currency}. A director adds it under Settings → Exchange rates`); }
   return { fxRate: rate, amountUsd: Math.round((amount / rate) * 100) / 100 };
 }
 /** docs/17 F4: amount sanity rules (packages/api/src/amounts.ts). Impossible → 422 `impossible-amount`; outside the usual

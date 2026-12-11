@@ -110,7 +110,7 @@ export async function adjust(c: Ctx, input: StockAdjustInput): Promise<StockAdju
   if (!c.inScope(entityId)) throw c.httpErr('That belongs to another company', 403);
   const held = heldOf(c, entityId, input.warehouseId, input.productId);
   const mv = M.adjustmentMove(input, held);
-  if (held + mv.effect < 0) throw c.httpErr(`Only ${held} cases held — you cannot take out ${-mv.effect}`, 422);
+  if (held + mv.effect < 0) throw c.httpErr(`Only ${held} cases held. You cannot take out ${-mv.effect}`, 422);
   const at = new Date().toISOString();
   const ref = `ADJ-${at.slice(0, 10).replace(/-/g, '')}-${input.warehouseId.slice(2).toUpperCase()}`;
   const note = input.note?.trim() || null;
@@ -186,7 +186,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   if (input?.market) {
     const reg = R.normReg(input.market.reg);
     if (!reg || !input.market.driverName?.trim()) throw c.httpErr('Truck registration and driver name are required', 422);
-    if (m.db.trucks.some((t) => R.normReg(t.reg).replace(/\s/g, '') === reg.replace(/\s/g, ''))) throw c.httpErr(`${reg} is already registered — pick it from the list`, 409);
+    if (m.db.trucks.some((t) => R.normReg(t.reg).replace(/\s/g, '') === reg.replace(/\s/g, ''))) throw c.httpErr(`${reg} is already registered. Pick it from the list`, 409);
     const name = input.market.company?.trim() || 'Market truck';
     const provider = m.db.providers.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? (() => { const p = { id: m.uid('pr'), name, kind: 'market' as const, regular: false, phone: '', active: true }; m.db.providers.push(p); return p; })();
     const driver = { id: m.uid('d'), name: input.market.driverName.trim(), phone: input.market.driverPhone?.trim() ?? '', licence: '', providerId: provider.id, hasApp: false };

@@ -39,30 +39,8 @@ const RULES = [
 ];
 
 // Files still waiting on the other V3-53 parts, skipped per rule.
-// TODO(V3-53): remove once T4 (server and shared messages) is merged.
+// Empty: add a file here only for a short, named reason.
 const PENDING = {
-  'em dash': new Set([
-    'apps/api/src/domain/companies.ts',
-    'apps/api/src/domain/dashboards.service.ts',
-    'apps/api/src/domain/finance.service.ts',
-    'apps/api/src/domain/logistics.service.ts',
-    'apps/api/src/domain/money.service.ts',
-    'apps/api/src/domain/planning.service.ts',
-    'apps/api/src/domain/platform.service.ts',
-    'apps/api/src/domain/ref.service.ts',
-    'apps/web/src/components/dashboard/export/pdf.ts',
-    'packages/api/src/amounts.ts',
-    'packages/api/src/dashboards.ts',
-    'packages/api/src/mock-client.ts',
-    'packages/api/src/mock/db.ts',
-    'packages/api/src/mock/money.ts',
-    'packages/api/src/mock/po.ts',
-    'packages/api/src/money.ts',
-    'packages/api/src/performance.ts',
-    'packages/api/src/reports.ts',
-    'packages/api/src/rules.ts',
-    'packages/api/src/static-data.ts',
-  ]),
 };
 const pending = (rule, rel) => PENDING[rule]?.has(rel) ?? false;
 

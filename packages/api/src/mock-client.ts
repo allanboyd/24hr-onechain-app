@@ -51,7 +51,7 @@ function writeEntity(explicit?: ID | null): ID {
   if (explicit) { if (!inScope(explicit)) throw notAllowed(); return explicit; }
   const sc = scopeIds();
   if (sc.length === 1) return sc[0];
-  throw Object.assign(new Error('Choose a company first — in the Group view a new record must name its company'), { status: 422 });
+  throw Object.assign(new Error('Choose a company first. In the Group view a new record must name its company'), { status: 422 });
 }
 const assertScope = (e: ID | undefined) => { if (!inScope(e)) throw notAllowed(); };
 
@@ -67,7 +67,7 @@ const auth0 = {
   me: () => current,
   async login(userId: ID, _pin: string) {
     ensure(); current = allUsers().find((u) => u.id === userId) ?? null;
-    if (current && mockUsers.find((x) => x.id === current!.id)?.active === false) { current = null; throw Object.assign(new Error('This account is deactivated — ask a director'), { status: 403 }); }
+    if (current && mockUsers.find((x) => x.id === current!.id)?.active === false) { current = null; throw Object.assign(new Error('This account is deactivated. Ask a director'), { status: 403 }); }
     if (current) { const admin = mockUsers.find((x) => x.id === current!.id); if (admin) current = { ...current, roles: admin.roles, entityIds: admin.entityIds, loadingPointIds: admin.loadingPointIds, warehouseIds: admin.warehouseIds, pairs: admin.pairs, routeIds: admin.routeIds, ...R.entityAccess(admin, ALL_ENTITIES), features: R.featuresFor(admin.roles) }; }
     if (current) { (m.db.lastLogin ??= {})[current.id] = new Date().toISOString(); m.save(); }
     try { localStorage.setItem('btw-user', userId); } catch { /* ignore */ }
@@ -106,7 +106,7 @@ export const lookup = {
   truck: (id: ID) => { ensure(); return m.db.trucks.find((p) => p.id === id); },
   driver: (id: ID) => { ensure(); return m.db.drivers.find((p) => p.id === id); },
   provider: (id: ID) => { ensure(); return m.db.providers.find((p) => p.id === id); },
-  poRef: (poId: ID) => { ensure(); return m.db.pos.find((p) => p.id === poId)?.ref ?? '—'; },
+  poRef: (poId: ID) => { ensure(); return m.db.pos.find((p) => p.id === poId)?.ref ?? '-'; },
   checkpoint: (id: ID) => seed.checkpoints.find((p) => p.id === id),
   route: (id: ID) => { ensure(); return m.db.routes.find((p) => p.id === id); },
   warehouse: (id: ID) => placedWarehouse(seed.warehouses.find((p) => p.id === id)),
@@ -254,7 +254,7 @@ const pos0 = {
     const { loaded, loadedTrucks } = PO.loadedOf(lds);
     const trucks = Math.max(new Set(c.plan.lines.map((l) => l.truckNo)).size, lds.length);
     const delBlock = R.poDeleteBlock(c.effective, lds, shs);
-    const updBlock = c.effective.status === 'Deleted' ? 'A deleted purchase order cannot be updated' : trucks > 0 && loadedTrucks.length >= trucks ? 'Every truck of this purchase order is loaded — it can no longer be updated' : null;
+    const updBlock = c.effective.status === 'Deleted' ? 'A deleted purchase order cannot be updated' : trucks > 0 && loadedTrucks.length >= trucks ? 'Every truck of this purchase order is loaded. It can no longer be updated' : null;
     const strip = (x: PurchaseOrder): PurchaseOrder => (money ? x : (({ signature: _s, ...rest }) => ({ ...rest, pricesHidden: true }))(x));
     return wait({
       po: { ...strip(c.asked), stage: R.poStage(c.effective, lds, shs), createdById: c.plan.createdById, notLoaded: R.notLoaded(lds).total }, plan: planOut(m.db.plans.find((p) => p.id === c.asked.planId)!), revisions: c.chain.length > 1 ? c.chain.map(strip) : [], versions: vs, effectiveId: c.effective.id, loaded,
@@ -293,7 +293,7 @@ const pos0 = {
   /** Approvals on: approve (signature) or reject (comment → deleted) a PO awaiting approval. */
   async decide(id: ID, action: 'approved' | 'rejected', comment?: string, signature?: string): Promise<PurchaseOrder> {
     ensure(); feat('purchase-orders.approve');
-    if (!mockConfig.approvals.purchaseOrders) throw httpErr('Director approval of purchase orders is switched off (config.toml) — POs are approved automatically on create', 409);
+    if (!mockConfig.approvals.purchaseOrders) throw httpErr('Director approval of purchase orders is switched off (config.toml). POs are approved automatically on create', 409);
     const c = PO.chainOf(m.db, id); if (!c) throw httpErr('Purchase order not found', 404);
     assertScope(c.effective.entityId);
     if (c.effective.status !== 'Awaiting approval') throw httpErr('Only purchase orders awaiting approval can be decided', 409);
@@ -391,7 +391,7 @@ export const loading = {
     const check = R.loadingCheck(ld.lines, input.loadedQty, alternatives, truck.capacityCases, mockConfig.loading, { supplierId: po.supplierId, products: seed.products, maxCases: lim.max, minCases: lim.min, partLoadReason: input.partLoadReason });
     if (check.error) throw Object.assign(new Error(check.error), { status: 422, code: check.needsReason ? 'part-load-reason' : undefined });
     for (const l of ld.lines) { const v = input.loadedQty?.[l.planLineId]; l.loadedQty = v === undefined || v === null || !Number.isFinite(Number(v)) ? l.orderedQty : Math.max(0, Math.round(Number(v))); }
-    if (po.status === 'Deleted' || po.status === 'Awaiting approval') throw httpErr(po.status === 'Deleted' ? 'This purchase order was deleted — nothing to load' : 'This purchase order is awaiting approval — load it once a director has approved it', 409);
+    if (po.status === 'Deleted' || po.status === 'Awaiting approval') throw httpErr(po.status === 'Deleted' ? 'This purchase order was deleted. Nothing to load' : 'This purchase order is awaiting approval. Load it once a director has approved it', 409);
     { const { blocked } = blockedOf(ld); if (blocked) throw httpErr(blocked, 409); }
     const rev = check.deviates ? PO.reviseAtLoading(poCtx(), ld, { loadedQty: input.loadedQty, alternatives }, check, truck.reg) : null; // same counter as office updates
     ld.documents = input.documents.map((n) => ({ id: m.uid('doc'), kind: 'delivery-note', name: n }));
@@ -881,7 +881,7 @@ export const queue = {
     m.db.waiting = m.db.waiting.filter((w) => w.id !== entryId);
     log('DELETE', `/waiting/${entryId}`, { recordType: 'waiting', recordId: entryId, entityId: e.entityId, summary: reason?.trim() || 'removed' });
     queueAt(e.loadingPointId).forEach((w, k) => (w.position = k + 1));
-    m.notify('Truck removed from the queue', `${seed.suppliers.find((x) => x.id === e.loadingPointId)?.code ?? ''}: ${m.truckReg(e.truckId)} removed by ${current?.name ?? ''}${reason?.trim() ? ` — ${reason.trim()}` : ''}`, `#/trucks?tab=queues&lp=${e.loadingPointId}`, ['loader'], e.entityId);
+    m.notify('Truck removed from the queue', `${seed.suppliers.find((x) => x.id === e.loadingPointId)?.code ?? ''}: ${m.truckReg(e.truckId)} removed by ${current?.name ?? ''}${reason?.trim() ? `: ${reason.trim()}` : ''}`, `#/trucks?tab=queues&lp=${e.loadingPointId}`, ['loader'], e.entityId);
     return commit(true);
   },
   /** Register a non-regular (market) truck + driver on the spot and queue it (§17.4: company, truck, trailer, driver). */
@@ -889,7 +889,7 @@ export const queue = {
     ensure(); canQueue(loadingPointId);
     if (!input.reg.trim() || !input.driverName.trim()) throw new Error('Truck registration and driver name are required');
     const reg = R.normReg(input.reg);
-    if (m.db.trucks.some((t) => R.normReg(t.reg).replace(/\s/g, '') === reg.replace(/\s/g, ''))) throw httpErr(`${reg} is already registered — pick it from the list`, 409);
+    if (m.db.trucks.some((t) => R.normReg(t.reg).replace(/\s/g, '') === reg.replace(/\s/g, ''))) throw httpErr(`${reg} is already registered. Pick it from the list`, 409);
     const entityId = waitingEntity(loadingPointId);
     const known = m.db.providers.find((p) => p.name.toLowerCase() === input.company.trim().toLowerCase());
     const provider = known ?? { id: m.uid('pr'), name: input.company.trim() || 'Market truck', kind: 'market' as const, regular: false, phone: '', active: true };
