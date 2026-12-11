@@ -55,9 +55,9 @@ ok(JSON.stringify(poRecipients({ email: 'a@x.co' })) === '{"to":["a@x.co"],"cc":
 await api.auth.login('u-joel', '');
 ok((await err(() => api.masterdata.saveProducts({ supplierId: 's-kbl', rows: [row({ sku: undefined })] })))?.status === 403, 'MD-3 demo: a loader cannot add goods');
 await api.auth.login('u-kabonge', '');
-const p = api.ref().products.find((x) => x.packConfirmed === false && x.pack === 'to confirm')!;
+const p = api.ref().products.find((x) => x.packConfirmed === false && x.pack === '')!;
 ok(p && packToConfirm(p), 'MD-6 demo: a seeded product with the case size to confirm', p);
-await api.masterdata.saveProduct(p.id, { sku: p.sku, brand: p.brand, pack: p.pack, unitsPerCase: 12, sizeMl: p.sizeMl, supplierId: p.supplierId });
+await api.masterdata.saveProduct(p.id, { sku: p.sku, brand: p.brand, unitsPerCase: 12, sizeMl: p.sizeMl, supplierId: p.supplierId });
 const after = api.lookup.product(p.id)!;
 ok(after.packConfirmed === true && after.unitsPerCase === 12 && after.pack === `12 x ${R.fmtSize(after)}` && !packToConfirm(after), 'MD-6 demo: units per case edited shows at once (pack confirmed, label rebuilt)', after);
 ok(api.ref().products.filter((x) => x.sizeMl === 1000).every((x) => x.sizeUnit === 'L') && api.ref().products.filter((x) => x.sizeMl === 330).every((x) => x.sizeUnit === 'ml'), 'MD-5 demo: seeded goods carry a unit (whole litres in L)');
@@ -93,4 +93,6 @@ await api.auth.login('u-daniel', '');
 }
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
+// V3-57: goods never say "to confirm" (the demo catalogue, the pack cleaner)
+ok(R.cleanPack('1 L, case size to confirm') === '1 L' && R.cleanPack('750 ml \u2014 case size to confirm') === '750 ml' && R.cleanPack('to confirm') === '' && R.cleanPack('24 x 330 ml') === '24 x 330 ml', 'V3-57 cleanPack drops "to confirm"');
 console.log('\nv3-52: all passed');

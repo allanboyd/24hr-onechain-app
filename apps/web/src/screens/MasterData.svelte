@@ -21,10 +21,10 @@
   import type RouteDialogT from '../components/routes/RouteDialog.svelte';
   import type CheckpointDialogT from '../components/routes/CheckpointDialog.svelte';
   import { untrack } from 'svelte';
-  import { CATEGORIES, categoryOf, groupProducts, packToConfirm, priceToConfirm, sourceCode, type Category } from '../lib/products';
+  import { CATEGORIES, categoryOf, groupProducts, packToConfirm, sourceCode, type Category } from '../lib/products';
   import type GoodsRowsDialogT from '../components/GoodsRowsDialog.svelte';
   import type ImportDialogT from '../components/ImportDialog.svelte';
-  import { fmtSize, packLabel } from '@btw/api/rules';
+  import { cleanPack, fmtSize, packLabel } from '@btw/api/rules';
   let { user }: { params?: any; user: User } = $props();
   let v = $state(0);
   $effect(() => onChange(() => v++));
@@ -114,9 +114,9 @@
   }
   type Prod = (typeof r.products)[number];
   let gq = $state(''), gf = $state({}), cq = $state(''), cf = $state<Record<string, string[]>>(untrack((): Record<string, string[]> => (qp('loc') === 'none' ? { loc: ['No location'] } : {}))), oq = $state(''), of = $state({});
-  // V3-52 (MD-4 MD-5 MD-6): a confirmed item shows its package label ("12 x 750 ml"), its size with the unit and its units
-  // per case; an item whose case size is still to confirm shows the size the sheet gave, or "To confirm".
-  const packText = (x: Prod) => (packToConfirm(x) ? (sizeKnown(x) ? fmtSize(x) : 'To confirm') : x.pack && !/confirm/i.test(x.pack) ? x.pack : packLabel(x.unitsPerCase, x.sizeMl, x.sizeUnit));
+  // V3-52 (MD-4 MD-5 MD-6), V3-57: a confirmed item shows its package label ("12 x 750 ml"), its size with the unit and its
+  // units per case; an item without a case size from the client shows the size the sheet gave, or "-". Never "to confirm".
+  const packText = (x: Prod) => (packToConfirm(x) ? (sizeKnown(x) ? fmtSize(x) : '-') : cleanPack(x.pack) || packLabel(x.unitsPerCase, x.sizeMl, x.sizeUnit));
   const goodsCols = $derived<Column<Prod>[]>([
     { key: 'brand', label: 'Brand', sticky: true, mobile: 'title', value: (x) => x.brand, class: 'strong' },
     { key: 'pack', label: 'Package', value: packText, cell: packCell },
@@ -129,7 +129,6 @@
     { key: 'status', label: 'Status', value: statusOf, cell: statusCell, filter: 'select', mobile: 'aside' },
     ...(acts ? [{ key: 'acts', label: '', sortable: false, csv: false as const, cell: goodsActs, mobile: 'actions' as const }] : []),
   ]);
-  const tbcPacks = $derived(r.products.filter(packToConfirm).length);
   const priceOf = (id: string) => r.priceList.find((x) => x.productId === id);
 
   type Rt = (typeof r.routes)[number]; type Cp = (typeof r.checkpoints)[number];
@@ -185,7 +184,7 @@
     catch (err) { tErr = describe(err).message; } finally { savingT = false; }
   }
   // The sheet gave a bottle size (e.g. "Chivas 1 L") but no bottles per case: show the size, flag only the case size.
-  const sizeKnown = (p: { pack: string }) => !!p.pack && !/^to confirm$/i.test(p.pack.trim()) && /\d\s*(ml|cl|l)\b/i.test(p.pack);
+  const sizeKnown = (p: { pack: string }) => /\d\s*(ml|cl|l)\b/i.test(cleanPack(p.pack));
 </script>
 
 <div class="page-head">
@@ -201,7 +200,7 @@
 <Tabs label="Master data" tabs={tabs.map((t) => ({ key: t, label: t }))} value={tab} onselect={(k) => (tab = k)} />
 
 {#if tab === 'Goods'}
-  <p class="caption room">{fmtNum(r.products.length)} products{tbcPacks ? ` · ${fmtNum(tbcPacks)} with the case size to confirm` : ''}</p>
+  <p class="caption room">{fmtNum(r.products.length)} products</p>
   <DataTable id="md-goods" label="Goods" noun="products" rows={[...r.products]} columns={goodsCols} rowKey={(x) => x.id} rowClass={(x) => (x.active === false ? 'off' : '')} initialSort={{ key: 'brand', dir: 'asc' }} filename="goods"
     searchable searchPlaceholder="Brand, package, SKU…" bind:search={gq} bind:filters={gf} emptyTitle="No product matches these filters" />
 {:else if tab === 'Suppliers'}
@@ -246,8 +245,8 @@
 {#snippet hoursCell(x: StopRow)}{#if canEdit && x.i > 0}<input class="input num" type="number" min="0" step="0.5" bind:value={x.st.plannedHours} aria-label="Hours to {lookup.checkpoint(x.st.checkpointId)?.name}" />{:else}{x.st.plannedHours}{/if}{/snippet}
 {#snippet dwellCell(x: StopRow)}{#if canEdit && x.i < stops.length - 1}<input class="input num" type="number" min="0" step="0.5" bind:value={x.st.plannedDwellHours} aria-label="Hours at {lookup.checkpoint(x.st.checkpointId)?.name}" />{:else}{x.st.plannedDwellHours || '-'}{/if}{/snippet}
 {#snippet statusCell(x: { active?: boolean })}{#if x.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
-{#snippet packCell(x: Prod)}{packText(x)}{#if packToConfirm(x) && sizeKnown(x)}<div class="caption tbc">case size to confirm</div>{/if}{/snippet}
-{#snippet priceCell(x: Prod)}{@const pl = priceOf(x.id)}{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{#if priceToConfirm(x)}<div class="caption tbc">to confirm</div>{/if}{:else}-{/if}{/snippet}
+{#snippet packCell(x: Prod)}{packText(x)}{/snippet}
+{#snippet priceCell(x: Prod)}{@const pl = priceOf(x.id)}{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{:else}-{/if}{/snippet}
 {#snippet cpActs(x: Cp)}<div class="acts">{#if x.kind === 'warehouse'}<span class="caption">In Warehouses</span>{:else if canEdit}<button class="btn btn-ghost btn-sm" onclick={() => editCheckpoint(x)} aria-label="Edit {x.name}"><Pencil size={14} />Edit</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={x.id}" aria-label="History of {x.name}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet kindCell(x: Cp)}<Badge tone="neutral">{kindName(x.kind)}</Badge>{/snippet}
 {#snippet goodsActs(p: Prod)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {packText(p)}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${packText(p)}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div>{/snippet}
@@ -258,7 +257,6 @@
 <style>
   .timings { margin-top: var(--space-4); }
   .terr { margin: var(--space-3) var(--space-5); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); font-weight: 600; }
-  .tbc { color: var(--warning); }
   .timings .input { width: 88px; height: 32px; margin-left: auto; }
   /* rows drawn by DataTable get the class too (V3-8 batch 2) */
   :global(tr.off) { opacity: .55; }

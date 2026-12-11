@@ -13,7 +13,7 @@
   } = $props();
   const B = '/stock';
   const wname = (id: string) => destinationLabel(id) ?? id;
-  const pname = (id: string) => { const p = lookup.product(id); return p ? `${p.brand} · ${p.pack}` : id; };
+  const pname = (id: string) => { const p = lookup.product(id); return p ? `${p.brand}${p.pack ? ` · ${p.pack}` : ''}` : id; };
   const value = (x: StockRow) => x.closing * x.landedCostPerCase;
   const whs = $derived([...new Set(rows.map((x) => x.warehouseId))].sort());
   const prods = $derived([...new Set(rows.map((x) => x.productId))].sort());

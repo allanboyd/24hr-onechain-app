@@ -1,6 +1,7 @@
 // Product helpers for the client's catalogue (131 SKUs from Source.xlsx: KBL, GBI, SBL, UBL).
 // The API may supply `category`, `packToConfirm` and `priceToConfirm`; until then they are derived here.
 import { lookup, type Product } from '@btw/api';
+import { cleanPack } from '@btw/api/rules';
 
 export type FixedCategory = 'Spirits' | 'Beer' | 'Wine' | 'RTD & other';
 /** One of the four, or a category added by hand (V3-56: shown under its own name). */
@@ -55,7 +56,9 @@ export const packToConfirm = (p: Product) => {
 };
 export const priceToConfirm = (p: Product) => (p as Extra).priceToConfirm !== false; // the sheet has no prices yet
 export const sourceCode = (p: Product) => lookup.supplier(p.supplierId)?.code ?? '-';
-export const productLabel = (p: Product) => (packToConfirm(p) ? `${p.brand} · pack to confirm` : `${p.brand} · ${p.pack}`);
+/** V3-57: never "to confirm"; a product without a known pack shows its brand only. */
+export const productPack = (p: Product) => cleanPack(p.pack);
+export const productLabel = (p: Product) => (productPack(p) ? `${p.brand} · ${productPack(p)}` : p.brand);
 
 /** Group products as Source → Category → products (sorted by brand), for pickers and master data. */
 export function groupProducts(list: Product[]) {

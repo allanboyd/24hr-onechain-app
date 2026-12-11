@@ -10,7 +10,11 @@ export async function masterdataSuite(env: Env) {
   const ref = async () => (await req('GET', '/ref', T.kab)).body;
 
   section('V3-52 · MD-6 units per case edited shows at once');
-  const tbc = (await ref()).products.find((x: any) => x.packConfirmed === false && x.pack === 'to confirm');
+  const all0 = (await ref()).products;
+  ok(all0.every((x: any) => !/confirm/i.test(x.pack ?? '')), 'V3-57: no goods pack says "to confirm"', all0.filter((x: any) => /confirm/i.test(x.pack ?? '')).slice(0, 3));
+  const m30 = (await env.sql`select btrim(regexp_replace(${'1 L — case size to confirm'}::text, ${String.raw`\s*[,—–-]?\s*case size to confirm\s*$`}::text, '', 'i')) as v`)[0].v; // same pattern as drizzle/0030
+  ok(m30 === '1 L', 'V3-57: migration 0030 keeps the size and drops "case size to confirm"', m30);
+  const tbc = all0.find((x: any) => x.packConfirmed === false && x.pack === '');
   ok(tbc, 'a seeded product with the case size to confirm', tbc);
   // the goods form as it was: it sends every field, the old "to confirm" text included
   let r = await req('PATCH', `/masterdata/products/${tbc.id}`, T.kab, { sku: tbc.sku, brand: tbc.brand, pack: tbc.pack, unitsPerCase: 12, sizeMl: tbc.sizeMl, supplierId: tbc.supplierId, category: tbc.category });
