@@ -117,8 +117,8 @@ async function main() {
     ok(kgl0 - kgl1 === 100, 'send-on takes 100 cases out of Gisenyi');
     const jr = await api.shipments.journey(on.id);
     ok(jr.length === 2 && jr[0].shipmentId === sh.id && jr[0].received === 1770 && jr[1].loaded === 100, 'journey origin → onward');
-    // doc 08 §3: flexible warehouses (admin/director only) + a route ending there
-    await rejects(api.masterdata.addWarehouse({ name: 'Nope', country: 'Congo', town: 'Bukavu', receivingCompanyId: 'rc-asie', lat: -2.5, lng: 28.86 }), /admin or director/, 'receiver cannot add a warehouse (403)');
+    // doc 08 §3: flexible warehouses (static data, admin or director; WH-1) + a route ending there
+    await rejects(api.masterdata.addWarehouse({ name: 'Nope', country: 'Congo', town: 'Bukavu', receivingCompanyId: 'rc-asie', lat: -2.5, lng: 28.86 }), /manage warehouses/, 'receiver cannot add a warehouse (403)');
     await api.auth.signIn({ username: 'daniel', password: 'demo1234' });
     await rejects(api.masterdata.addWarehouse({ name: 'X', country: 'Congo', town: '', receivingCompanyId: 'rc-asie', lat: -2.5, lng: 28.86 }), /town/, 'warehouse form validated (422)');
     const bk = await api.masterdata.addWarehouse({ name: 'Asie Bukavu', country: 'Congo', town: 'Bukavu', receivingCompanyId: 'rc-asie', lat: -2.5083, lng: 28.8608, radiusM: 400 });
