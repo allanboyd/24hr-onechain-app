@@ -31,10 +31,15 @@ export async function roleGuards(ctx) {
   const lo = await person('web-loader');
   await step('loading-point user on the web: loading allowed, users/finance blocked', lo, async () => {
     await webSignIn(lo, PH.joel);
-    await webGo(lo, '/loading', 1500); must(/Loading/i.test(await text(lo.page)), 'loading screen missing');
+    await webGo(lo, '/loading', 1500); await waitText(lo.page, /Truck desk.*Waiting trucks.*To load/); // the old Loading page is the Truck desk queues
     must(lo.page.url().includes('#/trucks?tab=queues') && !/Not available for your role/.test(await text(lo.page)), 'old /loading link did not open the Truck desk queues for the loader');
     for (const hash of ['/users', '/finance', '/pos/new']) {
       await webGo(lo, hash, 900);
+      if (hash === '/finance') { // the old Finance link opens the Truck desk costs; a loader gets the desk without its Costs tab and no money
+        const t = await text(lo.page);
+        must(!(await lo.page.getByRole('tab', { name: /^Costs/ }).count()) && !/USD|KES/.test(t), 'loader sees transport costs (the Costs tab or amounts)');
+        continue;
+      }
       must(/no access|not available|isn.t available for your role|Only planners and directors/i.test(await text(lo.page)), `loader reached ${hash}`);
       if (hash === '/pos/new') must(!(await lo.page.locator('button:has-text("Create purchase order")').count()), 'loader can create a purchase order');
     }
@@ -161,21 +166,45 @@ async function openReceipt(page, reg) {
 /** Receiver: sign “Everything arrived OK” for every truck already waiting (the seed leaves SSD 410K at Goma), so the
  *  focus card shows the next arrival / send-on. */
 async function clearArrivals(page, keep = []) {
+  const done = [];
   for (let i = 0; i < 4; i++) {
     const reg = (await text(page)).match(/([A-Z]{1,3} ?\d{3}[A-Z]{0,3}) is here/)?.[1];
-    if (!reg || keep.includes(reg)) return;
+    if (!reg || keep.includes(reg)) return done;
+    done.push(reg);
     await page.click('button:has-text("Receive & sign")'); await sleep(400);
     await page.click('button:has-text("Everything arrived OK")'); await sleep(300);
     await page.fill('input[autocomplete=name]', 'Jeanne Uwase');
     await sign(page, page.locator('section.sheet.modal canvas'));
     await slide(page, page.locator('section.sheet.modal')); await sleep(2500);
   }
+  return done;
 }
 async function legPasses(token, legId) { const x = await legOf(token, legId); return x?.l.passes ?? []; }
 const cpPass = (passes, id) => passes.find((q) => q.checkpointId === id) ?? {};
 
+/** Polls `fn` until it returns a truthy value (or throws `msg` after `timeout`). Replaces fixed sleeps. */
+async function until(fn, msg, timeout = 15000, every = 300) {
+  const t0 = Date.now(); let last;
+  while (Date.now() - t0 < timeout) { try { last = await fn(); if (last) return last; } catch { /* not yet */ } await sleep(every); }
+  throw new Error(typeof msg === 'function' ? await msg() : msg);
+}
+const waitText = (page, re, timeout = 15000) => until(async () => re.test(await text(page)), async () => `page never showed ${re} (${(await text(page)).slice(0, 160)})`, timeout);
+/** The open dialog that contains `has` (text or RegExp). */
+const dlg = (page, has) => page.locator('dialog[open]:not(.pofm)', { hasText: has }); // .pofm = the PO form modal, which holds its own dialogs
+/** The phone's sync status in the top bar (the bottom nav also uses .pill). */
+const SYNC_PILL = 'button.pill[aria-label^="Sync status"]';
+/** The PO steps card: each step's label and state (done / now / todo), the block line under it. */
+async function poSteps(page) {
+  const card = page.locator('section.steps');
+  await card.waitFor({ timeout: 15000 });
+  const steps = await card.locator('ol > li').evaluateAll((els) => els.map((li) => ({ label: li.querySelector('strong')?.textContent?.trim(), state: ['done', 'now', 'todo'].find((c) => li.classList.contains(c)) ?? li.className })));
+  const blk = card.locator('.blk'); // no wait: the block is often (rightly) absent
+  const block = (await blk.count()) ? (await blk.innerText({ timeout: 2000 }).catch(() => '')).trim() : '';
+  return { steps, block, state: (label) => steps.find((s) => s.label === label)?.state ?? 'missing' };
+}
+
 export async function fullChain(ctx) {
-  startJourney('1 · Full chain: PO issued (no approval) → no-price hand-over → trip (offline, problem, undo) → receipt');
+  startJourney('1 · Full chain: PO (modal) → sent → supplier confirmed → pro-forma paid → loading → trip (offline, problem, SMS, office) → receipt and costs');
   const admin = ctx.admin ?? (ctx.admin = await person('admin'));
   if (!(await admin.page.locator('aside.side').count())) await webSignIn(admin, PH.admin);
   ctx.hassanPin = '1234'; // Kanyike E is a seeded driver (docs/12 §1) with the demo PIN
@@ -186,108 +215,207 @@ export async function fullChain(ctx) {
     const r = await apiPost('/pos/po-6/delete', { reason: 'E2E: replaced by the journey order' }, await apiLogin({ username: 'kabonge', password: PASS }));
     must(r.status === 200 && r.body.status === 'Deleted', `could not delete the seeded top-up (${r.status})`);
   }
-  // Planner → director
+  const token = await apiToken({ username: 'daniel', password: PASS });
+  // Master data: KBL gets a second address (Daniel, director), so the send dialog has a main address (To) and a CC.
+  {
+    const r = await fetch(`${API}/masterdata/suppliers/s-kbl`, { method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${await apiLogin({ username: 'daniel', password: PASS })}` }, body: JSON.stringify({ emails: ['export@kbl.example', 'sales@kbl.example'] }) });
+    must(r.ok, `could not add a second KBL address (${r.status} ${(await r.text()).slice(0, 120)})`);
+  }
   const planner = await person('planner'); await webSignIn(planner, PH.planner);
-  let poRef = '', poHash = '';
-  await step('planner (Kabonge) creates a PO with a mixed-load truck — no drafts, approved automatically (config approvals off)', planner, async () => {
+  let poRef = '', poHash = '', poId = '', poTotal = 0;
+
+  // ---- 1. Kabonge creates the order in the PO modal; approvals are off, so it is issued at once ----
+  await step('Kabonge (planner) creates a PO in the modal: one truck, mixed load (1,200 + 600 cases), issued at once (approvals off)', planner, async () => {
     const page = planner.page;
     await webGo(planner, '/plans', 1000);
-    must(/\/pos$/.test(await page.evaluate(() => location.hash)), 'old #/plans link did not redirect to Purchase orders');
-    must(!(await page.locator('aside.side a:has-text("PO drafts")').count()) && (await page.locator('aside.side a:has-text("Purchase orders")').count()) === 1, 'sidebar still shows "PO drafts & approvals" or lacks one "Purchase orders" entry');
-    await page.click('a:has-text("Create purchase order")'); await sleep(1500);
+    must(/^#\/pos(\?|$)/.test(await page.evaluate(() => location.hash)), 'old #/plans link did not open Purchase orders');
+    must((await page.locator('aside.side a:has-text("Purchase orders")').count()) === 1, 'sidebar lacks one "Purchase orders" entry');
+    await page.getByRole('button', { name: 'Create purchase order' }).first().click();
+    const m = page.locator('dialog.pofm[open]'); await m.waitFor();
+    await m.locator('input[placeholder^="e.g. October"]').waitFor();
+    must(/KBL/.test(await m.locator('aside.details select').first().evaluate((s) => s.selectedOptions[0]?.text ?? '')), 'supplier is not KBL by default for Kabonge');
     ctx.planTitle = `E2E mixed-load order ${Date.now().toString(36)}`;
-    await page.fill('input[placeholder^="e.g. October"]', ctx.planTitle);
-    await page.click('button:has-text("Add truck")'); await sleep(300);
-    await page.locator('[aria-label="Quantity, truck 1"]').first().fill('1200');
-    await page.click('[aria-label="Add brand to truck 1"]'); await sleep(300);
-    const qty = page.locator('[aria-label="Quantity, truck 1"]'); must((await qty.count()) === 2, 'mixed-load line not added');
+    await m.locator('input[placeholder^="e.g. October"]').fill(ctx.planTitle);
+    await m.getByRole('button', { name: 'Add truck' }).first().click();
+    await m.locator('[aria-label="Quantity, truck 1"]').first().fill('1200');
+    await m.locator('[aria-label="Add brand to truck 1"]').click();
+    const qty = m.locator('[aria-label="Quantity, truck 1"]'); await until(async () => (await qty.count()) === 2, 'mixed-load line not added');
     await qty.nth(1).fill('600');
-    must(!/Create draft|Save draft|Submit for approval|Issue purchase order|Ready to issue/i.test(await text(page)), 'draft / approval wording on the create form although approvals are off');
-    await page.click('button:has-text("Create purchase order")'); await sleep(2500);
-    poHash = await page.evaluate(() => location.hash.slice(1));
-    must(/^\/pos\/[^/]+$/.test(poHash), `not on the PO after creating (${poHash})`);
+    must(!/Create draft|Save draft|Submit for approval|Ready to issue/i.test(await m.innerText()), 'draft / approval wording on the create form although approvals are off');
+    must(/Cases\s*1,800/.test((await m.locator('dl.sum').innerText()).replace(/\s+/g, ' ')), `summary does not count 1,800 cases: ${(await m.locator('dl.sum').innerText()).replace(/\s+/g, ' ')}`);
+    await m.locator('header').getByRole('button', { name: 'Create purchase order' }).click();
+    const done = dlg(page, /Purchase order BTW-PO-\d{4}-\d{4} created/); await done.waitFor({ timeout: 15000 });
+    must(/1 truck · 1,800 cases/.test(await done.innerText()), `created message: ${await done.innerText()}`);
+    await done.getByRole('button', { name: 'Open the order' }).click();
+    await until(async () => /^\/pos\/[^/]+$/.test(await page.evaluate(() => location.hash.slice(1))), 'not on the PO after creating');
+    poHash = await page.evaluate(() => location.hash.slice(1)); poId = poHash.split('/')[2];
+    await page.locator('h1 .mono').first().waitFor();
     poRef = ctx.poRef = (await page.locator('h1 .mono').first().innerText()).trim();
     must(/^BTW-PO-\d{4}-\d{4}$/.test(poRef), `unexpected PO ref ${poRef}`);
-    const t = await text(page); must(/Created/.test(t) && /Approved automatically/.test(t) && /Versions/.test(t), 'PO view lacks Created / Approved automatically / Versions');
-    return `${poRef} · ${poHash}`;
+    await waitText(page, /Versions/);
+    const t = await text(page);
+    must(/Approved automatically/.test(t) && /Not sent/.test(t), 'PO view lacks "Approved automatically" / "Not sent"');
+    const po = (await apiGet(token, `/pos/${poId}`)); poTotal = (po.plan?.lines ?? []).reduce((a, l) => a + l.qty * (l.price ?? 0), 0);
+    must(po.po.status === 'Issued' && poTotal > 0, `server: status ${po.po.status}, amount ${poTotal}`);
+    return `${poRef} · ${poHash} · USD ${poTotal.toLocaleString('en-US')}`;
   });
-  const director = ctx.director = await person('director'); await webSignIn(director, PH.director);
-  await step('PO letter (Kabonge): server PDF downloads; “Email to supplier” lands in Mailpit', planner, async () => {
+
+  // ---- 2. The letter: PDF, and the email to the supplier (main address To, the others CC) ----
+  await step('PO letter: the server PDF downloads; "Email to supplier" (main address To, others CC) lands in Mailpit', planner, async () => {
     const page = planner.page;
-    must(poHash, 'no PO issued'); await webGo(planner, poHash, 1800);
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('button:has-text("Download PDF")')]);
+    must(poHash, 'no PO issued'); await webGo(planner, poHash, 800);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Download PDF' }).first().click()]);
     const file = path.join(OUT, 'po.pdf'); await dl.saveAs(file);
     const buf = readFileSync(file); must(buf.subarray(0, 5).toString() === '%PDF-' && buf.length > 5000, `PDF bad (${buf.length} bytes)`);
+    const sup = (await apiGet(token, '/ref')).suppliers.find((s) => s.code === 'KBL');
+    const known = (sup?.emails?.length ? sup.emails : [sup?.email]).filter(Boolean).map((x) => x.toLowerCase());
+    must(known[0] === 'export@kbl.example' && known.length === 2, `KBL addresses ${known}`);
     const since = Date.now();
-    await page.locator('button:has-text("Email to supplier")').click(); await sleep(2500);
+    await page.getByRole('button', { name: 'Email to supplier' }).click();
+    const sd = page.locator('dialog.spd[open]'); await sd.waitFor();
+    must(/export@kbl\.example/i.test(await sd.innerText()), `send dialog lacks the supplier's main address: ${await sd.innerText()}`);
+    must(await sd.locator('#spd-cc').count(), 'KBL has two addresses but the send dialog has no CC');
+    must(/Email to 2 addresses/.test(await sd.innerText()), `send button: ${(await sd.locator('button.btn-primary').innerText())}`);
+    await sd.locator('button.btn-primary').click();
+    await sd.waitFor({ state: 'hidden', timeout: 30000 });
+    await waitText(page, /Sent \d/); // the "Sent <date>" badge next to the reference
     // Mailpit is shared and PO numbers repeat across databases: match the supplier address + this run's plan title.
     const q = encodeURIComponent(`subject:"${ctx.planTitle}" to:export@kbl.example`);
-    let hit;
-    for (let i = 0; i < 20 && !hit; i++) { // the PDF is rendered before sending: allow a few seconds
-      const msgs = await (await fetch(`${MAILPIT}/api/v1/search?query=${q}&limit=5`)).json();
-      hit = msgs.messages?.find((m) => Date.parse(m.Created) >= since - 5000 && m.Subject.includes(poRef));
-      if (!hit) await sleep(1000);
-    }
-    must(hit, `no supplier email for ${poRef} in Mailpit`);
+    const hit = await until(async () => (await (await fetch(`${MAILPIT}/api/v1/search?query=${q}&limit=5`)).json()).messages?.find((m) => Date.parse(m.Created) >= since - 5000 && m.Subject.includes(poRef)),
+      `no supplier email for ${poRef} in Mailpit`, 30000, 1000);
     must(hit.Attachments >= 1, 'email has no PDF attachment');
-    return `${buf.length} B PDF · mail “${hit.Subject}”`;
+    const toAddr = hit.To.map((x) => x.Address.toLowerCase()), ccAddr = (hit.Cc ?? []).map((x) => x.Address.toLowerCase());
+    must(toAddr.length === 1 && toAddr[0] === 'export@kbl.example', `To: ${toAddr}`);
+    const others = known.filter((x) => x !== 'export@kbl.example');
+    must(others.every((x) => ccAddr.includes(x)), `CC ${ccAddr} lacks ${others.filter((x) => !ccAddr.includes(x))}`);
+    return `${buf.length} B PDF · mail “${hit.Subject}” To ${toAddr} CC ${ccAddr.join(', ') || '-'}`;
   });
-  await step('planner updates a PO (saved as rev001 beside the original, reason required) and deletes another before loading', planner, async () => {
+
+  // ---- 3. The supplier confirms ----
+  await step('Kabonge records "Supplier confirmed" on the steps card', planner, async () => {
     const page = planner.page;
-    await webGo(planner, '/pos/new', 1500);
-    await page.fill('input[placeholder^="e.g. October"]', `E2E update ${Date.now().toString(36)}`);
-    await page.click('button:has-text("Add truck")'); await sleep(300);
-    await page.locator('[aria-label="Quantity, truck 1"]').first().fill('1000');
-    await page.click('button:has-text("Create purchase order")'); await sleep(2500);
+    let s = await poSteps(page);
+    must(s.state('Sent') === 'done', `Sent step is ${s.state('Sent')} after emailing`);
+    await page.locator('section.steps').getByRole('button', { name: 'Supplier confirmed' }).click();
+    const cd = dlg(page, 'Day the supplier confirmed'); await cd.waitFor();
+    await cd.locator('textarea').fill('Stock and prices as ordered');
+    await cd.getByRole('button', { name: 'Save' }).click();
+    await cd.waitFor({ state: 'hidden' });
+    await waitText(page, /Supplier confirmed on .* \(recorded by Kabonge\)/);
+    s = await poSteps(page);
+    must(s.state('Supplier confirmed') === 'done' && s.state('Pro-forma') === 'now', `steps: ${JSON.stringify(s.steps)}`);
+    must(/pro-forma is not recorded/.test(s.block), `block: “${s.block}”`);
+  });
+
+  // ---- 4. Pro-forma, then "Record payment" next to "not fully paid" for the full amount ----
+  await step('pro-forma recorded, then "Record payment" next to "not fully paid" for the full amount: Paid, the block goes', planner, async () => {
+    const page = planner.page;
+    await page.locator('section.supplier-money').getByRole('button', { name: 'Add pro-forma' }).click();
+    const pf = dlg(page, "Add the supplier's pro-forma"); await pf.waitFor();
+    await pf.getByLabel(/^Amount/).fill(String(poTotal));
+    await pf.getByLabel('Reference').fill('KBL-PF-E2E');
+    await pf.getByRole('button', { name: 'Add pro-forma' }).click();
+    await pf.waitFor({ state: 'hidden' });
+    await until(async () => /not fully paid/.test((await poSteps(page)).block), async () => `block after the pro-forma: “${(await poSteps(page)).block}”`);
+    let s = await poSteps(page);
+    must(s.state('Pro-forma') === 'done' && s.state('Paid') === 'now', `steps: ${JSON.stringify(s.steps)}`);
+    const pay = page.locator('section.steps .blk').getByRole('button', { name: 'Record payment' });
+    must(await pay.count(), 'no "Record payment" next to "not fully paid"');
+    await pay.click();
+    const pd = dlg(page, 'Record a payment'); await pd.waitFor();
+    await pd.getByLabel(/^Paid now/).fill(String(poTotal));
+    await pd.getByLabel(/^From money the supplier holds/).fill('0');
+    await pd.getByLabel('Reference').fill('TT-E2E-1');
+    await pd.getByRole('button', { name: 'Record payment' }).click();
+    await pd.waitFor({ state: 'hidden' });
+    await until(async () => (await poSteps(page)).state('Paid') === 'done', async () => `Paid step still ${(await poSteps(page)).state('Paid')} after paying the full amount`);
+    s = await poSteps(page);
+    must(!s.block, `block still shown after paying: “${s.block}”`);
+    must(s.state('Loading') === 'now', `steps: ${JSON.stringify(s.steps)}`);
+    const money = (await page.locator('section.supplier-money dl.facts').innerText()).replace(/\s+/g, ' ');
+    const usd = `USD ${poTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+    must(money.includes(`Pro-forma ${usd}`) && money.includes(`Paid ${usd}`) && money.includes('Still open USD 0.00'), `money card: ${money}`);
+    return money.slice(0, 120);
+  });
+
+  // ---- 5. An office update: another order saved as rev001 with a reason, then deleted before loading ----
+  await step('Kabonge updates a second PO (saved as rev001 with a reason, both versions kept) and deletes it before loading', planner, async () => {
+    const page = planner.page;
+    await webGo(planner, '/pos/new', 800);
+    const m = page.locator('dialog.pofm[open]'); await m.locator('input[placeholder^="e.g. October"]').waitFor();
+    await m.locator('input[placeholder^="e.g. October"]').fill(`E2E update ${Date.now().toString(36)}`);
+    await m.getByRole('button', { name: 'Add truck' }).first().click();
+    await m.locator('[aria-label="Quantity, truck 1"]').first().fill('1000');
+    await m.locator('header').getByRole('button', { name: 'Create purchase order' }).click();
+    const done = dlg(page, /Purchase order BTW-PO-\d{4}-\d{4} created/); await done.waitFor();
+    await done.getByRole('button', { name: 'Open the order' }).click();
+    await until(async () => /^\/pos\/[^/]+$/.test(await page.evaluate(() => location.hash.slice(1))), 'not on the second PO');
     const id = (await page.evaluate(() => location.hash.slice(1))).split('/')[2];
+    await page.locator('h1 .mono').first().waitFor();
     const ref = (await page.locator('h1 .mono').first().innerText()).trim();
-    await page.click('a:has-text("Update")'); await sleep(1800);
-    must(/saves as rev001/.test(await text(page)), 'editor does not say it saves as rev001');
-    await page.locator('[aria-label="Quantity, truck 1"]').first().fill('900');
-    await page.click('button:has-text("Save update")'); await sleep(500);
-    must(await page.locator('dialog[open] button:has-text("Save as rev001")').isDisabled(), 'saving without a reason is possible');
-    await page.fill('dialog[open] textarea', 'E2E: supplier short');
-    await page.click('dialog[open] button:has-text("Save as rev001")'); await sleep(2500);
+    await page.getByRole('button', { name: 'Edit trucks and goods' }).click();
+    const e = page.locator('dialog.pofm[open]'); await e.locator('[aria-label="Quantity, truck 1"]').first().waitFor();
+    must(/saves as rev001/.test(await e.innerText()), 'the form does not say it saves as rev001');
+    await e.locator('[aria-label="Quantity, truck 1"]').first().fill('900');
+    await e.getByRole('button', { name: 'Save update' }).click();
+    const rd = dlg(page, 'Reason for the update'); await rd.waitFor();
+    must(await rd.getByRole('button', { name: 'Save as rev001' }).isDisabled(), 'saving without a reason is possible');
+    await rd.locator('textarea').fill('E2E: supplier short');
+    await rd.getByRole('button', { name: 'Save as rev001' }).click();
+    const ok = dlg(page, `Saved as ${ref}-rev001`); await ok.waitFor();
+    await ok.getByRole('button', { name: 'Open the order' }).click();
+    await until(async () => (await page.locator('h1 .mono').first().innerText()).trim() === `${ref}-rev001`, 'not on rev001 after the update');
+    await waitText(page, /E2E: supplier short/);
     const v = await text(page);
-    must((await page.locator('h1 .mono').first().innerText()).trim() === `${ref}-rev001`, 'not on rev001 after the update');
-    must(/Updated by office/.test(v) && /E2E: supplier short/.test(v) && /1,000/.test(v) && /900/.test(v), 'Versions panel lacks the office update with original and revised quantities');
-    await page.click('button:has-text("Delete")'); await sleep(500);
-    await page.fill('dialog[open] textarea', 'E2E: raised by mistake');
-    await page.click('dialog[open] button:has-text("Delete purchase order")'); await sleep(2000);
-    must(/Deleted/.test(await text(page)) && /raised by mistake/.test(await text(page)), 'PO not shown as deleted with its reason');
-    await webGo(planner, '/pos', 1500);
-    must(!(await text(page)).includes(ref), 'deleted PO still in the default list');
+    must(/1 revision/.test(v) && /1,000/.test(v) && /900/.test(v), 'Versions panel lacks the revision with original and revised quantities');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const dd = dlg(page, 'Delete purchase order'); await dd.waitFor();
+    await dd.locator('textarea, input').first().fill('E2E: raised by mistake');
+    await dd.getByRole('button', { name: 'Delete purchase order' }).click();
+    await waitText(page, /raised by mistake/);
+    must(/Deleted/.test(await text(page)), 'PO not shown as deleted');
+    await webGo(planner, '/pos?stage=all', 800);
+    const table = page.locator('table').first(); await table.locator('tbody tr').first().waitFor();
+    must(!(await table.innerText()).includes(ref), 'deleted PO still in the All list'); // (the "deleted" toast names it too, so read the table only)
+    await page.getByRole('tab', { name: /^Deleted/ }).click();
+    await until(async () => (await page.locator('table').first().innerText()).includes(ref), `${ref} not under the Deleted tab`);
     return `${ref} → ${ref}-rev001 → deleted (${id})`;
   });
 
-  // Field: Hassan signs in first (no trip yet), Joel hands over, Hassan's phone picks it up on its own.
+  // ---- 6. Field: Hassan signs in first (no trip yet), Joel loads and hands over, Hassan's phone picks it up ----
   const hassan = ctx.hassan = await person('hassan-phone', { kind: 'field' });
-  await step('Hassan signs in → no trip yet', hassan, async () => { await fieldSignIn(hassan, PH.hassan, ctx.hassanPin); must(/all clear/i.test(await text(hassan.page)), 'expected empty state'); });
+  await step('Hassan (driver) signs in on the phone → no trip yet', hassan, async () => { await fieldSignIn(hassan, PH.hassan, ctx.hassanPin); must(/all clear/i.test(await text(hassan.page)), 'expected the empty state'); });
   const joel = await person('joel-phone', { kind: 'field' });
-  await step('Joel (KBL) sees the new PO truck and Hassan’s truck at the head of the queue', joel, async () => {
+  await step('Joel (KBL loader) sees the paid PO truck next, with SSD 879T (Kanyike E) at the head of the queue', joel, async () => {
     await fieldSignIn(joel, PH.joel);
-    const t = await text(joel.page); must(t.includes(poRef), `next order is not ${poRef}: ${t.slice(0, 160)}`); must(/SSD 879T/.test(t), 'SSD 879T not first in queue');
+    await waitText(joel.page, /Next truck/i); // (the eyebrow is upper case on screen)
+    const t = await text(joel.page);
+    must(t.toLowerCase().includes(`${poRef} truck 1`.toLowerCase()), `next order is not ${poRef} truck 1: ${t.slice(0, 200)}`);
+    must(/SSD 879T/.test(t) && /Kanyike E/.test(t), 'SSD 879T with Kanyike E not first in the queue');
+    must(!/Not to be loaded yet/.test(t), 'the paid order is shown as "Not to be loaded yet"');
   });
-  await step('Joel loads and hands over with a document photo (no price — docs/12 A-04)', joel, async () => {
+  await step('Joel loads and hands over with a document photo (no price, docs/12 A-04)', joel, async () => {
     const page = joel.page;
-    await page.click('button:has-text("Load this truck")'); await sleep(600);
-    const sheet = page.locator('section.sheet.modal');
-    must(/Kanyike E/.test(await sheet.locator('select').inputValue().then(async (v) => (await sheet.locator(`select option[value="${v}"]`).innerText()))), 'driver is not Hassan');
+    await page.getByRole('button', { name: 'Load this truck' }).click();
+    const sheet = page.locator('section.sheet.modal'); await sheet.waitFor();
+    const drv = await sheet.locator('select').first().evaluate((s) => s.selectedOptions[0]?.text ?? '');
+    must(/Kanyike E/.test(drv), `driver is ${drv}, not Hassan (Kanyike E)`);
     const vals = await sheet.locator('.stepper input').evaluateAll((els) => els.map((e) => +e.value));
     must(vals.join() === '1200,600', `prefilled ${vals}`);
-    await sheet.locator('input[type=file]').setInputFiles(PHOTO); await sleep(300);
-    must(await sheet.locator('.thumb img').count(), 'photo thumbnail missing');
-    must(!(await sheet.locator('input[placeholder="e.g. 1650"]').count()), 'the loader still sees a price field');
-    await slide(page, sheet); await sleep(2500);
-    must(/handed over/.test(await toast(page)), `toast: ${await toast(page)}`);
+    await sheet.locator('input[type=file]').setInputFiles(PHOTO);
+    await until(() => sheet.locator('.thumb img').count(), 'photo thumbnail missing');
+    must(!(await sheet.locator('input[placeholder="e.g. 1650"]').count()) && !/price/i.test(await sheet.innerText()), 'the loader sees a price');
+    await slide(page, sheet);
+    await until(async () => /handed over/.test(await toast(page)), async () => `toast: “${await toast(page)}” ${await page.locator('.error-box').innerText().catch(() => '')}`);
   });
   await step('Hassan’s phone shows the trip without a reload', hassan, async () => { await waitForLabel(hassan.page, /Start trip/, 30000); });
 
-  const token = await apiToken({ username: 'daniel', password: PASS });
-  const trip = await (async () => { for (const s of await apiGet(token, '/shipments')) for (const l of s.legs) if (l.driverId === 'd3' && l.status !== 'Acknowledged') return { s, l }; return null; })();
+  const trip = await (async () => { for (const s of await apiGet(token, '/shipments')) for (const l of s.legs) if (l.driverId === 'd3' && l.status !== 'Acknowledged' && s.poId === poId) return { s, l }; return null; })();
   ctx.chain = { shipmentId: trip?.s.id, legId: trip?.l.id };
   const H = hassan;
+  // ---- 7. The trip ----
   await step('Hassan starts the trip and checks in at Gilgil, using Undo once', H, async () => {
+    must(ctx.chain.legId, `no shipment for ${poRef} with Hassan`);
     await checkIn(H, /Start trip/);
     await checkIn(H, /arrived at Gilgil/, { undoFirst: true });
     await checkIn(H, /leaving Gilgil/);
@@ -299,40 +427,42 @@ export async function fullChain(ctx) {
   await step('offline: two check-ins at Webuye are kept on the phone', H, async () => {
     await H.ctx.setOffline(true); await sleep(300);
     for (const re of [/arrived at Webuye/, /leaving Webuye/]) {
-      await waitForLabel(H.page, re); await slide(H.page); await sleep(5600);
+      await waitForLabel(H.page, re); await slide(H.page); await sleep(5600); // the undo window
     }
     await waitForLabel(H.page, /arrived at Malaba/, 10000);
-    const pill = await H.page.locator('.pill').innerText();
+    const pill = await H.page.locator(SYNC_PILL).innerText();
     must(/Offline · 2 saved|Waiting to send 2/.test(pill), `pill says “${pill}”`);
     const web = cpPass(await legPasses(token, ctx.chain.legId), 'cp-webuye');
-    must(!web.arrivedAt, 'server already has Webuye while phone offline');
+    must(!web.arrivedAt, 'server already has Webuye while the phone is offline');
   }, { allow: ['ERR_INTERNET_DISCONNECTED', 'Failed to fetch', 'net::'] });
   await step('back online: both check-ins sync in one batch, source “driver”', H, async () => {
-    const before = Number(sql(`select count(*) from audit_log where user_id like 'u-%' and path = '/v1/sync/batch' and user_id = (select id from users where phone = '${PH.hassan}')`));
+    const before = Number(sql(`select count(*) from audit_log where path = '/v1/sync/batch' and user_id = (select id from users where phone = '${PH.hassan}')`));
     await H.ctx.setOffline(false); await H.page.evaluate(() => dispatchEvent(new Event('online')));
-    const t0 = Date.now(); while (Date.now() - t0 < 20000 && !/Online/.test(await H.page.locator('.pill').innerText())) await sleep(500);
-    must(/Online/.test(await H.page.locator('.pill').innerText()), 'still not synced');
+    await until(async () => /Online/.test(await H.page.locator(SYNC_PILL).innerText()), async () => `still not synced: “${await H.page.locator(SYNC_PILL).innerText()}”`, 20000, 500);
     const web = cpPass(await legPasses(token, ctx.chain.legId), 'cp-webuye');
     must(web.arrivedAt && web.departedAt && web.source === 'driver', `Webuye pass ${JSON.stringify(web)}`);
     const after = Number(sql(`select count(*) from audit_log where path = '/v1/sync/batch' and user_id = (select id from users where phone = '${PH.hassan}')`));
     must(after - before === 1, `${after - before} sync batches after reconnect (expected 1)`);
   });
-  await step('Malaba border: arrive, border-wait note, report a problem, then “Fixed — moving again”', H, async () => {
+  await step('Malaba border: arrive, border-wait note, report a problem, then “Fixed, moving again”', H, async () => {
     const page = H.page;
     await checkIn(H, /arrived at Malaba/);
     must(/Waiting at the border/.test(await text(page)), 'no border-wait note');
-    await page.click('button:has-text("Problem")'); await sleep(400);
-    await page.click('button.reason:has-text("Border / documents")');
+    await page.getByRole('button', { name: /Problem/ }).first().click();
+    await page.locator('button.reason', { hasText: 'Border / documents' }).click();
     await page.fill('input[placeholder="e.g. waiting for a mechanic"]', 'T1 not stamped');
-    await page.click('button:has-text("Tell the office")'); await sleep(2000);
-    const fixed = page.locator('button:has-text("Fixed — moving again")'); must(await fixed.count(), 'no “Fixed” button');
-    const x = await legOf(token, ctx.chain.legId); must(x.l.issues.some((i) => /Border/.test(i.reason) && !i.fixedAt), 'issue not on server');
-    await fixed.click(); await sleep(2500);
-    must(await page.locator('.knob').count(), 'slide not back after fix');
-    const y = await legOf(token, ctx.chain.legId); must(y.l.issues.every((i) => i.fixedAt), 'issue not fixed on server');
+    await page.getByRole('button', { name: 'Tell the office' }).click();
+    const fixed = page.locator('button', { hasText: /^Fixed/ });
+    await fixed.first().waitFor({ timeout: 15000 }).catch(() => {});
+    must(await fixed.count(), `no “Fixed” button: ${(await text(page)).slice(0, 200)}`);
+    const x = await legOf(token, ctx.chain.legId); must(x.l.issues.some((i) => /Border/.test(i.reason) && !i.fixedAt), 'issue not on the server');
+    await fixed.first().click();
+    await until(() => page.locator('.knob').count(), 'slide not back after fix');
+    await until(async () => (await legOf(token, ctx.chain.legId)).l.issues.every((i) => i.fixedAt), 'issue not fixed on the server');
     await checkIn(H, /leaving Malaba/);
+    return `fixed button: “${(await fixed.first().innerText().catch(() => '')) || 'gone'}”`;
   });
-  await step('3 · SMS “ARR KAMPALA KDB456B” from Hassan’s phone updates his app without reload', H, async () => {
+  await step('SMS “ARR KAMPALA KDB456B” from Hassan’s phone number updates his app without reload', H, async () => {
     await waitForLabel(H.page, /arrived at Kampala/);
     const r = await apiPost('/dev/sms/inbound', { from: PH.hassan, text: 'arr kampala kdb 456b' });
     must(r.status === 200, `SMS endpoint ${r.status} ${JSON.stringify(r.body)}`);
@@ -340,72 +470,106 @@ export async function fullChain(ctx) {
     const k = cpPass(await legPasses(token, ctx.chain.legId), 'cp-kampala'); must(k.source === 'sms', `Kampala source ${k.source}`);
     return `${l} · reply: ${JSON.stringify(r.body).slice(0, 120)}`;
   });
-  await step('rest of the route to Asie warehouse Gisenyi (Mbarara, Katuna border, Kigali)', H, async () => {
-    for (const re of [/leaving Kampala/, /arrived at Mbarara/, /leaving Mbarara/, /arrived at Katuna/, /leaving Katuna/]) await checkIn(H, re);
-    await driveTo(H, /Arrived at .*Gisenyi/);
+  await step('Kampala out, Mbarara in and out (driver taps)', H, async () => {
+    for (const re of [/leaving Kampala/, /arrived at Mbarara/, /leaving Mbarara/]) await checkIn(H, re);
   });
-  await step('web: shipment detail + tracking show the driver, SMS and office sources', director, async () => {
-    await webGo(director, `/shipments/${ctx.chain.shipmentId}`, 2000);
-    const t = await text(director.page);
-    must(/driver tap/.test(t) && /SMS/.test(t), 'timeline sources missing');
-    await webGo(director, '/tracking', 3000); // old link → Shipments map view (docs/17 Phase 2)
-    must(director.page.url().includes('#/shipments?view=map') && await director.page.locator('.leaflet-container').count(), 'old /tracking link did not open the Shipments map view');
+  const testfie = ctx.testfie = await person('testfie'); await webSignIn(testfie, PH.testfie);
+  await step('Testfie (truck follow-up) marks the arrival at the next stop from the office; Hassan’s phone moves on by itself', [testfie, H], async () => {
+    const page = testfie.page;
+    await webGo(testfie, `/shipments/${ctx.chain.shipmentId}`, 800);
+    const mark = page.getByRole('button', { name: /^Mark arrived/ });
+    await mark.first().waitFor();
+    const label = (await mark.first().innerText()).trim();
+    await mark.first().click();
+    await until(async () => /source: office/.test(await toast(page)), async () => `toast: “${await toast(page)}”`);
+    const passes = await legPasses(token, ctx.chain.legId);
+    const off = passes.find((q) => q.source === 'office' && q.arrivedAt);
+    must(off, `no office pass on the server: ${JSON.stringify(passes.map((q) => [q.checkpointId, q.source]))}`);
+    await waitForLabel(H.page, /leaving /, 30000);
+    return `${label} → phone: ${await knobLabel(H.page)}`;
+  });
+  await step('rest of the route to Asie warehouse Gisenyi', H, async () => { await driveTo(H, /Arrived at .*Gisenyi/); });
+
+  // ---- 8. Web: the shipment and its tracking timeline ----
+  const director = ctx.director = await person('director'); await webSignIn(director, PH.director);
+  await step('web Shipments: the shipment is listed; its timeline shows driver tap, SMS and office sources', director, async () => {
+    const page = director.page;
+    await webGo(director, '/tracking', 2500); // old link → Shipments map view
+    must(page.url().includes('#/shipments?view=map') && await page.locator('.leaflet-container').count(), 'old /tracking link did not open the Shipments map view');
+    await webGo(director, '/shipments?show=all', 1500);
+    const sh = (await apiGet(token, '/shipments')).find((s) => s.id === ctx.chain.shipmentId);
+    await waitText(page, new RegExp(sh.ref));
+    await webGo(director, `/shipments/${ctx.chain.shipmentId}`, 1000); // last, so the step's screenshot shows the timeline
+    await waitText(page, /driver tap/);
+    const t = await text(page);
+    must(/driver tap/.test(t) && / SMS/.test(t) && /· office/.test(t), `timeline sources: driver ${/driver tap/.test(t)} · SMS ${/ SMS/.test(t)} · office ${/· office/.test(t)}`);
+    must(t.includes(poRef), `shipment page does not name ${poRef}`);
+    return sh.ref;
   });
 
-  // Receiver
+  // ---- 9. Receipt, agreed price, stock and costs ----
   const kglTotals = async () => (await apiGet(token, '/stock')).filter((r) => r.warehouseId === 'w-kgl' && r.entityId === 'e-btw').reduce((a, r) => ({ received: a.received + r.received, damaged: a.damaged + r.damaged }), { received: 0, damaged: 0 });
-  const stockBefore = await kglTotals();
+  let stockBefore = null, cleared = [];
   const asie = ctx.asie = await person('asie-phone', { kind: 'field' });
-  await step('Asie receives with damage, photo and signature', asie, async () => {
+  await step('Asie (receiver) receives with damage, photo and signature', asie, async () => {
     const page = asie.page;
     await fieldSignIn(asie, PH.asie);
-    await clearArrivals(page, ['SSD 879T']);
-    must(/SSD 879T is here/.test(await text(page)), 'arrived truck not shown first');
-    await openReceipt(page, 'SSD 879T'); await sleep(500);
-    await page.click('button:has-text("Something is short or damaged")'); await sleep(300);
+    cleared = await clearArrivals(page, ['SSD 879T']); // trucks of the seed that wait at Gisenyi are signed for first
+    stockBefore = await kglTotals(); // after those, so the delta is this truck only
+    await waitText(page, /SSD 879T is here/);
+    await openReceipt(page, 'SSD 879T');
+    await page.getByRole('button', { name: 'Something is short or damaged' }).click();
     const dmg = page.locator('input[aria-label$="damaged"]').first(); await dmg.fill('6'); await dmg.press('Tab');
     await page.fill('input[placeholder="e.g. 6 crates crushed"]', '6 crates crushed');
     await page.locator('section.sheet.modal select').first().selectOption('Breakage in transit'); // docs/14 ack reasons
     await page.locator('section.sheet.modal input[type=file]').setInputFiles(PHOTO);
-    await page.click('button:has-text("Next")'); await sleep(300);
-    must(/6 short or damaged/.test(await text(page)), 'summary missing discrepancy');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await waitText(page, /6 short or damaged/);
     await page.fill('input[autocomplete=name]', 'Jeanne Uwase');
     await sign(page, page.locator('section.sheet.modal canvas'));
-    await slide(page, page.locator('section.sheet.modal')); await sleep(2500);
-    must(/Delivery received/.test(await toast(page)), `toast: ${await toast(page)}`);
+    await slide(page, page.locator('section.sheet.modal'));
+    await until(async () => /Delivery received/.test(await toast(page)), async () => `toast: “${await toast(page)}”`);
+    return cleared.length ? `signed first for ${cleared.join(', ')}` : '';
   });
-  // docs/12 A-04: the loader gave no price; Testfie records the agreed transport price after loading (trip detail).
-  const testfie = ctx.testfie = await person('testfie'); await webSignIn(testfie, PH.testfie);
   await step('Testfie records the agreed transport price (USD 1,650) on the trip', testfie, async () => {
     const page = testfie.page;
-    await webGo(testfie, `/shipments/${ctx.chain.shipmentId}`, 1800);
-    must(/Agreed price: not recorded yet/.test(await text(page)), 'trip does not say “agreed price not recorded”');
-    await page.click('button:has-text("Record agreed price")'); await sleep(300);
-    const d = page.locator('dialog[open]');
+    await webGo(testfie, `/shipments/${ctx.chain.shipmentId}`, 800);
+    await waitText(page, /Agreed price: not recorded yet/);
+    await page.getByRole('button', { name: 'Record agreed price' }).click();
+    const d = dlg(page, 'Agreed transport price'); await d.waitFor();
     await d.locator('select[aria-label="Currency"]').selectOption('USD');
     await d.locator('input[aria-label="Agreed price"]').fill('1650');
-    await d.locator('button:has-text("Record price")').click(); await sleep(1500);
-    must(!(await page.locator('dialog[open]').count()), await page.locator('dialog[open] .error').innerText().catch(() => 'dialog still open'));
-    must(/Agreed transport USD 1,650/.test(await text(page)), 'agreed price not shown on the trip');
-    const r = await apiGet(token, '/finance/trips').catch(() => null);
-    const t = r?.find?.((x) => x.shipment?.id === ctx.chain.shipmentId);
-    if (t) must(t.agreedRecorded !== false, 'trip still “not recorded” on the server');
+    await d.getByRole('button', { name: 'Record price' }).click();
+    await d.waitFor({ state: 'hidden' }).catch(async () => { throw new Error(await d.locator('.error').innerText().catch(() => 'dialog still open')); });
+    await waitText(page, /Agreed transport USD 1,650/);
+    const t = (await apiGet(token, '/finance/trips')).find((x) => x.shipment?.id === ctx.chain.shipmentId);
+    must(t && t.agreedRecorded !== false && Math.round(t.transport) === 1650, `finance trip transport ${t?.transport} recorded ${t?.agreedRecorded}`);
   });
-  await step('web: discrepancy alert, stock up, transport cost + landing cost, analytics render', director, async () => {
+  await step('web: discrepancy alert, stock up by 1,800 (6 damaged), trip cost on the Truck desk, analytics render', director, async () => {
     const page = director.page;
-    await webGo(director, '/notifications', 1500); must(/discrepanc/i.test(await text(page)), 'no discrepancy notification');
+    const shRef = (await apiGet(token, '/shipments')).find((s) => s.id === ctx.chain.shipmentId)?.ref;
+    await webGo(director, '/notifications', 1200); // old link → Settings & alerts · Alerts
+    await waitText(page, new RegExp(`6 cases short or damaged · ${shRef}`));
+    must(stockBefore, 'no stock baseline (the receipt step failed)');
     const after = await kglTotals();
     must(after.received - stockBefore.received === 1800 && after.damaged - stockBefore.damaged === 6, `stock delta received ${after.received - stockBefore.received} damaged ${after.damaged - stockBefore.damaged}`);
     await webGo(director, '/inventory', 1500); // old link → Stock
     must(page.url().includes('#/stock') && await page.locator('.strip[role=group]').count(), 'old /inventory link did not open Stock with its summary strip');
-    await webGo(director, `/shipments/${ctx.chain.shipmentId}`, 1800); must(/Agreed transport USD 1,650/.test(await text(page)), 'agreed USD 1,650 not on the trip for the director');
-    const trip = (await apiGet(token, '/finance/trips')).find((t) => t.shipment?.id === ctx.chain.shipmentId);
-    must(trip && trip.agreedRecorded !== false && Math.round(trip.transport) === 1650, `finance trip transport ${trip?.transport} recorded ${trip?.agreedRecorded}`);
-    await webGo(director, '/finance', 1800); must(!(await page.locator('.err[role=alert]').count()), 'finance error state');
-    must(page.url().includes('#/transport-costs?tab=trips'), `old /finance link landed on ${page.url()}`);
-    await webGo(director, '/analytics', 2000); must(!(await page.locator('.err[role=alert]').count()), 'analytics error state');
-    must(page.url().includes('#/dashboards/warehouse') && /Sales velocity/.test(await text(page)), 'old /analytics link did not open Home · Warehouse with Sales velocity');
-    const sh = (await apiGet(token, '/shipments')).find((s) => s.id === ctx.chain.shipmentId); must(sh.status === 'Acknowledged', `shipment ${sh.status}`);
+    await webGo(director, `/shipments/${ctx.chain.shipmentId}`, 800); await waitText(page, /Agreed transport USD 1,650/);
+    await webGo(director, '/finance', 2000); // old link → Truck desk, Costs, by trip
+    must(page.url().includes('#/trucks?tab=costs') && page.url().includes('by=trips'), `old /finance link landed on ${page.url()}`);
+    must(!(await page.locator('.err[role=alert]').count()), 'Truck desk costs error state');
+    const sh = (await apiGet(token, '/shipments')).find((s) => s.id === ctx.chain.shipmentId);
+    await page.getByPlaceholder(/^Shipment, truck, provider/).fill(sh.ref); // the trip list is paged: find this trip
+    const row = page.locator('tbody tr', { hasText: sh.ref });
+    await until(() => row.count(), `trip ${sh.ref} not on the Truck desk costs`);
+    must(/1,650\.00/.test(await row.first().innerText()), `trip row: ${(await row.first().innerText()).replace(/\s+/g, ' ')}`);
+    await webGo(director, '/analytics', 2500); must(!(await page.locator('.err[role=alert]').count()), 'analytics error state');
+    must(page.url().includes('#/dashboards/warehouse'), `old /analytics link landed on ${page.url()}`);
+    await waitText(page, /Fast and slow products/); // (was "Sales velocity")
+    must(sh.status === 'Acknowledged', `shipment ${sh.status}`);
+    const po = await apiGet(token, `/pos/${poId}/steps`).catch(() => null);
+    return po ? `PO steps: ${po.steps?.map((s) => `${s.label}:${s.state}`).join(', ')}` : '';
   });
   await joel.ctx.close(); await planner.ctx.close();
 }
