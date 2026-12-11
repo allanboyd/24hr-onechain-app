@@ -402,10 +402,19 @@ export class MoneyService {
       const rows: (typeof t.supplierEntries.$inferInsert)[] = [];
       if (input.kind !== 'advance' || amt > 0) rows.push({ ...common, id: ids.main, kind: input.kind, amount: amt, amountUsd: usd(amt), document: doc, linkedId: input.kind === 'advance' && use > 0 ? ids.use : null });
       if (input.kind === 'advance' && use > 0) rows.push({ ...common, id: ids.use, kind: 'use', amount: use, amountUsd: usd(use), document: null, linkedId: amt > 0 ? ids.main : null });
+      // V3-60: a pro-forma already paid in full records its payment at once (a director approves it when approvals are on)
+      const paidNow = input.kind === 'proforma' && input.paidInFull === true && amt > 0;
+      const payStatus = money.approvalOn ? 'Pending approval' : 'Recorded';
+      if (paidNow) rows.push({ ...common, id: uid('se'), kind: 'advance', amount: amt, amountUsd: usd(amt), status: payStatus, document: doc, linkedId: null });
       const saved = (await tx.insert(t.supplierEntries).values(rows).returning()).map((r) => this.entryOut(r));
       const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Advance payment';
       const total = amt + use;
       auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from money the supplier holds)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: saved });
+      if (paidNow) {
+        auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: advance payment ${po.currency} ${amt} (pro-forma paid in full)${payStatus === 'Pending approval' ? ' · waiting for a director' : ''}` });
+        const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)?.code ?? '';
+        await this.notify.notifyMoney(tx, payStatus === 'Pending approval' ? 'Advance payment to approve' : 'Advance payment recorded', `${po.ref} · ${sup}: ${po.currency} ${amt.toLocaleString('en-US')} by ${p.name}`, `#/pos/${po.id}`, po.entityId);
+      }
       if (input.kind !== 'proforma') {
         const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)?.code ?? '';
         await this.notify.notifyMoney(tx, status === 'Pending approval' ? `${what} to approve` : `${what} recorded`,

@@ -456,6 +456,7 @@ export interface SupplierEntryInput {
   kind: 'proforma' | 'advance' | 'credit-note'; amount: number; date?: string; reference?: string; note?: string;
   /** advance only: the part paid from money the supplier already holds (PO currency) */ useHeld?: number;
   documentFileId?: ID | null; documentName?: string | null; documentUrl?: string | null;
+  /** V3-60: pro-forma only: it is already paid in full; a payment of the same amount and date is recorded with it */ paidInFull?: boolean;
 }
 /** Supplier money for one PO: its pro-formas and advances, and what the supplier holds for the company (USD). */
 export interface SupplierMoney {

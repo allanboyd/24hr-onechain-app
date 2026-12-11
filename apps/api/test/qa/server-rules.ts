@@ -53,6 +53,22 @@ export async function serverRulesSuite(env: Env) {
     const r = await req('POST', '/loading-points/s-kbl/waiting', T.joel, { truckId: tripTruck.truckId, driverId: 'd3', entityId: 'e-btw' });
     ok(r.status === 409 && /on a trip/.test(r.body.title), 'FA-2 a truck on a trip cannot join: a clear message for the phone', r.body); }
 
+  section('V3-60 · a pro-forma paid in full records its payment');
+  { const p0 = await newPo('QA paid in full', [line(1, 'p-a300', 1500, 'r-nbo-kgl')]);
+    expectStatus(await approve(p0.id), 200, 'approved');
+    const h = { token: T.dir, headers: { 'x-entity-id': 'e-btw' } };
+    let r = await c.req('POST', `/pos/${p0.id}/supplier-money`, { ...h, body: { kind: 'proforma', amount: 430000 } });
+    ok(r.status === 200 && r.body.length === 1, 'a pro-forma alone records no payment', r.body);
+    r = await c.req('POST', `/pos/${p0.id}/supplier-money`, { ...h, body: { kind: 'proforma', amount: 300000, paidInFull: true } });
+    ok(r.status === 200 && r.body.length === 2 && r.body[1].kind === 'advance' && r.body[1].amount === 300000, 'paid in full: the payment of the same amount is recorded with it', r.body);
+    const m = (await c.req('GET', `/pos/${p0.id}/supplier-money`, h)).body;
+    ok(m.po.proforma === 730000 && m.po.open === 430000, 'the first pro-forma is still open, the second is paid', m.po);
+    const [ld0] = await pendingOf(p0.id);
+    ok(!!ld0 && /not fully paid/.test(JSON.stringify(ld0)), 'the order still cannot load while 430,000 is open', ld0);
+    r = await c.req('POST', `/pos/${p0.id}/supplier-money`, { ...h, body: { kind: 'advance', amount: 430000 } });
+    const [ld1] = await pendingOf(p0.id);
+    ok(r.status === 200 && !/not fully paid|cannot be loaded/.test(JSON.stringify(ld1)), 'once the rest is paid the order may load', ld1); }
+
   section('V3-47 · QA-9 / QA-6 / QA-14 loading');
   const po = await newPo('QA server rules load', [line(1, 'p-a300', 1500, 'r-nbo-kgl'), line(1, 'p-b500', 1500, 'r-nbo-kgl')]); // to Gisenyi, so it can be sent on
   expectStatus(await approve(po.id), 200, 'approved');
