@@ -39,7 +39,7 @@ const RULES = [
 ];
 
 // Files still waiting on the other V3-53 parts, skipped per rule.
-// TODO(V3-53): remove once the web text is clean (delete each list after merging T1 and T2).
+// TODO(V3-53): remove once T4 (server and shared messages) is merged.
 const PENDING = {
   'em dash': new Set([
     'apps/api/src/domain/companies.ts',
@@ -51,8 +51,6 @@ const PENDING = {
     'apps/api/src/domain/platform.service.ts',
     'apps/api/src/domain/ref.service.ts',
     'apps/web/src/components/dashboard/export/pdf.ts',
-    'apps/web/src/screens/ChartGallery.svelte',
-    'apps/web/src/screens/PageKitGallery.svelte',
     'packages/api/src/amounts.ts',
     'packages/api/src/dashboards.ts',
     'packages/api/src/mock-client.ts',
@@ -64,24 +62,6 @@ const PENDING = {
     'packages/api/src/reports.ts',
     'packages/api/src/rules.ts',
     'packages/api/src/static-data.ts',
-  ]),
-  '(unassigned)': new Set([
-    'apps/web/src/lib/roles.ts',
-    'apps/web/src/lib/admin.ts',
-  ]),
-  'PageHeader description': new Set([
-    'apps/web/src/screens/POs.svelte',
-    'apps/web/src/screens/PageKitGallery.svelte',
-    'apps/web/src/screens/Performance.svelte',
-    'apps/web/src/screens/PeriodCheck.svelte',
-    'apps/web/src/screens/PeriodPlans.svelte',
-    'apps/web/src/screens/Reexports.svelte',
-    'apps/web/src/screens/Sales.svelte',
-    'apps/web/src/screens/SellingPrices.svelte',
-    'apps/web/src/screens/Shipments.svelte',
-    'apps/web/src/screens/Stock.svelte',
-    'apps/web/src/screens/TruckDesk.svelte',
-    'apps/web/src/screens/WarehouseExpenses.svelte',
   ]),
 };
 const pending = (rule, rel) => PENDING[rule]?.has(rel) ?? false;

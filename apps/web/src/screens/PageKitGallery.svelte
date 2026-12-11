@@ -136,7 +136,7 @@
   {/snippet}
 </WorkPage>
 
-<h2 class="sec">Group view — one action, "Which company?"</h2>
+<h2 class="sec">Group view: one action, "Which company?"</h2>
 <section class="card demo">
   <p class="small muted">Replaces the "Choose a company to record …: BTW / NUD / Kivu" rows. In one company the button acts at once; in Group view it asks
     which company (only the ones you may record for), switches to it and carries on. People without the feature don't see it.</p>
