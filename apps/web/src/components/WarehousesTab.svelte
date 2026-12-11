@@ -1,14 +1,18 @@
 <script lang="ts">
   // Destination warehouses (doc 08 §3): the owner adds a warehouse in any country/town, pins it on the map
   // (geofence for automatic check-ins) and can deactivate it. Shown everywhere as "Country – Town".
+  // WH-1 (V3-54): static master data (Kabonge), the directors and the administrator edit (rules.canEditWarehouses).
   import { lookup, onChange, ref, type Route, type User } from '@btw/api';
   import { Badge, fmtNum, say } from '@btw/ui';
   import { tick } from 'svelte';
+  import { canEditWarehouses } from '@btw/api/rules';
+  import { ask } from '../lib/ask.svelte';
+  import { describe } from '../lib/errors';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import History from '@lucide/svelte/icons/history';
   import { DataTable, type Column } from './page';
-  import { listWarehouses, saveWarehouse, serverBacked, warehouseLabel, type WarehouseInput, type WarehouseRow } from '../lib/warehouses';
+  import { listWarehouses, saveWarehouse, warehouseLabel, type WarehouseInput, type WarehouseRow } from '../lib/warehouses';
   import LocationPicker from './LocationPicker.svelte';
   import { can } from '../lib/features';
   import { routesEndingAt, tripHours, tripText } from './routes/route-logic';
@@ -18,7 +22,7 @@
   // MD-9: the receivers and routes follow a change made elsewhere
   let rv = $state(0);
   const r = $derived.by(() => { void rv; return ref(); });
-  const canEdit = $derived(user.roles.some((x) => x === 'admin' || x === 'director'));
+  const canEdit = $derived(canEditWarehouses(user.roles));
   let rows = $state<WarehouseRow[]>(listWarehouses());
   // V3-52 (MD-7): the routes that end at each warehouse, and a route added from here ends at this warehouse.
   // The route form loads when first opened (it brings the map).
@@ -68,24 +72,27 @@
     if (!form.country.trim() || !form.town.trim()) { error = 'Enter the country and the town'; return; }
     if (!form.name.trim()) form.name = `${companyName(form.receivingCompanyId)} ${form.town.trim()}`;
     try {
-      const { local } = await saveWarehouse(editing, { ...form, country: form.country.trim(), town: form.town.trim(), name: form.name.trim() });
+      await saveWarehouse(editing, { ...form, country: form.country.trim(), town: form.town.trim(), name: form.name.trim() });
       rows = listWarehouses(); dialog?.close();
-      say(local ? 'Saved in this session, warehouse storage on the server comes with the next API release' : `Saved: ${form.country} – ${form.town}`);
-    } catch (err) { error = (err as Error).message; }
+      say(`Saved: ${form.country} – ${form.town}`);
+    } catch (err) { error = describe(err).message; }
+  }
+  // WH-1: Deactivate / Reactivate on the row, like the other tabs (kept for history, no longer offered as a destination)
+  async function toggle(w: WarehouseRow) {
+    const off = w.active !== false, name = warehouseLabel(w);
+    if (off && !(await ask({ title: `Deactivate ${name}`, message: 'It is no longer offered as a destination. Its trips and stock are kept.', ok: 'Deactivate', danger: true }))) return;
+    try { await saveWarehouse(w.id, { active: !off }); rows = listWarehouses(); say(`${name} ${off ? 'deactivated' : 'reactivated'}`); } catch (err) { say(describe(err).message); }
   }
 </script>
 
-<div class="row between head">
-  <span>{#if !serverBacked()}<Badge tone="warning">prototype: saved in this session</Badge>{/if}</span>
-  {#if canEdit}<button class="btn btn-primary" onclick={() => open(null)}><Plus size={16} />Add warehouse</button>{/if}
-</div>
+{#if canEdit}<div class="row head"><button class="btn btn-primary" onclick={() => open(null)}><Plus size={16} />Add warehouse</button></div>{/if}
 <DataTable id="md-warehouses" label="Warehouses" noun="warehouses" {rows} {columns} rowKey={(w) => w.id} rowClass={(w) => (w.active === false ? 'off' : '')} initialSort={{ key: 'dest', dir: 'asc' }} filename="warehouses"
   searchable searchPlaceholder="Destination or who receives…" bind:search={wq} bind:filters={wf} />
 
 {#snippet destCell(w: WarehouseRow)}<strong>{warehouseLabel(w)}</strong>{/snippet}
 {#snippet statusCell(w: WarehouseRow)}{#if w.active === false}<Badge tone="neutral">Deactivated</Badge>{:else}<Badge tone="success">Active</Badge>{/if}{/snippet}
 {#snippet routesCell(w: WarehouseRow)}{@const n = routesOf(w).length}<button class="count num" onclick={(e) => { e.stopPropagation(); showRoutes(w); }} aria-label="Routes to {warehouseLabel(w)}: {n}">{n}</button>{/snippet}
-{#snippet editCell(w: WarehouseRow)}<div class="acts">{#if canRoutes && w.checkpointId}<button class="btn btn-ghost btn-sm" onclick={() => routeForm(null, w)} aria-label="Add route to {warehouseLabel(w)}"><Plus size={14} />Add route</button>{/if}{#if canEdit}<button class="btn btn-ghost btn-sm" onclick={() => open(w)} aria-label="Edit {warehouseLabel(w)}"><Pencil size={14} />Edit</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={w.id}" aria-label="History of {warehouseLabel(w)}"><History size={14} /></a>{/if}</div>{/snippet}
+{#snippet editCell(w: WarehouseRow)}<div class="acts">{#if canRoutes && w.checkpointId}<button class="btn btn-ghost btn-sm" onclick={() => routeForm(null, w)} aria-label="Add route to {warehouseLabel(w)}"><Plus size={14} />Add route</button>{/if}{#if canEdit}<button class="btn btn-ghost btn-sm" onclick={() => open(w)} aria-label="Edit {warehouseLabel(w)}"><Pencil size={14} />Edit</button><button class="btn btn-ghost btn-sm" onclick={() => toggle(w)} aria-label="{w.active === false ? 'Reactivate' : 'Deactivate'} {warehouseLabel(w)}">{w.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={w.id}" aria-label="History of {warehouseLabel(w)}"><History size={14} /></a>{/if}</div>{/snippet}
 
 {#snippet routeList(w: WarehouseRow)}
   {@const list = routesOf(w)}
@@ -118,7 +125,7 @@
       <label class="field"><span>Warehouse name</span><input class="input" bind:value={form.name} placeholder="e.g. Bukavu main" /></label>
       <label class="field"><span>Received by</span><select class="select" bind:value={form.receivingCompanyId}>{#each r.receivingCompanies as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
       <label class="field"><span>Radius (m)</span><input class="input num" type="number" min="100" step="50" bind:value={form.radiusM} /></label>
-      <label class="field check"><input type="checkbox" bind:checked={form.active} /><span>Active</span></label>
+      {#if editing}<label class="field check"><input type="checkbox" bind:checked={form.active} /><span>Active</span></label>{/if}
     </div>
     <datalist id="wh-countries">{#each [...new Set(rows.map((w) => w.country).filter(Boolean))] as c}<option value={c}></option>{/each}</datalist>
     {#key key}<LocationPicker bind:lat={form.lat} bind:lng={form.lng} radiusM={Number(form.radiusM) || undefined} onplace={place} />{/key}
@@ -135,7 +142,7 @@
 {#if RouteDialog}<RouteDialog bind:this={rd} onsaved={() => rv++} />{/if}
 
 <style>
-  .head { margin-bottom: var(--space-3); align-items: flex-start; }
+  .head { margin-bottom: var(--space-3); justify-content: flex-end; }
   :global(tr.off td) { color: var(--text-subtle); }
   dialog.wide { width: min(720px, calc(100vw - 32px)); }
   .check { flex-direction: row; align-items: center; gap: var(--space-2); align-self: end; }

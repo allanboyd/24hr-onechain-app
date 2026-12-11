@@ -196,7 +196,7 @@ export async function setAgreedPrice(c: Ctx, sh: Shipment, input: { amount: numb
 // ---- Warehouses, routes and transport onboarding (doc 08 §3, docs/10) -------------------------------------------
 export async function saveWarehouse(c: Ctx, id: ID | null, input: Partial<WarehouseInput>): Promise<Warehouse> {
     c.ensure();
-    if (!c.current || !c.current.roles.some((r) => r === 'admin' || r === 'director')) throw Object.assign(new Error('Only an admin or director manages warehouses'), { status: 403 });
+    if (!c.current || !R.canEditWarehouses(c.current.roles)) throw c.httpErr('Only Kabonge (static data) and the directors manage warehouses', 403);
     const cur = id ? seed.warehouses.find((w) => w.id === id) : null;
     if (id && !cur) throw Object.assign(new Error('Warehouse not found'), { status: 404 });
     const cp = cur ? seed.checkpoints.find((c) => c.id === cur.checkpointId) : null;

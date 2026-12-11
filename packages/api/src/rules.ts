@@ -944,6 +944,8 @@ export const canOpenReport = (roles: Role[], report: string) => (REPORT_FEATURES
 /** Who onboards transport providers, trucks and drivers (add / edit / deactivate). The truck follow-up officer views only (§7). */
 export const TRANSPORT_EDITORS: Role[] = ['planner', 'fleet', 'director', 'admin'];
 export const canEditTransport = (roles: Role[]) => roles.some((r) => TRANSPORT_EDITORS.includes(r));
+/** WH-1 (V3-54): who adds, edits and deactivates warehouses: static master data (Kabonge), the directors and the administrator. */
+export const canEditWarehouses = (roles: Role[]) => hasFeature(roles, 'master-data.static') || roles.some((r) => r === 'director' || r === 'admin');
 /** Who may change a loading queue at all (scope per point: access.canEditQueue). Directors view (§7 Loading = View). */
 export const QUEUE_EDITORS: Role[] = ['loader', 'truck_planner', 'planner', 'fleet', 'operations'];
 /** May this user see the queue / loadings of loading point `lp`? (access.seesLoadingPoint; loaders: their own points.) */
