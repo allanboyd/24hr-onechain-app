@@ -89,6 +89,31 @@ ok(M.validateExpense({ warehouseId: 'W', category: 'Rent', amount: 100, currency
 const sum = M.expenseSummary([{ warehouseId: 'W', date: '2026-10-01', category: 'Rent', amountUsd: 1000 }, { warehouseId: 'W', date: '2026-10-05', category: 'Offloading', amountUsd: 485 }, { warehouseId: 'W', date: '2026-09-15', category: 'Salary', amountUsd: 300 }]);
 ok(sum.total === 1785 && sum.byMonth.length === 2 && sum.byMonth[1].byCategory.Rent === 1000 && sum.byCategory[0].category === 'Offloading', 'expense summary: monthly totals by category');
 
+// ---- PM-1 PM-2 several payments, oldest first ----
+{
+const PT = (shipmentId: string, loadedAt: string | null, balance: number) => ({ shipmentId, ref: shipmentId, loadedAt, balance });
+const rows = [PT('c', '2026-11-20', 1500), PT('a', '2026-10-01', 2000), PT('b', '2026-10-15', 1450), PT('d', null, 800)];
+ok(M.oldestFirst(rows).map((r) => r.shipmentId).join('') === 'abcd', 'PM-1: oldest loading first, no date last');
+let sp = M.spreadOldestFirst(rows, 4200);
+ok(sp.shares.a === 2000 && sp.shares.b === 1450 && sp.shares.c === 750 && !('d' in sp.shares) && sp.left === 0, 'PM-1: 4,200 pays the two oldest in full, the third gets the rest', sp);
+sp = M.spreadOldestFirst(rows, 6000); ok(sp.shares.d === 800 && sp.left === 250, 'PM-1: more than all balances: each paid in full, 250 left over', sp);
+sp = M.spreadOldestFirst(rows, 0); ok(Object.keys(sp.shares).length === 0 && sp.left === 0, 'PM-1: nothing entered, nothing ticked');
+sp = M.spreadOldestFirst([PT('x', '2026-10-01', 100.1), PT('y', '2026-10-02', 50)], 100.15); ok(sp.shares.x === 100.1 && sp.shares.y === 0.05, 'PM-1: cents kept', sp);
+const pt = M.payableTrips([
+  { shipmentId: 's1', ref: 'S1', entityId: 'e', truckId: 't', providerId: 'p', routeId: 'r', loadedAt: '2026-10-05', costs: [{ id: 'k1', kind: 'Transport', amount: 1800, currency: 'USD' }], paidOf: () => 400 },
+  { shipmentId: 's2', ref: 'S2', entityId: 'e', truckId: 't', providerId: 'p', routeId: 'r', loadedAt: '2026-10-01', costs: [{ id: 'k2', kind: 'Transport', amount: 1000, currency: 'USD' }], paidOf: () => 1000 },
+  { shipmentId: 's3', ref: 'S3', entityId: 'e', truckId: 't', providerId: 'p', routeId: 'r', loadedAt: '2026-09-01', costs: [{ id: 'k3', kind: 'Other', amount: 50, currency: 'USD' }], paidOf: () => 0 },
+  { shipmentId: 's4', ref: 'S4', entityId: 'e', truckId: 't', providerId: 'p', routeId: 'r', loadedAt: '2026-09-20', costs: [{ id: 'k4', kind: 'Transport', amount: 900000, currency: 'RWF' }], paidOf: () => 0 },
+]);
+ok(pt.length === 2 && pt[0].shipmentId === 's4' && pt[1].balance === 1400 && pt[1].paid === 400 && pt[1].costId === 'k1' && pt[0].currency === 'RWF', 'PM-1: unpaid and part paid only (paid and no agreed price left out), oldest first, in the line currency', pt);
+const D = '2026-12-11', G = (lines: { shipmentId: string; amount: number }[], providerId = 'p') => ({ providerId, lines });
+ok(M.payManyError({ reference: 'TT 1', paidOn: D, method: 'Bank transfer', groups: [G([{ shipmentId: 'a', amount: 2000 }]), G([{ shipmentId: 'b', amount: 5 }], 'q')] }, D) === null, 'PM-2: two providers in one go are accepted');
+ok(/reference/.test(M.payManyError({ reference: ' ', groups: [G([{ shipmentId: 'a', amount: 1 }])] }, D)!) && /twice/.test(M.payManyError({ reference: 'R', groups: [G([{ shipmentId: 'a', amount: 1 }]), G([{ shipmentId: 'a', amount: 1 }], 'q')] }, D)!)
+  && /above zero/.test(M.payManyError({ reference: 'R', groups: [G([{ shipmentId: 'a', amount: 0 }])] }, D)!) && /provider/.test(M.payManyError({ reference: 'R', groups: [] }, D)!) && /Tick/.test(M.payManyError({ reference: 'R', groups: [G([])] }, D)!)
+  && !!M.payManyError({ reference: 'R', paidOn: '2099-01-01', groups: [G([{ shipmentId: 'a', amount: 1 }])] }, D), 'PM-1: reference, duplicates, amounts, provider and date checked');
+ok(M.moneyByCurrency([{ currency: 'USD', amount: 2000 }, { currency: 'USD', amount: 2950 }]) === 'USD 4,950' && M.moneyByCurrency([{ currency: 'USD', amount: 1 }, { currency: 'RWF', amount: 200000 }]) === 'USD 1 + RWF 200,000', 'PM-2: totals with the currency');
+}
+
 // ======================================================================================================
 // The in-browser mock end to end (same rules as the API)
 // ======================================================================================================
@@ -207,6 +232,32 @@ await api.finance.pay(nr.shipmentId, nr2.costs.find((c) => c.kind === 'Transport
 const nr3 = (await api.finance.fees()).find((f) => f.shipmentId === nr.shipmentId)!;
 ok(nr3.status === 'Part paid' && nr3.paidUsd === 400 && nr3.references.includes('MPESA QA1'), 'a director pays $400 against a reference: part paid');
 for (const who of ['u-kabonge', 'u-asie']) { await as(who); await rejects(api.finance.fees(), /403/, `${who}: no transport fees`); }
+
+// ---- PM-1 PM-2 several payments at once (mock, same rules as the API) ---------------------------------------------------------------
+await as('u-daniel');
+{
+  const trips = await api.finance.trips();
+  const provOf = (truckId: string) => api.ref().trucks.find((x) => x.id === truckId)?.providerId ?? null;
+  const open = M.payableTrips(trips.map((t) => ({ shipmentId: t.shipment.id, ref: t.shipment.ref, entityId: t.shipment.entityId, truckId: t.shipment.legs[0].truckId, providerId: provOf(t.shipment.legs[0].truckId), routeId: t.shipment.legs[0].routeId, loadedAt: t.shipment.legs[0].departedAt ?? null, costs: t.costs, paidOf: (id: string) => t.payments.filter((p) => p.costId === id).reduce((a, p) => a + p.amount, 0) })));
+  const provs = [...new Set(open.map((x) => x.providerId!))].filter((pv) => open.filter((x) => x.providerId === pv && x.currency === 'USD').length >= 2);
+  ok(provs.length >= 2, 'seed: two providers with at least two USD trucks to pay', provs);
+  const [p1, p2] = provs; const a = open.filter((x) => x.providerId === p1 && x.currency === 'USD'), b = open.filter((x) => x.providerId === p2 && x.currency === 'USD');
+  const spend = Math.round((a[0].balance + a[1].balance / 2) * 100) / 100, sp = M.spreadOldestFirst(a, spend);
+  const body = (groups: { providerId: string; lines: { shipmentId: string; amount: number }[] }[], ref = 'BULK-1') => ({ reference: ref, method: 'Bank transfer' as const, paidOn: new Date().toISOString().slice(0, 10), groups, confirmUnusual: true });
+  const g1 = { providerId: p1, lines: Object.entries(sp.shares).map(([shipmentId, amount]) => ({ shipmentId, amount })) }, g2 = { providerId: p2, lines: [{ shipmentId: b[0].shipmentId, amount: b[0].balance }] };
+  const n0 = (await api.finance.trips()).reduce((x, t) => x + t.payments.length, 0);
+  await as('u-testfie'); await rejects(api.finance.payMany(body([g1])), /403/, 'PM-1: Testfie cannot record payments in one go either');
+  await as('u-daniel');
+  await rejects(api.finance.payMany(body([g1, { providerId: p2, lines: [{ shipmentId: a[1].shipmentId, amount: 1 }] }])), /twice/, 'PM-2: the same truck twice is refused');
+  await rejects(api.finance.payMany(body([g2, { providerId: p2, lines: [{ shipmentId: a[0].shipmentId, amount: 1 }] }])), /not .*'s/, 'PM-1: a truck of another provider is refused');
+  await rejects(api.finance.payMany(body([g1, { providerId: p2, lines: [{ shipmentId: b[0].shipmentId, amount: b[0].balance + 1 }] }])), /more than the balance/, 'PM-1: more than a balance is refused');
+  ok((await api.finance.trips()).reduce((x, t) => x + t.payments.length, 0) === n0, 'PM-1: refused: nothing recorded (all or none)');
+  const r = await api.finance.payMany(body([g1, g2]));
+  ok(r.payments.length === 3 && r.payments.every((p) => p.reference === 'BULK-1' && p.method === 'Bank transfer') && r.payments.find((p) => p.shipmentId === a[0].shipmentId)!.amount === a[0].balance, 'PM-1 PM-2: three payments recorded, the oldest paid in full, one reference', r.payments.map((p) => p.amount));
+  const after = (await api.finance.trips()).find((t) => t.shipment.id === a[1].shipmentId)!;
+  ok(after.payments.some((p) => p.reference === 'BULK-1' && Math.abs(p.amount - sp.shares[a[1].shipmentId]) < 0.01), 'PM-1: the next one gets the rest as a part payment');
+  await rejects(api.finance.payMany(body([{ providerId: p1, lines: [{ shipmentId: a[0].shipmentId, amount: 1 }] }])), /already paid/, 'PM-1: a paid truck is refused');
+}
 
 // ---- B-05 selling prices, B-06/B-07 performance ---------------------------------------------------------------------------------------
 await as('u-daniel');
