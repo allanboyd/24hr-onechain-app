@@ -3,10 +3,10 @@ import bcrypt from 'bcryptjs';
 import { and, arrayOverlaps, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { db, schema as t } from '../db/client';
 import { randomInt } from 'node:crypto';
-import type { CheckpointInput, LegStatus, RouteInput, AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
+import type { CheckpointInput, LegStatus, RouteInput, AuditFilter, AuditPage, MyDevice, MyProfile, DocumentRef, DriverInput, EntityInput, ProductBulkInput, ProductInput, ProductRowInput, ProviderInput, ReceivingCompanyInput, Role, RouteStop, SupplierInput, TruckInput, UserPair, WarehouseInput } from '@btw/api/types';
 import { CHECKPOINT_RADIUS, hasPin, routeBusyText, routeStopsChanged, suggestRouteCode, trucksOnRoute, uniqueCheckpointCodes, validateCheckpoint } from '@btw/api/rules';
 import { fullAccess, profileError, canEditTransport, checkpointCodes, countryCode, hasFeature, normPhone as toE164, normReg, TRUCK_CASES, validateDriver, validateProvider, validateRoute, validateTruck, validateWarehouse, truckOverride, truckOverrideError } from '@btw/api/rules';
-import { mergeSupplierEmails, entityExtras, validateEntity, validateProduct, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
+import { mergeSupplierEmails, entityExtras, fillRowSkus, mergeProduct, validateEntity, validateProduct, validateProductRows, validateReceivingCompany, validateSupplier } from '@btw/api/static-data';
 import { auditNote } from '../common/audit-context';
 import { invalidateEntities } from '../auth/entity-scope';
 import { fail, forbidden, notFound } from '../common/errors';
@@ -22,6 +22,11 @@ const ROLES: Role[] = ['director', 'planner', 'operations', 'loader', 'fleet', '
 /** The audit log says that a logo was set or changed, it does not keep the picture. */
 const withoutLogo = (o: Record<string, unknown> | null) => (o && 'logo' in o ? { ...o, logo: o.logo ? 'picture' : null } : o);
 const pick = (o: object | null | undefined, keys: string[]) => (o ? Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, (o as Record<string, unknown>)[k]])) : null);
+/** The stored goods columns from merged form values (V3-52: size unit, pack label and its confirmation). */
+const productRow = (v: Partial<ProductInput> & { pack: string }, packConfirmed: boolean) => ({ sku: text(v.sku).toUpperCase(), brand: text(v.brand), pack: v.pack, unitsPerCase: v.unitsPerCase!, sizeMl: v.sizeMl!, sizeUnit: v.sizeUnit ?? 'ml' as const, supplierId: v.supplierId!, category: v.category || null, active: v.active !== false, packConfirmed });
+const priceRow = (productId: string, supplierId: string, price: number) => ({ productId, supplierId, price: Math.round(price * 100) / 100, currency: 'USD' as const, from: iso().slice(0, 10), note: null });
+/** V3-52: the audit line of a bulk goods add ("3 goods added: A 24 x 330 ml, B 12 x 1 L, C 6 x 75 cl"). */
+const bulkSummary = (xs: { brand: string; pack: string }[]) => `${xs.length} goods added: ${xs.map((x) => `${x.brand} ${x.pack}`).join(', ')}`;
 const conflictOr422 = (errs: string[]) => fail(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422, errs.some((e) => /already/.test(e)) ? 'duplicate' : 'rule');
 
 /** Trimmed string or '' for any other input type. */
@@ -400,27 +405,54 @@ export class PlatformService {
     auditNote({ recordType: 'supplier', recordId: sid, summary: row.name, before: pick(cur, Object.keys(input)), after: pick(row, Object.keys(input)) });
     return row;
   }
-  /** Add or edit goods (SKU, brand, pack, units per case, size, supplier, category) and optionally its purchase price (USD). */
+  /** Add or edit goods (SKU, brand, units per case, size and unit, supplier, category) and optionally its purchase price
+   *  (USD). V3-52: the package label is built when not sent (MD-4); an edit of the case confirms the pack (MD-6). */
   async saveProduct(p: Principal, id: string | null, body: unknown) {
     this.assertStatic(p);
     const input = this.input<ProductInput>(body);
     const [all, sups] = await Promise.all([db.select().from(t.products), db.select({ id: t.suppliers.id }).from(t.suppliers)]);
     const cur = id ? all.find((x) => x.id === id) ?? notFound('Product') : null;
-    const v = { sku: cur?.sku, brand: cur?.brand, pack: cur?.pack, unitsPerCase: cur?.unitsPerCase, sizeMl: cur?.sizeMl, supplierId: cur?.supplierId, category: cur?.category ?? null, active: cur?.active ?? true, ...input } as Partial<ProductInput>;
+    const { v, packConfirmed } = mergeProduct(cur, input);
     const errs = validateProduct(v, { products: all, supplierIds: sups.map((x) => x.id) }, id); if (errs.length) conflictOr422(errs);
     const pid = cur?.id ?? uid('p');
-    const row = { sku: text(v.sku).toUpperCase(), brand: text(v.brand), pack: text(v.pack), unitsPerCase: v.unitsPerCase!, sizeMl: v.sizeMl!, supplierId: v.supplierId!, category: v.category || null, active: v.active !== false };
+    const row = productRow(v, packConfirmed);
     const before = cur ? { ...cur, price: (await db.select().from(t.priceList).where(eq(t.priceList.productId, cur.id)))[0]?.price } : null;
     await db.transaction(async (tx) => {
-      if (cur) await tx.update(t.products).set(row).where(eq(t.products.id, cur.id)); else await tx.insert(t.products).values({ id: pid, ...row, packConfirmed: true, sheetNo: null });
+      if (cur) await tx.update(t.products).set(row).where(eq(t.products.id, cur.id)); else await tx.insert(t.products).values({ id: pid, ...row, sheetNo: null });
       if (typeof input.price === 'number') {
         await tx.delete(t.priceList).where(eq(t.priceList.productId, pid));
-        await tx.insert(t.priceList).values({ productId: pid, supplierId: row.supplierId, price: Math.round(input.price * 100) / 100, currency: 'USD', from: iso().slice(0, 10), note: null });
+        await tx.insert(t.priceList).values(priceRow(pid, row.supplierId, input.price));
       } else if (cur && cur.supplierId !== row.supplierId) await tx.update(t.priceList).set({ supplierId: row.supplierId }).where(eq(t.priceList.productId, pid));
     });
     this.ref.invalidate();
     auditNote({ recordType: 'product', recordId: pid, summary: `${row.brand} ${row.pack}`, before: pick(before, Object.keys(input)), after: pick({ ...row, price: input.price }, Object.keys(input)) });
     return { id: pid, ...row };
+  }
+  /** V3-52 (MD-3): several goods of one supplier at once (`{ supplierId, rows }`), all saved or none. Rows without a SKU get
+   *  the next free ones for the supplier; errors name the row (`rows[2].brand: Enter the brand`). */
+  async saveProducts(p: Principal, body: unknown) {
+    this.assertStatic(p);
+    const input = this.input<ProductBulkInput>(body);
+    const saved = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:products'}))`);
+      const [all, sups] = await Promise.all([tx.select({ id: t.products.id, sku: t.products.sku }).from(t.products), tx.select({ id: t.suppliers.id, code: t.suppliers.code }).from(t.suppliers)]);
+      const sup = sups.find((x) => x.id === input.supplierId);
+      const rows = Array.isArray(input.rows) ? fillRowSkus(input.rows.map((r) => (r && typeof r === 'object' ? r : {}) as ProductRowInput), sup?.code ?? '', all.map((x) => x.sku)) : input.rows;
+      const { list } = validateProductRows({ supplierId: input.supplierId, rows }, { products: all, supplierIds: sups.map((x) => x.id) });
+      if (list.length) conflictOr422(list);
+      const out = (rows as (ProductRowInput & { sku: string })[]).map((r) => {
+        const { v } = mergeProduct(null, { ...r, supplierId: sup!.id });
+        return { id: uid('p'), ...productRow(v, true), price: r.price };
+      });
+      await tx.insert(t.products).values(out.map(({ price: _price, ...x }) => ({ ...x, sheetNo: null })));
+      const prices = out.filter((x) => typeof x.price === 'number').map((x) => priceRow(x.id, x.supplierId, x.price!));
+      if (prices.length) await tx.insert(t.priceList).values(prices);
+      return out;
+    });
+    this.ref.invalidate();
+    // one audit row per request: it names every item added (recordId = the first)
+    auditNote({ recordType: 'product', recordId: saved[0].id, summary: bulkSummary(saved), before: null, after: { items: saved } });
+    return saved.map(({ price: _price, ...x }) => x);
   }
   /** Add or edit a receiving company (e.g. Asie Company, Yonas Company). */
   async saveReceivingCompany(p: Principal, id: string | null, body: unknown) {

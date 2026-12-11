@@ -79,7 +79,14 @@ export interface EntityInput { code: string; name: string; shortName?: string; p
   /** FX-7 */ logo?: string | null; footerLine?: string; colors?: { primary: string; accent: string }; kraPin?: string; registrationNo?: string; registeredOffice?: string }
 /** A supplier's loading point is a checkpoint at `lat`/`lng` (created with it). */
 export interface SupplierInput { code: string; name: string; city: string; country: string; email?: string; /** V3-51: several addresses, main first (wins over `email`) */ emails?: string[]; /** V3-51: optional pin (null clears it) */ lat?: number | null; lng?: number | null; active?: boolean }
-export interface ProductInput { sku: string; brand: string; pack: string; unitsPerCase: number; sizeMl: number; supplierId: ID; category?: string | null; /** purchase price (USD) for the price list */ price?: number; active?: boolean }
+/** V3-52 (MD-5): the unit a size is shown in. `sizeMl` stays the number every calculation uses. */
+export type SizeUnit = 'ml' | 'cl' | 'L';
+/** V3-52 (MD-4): `pack` is optional; without it the label is built from units per case and size ("24 x 330 ml"). */
+export interface ProductInput { sku: string; brand: string; pack?: string; unitsPerCase: number; sizeMl: number; /** V3-52: shown in (default ml) */ sizeUnit?: SizeUnit; supplierId: ID; category?: string | null; /** purchase price (USD) for the price list */ price?: number; active?: boolean }
+/** V3-52 (MD-3): one row of a bulk add; the supplier is chosen once for all rows. No `sku` → the next free one is given. */
+export type ProductRowInput = Omit<ProductInput, 'supplierId' | 'sku' | 'active'> & { sku?: string };
+/** V3-52 (MD-3): `POST /masterdata/products/bulk`, saved all or none. */
+export interface ProductBulkInput { supplierId: ID; rows: ProductRowInput[] }
 export interface ReceivingCompanyInput { name: string; countries: string[]; active?: boolean }
 /** One audit-log row (docs/12 A-07): who did what, when, with before/after values where the change is a record edit. */
 export interface AuditEntry {
@@ -93,6 +100,7 @@ export interface AuditPage { rows: AuditEntry[]; total: number; page: number; pa
 
 export interface Product {
   id: ID; sku: string; brand: string; pack: string; unitsPerCase: number; sizeMl: number; supplierId: ID;
+  /** V3-52 (MD-5): the unit the size is shown in; `sizeMl` is the number */ sizeUnit: SizeUnit;
   /** false = deactivated: kept for history, not offered on new orders */ active?: boolean;
   /** spirits | beer | wine | rtd (from the client's list, docs/08 §1) */ category?: string | null;
   /** false → the client's list gives no pack; units/size are assumptions ("to confirm") */ packConfirmed?: boolean;

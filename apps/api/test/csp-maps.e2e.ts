@@ -18,6 +18,7 @@ async function main() {
     p.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) violations.push(m.text()); });
     const r = await p.goto(origin + '/'); const csp = r?.headers()['content-security-policy'] ?? '';
     ok(/maps\.googleapis|\*\.googleapis\.com/.test(csp) && /tile\.openstreetmap/.test(csp), 'the page CSP has the Google Maps origins and the free map tiles');
+    ok(/connect-src [^;]*https:\/\/photon\.komoot\.io/.test(csp), 'V3-52: the free place search (Photon) may be called');
     await p.waitForTimeout(1500);
     await p.locator('input:not([type=password])').first().fill('kabonge'); await p.locator('input[type=password]').first().fill('demo1234'); await p.locator('input[type=password]').first().press('Enter');
     await p.locator('aside nav a').first().waitFor({ timeout: 20000 });
@@ -27,8 +28,11 @@ async function main() {
     await p.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click();
     await p.goto(`${origin}/#/master?tab=checkpoints`); await p.waitForTimeout(1500);
     await p.getByRole('button', { name: 'New checkpoint' }).click(); await p.waitForTimeout(600);
-    await p.locator('dialog[open]').getByRole('button', { name: 'Add the location (optional)' }).click(); await p.waitForTimeout(2500);
+    await p.locator('dialog[open]').getByRole('button', { name: 'Pick on the map' }).click(); await p.waitForTimeout(2500);
     ok(await p.locator('dialog[open] .leaflet-tile-loaded').count() > 0, 'picker map tiles load (no key: the free map)');
+    // V3-52 (MD-1): the free place search; offline it says so, either way no CSP violation
+    await p.locator('dialog[open]').getByRole('combobox', { name: 'Search a place' }).fill('Busia'); await p.waitForTimeout(3000);
+    ok(await p.locator('dialog[open] [role=option]').count() > 0 || await p.locator('dialog[open] .ps [role=status]').count() > 0, 'the place search answers (places, or not available offline)');
     await p.screenshot({ path: `${out}/csp-prod-picker.png` });
     await p.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click();
     await p.goto(`${origin}/#/pos`); await p.waitForTimeout(2500);

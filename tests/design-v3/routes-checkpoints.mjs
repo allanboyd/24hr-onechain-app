@@ -38,10 +38,11 @@ async function run(mode) {
   const c = dlg();
   ok(await c.getByLabel('Name').inputValue() === 'Busia', `${mode}: the search text becomes the new checkpoint name`);
   await c.getByLabel('Type').selectOption('border'); await c.getByLabel('Country').fill('Kenya');
-  ok(await c.getByText('No location yet. Trucks are marked here by check-in or SMS until a pin is added.').count() >= 1, `${mode}: quiet note when there is no pin`);
+  ok(await c.getByText('No location', { exact: true }).count() >= 1, `${mode}: quiet note when there is no pin`);
   await shot('02-checkpoint-no-location');
-  await c.getByRole('button', { name: 'Add the location (optional)' }).click(); await p.waitForTimeout(900);
-  ok(await c.getByText('Google Maps search turns on once the key is set.').count() === 1, `${mode}: no key: the free map and the note`);
+  await c.getByRole('button', { name: 'Pick on the map' }).click(); await p.waitForTimeout(900);
+  // V3-52 (MD-1): coordinates and the pasted link are behind "Enter coordinates"
+  await c.getByRole('button', { name: 'Enter coordinates' }).click(); await p.waitForTimeout(200);
   await c.getByLabel('Paste a Google Maps link or "lat, lng"').fill('https://www.google.com/maps/place/Busia/@0.46,34.09,14z/data=!3m1!4b1!4m6!3m5!8m2!3d0.4608!4d34.0921');
   await p.waitForTimeout(1500);
   ok(await c.getByLabel('Latitude').inputValue() === '0.4608' && await c.getByLabel('Longitude').inputValue() === '34.0921', `${mode}: a pasted Google Maps link places the pin`);
@@ -140,7 +141,7 @@ async function run(mode) {
   await login('Michael');
   await p.goto(`${base}#/master`); await p.waitForTimeout(1200); await p.getByRole('tab', { name: 'Warehouses' }).click(); await p.waitForTimeout(800); await theme();
   await p.getByRole('button', { name: 'Add warehouse' }).click(); await p.waitForTimeout(700);
-  ok(await dlg().getByRole('button', { name: 'Add the location (optional)' }).count() === 1, `${mode}: warehouse form: location optional`);
+  ok(await dlg().getByRole('button', { name: 'Pick on the map' }).count() === 1, `${mode}: warehouse form: location optional`);
   await shot('12-warehouse-no-location');
   await ctx.close();
 }

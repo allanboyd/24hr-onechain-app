@@ -8,7 +8,7 @@ const status = async (f: () => Promise<unknown>) => { try { await f(); return 20
 
 // ---- rules -----------------------------------------------------------------------------------------------------------
 ok(R.pinError({}) === null && R.pinError({ lat: null, lng: null }) === null, 'PIN-1 no pin is fine');
-ok(/both/.test(R.pinError({ lat: 1 }) ?? '') && /both/.test(R.pinError({ lng: 1, lat: null }) ?? ''), 'PIN-1 half a pin is refused');
+ok(/not valid/.test(R.pinError({ lat: 1 }) ?? '') && /not valid/.test(R.pinError({ lng: 1, lat: null }) ?? ''), 'PIN-1 half a pin is refused');
 ok(/Latitude/.test(R.pinError({ lat: 91, lng: 0 }) ?? '') && /Longitude/.test(R.pinError({ lat: 0, lng: -181 }) ?? ''), 'PIN-1 out of range');
 ok(R.hasPin({ lat: 0, lng: 0 }) && !R.hasPin({ lat: null, lng: 3 }) && !R.hasPin(undefined), 'hasPin: 0,0 is a pin, null is not');
 const others = [{ id: 'a', name: 'Malaba border', country: 'KE' }];

@@ -4,7 +4,7 @@ import * as m from './db';
 import * as seed from './seed';
 import * as R from '../rules';
 import * as SD from '../static-data';
-import type { CostSheetInput, Currency, Driver, DriverInput, Provider, ProviderInput, RouteStop, SavedDriver, Shipment, TripCost, Truck, TruckInput, Warehouse, WarehouseInput, AuditFilter, AuditPage, Checkpoint, Entity, EntityInput, ID, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Role, Supplier, SupplierInput, User, UserAdmin, UserPair } from '../types';
+import type { ProductBulkInput, ProductRowInput, CostSheetInput, Currency, Driver, DriverInput, Provider, ProviderInput, RouteStop, SavedDriver, Shipment, TripCost, Truck, TruckInput, Warehouse, WarehouseInput, AuditFilter, AuditPage, Checkpoint, Entity, EntityInput, ID, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Role, Supplier, SupplierInput, User, UserAdmin, UserPair } from '../types';
 import type { Subject } from '../access';
 
 export interface Ctx {
@@ -61,19 +61,39 @@ export async function saveSupplier(c: Ctx, id: ID | null, input: Partial<Supplie
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/suppliers${cur ? `/${x.id}` : ''}`, { recordType: 'supplier', recordId: x.id, summary: x.name, before: cur ? pick(cur, Object.keys(input)) : null, after: pick(x, Object.keys(input)) });
     return c.commit(x);
 }
-/** Add or edit goods: SKU, brand, pack, units per case, size, supplier, category; optional purchase price (USD). */
+/** Add or edit goods: SKU, brand, units per case, size and unit, supplier, category; optional purchase price (USD).
+ *  V3-52: the package label is built when not sent (MD-4); an edit of the case confirms the pack (MD-6). */
 export async function saveProduct(c: Ctx, id: ID | null, input: Partial<ProductInput>): Promise<Product> {
     c.ensure(); canStatic(c);
     const cur = id ? seed.products.find((x) => x.id === id) : null;
     if (id && !cur) throw c.httpErr('Product not found', 404);
-    const v = { sku: cur?.sku, brand: cur?.brand, pack: cur?.pack, unitsPerCase: cur?.unitsPerCase, sizeMl: cur?.sizeMl, supplierId: cur?.supplierId, category: cur?.category ?? null, active: cur?.active ?? true, ...input } as Partial<ProductInput>;
+    const { v, packConfirmed } = SD.mergeProduct(cur, input);
     const errs = SD.validateProduct(v, { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id) }, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
-    const x: Product = { ...(cur ?? {}), id: cur?.id ?? m.uid('p'), sku: v.sku!.trim().toUpperCase(), brand: v.brand!.trim(), pack: v.pack!.trim(), unitsPerCase: v.unitsPerCase!, sizeMl: v.sizeMl!, supplierId: v.supplierId!, category: v.category || null, active: v.active !== false };
+    const x = productRecord(cur, v, packConfirmed);
     m.db.productEdits = upsert(m.db.productEdits, x);
-    if (typeof input.price === 'number') { const pl: PriceListItem = { productId: x.id, supplierId: x.supplierId, price: input.price, currency: 'USD', from: new Date().toISOString().slice(0, 10), note: null }; m.db.priceEdits = [...(m.db.priceEdits ?? []).filter((y) => y.productId !== x.id), pl]; }
+    if (typeof input.price === 'number') setPrice(x, input.price);
     m.applyMasterEdits();
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/products${cur ? `/${x.id}` : ''}`, { recordType: 'product', recordId: x.id, summary: `${x.brand} ${x.pack}`, before: cur ? pick({ ...cur, price: c.price(cur.id) }, Object.keys(input)) : null, after: pick({ ...x, price: input.price }, Object.keys(input)) });
     return c.commit(x);
+}
+const productRecord = (cur: Product | null | undefined, v: Partial<ProductInput> & { pack: string }, packConfirmed: boolean): Product => ({
+  ...(cur ?? { sheetNo: null }), id: cur?.id ?? m.uid('p'), sku: v.sku!.trim().toUpperCase(), brand: v.brand!.trim(), pack: v.pack, unitsPerCase: v.unitsPerCase!, sizeMl: v.sizeMl!,
+  sizeUnit: v.sizeUnit ?? 'ml', supplierId: v.supplierId!, category: v.category || null, active: v.active !== false, packConfirmed,
+});
+const setPrice = (x: Product, price: number) => { const pl: PriceListItem = { productId: x.id, supplierId: x.supplierId, price: Math.round(price * 100) / 100, currency: 'USD', from: new Date().toISOString().slice(0, 10), note: null }; m.db.priceEdits = [...(m.db.priceEdits ?? []).filter((y) => y.productId !== x.id), pl]; };
+/** V3-52 (MD-3): several goods of one supplier at once, all or none (same checks and SKU suggestions as the API). */
+export async function saveProducts(c: Ctx, input: ProductBulkInput): Promise<Product[]> {
+    c.ensure(); canStatic(c);
+    const sup = seed.suppliers.find((x) => x.id === input?.supplierId);
+    const rows = Array.isArray(input?.rows) ? SD.fillRowSkus(input.rows, sup?.code ?? '', seed.products.map((p) => p.sku)) : input?.rows;
+    const ctx = { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id) };
+    const { list } = SD.validateProductRows({ supplierId: input?.supplierId, rows }, ctx);
+    if (list.length) throw c.httpErr(list.join('; '), list.some((e) => /already used/.test(e)) ? 409 : 422);
+    const out = (rows as (ProductRowInput & { sku: string })[]).map((r) => { const { v } = SD.mergeProduct(null, { ...r, supplierId: sup!.id }); return { x: productRecord(null, v, true), price: r.price }; });
+    for (const { x, price } of out) { m.db.productEdits = upsert(m.db.productEdits, x); if (typeof price === 'number') setPrice(x, price); }
+    m.applyMasterEdits();
+    c.log('POST', '/masterdata/products/bulk', { recordType: 'product', recordId: out[0].x.id, summary: `${out.length} goods added: ${out.map(({ x }) => `${x.brand} ${x.pack}`).join(', ')}`, before: null, after: { items: out.map(({ x, price }) => ({ ...x, price })) } });
+    return c.commit(out.map((o) => o.x));
 }
 /** Add or edit a receiving company (e.g. Asie Company, Yonas Company). */
 export async function saveReceivingCompany(c: Ctx, id: ID | null, input: Partial<ReceivingCompanyInput>): Promise<ReceivingCompany> {

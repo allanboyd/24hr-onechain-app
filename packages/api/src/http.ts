@@ -10,7 +10,7 @@ import type {
   PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, CostSheetInput, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
   DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
-  AuditFilter, AuditPage, Currency, EntityInput, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair,
+  AuditFilter, AuditPage, Currency, EntityInput, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair,
   ExpenseFilter, ReexportInput, ReexportLoadInput, ReexportOrder, SellingPrice, SellingPriceInput, StockAdjustInput, StockAdjustment, TransportFeeRow,
   WarehouseExpense, WarehouseExpenseInput, WarehouseStockRow,
 } from './types';
@@ -391,6 +391,8 @@ export const masterdata = {
   saveEntity: (id: ID | null, input: Partial<EntityInput>) => withRef(id ? call<Entity>('PATCH', `/masterdata/entities/${id}`, input) : post<Entity>('/masterdata/entities', input)),
   saveSupplier: (id: ID | null, input: Partial<SupplierInput>) => withRef(id ? call<Supplier>('PATCH', `/masterdata/suppliers/${id}`, input) : post<Supplier>('/masterdata/suppliers', input)),
   saveProduct: (id: ID | null, input: Partial<ProductInput>) => withRef(id ? call<Product>('PATCH', `/masterdata/products/${id}`, input) : post<Product>('/masterdata/products', input)),
+  /** V3-52 (MD-3): several goods of one supplier, all or none; rows without a SKU get the next free ones. */
+  saveProducts: (input: ProductBulkInput) => withRef(post<Product[]>('/masterdata/products/bulk', input)),
   saveReceivingCompany: (id: ID | null, input: Partial<ReceivingCompanyInput>) => withRef(id ? call<ReceivingCompany>('PATCH', `/masterdata/receiving-companies/${id}`, input) : post<ReceivingCompany>('/masterdata/receiving-companies', input)),
 };
 /** docs/12 A-07: the audit log (directors). */

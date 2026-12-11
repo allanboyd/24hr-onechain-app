@@ -2,7 +2,7 @@
 // and the NestJS server. No I/O, no globals: every input is a parameter, `now` included.
 import type {
   Acknowledgement, AppConfig, CheckpointPass, Currency, EtaInfo, FeatureKey, Flag, FxRate, ID, JourneyStep, Leg, LegStatus, Loading, LoadingAlternative, LoadingLine, PeriodKind, PeriodPlan, Plan, PlanLine, PlanLineContext, PoLineChange, PoLineSnap, PoRevisionChange, PoStage, Product, PurchaseOrder,
-  MoneySettings, NotifyPrefs, PvThresholds, Role, RouteStop, Sale, Shipment, StockRow, VelocityClass, VelocityRow, WarehouseInput,
+  MoneySettings, NotifyPrefs, PvThresholds, Role, RouteStop, Sale, Shipment, SizeUnit, StockRow, VelocityClass, VelocityRow, WarehouseInput,
 } from './types';
 
 export const H = 36e5;
@@ -293,7 +293,7 @@ export function validateWarehouse(w: Partial<WarehouseInput>, receivingCompanyId
 export function pinError(p: { lat?: number | null; lng?: number | null }): string | null {
   const none = (v: unknown) => v === undefined || v === null;
   if (none(p.lat) && none(p.lng)) return null;
-  if (none(p.lat) || none(p.lng)) return 'Set both latitude and longitude, or leave the location empty';
+  if (none(p.lat) || none(p.lng)) return 'The location is not valid. Search the place again or leave it empty';
   if (!(typeof p.lat === 'number' && Number.isFinite(p.lat) && p.lat >= -90 && p.lat <= 90)) return 'Latitude must be between -90 and 90';
   if (!(typeof p.lng === 'number' && Number.isFinite(p.lng) && p.lng >= -180 && p.lng <= 180)) return 'Longitude must be between -180 and 180';
   return null;
@@ -1102,3 +1102,23 @@ export function truckOverrideError(input: { minCases?: unknown; maxCases?: unkno
 }
 /** The stored value of a truck's own minimum / maximum (null = the default). */
 export const truckOverride = (v: unknown, cur: number | null | undefined): number | null => (v === undefined ? cur ?? null : v === '' || v === null ? null : Math.round(Number(v)));
+
+// ---- V3-52 (MD-4, MD-5): sizes with a unit of measure, the package label ------------------------------------------
+/** Units a size can be entered and shown in, with how many ml one of them is. */
+export const SIZE_UNITS: readonly SizeUnit[] = ['ml', 'cl', 'L'];
+const ML_PER: Record<SizeUnit, number> = { ml: 1, cl: 10, L: 1000 };
+export const isSizeUnit = (u: unknown): u is SizeUnit => typeof u === 'string' && u in ML_PER;
+/** 33 cl → 330, 1.5 L → 1500 (whole ml; NaN for a value that is not a number). */
+export const sizeToMl = (value: number, unit: SizeUnit = 'ml') => Math.round(Number(value) * ML_PER[isSizeUnit(unit) ? unit : 'ml']);
+/** 330 ml in cl → 33, 1500 ml in L → 1.5 (at most 3 decimals). */
+export const sizeFromMl = (ml: number, unit: SizeUnit = 'ml') => Math.round((ml / ML_PER[isSizeUnit(unit) ? unit : 'ml']) * 1000) / 1000;
+/** The unit an older record (no unit stored) is shown in: whole litres in L, everything else in ml. */
+export const defaultSizeUnit = (ml: number): SizeUnit => (ml >= 1000 && ml % 1000 === 0 ? 'L' : 'ml');
+/** "330 ml", "1 L", "75 cl", "1.5 L"; "-" without a size. `sizeUnit` missing → `defaultSizeUnit`. */
+export function fmtSize(p: { sizeMl?: number | null; sizeUnit?: SizeUnit | null }): string {
+  if (!p.sizeMl || !(p.sizeMl > 0)) return '-';
+  const u = isSizeUnit(p.sizeUnit) ? p.sizeUnit : defaultSizeUnit(p.sizeMl);
+  return `${sizeFromMl(p.sizeMl, u).toLocaleString('en-US', { maximumFractionDigits: 3, useGrouping: false })} ${u}`;
+}
+/** The package label built from the case: `packLabel(24, 330, 'ml')` = "24 x 330 ml" (the "x" the client's list uses). */
+export const packLabel = (unitsPerCase: number, sizeMl: number, unit?: SizeUnit | null) => `${unitsPerCase} x ${fmtSize({ sizeMl, sizeUnit: unit })}`;
