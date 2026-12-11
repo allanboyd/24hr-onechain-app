@@ -101,8 +101,7 @@
   async function cancel(o: ReexportOrder) { if (!(await ask({ title: `Cancel ${o.ref}`, message: 'The goods transfer is cancelled. It stays in the history.', ok: 'Cancel the transfer', cancel: 'Keep it', danger: true }))) return; const e = await attempt(() => reexports.cancel(o.id, 'Cancelled from the web')); say(e || `${o.ref} cancelled`); }
 </script>
 
-<PageHeader overline="Logistics" title="Goods transfers" description="Goods sent from one of our warehouses to another." analysis="warehouse"
-  info="Asie raises an order from her Gisenyi stock and loads it at the warehouse (no prices). It ships as a new shipment with the order's reference and Yonas signs for it in Juba. Truck follow-up: Testfie (to confirm).">
+<PageHeader overline="Logistics" title="Goods transfers" analysis="warehouse">
   {#snippet primary()}{#if raiser}<button class="btn btn-primary" onclick={newDraft} disabled={!stock.length}><Plus size={16} aria-hidden="true" />New goods transfer</button>{/if}{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />

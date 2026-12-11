@@ -154,11 +154,9 @@
 {:else if by === 'other'}
   <Expenses {trips} {f} onopen={openTrip} />
 {:else if by === 'provider'}
-  <p class="hint caption">Amounts in USD at the approved month-average rate. Pick a provider to see its trucks.</p>
   <DataTable id="truck-costs-providers" label="Costs by provider" noun="providers" rows={trips ? provCosts : null} columns={provCols} rowKey={(c) => c.id}
     onrowclick={(c) => pickProvider(c.id)} initialSort={{ key: 'balance', dir: 'desc' }} tools={false} emptyTitle="No trips yet" />
 {:else}
-  <p class="hint caption">Amounts in USD at the approved month-average rate. Trips count for the truck that loaded them.</p>
   <DataTable id="truck-costs-trucks" label="Costs by truck" noun="trucks" rows={trips ? truckCosts : null} columns={truckCols} rowKey={(c) => c.id} initialSort={{ key: 'balance', dir: 'desc' }} onclear={() => f.clear(['q', 'provider'])}
     searchable searchPlaceholder="Truck or provider" bind:search={tq.search.get, tq.search.set} bind:filters={tq.filters.get, tq.filters.set} emptyTitle="No trips" />
 {/if}
@@ -167,7 +165,6 @@
 
 <style>
   .sub { margin-bottom: var(--space-3); }
-  .hint { margin: 0 0 var(--space-2); }
   .owed { color: var(--danger); }
   .nr { color: var(--warning); font-weight: 600; }
 </style>

@@ -63,7 +63,7 @@
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 <DataTable id="clients" label="Clients" noun="clients" rows={rows} {columns} rowKey={(r) => r.id} initialSort={{ key: 'owed', dir: 'desc' }} filename="clients"
-  searchable searchPlaceholder="Client or phone…" caption="Credit days: {setDays ? 'you can change them' : 'set by the directors or accounts'}. A sale keeps the days it was made with; a new client gets {TERMS_DAYS} days.">
+  searchable searchPlaceholder="Client or phone…">
   {#snippet toolbar()}<button class="btn btn-primary btn-sm" onclick={openNew}><Plus size={16} />New client</button>{/snippet}
 </DataTable>
 
@@ -81,7 +81,6 @@
       <label class="field"><span>Warehouse</span><select class="select" bind:value={form.warehouseId}>{#if !sellsOwnOnly(user.roles)}<option value="">Any warehouse</option>{/if}{#each warehouses as x (x.id)}<option value={x.id}>{destinationLabel(x.id)}</option>{/each}</select></label>
       <label class="field"><span>Credit days</span><input class="input num" type="number" min="0" max="180" step="1" bind:value={form.termsDays} disabled={!setDays} /></label>
     </div>
-    {#if !setDays}<p class="caption">Credit days are set by the directors or accounts. A new client gets {TERMS_DAYS} days.</p>{/if}
     {#if editing}<label class="row small"><input type="checkbox" bind:checked={form.active} /> Active (a deactivated client can't be picked on new sales)</label>{/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{editing ? 'Save' : 'Add client'}</button></div>

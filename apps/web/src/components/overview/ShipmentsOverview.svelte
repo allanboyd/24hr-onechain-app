@@ -70,7 +70,7 @@
       </div>
     </div>
   </ChartCard>
-  <ChartCard span={2} title="Worst legs for shortages and damage" subtitle="top 10 by cases lost · every leg in View data" rows={() => [['Leg', 'Short (cases)', 'Damaged (cases)'], ...losses.map((x) => [x.label, x.short, x.damaged])]}>
+  <ChartCard span={2} title="Worst legs for shortages and damage" subtitle="top 10 by cases lost" rows={() => [['Leg', 'Short (cases)', 'Damaged (cases)'], ...losses.map((x) => [x.label, x.short, x.damaged])]}>
     {#if losses.length}<BarChart label="Shortages and damage by leg" stacked horizontal categories={worst.map((x) => x.label)} series={[{ name: 'Short', values: worst.map((x) => x.short), slot: 1 }, { name: 'Damaged', values: worst.map((x) => x.damaged), slot: 6 }]}
       onselect={(c) => { const x = losses.find((l) => l.label === c); if (x?.id) location.hash = `/shipments/${x.id}`; }} />
     {:else}<p class="empty small">No shortages or damage reported.</p>{/if}

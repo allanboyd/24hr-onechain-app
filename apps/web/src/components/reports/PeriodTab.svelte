@@ -80,7 +80,7 @@
   <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
   {#if !plan}<div class="card" style="margin-top:var(--space-4)"><div class="skeleton" style="height:120px"></div></div>
   {:else}
-    <p class="caption" style="margin:var(--space-3) 0">{dayLong(plan.range.from)} – {dayLong(new Date(Date.parse(plan.range.to) - 1).toISOString())} · {plan.days} days. {plan.method}</p>
+    <p class="caption" style="margin:var(--space-3) 0">{dayLong(plan.range.from)} – {dayLong(new Date(Date.parse(plan.range.to) - 1).toISOString())} · {plan.days} days</p>
     <div class="tiles">
       <StatTile label="Expected demand" value="{compact(plan.totals.demand)} cases" hint="forecast for the period" />
       <StatTile label="Already planned" value="{compact(plan.totals.plannedCases)} cases" hint="{plan.alreadyPlanned.length} plan{plan.alreadyPlanned.length === 1 ? '' : 's'} arriving in the period" />
@@ -88,11 +88,10 @@
       <StatTile label="Budget for the gap" value={usd(plan.totals.estLanding)} hint="purchase {usd(plan.totals.estPurchase)} · transport ≈ {usd(plan.totals.budgetTransport)}" />
     </div>
     <section class="card" style="margin-top:var(--space-4)">
-      <header class="row between"><div><h3>What still needs ordering</h3><p class="caption">After stock on hand, trucks on the road and plans already made.</p></div>
+      <header class="row between"><h3>What still needs ordering</h3>
         {#if canPlan && plan.totals.gapTrucks}<button class="btn btn-primary" disabled={busy} onclick={draft}>{busy ? 'Opening…' : 'Order the gap (prefill purchase orders)'}</button>{/if}</header>
       <ul class="gap">{#each plan.byLane as l}<li><Badge tone={l.orderBy && Date.parse(l.orderBy) - Date.now() < 7 * 864e5 ? 'warning' : 'info'}>Order by {l.orderBy ? day(l.orderBy) : '-'}</Badge><span class="grow">{l.text}</span><span class="caption">{l.lane}</span></li>
         {:else}<li class="empty">Nothing extra to order: what is in stock, on the road and already planned covers this period.</li>{/each}</ul>
-      {#if !canPlan && plan.totals.gapTrucks}<p class="caption">A planner can turn this into purchase orders with one click.</p>{/if}
     </section>
     <div class="charts-grid">
       <ChartCard title="Supply vs demand by brand" subtitle="cases for the period" filename="period-supply-demand" rows={() => [['Brand', 'Warehouse', 'Demand', 'Start stock', 'Arriving', 'Already planned', 'Gap (cases)', 'Gap (trucks)'], ...plan!.rows.map((r) => [`${r.brand} ${r.pack}`, r.warehouse, r.demand, r.startStock, r.arriving, r.alreadyPlanned, r.gapCases, r.gapTrucks])]}>
@@ -130,7 +129,7 @@
           {/each}
         </div>
       </section>
-      <ChartCard span={2} title="What was missed" subtitle="click a bar to filter the list" filename="capture-issues" rows={() => [['Issue', 'Area', 'Severity', 'Count'], ...check!.kinds.map((k) => [k.kind, k.area, k.severity, k.count])]}>
+      <ChartCard span={2} title="What was missed" filename="capture-issues" rows={() => [['Issue', 'Area', 'Severity', 'Count'], ...check!.kinds.map((k) => [k.kind, k.area, k.severity, k.count])]}>
         {#if check.kinds.length}<BarChart label="Capture issues by kind" horizontal categories={check.kinds.map((k) => k.kind)} series={[{ name: 'Items', values: check.kinds.map((k) => k.count), slot: 1 }]} onselect={(c) => { const k = check!.kinds.find((x) => x.kind === c); if (k) { area = k.area; sev = ''; } }} />
         {:else}<p class="empty">Everything in this period was captured.</p>{/if}
       </ChartCard>

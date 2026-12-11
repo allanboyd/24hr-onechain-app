@@ -75,7 +75,6 @@
       <label class="field check"><input type="checkbox" bind:checked={form.active} /><span>Active (offered as a destination)</span></label>
     </div>
     <datalist id="wh-countries">{#each [...new Set(rows.map((w) => w.country).filter(Boolean))] as c}<option value={c}></option>{/each}</datalist>
-    <div class="caption">The circle is the area where trucks check in automatically.</div>
     {#key key}<LocationPicker bind:lat={form.lat} bind:lng={form.lng} radiusM={Number(form.radiusM) || undefined} onplace={place} />{/key}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary">Save warehouse</button></div>

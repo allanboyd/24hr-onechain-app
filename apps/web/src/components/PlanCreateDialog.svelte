@@ -146,7 +146,6 @@
       </div>
     {/if}
     <p class="when">{valid ? `${day(period.from)} to ${day(period.to)} · ${monthCount} ${monthCount === 1 ? 'month' : 'months'}` : 'Choose a valid period'}</p>
-    {#if forAll}<p class="hint">One plan is written for each company. A company that already has a plan for these dates is skipped.</p>{/if}
     {#if overlaps.length && !forAll}
       <div class="clash" role="alert">
         <span class="ico"><TriangleAlert size={16} /></span>
@@ -156,7 +155,6 @@
     {#if !forAll}
     <label class="field"><span>Copy lines</span>
       <FormSelect label="Copy lines" bind:value={copyFrom} options={[{ value: '', label: 'No lines yet' }, ...earlier.map((p) => ({ value: p.id, label: `${p.ref} · ${periodLabel(p)} · ${p.lines.length} lines` }))]} />
-      <span class="hint">No lines yet means you add the products on the next screen.</span>
     </label>
     {/if}
     {#if !canCreate}<p class="error">Only planners, directors and admins create period plans.</p>{/if}
@@ -181,7 +179,6 @@
   .lengths button.on { background: var(--primary); border-color: var(--primary); color: var(--text-on-primary); }
   .lengths button.on small { color: color-mix(in srgb, var(--text-on-primary) 78%, transparent); }
   .pair { display: grid; grid-template-columns: 1fr 140px; gap: 12px; }
-  .hint { color: var(--text-muted); font-size: 12px; font-weight: 500; }
   .when { margin: 0; padding: 6px 10px; background: var(--surface-sunken); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-muted); }
   .end { justify-content: flex-end; }
   .clash { display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warning-solid) 12%, var(--surface)); font-size: 12px; }

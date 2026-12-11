@@ -73,10 +73,10 @@
         <BarChart label="Revenue by month this year and last year" categories={r.months.map((m) => m.label)} series={[{ name: 'This year', values: r.months.map((m) => m.revenue) }, { name: 'Last year', values: r.months.map((m) => m.lyRevenue), slot: 8 }]} format={usd} />
       </ChartCard>
       <section class="card wide2">
-        <header class="row between"><h3>Scorecard</h3><span class="caption">rates show the change in percentage points</span></header>
+        <header class="row between"><h3>Scorecard</h3></header>
         <DataTable plain label="Scorecard" rows={r.kpis} columns={scoreCols} rowKey={(k) => k.label} />
       </section>
-      <ChartCard title="Warehouses" subtitle="revenue this quarter · click to open its sales" filename="quarter-warehouses" rows={() => [['Warehouse', 'Revenue (USD)', 'Change', 'Gross margin %', 'On time', 'Deliveries'], ...r!.warehouses.map((x) => [x.name, x.revenue, x.change === null ? '' : pct(x.change, 1), pct(x.marginPct, 1), x.onTimePct === null ? '' : pct(x.onTimePct), x.deliveries])]}>
+      <ChartCard title="Warehouses" subtitle="revenue this quarter" filename="quarter-warehouses" rows={() => [['Warehouse', 'Revenue (USD)', 'Change', 'Gross margin %', 'On time', 'Deliveries'], ...r!.warehouses.map((x) => [x.name, x.revenue, x.change === null ? '' : pct(x.change, 1), pct(x.marginPct, 1), x.onTimePct === null ? '' : pct(x.onTimePct), x.deliveries])]}>
         <BarChart label="Revenue by warehouse this quarter" horizontal categories={r.warehouses.map((x) => x.name)} series={[{ name: 'Revenue', values: r.warehouses.map((x) => x.revenue), slot: 1 }]} format={usd} onselect={(c) => drill('/sales', { wh: r!.warehouses.find((x) => x.name === c)?.warehouseId })} />
       </ChartCard>
       <section class="card">

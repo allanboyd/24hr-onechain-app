@@ -44,7 +44,7 @@
   <form class="body stack" onsubmit={send} novalidate>
     <div>
       <h3 id="spd-title">{poServer.available ? 'Email' : 'Send'} {po?.ref ?? ''} to {sup?.code ?? 'the supplier'}</h3>
-      <p class="caption">{poServer.available ? 'One email with the PO letter attached goes to every address below.' : 'Demo: the addresses are checked and recorded, no email leaves the browser.'}</p>
+      {#if !poServer.available}<p class="caption">Demo: no email leaves the browser.</p>{/if}
     </div>
     <EmailChips id="spd-to" label="To" bind:list={to} />
     {#if removed.length}<div class="back caption">Add back: {#each removed as x (x)}<button type="button" class="btn btn-ghost btn-sm" onclick={() => (to = [...to, x])}><Plus size={14} />{x}</button>{/each}</div>{/if}

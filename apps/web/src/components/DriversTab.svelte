@@ -119,7 +119,7 @@
 
 <dialog class="sheet" bind:this={dlg} aria-labelledby="dr-title">
   <form class="body stack" onsubmit={save}>
-    <div><h3 id="dr-title">{id ? `Edit ${f.name}` : 'Add driver'}</h3><div class="caption">The phone number is how the driver signs in to the field app or sends SMS check-ins, one driver per number.</div></div>
+    <div><h3 id="dr-title">{id ? `Edit ${f.name}` : 'Add driver'}</h3></div>
     <div class="form-grid">
       <label class="field"><span>Provider</span><select class="select" bind:value={f.providerId}>{#each r.providers.filter((p) => p.active !== false || p.id === f.providerId) as p}<option value={p.id}>{p.name}</option>{/each}</select></label>
       <label class="field"><span>Name</span><input class="input" bind:value={f.name} required /></label>
@@ -137,7 +137,7 @@
 <dialog class="sheet" bind:this={ppDlg} style="width:min(620px,calc(100vw - 32px))" aria-labelledby="pp-title">
   {#if who}
   <form class="body stack" onsubmit={addPaper}>
-    <div><h3 id="pp-title">Papers of {who.name}</h3><div class="caption">Seen by the people who edit drivers and by the warehouse managers.</div></div>
+    <div><h3 id="pp-title">Papers of {who.name}</h3></div>
     <ul class="pp">
       {#each of(who.id) as p (p.id)}{@const st = paperState(p.expires, today)}
         <li><span class="grow"><strong>{p.kind}</strong>{p.number ? ` · ${p.number}` : ''}<span class="caption block">{p.fileName}{p.expires ? ` · valid to ${p.expires}` : ''}</span></span>
@@ -164,7 +164,7 @@
       <h3 id="pin-title">Field-app login created</h3>
       <p>{created.name} signs in to the BTW field app with</p>
       <div class="pin"><div><span class="caption">Phone</span><strong class="mono">{created.phone}</strong></div><div><span class="caption">PIN</span><strong class="mono">{created.login.pin}</strong></div></div>
-      <p class="caption">Pass the PIN on now, it is not shown again. An administrator can set a new one in Users & devices.</p>
+      <p class="caption">Pass the PIN on now, it is not shown again.</p>
       <div class="row" style="justify-content:flex-end"><button class="btn btn-primary" onclick={() => pinDlg?.close()}>Done</button></div>
     </div>
   {/if}

@@ -134,8 +134,8 @@
       <label class="field"><span>Longitude</span><input class="input num" type="number" step="0.000001" min="-180" max="180" bind:value={tLng} oninput={typed} /></label>
       {#if has}<button type="button" class="btn btn-ghost btn-sm" onclick={clear}><MapPinOff size={16} />Remove the pin</button>{/if}
     </div>
-    {#if !has}<p class="nopin"><MapPinOff size={16} />No location yet. Trucks are marked here by check-in or SMS until a pin is added. Tap the map to place it.</p>{/if}
-    {#if !google}<p class="caption">{failed || 'Google Maps search turns on once the key is set.'}</p>{/if}
+    {#if !has}<p class="nopin"><MapPinOff size={16} />No location yet. Tap the map to place it.</p>{/if}
+    {#if !google && failed}<p class="caption">{failed}</p>{/if}
   {/if}
 </div>
 

@@ -48,7 +48,7 @@
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 <div class="row between" style="margin-bottom:var(--space-3)">
-  <p class="caption grow" style="max-width:80ch">{r?.method ?? ''}</p>
+  <span class="grow"></span>
   <label class="field" style="min-width:150px"><span>Look ahead</span><select class="select" bind:value={horizon}><option value={30}>30 days</option><option value={60}>60 days</option><option value={90}>90 days</option></select></label>
 </div>
 {#if !r}<div class="card"><div class="skeleton" style="height:120px"></div></div>
@@ -61,7 +61,7 @@
   </div>
 
   <section class="card" style="margin-top:var(--space-4)">
-    <header class="row between"><div><h3>Suggested orders</h3><p class="caption">Order by = stock-out date − lane lead time (actual median transit + 4 days to order and load) − 3 days safety.</p></div>
+    <header class="row between"><h3>Suggested orders</h3>
       {#if canPlan && r.suggestions.length}<button class="btn btn-primary" disabled={!!busy} onclick={() => draft(r!.suggestions, 'all')}>{busy === 'all' ? 'Opening…' : 'Order all (prefill purchase orders)'}</button>{/if}</header>
     <ul class="sugg">
       {#each r.suggestions as s, i}
@@ -72,7 +72,6 @@
         </li>
       {:else}<li class="empty">No orders needed in the next 4 weeks, stock and trucks on the road cover expected demand.</li>{/each}
     </ul>
-    {#if !canPlan}<p class="caption">Planners can turn a suggestion into a purchase order with one click.</p>{/if}
   </section>
 
   <div class="charts-grid">

@@ -54,7 +54,7 @@
   function add(ym: string, entityId: string) { start = { ym, entityId }; creating = true; }
 </script>
 
-<PageHeader overline="Procurement" title="Period plans" description="What each company plans to order, month by month, and how much is ordered.">
+<PageHeader overline="Procurement" title="Period plans">
   {#snippet primary()}{#if canCreate}<button class="btn btn-primary" type="button" onclick={() => { start = null; creating = true; }}><Plus size={18} aria-hidden="true" />New period plan</button>{/if}{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />

@@ -99,7 +99,7 @@
       </div>
       {#if !issue}<div class="field"><span class="label">Photo (optional)</span><FileDrop compact label="Add photo" hint="Photos" accept="image/*" names={photos.map((x) => x.name)} busy={upBusy} onchange={addPhotos} onremove={(k) => (photos = photos.filter((_, j) => j !== k))} /></div>{/if}
       <label class="field"><span>Your name</span><input class="input" bind:value={name} autocomplete="name" /></label>
-      <div class="field"><span class="label">Signature</span><SignaturePad bind:value={signature} height={140} /><span class="help">Sign with the mouse or a touch screen. Without a signature, your typed name stands for it.</span></div>
+      <div class="field"><span class="label">Signature</span><SignaturePad bind:value={signature} height={140} /></div>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="row end">
         <button type="button" class="btn btn-ghost" onclick={() => (step = issue ? 'adjust' : 'check')}>Back</button>

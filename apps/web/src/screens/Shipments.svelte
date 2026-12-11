@@ -109,8 +109,7 @@
   const mapRows = $derived(map ? processRows({ rows, columns, rowKey: (sh) => sh.id, sort: null, search: f.values.q, filters: tq.filters.get(), searchExtra }).rows : []);
 </script>
 
-<PageHeader overline="Logistics" title="Shipments" description="Every truck from loading to signed delivery." analysis="fleet"
-  info="Position comes from checkpoint check-ins: the driver app, SMS, a geofence or the office. A truck whose next check-in is more than 3 hours overdue shows under No check-in. The Map view shows the trucks of the list below on a map.">
+<PageHeader overline="Logistics" title="Shipments" analysis="fleet">
   {#snippet secondary()}
     <div class="vsw" role="group" aria-label="View">
       {#each VIEWS as x (x.key)}{@const I = x.icon}<button type="button" class:on={mode === x.key} aria-pressed={mode === x.key} onclick={() => f.set('view', x.key === 'split' && wide ? '' : x.key)}><I size={16} aria-hidden="true" />{x.label}</button>{/each}
@@ -126,7 +125,7 @@
     {#if mode === 'split'}
       <section class="cards" aria-label="Shipments">
         <label class="search"><input class="input" type="search" placeholder="Truck, shipment, PO or driver" value={f.values.q} oninput={(e) => tq.search.set(e.currentTarget.value)} /></label>
-        <div class="count caption">{mapRows.length} {mapRows.length === 1 ? 'shipment' : 'shipments'}{f.values.show && f.values.show !== 'all' ? ' · from the figure picked above' : ''}</div>
+        <div class="count caption">{mapRows.length} {mapRows.length === 1 ? 'shipment' : 'shipments'}</div>
         <div class="scroll">
           {#each mapRows as sh (sh.id)}<ShipmentCard {sh} selected={picked === sh.id} onselect={(id) => pick(picked === id ? null : id)} onhover={(id) => (hovered = id)} />
           {:else}<p class="empty caption">No shipment matches. Pick another figure above, or clear the search.</p>{/each}

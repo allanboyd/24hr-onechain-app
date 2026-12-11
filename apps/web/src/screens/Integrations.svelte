@@ -43,7 +43,7 @@
   ];
 </script>
 
-<div class="page-head"><div><h1>Integrations</h1><p class="muted small">Text messages, email, push, documents and routing: what is connected.</p></div></div>
+<div class="page-head"><div><h1>Integrations</h1></div></div>
 
 {#if unavailable || (w.error && !w.loaded)}
   {#if unavailable}
@@ -65,7 +65,6 @@
       </div>
     {/each}
   </div>
-  <p class="caption">Stand-ins become live when the matching key is set in the server’s .env; no code changes.</p>
 
   <section class="grid two">
     <form class="card stack" onsubmit={send}>
