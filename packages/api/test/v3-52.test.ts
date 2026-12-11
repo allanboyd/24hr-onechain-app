@@ -74,5 +74,23 @@ ok(saved.length === 3 && saved.map((x) => x.sku).join() === next.join() && saved
 ok(saved[0].pack === '12 x 1 L' && saved[2].pack === '24 x 33 cl' && api.ref().products.filter((x) => x.supplierId === 's-kbl').length === kblBefore + 3, 'MD-4 MD-5 demo: labels built from the case and unit; in the ref data');
 ok(api.lookup.price(saved[1].id) === 20.56, 'MD-3 demo: the row price is the price list price (cents)', api.lookup.price(saved[1].id));
 
+// ---- MD-9 an edit shows at once: the demo gives the screens a new record (like the server's fresh ref data), never the old
+// object changed in place (the tables keep rows by identity, so a changed-in-place provider, truck, driver or route did not
+// show until a reload)
+await api.auth.login('u-daniel', '');
+{
+  const fresh = async <T extends { id: string }>(name: string, list: () => T[], save: (x: T) => Promise<unknown>, check: (x: T) => boolean) => {
+    const before = list()[0];
+    await save(before);
+    const after = list().find((x) => x.id === before.id)!;
+    ok(after !== before && check(after), `MD-9 demo: an edited ${name} is a new record with the change`, { same: after === before });
+  };
+  await fresh('provider', () => api.ref().providers, (x) => api.masterdata.saveProvider(x.id, { contactName: 'Edited contact' }), (x) => x.contactName === 'Edited contact');
+  await fresh('truck', () => api.ref().trucks, (x) => api.masterdata.saveTruck(x.id, { capacityCases: 777 }), (x) => x.capacityCases === 777);
+  await fresh('driver', () => api.ref().drivers, (x) => api.masterdata.saveDriver(x.id, { licence: 'DL-EDIT-1' }), (x) => x.licence === 'DL-EDIT-1');
+  await fresh('route', () => api.ref().routes, (x) => api.masterdata.saveRoute(x.id, { name: 'Edited route' }), (x) => x.name === 'Edited route');
+  await fresh('deactivated provider', () => api.ref().providers, (x) => api.masterdata.saveProvider(x.id, { active: false }), (x) => x.active === false);
+}
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nv3-52: all passed');

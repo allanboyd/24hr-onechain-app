@@ -249,8 +249,10 @@ export async function saveRoute(c: Ctx, id: ID | null, input: Partial<import('..
     const keys = cur ? Object.keys(input).filter((k) => ['name', 'code', 'distanceKm', 'stops'].includes(k)) : ['name', 'code', 'distanceKm', 'stops'];
     const what = cur ? (R.routeStopsChanged(cur.stops, stops) ? 'checkpoints changed' : keys.length === 1 && keys[0] === 'stops' ? 'timings changed' : 'edited') : 'added';
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/routes${cur ? `/${cur.id}` : ''}`, { recordType: 'route', recordId: r.id, summary: `Route ${r.name}: ${what}`, before: cur ? pick(cur, keys) : null, after: pick(r, keys) });
-    if (cur) Object.assign(cur, r); else m.db.routes.push(r);
-    return c.commit(cur ?? r);
+    // MD-9: a new record, not the old one changed in place, so the screens show the edit at once
+    const out = cur ? { ...cur, ...r } : r;
+    if (cur) m.db.routes[m.db.routes.indexOf(cur)] = out; else m.db.routes.push(out);
+    return c.commit(out);
 }
 export const addRoute = (c: Ctx, input: Partial<import('../types').RouteInput>) => saveRoute(c, null, input);
 export const updateRouteStops = (c: Ctx, routeId: ID, stops: RouteStop[]) => saveRoute(c, routeId, { stops });
@@ -280,7 +282,7 @@ export async function saveProvider(c: Ctx, id: ID | null, input: Partial<Provide
     const errs = R.validateProvider(v, m.db.providers, id); if (errs.length) throw c.httpErr(errs.join('; '), 422);
     const x: Provider = { id: cur?.id ?? m.uid('pr'), name: v.name!.trim(), kind: v.kind!, regular: v.regular ?? v.kind !== 'market', phone: v.phone ? R.normPhone(v.phone) : '', contactName: (v.contactName ?? '').trim(), email: (v.email ?? '').trim(), notes: (v.notes ?? '').trim(), active: v.active !== false };
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/providers${cur ? `/${cur.id}` : ''}`, { recordType: 'provider', recordId: x.id, summary: x.name, before: cur ? { ...cur } : null, after: x });
-    if (cur) Object.assign(cur, x); else m.db.providers.push(x);
+    if (cur) m.db.providers[m.db.providers.indexOf(cur)] = x; else m.db.providers.push(x); // MD-9: a new record, the edit shows at once
     return c.commit(x);
 }
 /** Add or edit a truck: unique registration, capacity in cases, default driver; `active: false` takes it off queues. */
@@ -296,7 +298,7 @@ export async function saveTruck(c: Ctx, id: ID | null, input: Partial<TruckInput
       minCases: R.truckOverride(input.minCases, cur?.minCases), maxCases: R.truckOverride(input.maxCases, cur?.maxCases) };
     if (v.defaultDriverId) x.defaultDriverId = v.defaultDriverId; else delete x.defaultDriverId;
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/trucks${cur ? `/${cur.id}` : ''}`, { recordType: 'truck', recordId: x.id, summary: x.reg, before: cur ? { ...cur } : null, after: x });
-    if (cur) Object.assign(cur, x); else m.db.trucks.push(x);
+    if (cur) m.db.trucks[m.db.trucks.indexOf(cur)] = x; else m.db.trucks.push(x); // MD-9: a new record, the edit shows at once
     return c.commit(x);
 }
 /** Add or edit a driver (unique phone). `appLogin: true` with `hasApp` gives the driver a field-app login (PIN). */
@@ -322,6 +324,6 @@ export async function saveDriver(c: Ctx, id: ID | null, input: Partial<DriverInp
       }
     }
     c.log(cur ? 'PATCH' : 'POST', `/masterdata/drivers${cur ? `/${cur.id}` : ''}`, { recordType: 'driver', recordId: x.id, summary: x.name, before: cur ? { ...cur } : null, after: x });
-    if (cur) Object.assign(cur, x); else m.db.drivers.push(x);
+    if (cur) m.db.drivers[m.db.drivers.indexOf(cur)] = x; else m.db.drivers.push(x); // MD-9: a new record, the edit shows at once
     return c.commit({ ...x, ...(login ? { login } : {}) });
 }
