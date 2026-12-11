@@ -221,8 +221,8 @@ export function feeRows(input: {
 export function feeAgeing(rows: TransportFeeRow[], cfg?: Pick<AppConfig, 'fees'> | null) {
   const c = feesConfig(cfg);
   const open = rows.filter((r) => (r.status === 'Unpaid' || r.status === 'Part paid') && (r.balanceUsd ?? 0) > 0);
-  const providers = [...new Set(open.map((r) => r.providerId ?? '—'))];
-  const band = (lo: number, hi: number) => providers.map((p) => r2(open.filter((r) => (r.providerId ?? '—') === p && r.ageDays >= lo && r.ageDays < hi).reduce((a, r) => a + (r.balanceUsd ?? 0), 0)));
+  const providers = [...new Set(open.map((r) => r.providerId ?? '-'))];
+  const band = (lo: number, hi: number) => providers.map((p) => r2(open.filter((r) => (r.providerId ?? '-') === p && r.ageDays >= lo && r.ageDays < hi).reduce((a, r) => a + (r.balanceUsd ?? 0), 0)));
   return { providers, bands: [{ name: `Under ${c.amberDays} days`, values: band(0, c.amberDays) }, { name: `${c.amberDays}–${c.redDays - 1} days`, values: band(c.amberDays, c.redDays) }, { name: `${c.redDays}+ days`, values: band(c.redDays, Infinity) }] };
 }
 

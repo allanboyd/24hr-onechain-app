@@ -137,7 +137,7 @@ export class MoneyService {
       const keys = [{ entityId, warehouseId: w.id, productId: input.productId }];
       const before = await lowSnap(tx, keys); // V3-46 (RC-3)
       const mv = M.adjustmentMove(input, held);
-      if (held + mv.effect < 0) fail(`Only ${held} cases held — you cannot take out ${-mv.effect}`);
+      if (held + mv.effect < 0) fail(`Only ${held} cases held. You cannot take out ${-mv.effect}`);
       const at = iso();
       const ref = `ADJ-${at.slice(0, 10).replace(/-/g, '')}-${w.id.slice(2).toUpperCase()}`;
       const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim() : null;
@@ -234,7 +234,7 @@ export class MoneyService {
       if (input?.market) {
         const reg = normReg(input.market.reg);
         if (!reg || typeof input.market.driverName !== 'string' || !input.market.driverName.trim()) fail('Truck registration and driver name are required');
-        if ((await tx.select({ id: t.trucks.id }).from(t.trucks).where(sql`upper(replace(${t.trucks.reg}, ' ', '')) = ${reg.replace(/\s/g, '')}`)).length) fail(`${reg} is already registered — pick it from the list`, 409, 'duplicate');
+        if ((await tx.select({ id: t.trucks.id }).from(t.trucks).where(sql`upper(replace(${t.trucks.reg}, ' ', '')) = ${reg.replace(/\s/g, '')}`)).length) fail(`${reg} is already registered. Pick it from the list`, 409, 'duplicate');
         const company = (typeof input.market.company === 'string' && input.market.company.trim()) || 'Market truck';
         let [provider] = await tx.select().from(t.providers).where(sql`lower(${t.providers.name}) = ${company.toLowerCase()}`);
         if (!provider) { provider = { id: uid('pr'), name: company, regular: false, phone: '', kind: 'market', contactName: '', email: '', notes: '', active: true }; await tx.insert(t.providers).values(provider); }

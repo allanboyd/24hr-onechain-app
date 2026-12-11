@@ -94,7 +94,7 @@ export const DASHBOARDS: DashDef[] = [
   d('ordered-loaded-delivered', 'C-P1-08', 'Ordered vs loaded vs delivered', 'purchasing', ['dir', 'kab'], 'Where do quantities go missing?', 'Grouped bars + gap table', '#/pos'),
   d('open-orders', 'C-P2', 'Open orders', 'purchasing', ['dir', 'kab'], 'Which orders are raised but not loaded, and for how long?', 'Sorted table with age bands', '#/pos'),
   d('plan-vs-actual', 'C-P2', 'Plan vs actual', 'purchasing', ['dir', 'kab'], 'Is purchasing following the period plan?', 'Plan used vs expected', '#/period-plans', true),
-  d('loading-list', 'C-P1-09', "Today's loading list", 'loading', ['ld', 'tf', 'dir'], 'What do I load today?', 'Cards with status chips — no prices', '#/trucks?tab=queues'),
+  d('loading-list', 'C-P1-09', "Today's loading list", 'loading', ['ld', 'tf', 'dir'], 'What do I load today?', 'Cards with status chips, no prices', '#/trucks?tab=queues'),
   d('loading-status', 'C-P1-10', 'Loading status', 'loading', ['dir', 'kab'], 'How far is each order loaded, with documents and photos?', 'Progress bar per order + document / photo icons', '#/trucks?tab=queues'),
   d('dispatched-today', 'C-P2', 'Dispatched today', 'loading', ['ld', 'dir'], 'Which trucks left in the last 24 hours?', 'List grouped by loading point + count tiles', '#/shipments'),
   d('fleet-board', 'C-P1-11', 'Live fleet board', 'fleet', ['dir', 'tf'], 'Where is every truck?', 'Kanban by status, grouped by route; stale positions faded', '#/trucks'),
@@ -103,13 +103,13 @@ export const DASHBOARDS: DashDef[] = [
   d('driver-updates', 'C-P1-14', 'Driver status updates', 'fleet', ['tf', 'dir'], 'Which trucks have gone quiet?', 'Timeline feed + last-update badges', '#/shipments?view=map'),
   d('border-stops', 'C-X-02', 'Border and stop analysis', 'fleet', ['dir'], 'Where do trucks wait?', 'Heatmap route × stop (average days, trips)', '#/shipments?show=border'),
   d('agreed-vs-actual', 'C-P1-15', 'Agreed transport price vs actual', 'fees', ['dir', 'tf'], 'Did trucks cost what was agreed?', 'Paired bars per truck + variance', '#/trucks?tab=costs'),
-  d('fee-payments', 'C-P1-16', 'Transport fee payments', 'fees', ['dir', 'tf'], 'Which fees are paid, part paid or unpaid — against which reference?', 'Table with status chips, progress and reference search', '#/trucks?tab=costs'),
+  d('fee-payments', 'C-P1-16', 'Transport fee payments', 'fees', ['dir', 'tf'], 'Which fees are paid, part paid or unpaid, and against which reference?', 'Table with status chips, progress and reference search', '#/trucks?tab=costs'),
   d('unpaid-fees', 'C-P1-17', 'Unpaid and ageing fees', 'fees', ['dir'], 'Who is owed transport fees, and how old are they?', 'Ageing stacked bars by provider', '#/trucks?tab=costs'),
   d('truck-expenses', 'C-P1-18', 'Expenses per truck', 'fees', ['dir', 'tf'], 'What does each trip cost, by category and leg?', 'Stacked bar per trip, legs expandable', '#/trucks?tab=costs&by=other'),
   d('incoming', 'C-P1-19', 'Incoming deliveries', 'deliveries', ['rcv', 'dir'], 'Which trucks are coming to my warehouse, and which wait for acknowledgement?', 'Cards by expected arrival', '#/shipments'),
   d('received-damaged-short', 'C-P1-20', 'Received, damaged, short', 'deliveries', ['rcv', 'dir'], 'What arrived, what was damaged or short?', 'Stacked bar per delivery + photos / signature', '#/shipments?show=delivered'),
   d('delivery-losses', 'C-X-03', 'Delivery losses by cause', 'deliveries', ['dir', 'rcv'], 'Which causes drive delivery losses?', 'Pareto (bars + cumulative % + 80 % line)', '#/shipments?show=delivered'),
-  d('stock-on-hand', 'C-P1-21', 'Stock on hand', 'warehouse', ['rcv', 'dir'], 'Which stock needs action — running out or not moving?', 'Stock-cover bands + bars against minimum', '#/stock'),
+  d('stock-on-hand', 'C-P1-21', 'Stock on hand', 'warehouse', ['rcv', 'dir'], 'Which stock needs action: running out or not moving?', 'Stock-cover bands + bars against minimum', '#/stock'),
   d('stock-in-transit', 'C-P1-22', 'Stock in transit', 'warehouse', ['dir', 'rcv'], 'What is on the road to each warehouse, and when does it arrive?', 'Timeline of expected arrivals + totals per warehouse', '#/shipments'),
   d('warehouse-expenses', 'C-P1-23', 'Warehouse expenses', 'warehouse', ['rcv', 'dir'], 'What do the warehouses spend, by category and month?', 'Stacked monthly columns + category share', '#/warehouse-expenses'),
   d('reexports', 'B-03', 'Goods transfers', 'warehouse', ['rx', 'rcv', 'dir'], 'Where are the goods transfers between our warehouses?', 'Status list', '#/re-exports'),
@@ -120,7 +120,7 @@ export const DASHBOARDS: DashDef[] = [
   d('alerts', 'C-P1-28', 'Alerts centre', 'admin', ['dir', 'tf', 'kab'], 'Which alert do I handle first?', 'Triage matrix + prioritised list', '#/notifications'),
   d('users-logins', 'C-P1-26', 'Users and logins', 'admin', ['dir'], 'Who uses the system; who is inactive?', 'Count tiles + table with role chips', '#/users'),
   d('audit-log', 'C-P1-27', 'Audit log', 'admin', ['dir'], 'Who did what and when?', 'Activity sparkline + latest changes', '#/audit', true),
-  d('data-completeness', 'C-P2', 'Data completeness', 'admin', ['dir'], 'Which records are still missing — photos, signatures, prices, expenses?', 'Checklist of gaps with owner and link', '#/notifications'),
+  d('data-completeness', 'C-P2', 'Data completeness', 'admin', ['dir'], 'Which records are still missing: photos, signatures, prices, expenses?', 'Checklist of gaps with owner and link', '#/notifications'),
   // docs/17 Phase 2 — analysis sections (browser-built from the report endpoints, same server gates as before)
   a('orders-analysis', 'Orders', 'purchasing', ['dir', 'kab'], [], 'How far have the open orders got; what do we order, from whom, per month?', 'Truck progress per order, trucks by stage, value by supplier and month', '#/pos'),
   a('plan-vs-actual-report', 'Planned vs actual', 'purchasing', ['dir', 'kab'], ['planned-vs-actual'], 'Is purchasing following the period plans, by brand and company?', 'Running total, plan used by brand, by company', '#/period-plans'),
@@ -1126,7 +1126,7 @@ function directorToday(c: Ctx): Out {
     empty: !anySales && !anyTrips && !items.length,
   });
 }
-const day = (at?: string) => (at ? fmtDay(t(at)) : '—');
+const day = (at?: string) => (at ? fmtDay(t(at)) : '-');
 
 export interface WarehouseToday {
   sign: { count: number; cases: number; rows: { shipmentId: ID; ref: string; truck: string; warehouse: string; cases: number }[] };
@@ -1402,7 +1402,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
       .filter((r) => r.total > 0 || r.notRecorded).sort((a, b) => b.total - a.total);
     const priced = rows.filter((r) => r.perCase !== null); const avg = priced.length ? r2(sum(priced, (r) => r.total) / sum(priced, (r) => r.cases)) : null;
     return out({ kinds, rows: rows.map((r) => ({ ...r, aboveAverage: avg !== null && r.perCase !== null && r.perCase > avg * 1.1 })), avgPerCase: avg }, {
-      definition: 'All trip costs of trucks that left in the period (agreed transport, taxes and duties, clearing and forwarding, loading and offloading, storage, other — every leg), in USD at the approved month rate. Above average = cost per case more than 10 % over the average.',
+      definition: 'All trip costs of trucks that left in the period (agreed transport, taxes and duties, clearing and forwarding, loading and offloading, storage, other, every leg), in USD at the approved month rate. Above average = cost per case more than 10 % over the average.',
       currency: 'USD', unit: 'USD per truck', freshness: newest(trips.map((s) => s.legs[0].departedAt)), empty: !rows.length,
     });
   },
@@ -1467,12 +1467,12 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
   'loading-list': (c) => {
     const n = names(c.src); const mine = A.isDirector(c.v) ? null : c.v.loadingPointIds;
     const dayStart = Math.floor(c.now / DAY) * DAY;
-    const poRef = (id: ID) => c.raw.pos.find((p) => p.id === id)?.ref ?? '—';
+    const poRef = (id: ID) => c.raw.pos.find((p) => p.id === id)?.ref ?? '-';
     const rows = c.src.loadings.filter((l) => (!mine || mine.includes(l.loadingPointId)) && (l.status === 'Pending' || t(l.loadedAt) >= dayStart))
       .map((l) => { const ordered = sum(l.lines, (x) => x.orderedQty), loaded = sum(l.lines, (x) => x.loadedQty); return { id: l.id, poId: l.poId, poRef: l.poRef ?? poRef(l.poId), loadingPoint: n.supplier(l.loadingPointId), truck: l.truckId ? n.truck(l.truckId) : null, driver: l.driverId ? n.driver(l.driverId) : '', ordered, loaded: l.status === 'Loaded' ? loaded : null, status: l.status === 'Loaded' ? 'Loaded' : l.truckId ? 'Ready to load' : 'Waiting for a truck', at: l.loadedAt ?? null, docs: (l.documents ?? []).length }; })
       .sort((a, b) => ['Ready to load', 'Waiting for a truck', 'Loaded'].indexOf(a.status) - ['Ready to load', 'Waiting for a truck', 'Loaded'].indexOf(b.status));
     const queue = (c.src.waiting ?? []).filter((w) => w.status === 'Waiting' && (!mine || mine.includes(w.loadingPointId))).map((w) => ({ id: w.id, truck: n.truck(w.truckId), driver: n.driver(w.driverId), loadingPoint: n.supplier(w.loadingPointId), position: w.position, since: w.arrivedAt }));
-    return out({ rows, queue }, { definition: 'Orders to load at your loading point: ready to load (truck assigned), waiting for a truck, and trucks loaded today; the queue of trucks waiting. Quantities only — no prices or payments.', unit: 'cases', period: { from: iso(dayStart), to: iso(dayStart + DAY), label: 'Today' }, freshness: newest(c.src.loadings.map((l) => l.loadedAt), queue.map((q) => q.since)), empty: !rows.length && !queue.length });
+    return out({ rows, queue }, { definition: 'Orders to load at your loading point: ready to load (truck assigned), waiting for a truck, and trucks loaded today; the queue of trucks waiting. Quantities only, no prices or payments.', unit: 'cases', period: { from: iso(dayStart), to: iso(dayStart + DAY), label: 'Today' }, freshness: newest(c.src.loadings.map((l) => l.loadedAt), queue.map((q) => q.since)), empty: !rows.length && !queue.length });
   },
   // C-P1-10 ----------------------------------------------------------------------------------------------------
   'loading-status': (c) => {
@@ -1531,7 +1531,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     const count = (k: (x: typeof all[number]) => string) => { const m = new Map<string, number>(); for (const x of recent) m.set(k(x), (m.get(k(x)) ?? 0) + 1); return [...m].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value); };
     const fixed = recent.filter((x) => x.i.fixedAt);
     return out({ open, byTruck: count((x) => n.truck(x.l.truckId)).slice(0, 10), byProvider: count((x) => n.provider(n.truckProvider(x.l.truckId))), reported: recent.length, avgDaysToFix: fixed.length ? r1(sum(fixed, (x) => (t(x.i.fixedAt) - t(x.i.at)) / DAY) / fixed.length) : null }, {
-      definition: 'Open issues reported by drivers or Testfie (what, where, days stopped), and issues reported in the period by truck and by transport provider — repeats stand out.', unit: 'issues · days', freshness: newest(all.map((x) => x.i.fixedAt ?? x.i.at)), empty: !open.length && !recent.length,
+      definition: 'Open issues reported by drivers or Testfie (what, where, days stopped), and issues reported in the period by truck and by transport provider, so repeats stand out.', unit: 'issues · days', freshness: newest(all.map((x) => x.i.fixedAt ?? x.i.at)), empty: !open.length && !recent.length,
     });
   },
   // C-P1-14 ----------------------------------------------------------------------------------------------------
@@ -1554,7 +1554,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
       return { truck: r.truck.reg, shipmentId: r.shipmentId, driver: r.driver?.name ?? '', hasApp: !!r.driver?.hasApp, last, hours: gap, status: gap === null ? 'none' : gap > UPDATE_GAP.red ? 'bad' : gap > UPDATE_GAP.amber ? 'warn' : 'good' };
     }).sort((a, b) => (b.hours ?? 1e9) - (a.hours ?? 1e9));
     return out({ feed: feed.slice(0, 60), trucks, gap: UPDATE_GAP }, {
-      definition: `Updates received from the driver app (check-ins, issues, GPS) and the office in the last 48 hours, newest first — offline updates appear when the phone syncs, at the time they were made. Badges: last update per truck on the road; amber after ${UPDATE_GAP.amber} h, red after ${UPDATE_GAP.red} h.`,
+      definition: `Updates received from the driver app (check-ins, issues, GPS) and the office in the last 48 hours, newest first. Offline updates appear when the phone syncs, at the time they were made. Badges: last update per truck on the road; amber after ${UPDATE_GAP.amber} h, red after ${UPDATE_GAP.red} h.`,
       unit: 'hours since update', period: { from: iso(since), to: iso(c.now), label: 'Last 48 hours' }, freshness: feed[0]?.at ?? null, empty: !feed.length && !trucks.length,
     });
   },
@@ -1571,7 +1571,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     const xs = [...cells.values()].map((x) => ({ route: x.route, stop: x.stop, avgDays: r2(sum(x.days, (d0) => d0) / x.days.length), trips: x.days.length }));
     const routes = [...new Set(xs.map((x) => x.route))].sort(); const stops = [...new Set(xs.map((x) => x.stop))];
     return out({ routes, stops, cells: xs, slowest: [...xs].filter((x) => x.trips >= 3).sort((a, b) => b.avgDays - a.avgDays).slice(0, 5), minTrips: 5 }, {
-      definition: 'Average days between arriving at and leaving each border or weighbridge, per route, over at least the last 90 days. Each cell shows the number of trips — fewer than 5 is not a stable pattern.',
+      definition: 'Average days between arriving at and leaving each border or weighbridge, per route, over at least the last 90 days. Each cell shows the number of trips. Fewer than 5 is not a stable pattern.',
       unit: 'days', period: periodOf(from, c.to), freshness: newest(xs.length ? c.src.shipments.flatMap((s) => s.legs.flatMap((l) => l.passes.map((p) => p.departedAt))) : []), empty: !xs.length,
     });
   },
@@ -1599,7 +1599,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
   // C-P1-17 ----------------------------------------------------------------------------------------------------
   'unpaid-fees': (c) => {
     const n = names(c.src); const a = M.feeAgeing(c.src.fees ?? [], c.raw.config);
-    return out({ providers: a.providers.map((p) => (p === '—' ? 'Unknown provider' : n.provider(p))), providerIds: a.providers, bands: a.bands, total: r2(sum(a.bands, (b) => sum(b.values, (x) => x))) }, {
+    return out({ providers: a.providers.map((p) => (p === '-' ? 'Unknown provider' : n.provider(p))), providerIds: a.providers, bands: a.bands, total: r2(sum(a.bands, (b) => sum(b.values, (x) => x))) }, {
       definition: 'Open balances of agreed transport prices (agreed − paid, USD) per provider by days since loading. Bands follow config [fees] (amber / red).', currency: 'USD', unit: 'USD', period: null,
       freshness: newest((c.src.fees ?? []).map((x) => x.loadedAt), c.src.payments.map((p) => p.at)), empty: !a.providers.length,
     });
@@ -1665,7 +1665,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     const from = Math.min(c.from, Date.UTC(new Date(c.now).getUTCFullYear(), new Date(c.now).getUTCMonth() - 5, 1));
     const rows = (c.src.expenses ?? []).filter((e) => t(e.date) >= from && t(e.date) < c.to);
     const s = M.expenseSummary(rows);
-    return out({ ...s, categories: M.WAREHOUSE_EXPENSE_CATEGORIES }, { definition: 'Warehouse expenses recorded by Asie, Yonas and the directors (offloading, storage, salary, rent, utilities, damaged goods, other), in USD at the approved month rate, by month and category — at least the last 6 months.', currency: 'USD', unit: 'USD', period: periodOf(from, c.to), freshness: newest(rows.map((e) => e.at)), empty: !rows.length });
+    return out({ ...s, categories: M.WAREHOUSE_EXPENSE_CATEGORIES }, { definition: 'Warehouse expenses recorded by Asie, Yonas and the directors (offloading, storage, salary, rent, utilities, damaged goods, other), in USD at the approved month rate, by month and category, at least the last 6 months.', currency: 'USD', unit: 'USD', period: periodOf(from, c.to), freshness: newest(rows.map((e) => e.at)), empty: !rows.length });
   },
   'reexports': (c) => {
     const n = names(c.src);
@@ -1683,7 +1683,7 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     const inP = c.usd.sales.filter((s) => inPeriod(c, s.at));
     const rank = (k: (s: typeof inP[number], l: typeof inP[number]['lines'][number]) => string) => { const m = new Map<string, number>(); for (const s of inP) for (const l of s.lines) m.set(k(s, l), (m.get(k(s, l)) ?? 0) + l.qty * l.price); return [...m].map(([label, value]) => ({ label, value: r2(value) })).sort((a, b) => b.value - a.value).slice(0, 8); };
     return out({ months: ms, topProducts: rank((_, l) => n.product(l.productId)), topCustomers: rank((s) => s.customer), total: r2(sum(inP, total)), count: inP.length }, {
-      definition: 'Sales value (cases × price, USD at the approved month rate) by month and kind — cash, credit, batch — and the top products and customers in the period. Sales between our own companies are removed in a multi-company view.',
+      definition: 'Sales value (cases × price, USD at the approved month rate) by month and kind (cash, credit, batch), and the top products and customers in the period. Sales between our own companies are removed in a multi-company view.',
       currency: 'USD', unit: 'USD', freshness: newest(c.usd.sales.map((s) => s.at)), empty: !c.usd.sales.length,
     });
   },
