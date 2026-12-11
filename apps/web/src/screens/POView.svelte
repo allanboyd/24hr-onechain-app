@@ -142,7 +142,7 @@
 
 {#snippet lTruck(x: LetterRow)}{#if x.kind === 'line'}{x.l.truckNo}{/if}{/snippet}
 {#snippet lBrand(x: LetterRow)}{#if x.kind === 'line'}{lookup.product(x.l.productId)?.brand}{:else}Subtotal · {x.b.brand}{/if}{/snippet}
-{#snippet lPack(x: LetterRow)}{#if x.kind === 'line'}{lookup.product(x.l.productId)?.pack}{:else}{x.b.pack}{/if}{/snippet}
+{#snippet lPack(x: LetterRow)}{#if x.kind === 'line'}{lookup.product(x.l.productId)?.pack || '-'}{:else}{x.b.pack || '-'}{/if}{/snippet}
 {#snippet lQty(x: LetterRow)}{fmtNum(x.kind === 'line' ? x.l.qty : x.b.qty)}{/snippet}
 {#snippet lPrice(x: LetterRow)}{#if x.kind === 'line'}{fmtNum(x.l.price ?? 0, 2)}{/if}{/snippet}
 {#snippet lAmount(x: LetterRow)}{fmtNum(x.kind === 'line' ? amount(x.l.qty, x.l.price ?? 0) : x.b.amt, 2)}{/snippet}

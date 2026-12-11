@@ -4,7 +4,7 @@ import type {
   Checkpoint, Driver, Entity, FxRate, Plan, Product, Provider, ReceivingCompany, Route, Supplier, Truck, User,
   Warehouse, WaitingEntry, PriceListItem, Sale,
 } from '../types';
-import { defaultSizeUnit, entityAccess, featuresFor } from '../rules';
+import { cleanPack, defaultSizeUnit, entityAccess, featuresFor } from '../rules';
 import { CATALOGUE } from './catalogue';
 import { ETS_FLEET } from './ets';
 
@@ -156,7 +156,7 @@ const TRADED_PRICE: Record<string, number> = { 'p-a300': 11.5, 'p-b500': 18.2, '
 export const PRICE_NOTE = 'demo price, to confirm';
 export const products: Product[] = CATALOGUE.map((r) => {
   const sku = `${r.source}-${r.no}`;
-  return { id: TRADED[sku] ?? `p-${r.source.toLowerCase()}-${r.no}`, sku, brand: r.brand, pack: r.pack, unitsPerCase: r.units, sizeMl: r.sizeMl, sizeUnit: defaultSizeUnit(r.sizeMl), supplierId: r.supplierId, category: r.category, packConfirmed: r.packConfirmed, sheetNo: r.no };
+  return { id: TRADED[sku] ?? `p-${r.source.toLowerCase()}-${r.no}`, sku, brand: r.brand, pack: cleanPack(r.pack), unitsPerCase: r.units, sizeMl: r.sizeMl, sizeUnit: defaultSizeUnit(r.sizeMl), supplierId: r.supplierId, category: r.category, packConfirmed: r.packConfirmed, sheetNo: r.no };
 });
 
 export const priceList: PriceListItem[] = products.map((p) => ({

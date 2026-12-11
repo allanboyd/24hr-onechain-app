@@ -38,7 +38,7 @@
   const lines = $derived((data?.lines ?? []).filter((l) => !flagFilter || l.flag === flagFilter));
   const m = $derived(data?.measures);
   const products = $derived(supplierId ? r.products.filter((p) => p.supplierId === supplierId) : r.products);
-  const brandName = (id: string) => { const p = lookup.product(id); return p ? `${p.brand} · ${p.pack}` : id; };
+  const brandName = (id: string) => { const p = lookup.product(id); return p ? `${p.brand}${p.pack ? ` · ${p.pack}` : ''}` : id; };
   const brandExpected = (pid: string) => (data?.lines ?? []).filter((l) => l.productId === pid).reduce((a, l) => a + l.expectedToDate, 0);
   const toneOf = (f: PvFlag) => (f === 'On track' ? 'success' : f === 'Behind plan' ? 'warning' : f === 'Over plan' ? 'danger' : 'accent') as 'success' | 'warning' | 'danger' | 'accent';
   const key = (l: { lineId: string | null; entityId: string; supplierId: string; productId: string }) => l.lineId ?? `u-${l.entityId}-${l.supplierId}-${l.productId}`;

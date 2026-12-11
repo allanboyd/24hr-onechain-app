@@ -1124,3 +1124,5 @@ export function fmtSize(p: { sizeMl?: number | null; sizeUnit?: SizeUnit | null 
 }
 /** The package label built from the case: `packLabel(24, 330, 'ml')` = "24 x 330 ml" (the "x" the client's list uses). */
 export const packLabel = (unitsPerCase: number, sizeMl: number, unit?: SizeUnit | null) => `${unitsPerCase} x ${fmtSize({ sizeMl, sizeUnit: unit })}`;
+/** V3-57: goods never say "to confirm" (migration 0030 does the same on the database). "1 L, case size to confirm" gives "1 L"; "to confirm" gives "". */
+export const cleanPack = (pack: string | null | undefined) => { const t = (pack ?? '').replace(/\s*[,\u2014\u2013-]?\s*case size to confirm\s*$/i, '').trim(); return /^to confirm$/i.test(t) ? '' : t; };

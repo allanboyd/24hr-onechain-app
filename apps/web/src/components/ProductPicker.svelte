@@ -3,7 +3,7 @@
   // arrow keys + Enter to pick, Escape to close. Replaces plain <select>s on order and period-plan lines.
   import type { Product } from '@btw/api';
   import { floatList } from '../lib/float-list';
-  import { groupProducts, matches, packToConfirm, productLabel } from '../lib/products';
+  import { groupProducts, matches, productLabel, productPack } from '../lib/products';
   let { products, value = $bindable(''), label, invalid = false, onchange }: {
     products: Product[]; value?: string; label: string; invalid?: boolean; onchange?: (id: string) => void;
   } = $props();
@@ -52,7 +52,7 @@
             <button type="button" id="{uid}-{i}" role="option" aria-selected={p.id === value} class:active={i === active}
               tabindex="-1" onmousedown={(e) => e.preventDefault()} onclick={() => pick(p)} onmouseenter={() => (active = i)}>
               <span class="grow">{p.brand}</span>
-              <span class="pack" class:tbc={packToConfirm(p)}>{packToConfirm(p) ? 'pack to confirm' : p.pack}</span>
+              <span class="pack">{productPack(p) || '-'}</span>
             </button>
           {/each}
         {/each}
@@ -71,6 +71,5 @@
   button.active, button:hover { background: var(--primary-subtle); }
   button[aria-selected='true'] { font-weight: 600; }
   .pack { color: var(--text-muted); font-size: var(--fs-body-sm); white-space: nowrap; }
-  .pack.tbc { color: var(--warning); }
   .empty { padding: var(--space-3); }
 </style>
