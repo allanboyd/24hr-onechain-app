@@ -1,70 +1,111 @@
 <script lang="ts">
-  // V3-51 (RC-3): add or edit a route: name, code (suggested), distance and the ordered checkpoints with their
-  // planned hours. The server refuses a change of checkpoints while a truck is on the route (timings can change).
+  // V3-51 (RC-3) + V3-52 (MD-8): add or edit a route. First where the trucks load and the warehouse they go to
+  // (name and code are suggested from them), then the stops in between on a timeline with the planned hours.
+  // The server refuses a change of stops while a truck is on the route (timings can change).
   import { lookup, masterdata, ref, type Checkpoint, type Route, type RouteStop } from '@btw/api';
   import { hasPin, suggestRouteCode, validateRoute } from '@btw/api/rules';
-  import { say } from '@btw/ui';
+  import { fmtNum, say } from '@btw/ui';
   import { onDestroy, untrack } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import X from '@lucide/svelte/icons/x';
   import Plus from '@lucide/svelte/icons/plus';
-  import Search from '@lucide/svelte/icons/search';
+  import GripVertical from '@lucide/svelte/icons/grip-vertical';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import { describe } from '../../lib/errors';
+  import { warehouseLabel } from '../../lib/warehouses';
   import CheckpointDialog from './CheckpointDialog.svelte';
+  import PlacePicker, { type PlaceOption } from './PlacePicker.svelte';
+  import { hourErrors, moved, straightLineKm, suggestRouteName, tripText } from './route-logic';
 
   let { onsaved }: { onsaved?: (r: Route) => void } = $props();
   let dlg = $state<HTMLDialogElement>();
   let cpd = $state<CheckpointDialog>();
   let id = $state<string | null>(null);
-  let name = $state(''), code = $state(''), codeTouched = $state(false), km = $state<number | ''>('');
-  let stops = $state<RouteStop[]>([]);
-  let q = $state(''), touched = $state(false), busy = $state(false), serverErr = $state('');
+  let fromId = $state(''), toId = $state(''), toFixed = $state(false);
+  let name = $state(''), nameTouched = $state(false), code = $state(''), codeTouched = $state(false), km = $state<number | ''>('');
+  type Hours = number | '';
+  let fromStay = $state<Hours>(0), toHours = $state<Hours>(0);
+  let mids = $state<{ checkpointId: string; plannedHours: Hours; plannedDwellHours: Hours }[]>([]);
+  let touched = $state(false), busy = $state(false), serverErr = $state<{ at: 'stops' | 'code' | 'form'; text: string } | null>(null);
   let v = $state(0); // a checkpoint added from here shows at once
   const cps = $derived.by(() => { void v; return ref().checkpoints; });
   const cp = (cid: string) => { void v; return lookup.checkpoint(cid); };
   const KIND: Record<string, string> = { loading: 'Loading point', weighbridge: 'Weighbridge', town: 'Town', border: 'Border', warehouse: 'Warehouse' };
+  const places = $derived({ suppliers: ref().suppliers, warehouses: ref().warehouses });
+  const whOf = (cid: string) => ref().warehouses.find((w) => w.checkpointId === cid);
+  const option = (c: Checkpoint): PlaceOption => {
+    const w = c.kind === 'warehouse' ? whOf(c.id) : undefined;
+    return { id: c.id, title: w ? warehouseLabel(w) : c.name.replace(/\s*\(loading\)/i, ''), sub: `${w ? `${w.name} · ` : ''}${KIND[c.kind]}${w ? '' : ` · ${c.country || '-'}`}${hasPin(c) ? '' : ' · no location yet'}` };
+  };
+  const nameOf = (cid: string) => { const c = cp(cid); return c ? option(c).title : cid; };
+  // From: where trucks load (a warehouse too, for goods moved between warehouses). To: a warehouse.
+  const fromOptions = $derived([...cps.filter((c) => c.kind === 'loading'), ...cps.filter((c) => c.kind !== 'loading' && (c.kind === 'warehouse' || c.id === fromId))].filter((c) => c.id !== toId).map(option));
+  const toOptions = $derived(cps.filter((c) => (c.kind === 'warehouse' || c.id === toId) && c.id !== fromId).map(option));
+  const stopOptions = $derived.by(() => { const on = new Set([fromId, toId, ...mids.map((s) => s.checkpointId)]); return cps.filter((c) => !on.has(c.id)).map(option); });
 
-  const suggested = $derived(stops.length > 1 ? suggestRouteCode(cp(stops[0].checkpointId), cp(stops.at(-1)!.checkpointId)) : '');
-  $effect(() => { const s = suggested; if (!untrack(() => codeTouched)) code = s; });
-  const form = () => ({ name, code: code.trim().toUpperCase(), distanceKm: km === '' ? 0 : Number(km), stops: stops.map((s) => ({ checkpointId: s.checkpointId, plannedHours: Number(s.plannedHours) || 0, plannedDwellHours: Number(s.plannedDwellHours) || 0 })) });
-  const errors = $derived(validateRoute(form(), cps.map((c) => c.id), ref().routes, id));
-  /** The stop where the hours go wrong, named, so the planner knows which row to fix. */
-  const badHour = $derived(stops.findIndex((s, i) => i > 0 && (Number(s.plannedHours) || 0) < (Number(stops[i - 1].plannedHours) || 0) + (Number(stops[i - 1].plannedDwellHours) || 0)));
-  const original = $state<{ ids: string[] }>({ ids: [] });
-  const orderChanged = $derived(!!id && (stops.length !== original.ids.length || stops.some((s, i) => s.checkpointId !== original.ids[i])));
-  const matches = $derived.by(() => {
-    const t = q.trim().toLowerCase(); if (!t) return [];
-    const on = new Set(stops.map((s) => s.checkpointId));
-    return cps.filter((c) => !on.has(c.id) && `${c.name} ${c.code ?? ''} ${c.country} ${KIND[c.kind]}`.toLowerCase().includes(t)).slice(0, 8);
+  const num = (h: Hours) => (h === '' || h == null ? NaN : Number(h));
+  const stops = $derived<RouteStop[]>(fromId && toId ? [
+    { checkpointId: fromId, plannedHours: 0, plannedDwellHours: num(fromStay) },
+    ...mids.map((s) => ({ checkpointId: s.checkpointId, plannedHours: num(s.plannedHours), plannedDwellHours: num(s.plannedDwellHours) })),
+    { checkpointId: toId, plannedHours: num(toHours), plannedDwellHours: 0 },
+  ] : []);
+  const suggestedCode = $derived(fromId && toId ? suggestRouteCode(cp(fromId), cp(toId)) : '');
+  const suggestedName = $derived(suggestRouteName(cp(fromId), cp(toId), places));
+  $effect(() => { const s = suggestedCode; if (!untrack(() => codeTouched)) code = s; });
+  $effect(() => { const s = suggestedName; if (!untrack(() => nameTouched)) name = s; });
+  const form = () => ({ name, code: code.trim().toUpperCase(), distanceKm: km === '' || km == null ? 0 : Number(km), stops: stops.map((s) => ({ ...s, plannedHours: s.plannedHours || 0, plannedDwellHours: s.plannedDwellHours || 0 })) });
+  const lineKm = $derived(straightLineKm(stops.map((s) => cp(s.checkpointId))));
+
+  // ---- errors, each next to its field -------------------------------------------------------------------------
+  const rules = $derived(validateRoute({ ...form(), stops }, cps.map((c) => c.id), ref().routes, id));
+  const hourErr = $derived(hourErrors(stops, nameOf));
+  const err = $derived({
+    from: fromId ? '' : 'Choose where the trucks load',
+    to: toId ? '' : 'Choose the warehouse',
+    name: name.trim() ? '' : 'Enter the route name',
+    code: rules.find((e) => e.startsWith('Code')) ?? '',
+    km: rules.some((e) => e.startsWith('Distance')) ? 'Enter whole km, 0 to 20,000' : '',
+    other: rules.filter((e) => /^(Unknown checkpoint|A checkpoint can be)/.test(e)),
   });
+  const invalid = $derived(!!(err.from || err.to || err.name || err.code || err.km || err.other.length || hourErr.some(Boolean)));
+  const show = $derived(touched ? err : { from: '', to: '', name: '', code: codeTouched ? err.code : '', km: err.km, other: [] as string[] });
 
-  export function open(r: Route | null) {
-    id = r?.id ?? null; touched = false; serverErr = ''; q = '';
-    name = r?.name ?? ''; code = r?.code ?? ''; codeTouched = !!r; km = r ? r.distanceKm : '';
-    stops = (r?.stops ?? []).map((s) => ({ ...s }));
-    original.ids = stops.map((s) => s.checkpointId);
+  export function open(r: Route | null, opts: { toId?: string } = {}) {
+    id = r?.id ?? null; touched = false; serverErr = null;
+    const s = r?.stops ?? [];
+    fromId = s[0]?.checkpointId ?? ''; toId = s.length > 1 ? s.at(-1)!.checkpointId : opts.toId ?? ''; toFixed = !r && !!opts.toId;
+    fromStay = s[0]?.plannedDwellHours ?? 0; toHours = s.length > 1 ? s.at(-1)!.plannedHours : 0;
+    mids = s.slice(1, -1).map((x) => ({ ...x }));
+    name = r?.name ?? ''; nameTouched = !!r; code = r?.code ?? ''; codeTouched = !!r; km = r ? r.distanceKm : '';
     dlg?.showModal();
   }
-  function add(c: Checkpoint) {
-    const last = stops.at(-1);
-    stops.push({ checkpointId: c.id, plannedHours: last ? (Number(last.plannedHours) || 0) + (Number(last.plannedDwellHours) || 0) : 0, plannedDwellHours: 0 });
-    q = '';
+  /** The hour the truck leaves the last stop before the warehouse. */
+  const leavesLast = () => { const l = stops.at(-2); return l ? (l.plannedHours || 0) + (l.plannedDwellHours || 0) : 0; };
+  function add(c: { id: string }) {
+    mids.push({ checkpointId: c.id, plannedHours: leavesLast(), plannedDwellHours: 0 });
+    if (!((Number(toHours) || 0) >= leavesLast())) toHours = leavesLast();
   }
-  function move(i: number, d: -1 | 1) { const j = i + d; if (j < 0 || j >= stops.length) return; [stops[i], stops[j]] = [stops[j], stops[i]]; if (stops[0]) stops[0].plannedHours = 0; }
-  function remove(i: number) { stops.splice(i, 1); if (stops[0]) stops[0].plannedHours = 0; }
+  function move(i: number, to: number) { mids = moved(mids, i, to); }
+  function remove(i: number) { mids.splice(i, 1); }
   async function newCheckpoint() {
-    const c = await cpd?.open(null, { name: q.trim() });
+    const c = await cpd?.open(null);
     if (c) { v++; add(c); }
   }
+  let dragging = $state<number | null>(null), over = $state<number | null>(null);
+  function drop(i: number) { if (dragging !== null) move(dragging, i); dragging = over = null; }
+
   async function save(e: Event) {
     e.preventDefault(); touched = true;
-    if (errors.length) return;
-    busy = true; serverErr = '';
+    if (invalid) return;
+    busy = true; serverErr = null;
     try {
       const x = await masterdata.saveRoute(id, form());
       say(`${x.name} ${id ? 'saved' : 'added'}`); dlg?.close(); onsaved?.(x);
-    } catch (err) { serverErr = describe(err).message; } finally { busy = false; }
+    } catch (e2) {
+      const d = describe(e2);
+      serverErr = { at: /truck/i.test(d.message) && d.status === 409 ? 'stops' : /^Code/.test(d.message) ? 'code' : 'form', text: d.message };
+    } finally { busy = false; }
   }
 
   // ---- a small map of the route (free map, loaded only here) ----------------------------------------------------
@@ -92,89 +133,144 @@
 
 <dialog class="sheet rtd" bind:this={dlg} aria-labelledby="rtd-title">
   <form class="body stack" onsubmit={save} novalidate>
-    <div><h3 id="rtd-title">{id ? 'Edit route' : 'New route'}</h3><p class="caption">The checkpoints a truck passes, in order, and the planned hours from the start. Purchase orders offer routes that start at the supplier's loading point.</p></div>
-    <div class="form-grid">
-      <label class="field wide"><span>Route name</span><input class="input" bind:value={name} placeholder="e.g. Nairobi to Kampala" maxlength="100" /></label>
-      <label class="field"><span>Code</span><input class="input mono" bind:value={code} oninput={() => (codeTouched = true)} placeholder={suggested || 'NBO-KLA'} maxlength="12" /></label>
-      <label class="field"><span>Distance (km)</span><input class="input num" type="number" min="0" step="1" bind:value={km} /></label>
+    <h3 id="rtd-title">{id ? 'Edit route' : 'New route'}</h3>
+    <div class="ends">
+      <PlacePicker label="From" options={fromOptions} bind:value={fromId} placeholder="Search a loading point" error={show.from} empty="No loading point matches" />
+      <PlacePicker label="To" options={toOptions} bind:value={toId} placeholder="Search a warehouse" disabled={toFixed} error={show.to} empty="No warehouse matches" />
+    </div>
+    <div class="basics">
+      <label class="field" class:bad={!!show.name}><span>Route name</span><input class="input" bind:value={name} oninput={() => (nameTouched = true)} placeholder={suggestedName || 'e.g. Nairobi to Juba'} maxlength="100" aria-invalid={!!show.name} />{#if show.name}<span class="error" role="alert">{show.name}</span>{/if}</label>
+      <label class="field" class:bad={!!show.code || serverErr?.at === 'code'}><span>Code</span><input class="input mono" bind:value={code} oninput={() => (codeTouched = true)} placeholder={suggestedCode || 'NBO-JUB'} maxlength="12" aria-invalid={!!show.code} />{#if show.code || serverErr?.at === 'code'}<span class="error" role="alert">{show.code || serverErr?.text}</span>{/if}</label>
+      <div class="field" class:bad={!!show.km}><label for="rtd-km">Distance (km)</label><input id="rtd-km" class="input num" type="number" min="0" step="1" bind:value={km} placeholder={lineKm ? String(lineKm) : ''} aria-invalid={!!show.km} />
+        {#if show.km}<span class="error" role="alert">{show.km}</span>
+        {:else if lineKm && km === ''}<span class="help hint">About {fmtNum(lineKm)} km in a straight line <button type="button" class="use" onclick={() => (km = lineKm ?? '')}>Use</button></span>
+        {:else if lineKm}<span class="help">About {fmtNum(lineKm)} km in a straight line</span>{/if}</div>
     </div>
 
-    <div class="stops">
-      <div class="shead caption"><span>#</span><span>Checkpoint</span><span>Arrives after (h)</span><span>Stays (h)</span><span></span></div>
-      {#each stops as s, i (s.checkpointId)}
-        {@const c = cp(s.checkpointId)}
-        <div class="stop" class:bad={touched && i === badHour}>
-          <span class="n num">{i + 1}</span>
-          <span class="who"><strong>{c?.name ?? s.checkpointId}</strong><span class="caption">{KIND[c?.kind ?? ''] ?? '-'} · {c?.country || '-'}{hasPin(c) ? '' : ' · no location yet'}</span></span>
-          <label class="h ha"><span class="sr">Arrives after, hours</span>{#if i === 0}<span class="num zero">0</span>{:else}<input class="input num" type="number" min="0" step="0.5" bind:value={s.plannedHours} aria-label="Hours to {c?.name}" />{/if}</label>
-          <label class="h hb"><span class="sr">Stays, hours</span>{#if i === stops.length - 1}<span class="num zero">-</span>{:else}<input class="input num" type="number" min="0" step="0.5" bind:value={s.plannedDwellHours} aria-label="Hours at {c?.name}" />{/if}</label>
-          <span class="acts">
-            <button type="button" class="btn btn-ghost btn-sm" disabled={i === 0} onclick={() => move(i, -1)} aria-label="Move {c?.name} up"><ArrowUp size={16} /></button>
-            <button type="button" class="btn btn-ghost btn-sm" disabled={i === stops.length - 1} onclick={() => move(i, 1)} aria-label="Move {c?.name} down"><ArrowDown size={16} /></button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick={() => remove(i)} aria-label="Remove {c?.name}"><X size={16} /></button>
-          </span>
+    {#if fromId && toId}
+      <section class="stops" aria-label="Stops">
+        <div class="shead caption"><span></span><span>Stop</span><span>Arrives after (h)</span><span>Stays (h)</span><span></span></div>
+        {#if serverErr?.at === 'stops'}<p class="busy" role="alert"><CircleAlert size={16} />{serverErr.text}</p>{/if}
+        {@render end(fromId, 0)}
+        {#each mids as s, i (s.checkpointId)}
+          {@const c = cp(s.checkpointId)}
+          {@const e = touched ? hourErr[i + 1] : ''}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="stop mid" class:bad={!!e} class:drag={dragging === i} class:over={over === i && dragging !== null && dragging !== i} draggable="true"
+            ondragstart={(ev) => { dragging = i; ev.dataTransfer?.setData('text/plain', String(i)); }} ondragover={(ev) => { ev.preventDefault(); over = i; }} ondrop={(ev) => { ev.preventDefault(); drop(i); }} ondragend={() => (dragging = over = null)}>
+            <span class="rail"><span class="dot"></span></span>
+            <span class="who"><span class="grip"><GripVertical size={16} /></span><span class="nm"><strong>{c?.name ?? s.checkpointId}</strong><span class="caption">{KIND[c?.kind ?? ''] ?? '-'} · {c?.country || '-'}{hasPin(c) ? '' : ' · no location yet'}</span></span></span>
+            <label class="h ha"><span class="hl">Arrives after (h)</span><input class="input num" type="number" min="0" step="0.5" bind:value={s.plannedHours} aria-label="Hours to {c?.name}" aria-invalid={!!e} /></label>
+            <label class="h hb"><span class="hl">Stays (h)</span><input class="input num" type="number" min="0" step="0.5" bind:value={s.plannedDwellHours} aria-label="Hours at {c?.name}" /></label>
+            <span class="acts">
+              <button type="button" class="btn btn-ghost btn-sm" disabled={i === 0} onclick={() => move(i, i - 1)} aria-label="Move {c?.name} up"><ArrowUp size={16} /></button>
+              <button type="button" class="btn btn-ghost btn-sm" disabled={i === mids.length - 1} onclick={() => move(i, i + 1)} aria-label="Move {c?.name} down"><ArrowDown size={16} /></button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => remove(i)} aria-label="Remove {c?.name}"><X size={16} /></button>
+            </span>
+            {#if e}<span class="error rowerr" role="alert">{e}</span>{/if}
+          </div>
+        {/each}
+        <div class="stop adder">
+          <span class="rail"><span class="dot plus"><Plus size={12} /></span></span>
+          <div class="addbox">
+            <PlacePicker label="Add a stop" keep={false} options={stopOptions} placeholder="Search a town, weighbridge or border" empty="No checkpoint matches" onpick={add} />
+            <button type="button" class="btn btn-secondary" onclick={newCheckpoint}><Plus size={16} />New checkpoint</button>
+          </div>
         </div>
-      {:else}
-        <p class="caption empty">No checkpoints yet. Search below and add the first one, where the trucks load.</p>
-      {/each}
-    </div>
-
-    <div class="adder">
-      <label class="field grow"><span>Add a checkpoint to the route</span>
-        <span class="searchbox"><Search size={16} /><input class="input" bind:value={q} placeholder="Search name, code or country" aria-controls="rtd-matches" autocomplete="off" /></span></label>
-      <button type="button" class="btn btn-secondary" onclick={newCheckpoint}><Plus size={16} />New checkpoint</button>
-    </div>
-    {#if q.trim()}
-      <ul class="matches" id="rtd-matches">
-        {#each matches as c (c.id)}<li><button type="button" class="match" onclick={() => add(c)}><strong>{c.name}</strong><span class="caption">{KIND[c.kind]} · {c.country}{hasPin(c) ? '' : ' · no location yet'}</span></button></li>
-        {:else}<li class="caption nomatch">No checkpoint matches. Use New checkpoint to add it.</li>{/each}
-      </ul>
+        {@render end(toId, stops.length - 1)}
+        <div class="total"><span>Total trip</span><strong class="num">{hourErr.at(-1) ? '-' : tripText(Number(toHours) || 0)}</strong></div>
+      </section>
+      {#if pts.length}<div class="map" bind:this={mapEl} aria-label="Map of the route"></div>{/if}
     {/if}
 
-    {#if pts.length}<div class="map" bind:this={mapEl} aria-label="Map of the route"></div>{/if}
-    {#if orderChanged}<p class="note caption">The checkpoints changed. This is refused while a truck is on the route; the timings can always change.</p>{/if}
-    {#if touched && errors.length}<ul class="errs" role="alert">{#each errors as e}<li>{e}</li>{/each}{#if badHour > 0}<li>Check the hours at {cp(stops[badHour].checkpointId)?.name}: the truck arrives before it can leave {cp(stops[badHour - 1].checkpointId)?.name}.</li>{/if}</ul>{/if}
-    {#if serverErr}<p class="errs" role="alert">{serverErr}</p>{/if}
+    {#if show.other.length}<ul class="errs" role="alert">{#each show.other as e}<li>{e}</li>{/each}</ul>{/if}
+    {#if serverErr?.at === 'form'}<p class="errs" role="alert">{serverErr.text}</p>{/if}
     <div class="row end"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save route' : 'Add route'}</button></div>
   </form>
 </dialog>
 <CheckpointDialog bind:this={cpd} />
 
+{#snippet end(cid: string, i: number)}
+  {@const c = cp(cid)}
+  {@const first = i === 0}
+  {@const e = touched ? hourErr[i] : ''}
+  <div class="stop endp" class:first class:last={!first} class:bad={!!e}>
+    <span class="rail"><span class="dot big"></span></span>
+    <span class="who"><span class="nm"><strong>{nameOf(cid)}</strong><span class="caption">{first ? 'From' : 'To'} · {KIND[c?.kind ?? ''] ?? '-'}{hasPin(c) ? '' : ' · no location yet'}</span></span></span>
+    {#if first}
+      <span class="h ha"><span class="hl">Arrives after (h)</span><span class="num zero">0</span></span>
+      <label class="h hb"><span class="hl">Stays (h)</span><input class="input num" type="number" min="0" step="0.5" bind:value={fromStay} aria-label="Hours at {nameOf(cid)}" aria-invalid={!!e} /></label>
+    {:else}
+      <label class="h ha"><span class="hl">Arrives after (h)</span><input class="input num" type="number" min="0" step="0.5" bind:value={toHours} aria-label="Hours to {nameOf(cid)}" aria-invalid={!!e} /></label>
+      <span class="h hb"><span class="hl">Stays (h)</span><span class="num zero">-</span></span>
+    {/if}
+    <span class="acts"></span>
+    {#if e}<span class="error rowerr" role="alert">{e}</span>{/if}
+  </div>
+{/snippet}
+
 <style>
   dialog.rtd { width: min(880px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
-  .wide { grid-column: span 2; }
+  .ends { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+  .basics { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
   .end { justify-content: flex-end; }
-  .stops { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
-  .shead, .stop { display: grid; grid-template-columns: 28px minmax(0, 1fr) 120px 100px 120px; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); }
-  .shead { background: var(--surface-sunken); font-weight: 600; }
-  .stop + .stop, .shead + .stop { border-top: 1px solid var(--border); }
+  .field.bad .input { border-color: var(--danger); }
+  .field > label { font-size: var(--fs-label); line-height: var(--lh-label); font-weight: 600; }
+  .use { border: 0; background: none; padding: 0; margin-left: var(--space-1); color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
+  .use:hover { text-decoration: underline; }
+
+  .stops { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-md); }
+  .shead, .stop { display: grid; grid-template-columns: 20px minmax(0, 1fr) 124px 100px 112px; column-gap: var(--space-3); align-items: center; padding: 0 var(--space-3); }
+  .shead { padding-block: var(--space-2); background: var(--surface-sunken); font-weight: 600; border-radius: var(--radius-md) var(--radius-md) 0 0; }
+  .stop > :not(.rail) { margin-block: var(--space-2); }
   .stop.bad { background: var(--danger-subtle); }
-  .who { display: flex; flex-direction: column; min-width: 0; }
+  .stop.drag { opacity: 0.5; }
+  .stop.over { box-shadow: inset 0 2px 0 var(--accent); }
+  /* the line that joins the stops, and a dot per stop */
+  .rail { position: relative; align-self: stretch; grid-row: 1 / span 2; }
+  .rail::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--border-strong); }
+  .first .rail::before { top: 50%; } .last .rail::before { bottom: 50%; }
+  .dot { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--surface-raised); border: 2px solid var(--text-muted); }
+  .dot.big { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--accent); border-color: var(--accent); }
+  .dot.plus { width: 18px; height: 18px; margin: -9px 0 0 -9px; display: grid; place-items: center; color: var(--text-muted); border-width: 1px; }
+  .who { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .nm { display: flex; flex-direction: column; min-width: 0; }
+  .grip { display: flex; color: var(--text-subtle); cursor: grab; margin-left: -4px; }
   .h .input { width: 100%; height: 34px; }
-  .zero { color: var(--text-subtle); padding-left: var(--space-2); }
+  .hl { display: none; }
+  .zero { color: var(--text-subtle); padding-left: var(--space-3); }
   .acts { display: flex; gap: 2px; justify-content: flex-end; }
-  .n { color: var(--text-subtle); text-align: right; }
-  .empty { margin: 0; padding: var(--space-4); }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .adder { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
-  .grow { flex: 1 1 260px; }
-  .searchbox { position: relative; display: block; }
-  .searchbox :global(svg) { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-subtle); }
-  .searchbox .input { padding-left: 34px; width: 100%; }
-  .matches { list-style: none; margin: 0; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-md); max-height: 240px; overflow: auto; }
-  .match { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: var(--space-2) var(--space-3); border: 0; background: none; color: inherit; text-align: left; border-radius: var(--radius-sm, 6px); cursor: pointer; }
-  .match:hover, .match:focus-visible { background: var(--surface-sunken); }
-  .nomatch { padding: var(--space-2) var(--space-3); }
+  .acts .btn { padding: 0 var(--space-2); }
+  .rowerr { grid-column: 2 / -1; grid-row: 2; margin-top: 0 !important; }
+  .addbox { grid-column: 2 / -1; display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
+  .addbox > :global(.pp) { flex: 1 1 240px; }
+  .total { display: flex; justify-content: flex-end; align-items: baseline; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); background: var(--surface-sunken); border-radius: 0 0 var(--radius-md) var(--radius-md); }
+  .busy { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); background: var(--danger-subtle); color: var(--danger); }
+  .busy :global(svg) { flex: none; margin-top: 2px; }
   .map { height: 200px; border-radius: var(--radius-md); border: 1px solid var(--border); }
-  .note { margin: 0; color: var(--text-muted); }
   .errs { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6); border-radius: var(--radius-md); background: var(--danger-subtle); color: var(--danger); }
   p.errs { padding-left: var(--space-3); }
   @media (max-width: 640px) {
-    .wide { grid-column: auto; }
+    dialog.rtd > .body { padding: var(--space-4); }
+    .ends { grid-template-columns: 1fr; }
+    .basics { grid-template-columns: 1fr 1fr; } .basics > :first-child { grid-column: 1 / -1; }
+    .dot { top: 30px; } .first .rail::before { top: 30px; } .last .rail::before { bottom: calc(100% - 30px); }
+    .dot.plus { top: 50%; }
     .shead { display: none; }
-    .stop { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); row-gap: var(--space-2); }
-    .stop .n { grid-column: 1; grid-row: 1; } .stop .who { grid-column: 2; grid-row: 1; } .stop .acts { grid-column: 3; grid-row: 1; }
+    .stops { border-radius: var(--radius-md); }
+    .stop { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); }
+    .stop:first-of-type { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+    .rail { grid-row: 1 / span 3; }
+    .stop .who { grid-column: 2 / -1; grid-row: 1; padding-right: 108px; }
+    .stop.endp .who { padding-right: 0; }
+    .stop .acts { grid-column: 3; grid-row: 1; }
     .stop .ha { grid-column: 2; grid-row: 2; } .stop .hb { grid-column: 3; grid-row: 2; }
-    .stop .h .sr { position: static; width: auto; height: auto; clip: auto; font-size: var(--fs-caption); color: var(--text-muted); display: block; }
+    .stop.endp .acts { display: none; }
+    .hl { display: block; font-size: var(--fs-caption); color: var(--text-muted); }
+    .zero { display: block; padding: 6px 0 0; text-align: left; }
+    .rowerr { grid-row: 3; }
+    .grip { display: none; }
+    .addbox { grid-column: 2 / -1; }
+    .addbox .btn { flex: 1 1 auto; }
   }
 </style>

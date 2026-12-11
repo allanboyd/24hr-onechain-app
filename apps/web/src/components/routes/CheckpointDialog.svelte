@@ -45,7 +45,7 @@
 
 <dialog class="sheet cpd" bind:this={dlg} onclose={() => { done?.(null); done = null; }} aria-labelledby="cpd-title">
   <form class="body stack" onsubmit={save} novalidate>
-    <div><h3 id="cpd-title">{id ? 'Edit checkpoint' : 'New checkpoint'}</h3><p class="caption">A place trucks pass on a route. Drivers check in here; with a pin, the phone checks in by itself inside the circle.</p></div>
+    <h3 id="cpd-title">{id ? 'Edit checkpoint' : 'New checkpoint'}</h3>
     <div class="form-grid">
       <label class="field"><span>Name</span><input class="input" bind:value={f.name} placeholder="e.g. Busia border" maxlength="80" /></label>
       <label class="field"><span>Type</span><select class="select" bind:value={f.kind}>{#each CHECKPOINT_KINDS as k}<option value={k}>{KIND_LABEL[k]}</option>{/each}</select></label>
