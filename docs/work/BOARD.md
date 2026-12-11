@@ -84,7 +84,7 @@ Shared (ask under Requests): `components/dashboard/report.css` (claude reuses, c
 | V3-59 | Record several transport payments at once per provider, oldest shipments first; cost names without the country (asked directly 11 Dec) ([plan](plans/V3-59.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-59-payments` | V3-58 | set in the plan | 5325 |
 | V3-60 | Pro-forma "Paid in full": the payment is recorded with the pro-forma, so the order may load (asked directly 11 Dec, urgent, small fix) | 👀 review (merged into design-v3) | claude | `v3/V3-60-paid-with-proforma` | V3-59 | SupplierMoneyCard, money.service recordSupplierMoney, mock-client record, types | - |
 | V3-61 | "Payment" instead of "Advance" on supplier money, approvals and supplier balances; "Record payment" next to "not fully paid" on the order steps (asked directly 11 Dec, small fix) | 👀 review (merged into design-v3) | claude | `v3/V3-61-payment-words` | V3-60 | SupplierMoneyCard, PoStepsCard, POView, Approvals, management Suppliers, money texts | - |
-| V3-62 | A truck loads once its own share of the pro-forma is paid (not the whole order) (asked directly 11 Dec) ([plan](plans/V3-62.md)) | 🔄 in progress | claude | `v3/V3-62-truck-share` | V3-61 | set in the plan | 5328 |
+| V3-62 | A truck loads once its own share of the pro-forma is paid (not the whole order) (asked directly 11 Dec) ([plan](plans/V3-62.md)) | 👀 review (merged into design-v3) | claude | `v3/V3-62-truck-share` | V3-61 | set in the plan | 5328 |
 | V3-8 | Tables: modern table library with search + filters, 68 tables / 47 files ([plan](plans/V3-8.md)) | 👀 review: phase 1 merged (engine + POs pilot); phase 2 next | claude | `v3/V3-8-tables` | V3-0 | `apps/web/src/components/page/DataTable.svelte`, `datatable.ts`, then table markup per screen (coordinate with V3-4) | 5238 |
 | V3-9 | Selects: modern select + combobox, 125 selects / 45 files ([plan](plans/V3-9.md)) | 📝 planned (Bits UI approved, not started) | | `v3/V3-9-selects` | V3-0 | `packages/ui/src/Select*.svelte`, `Combobox*.svelte`, then select markup per screen (coordinate with V3-4) | 5239 |
 
@@ -132,6 +132,8 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 - **BUG-20** · `packages/api/test/dashboards.test.ts`: "freshness = newest record, never in the future" fails on unchanged design-v3 on 10 Dec; likely date-driven. Found by claude (V3-51).
 - **BUG-21** · `tests/design-v3/master-tables.mjs`: "Warehouses: the shared table with one search" fails on unchanged design-v3 (11 Dec, f5fbb15); the Warehouses tab now has more than one `main input[type=search]`. Found by claude (V3-56).
 - **BUG-13** · Summary strips show an em dash for an empty figure (`SummaryStrip.svelte` fmt), the rule is `-`. Found by claude (V3-35).
+
+- **BUG-22** · `apps/api/test/po-steps.e2e.ts` (not in `pnpm test`): "and it loads" and "an order made before the steps loads as before" fail and it crashes at line 220, also on the base before V3-62; the test seems to reuse truck t2 still on a trip. Found by claude (V3-62).
 
 ## Requests
 <!-- "<from> → <owner>: what you need" ; the owner answers on the same line -->
