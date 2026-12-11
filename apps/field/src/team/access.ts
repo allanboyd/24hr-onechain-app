@@ -37,23 +37,23 @@ export const mayApprovePOs = (u: User | null) => poApprovalRequired() && can(u, 
 // ---- Sections ------------------------------------------------------------------------------------------------
 export type SectionId = 'home' | 'load' | 'queue' | 'fleet' | 'trucks' | 'tracking' | 'orders' | 'periods' | 'stock' | 'sales' | 'money' | 'reports' | 'approvals' | 'notifications' | 'more';
 /** `feature`: any one of them opens the section. */
-export interface Section { id: SectionId; label: string; short: string; path: string; feature?: Feature | Feature[]; hint: string }
+export interface Section { id: SectionId; label: string; short: string; path: string; feature?: Feature | Feature[] }
 export const SECTIONS: Record<SectionId, Section> = {
-  home: { id: 'home', label: 'Home', short: 'Home', path: '/', hint: 'Your day at a glance' },
-  load: { id: 'load', label: 'Load at GBI Mombasa', short: 'Load', path: '/load', feature: 'loading', hint: 'Record a loading at your loading point, no prices' },
-  queue: { id: 'queue', label: 'Truck desk queues', short: 'Queue', path: '/queue', feature: 'trucks', hint: 'Order of the trucks at your loading points' },
-  fleet: { id: 'fleet', label: 'Truck desk', short: 'Trucks', path: '/fleet', feature: 'trucks', hint: 'Every truck: queue, road, border, idle, and its costs' },
-  trucks: { id: 'trucks', label: 'Shipments', short: 'Trucks', path: '/trucks', feature: 'logistics', hint: 'Trucks, legs and check-ins' },
-  tracking: { id: 'tracking', label: 'Shipments map', short: 'Map', path: '/trucks?view=map', feature: 'fleet', hint: 'Every truck on the map' },
-  orders: { id: 'orders', label: 'Purchase orders', short: 'Orders', path: '/orders', feature: 'purchase-orders', hint: 'Purchase orders and where they stand' },
-  periods: { id: 'periods', label: 'Period plans', short: 'Plans', path: '/orders?seg=period', feature: 'period-plans', hint: 'Planned vs ordered' },
-  stock: { id: 'stock', label: 'Stock', short: 'Stock', path: '/stock', feature: 'inventory', hint: 'By warehouse, days of cover' },
-  sales: { id: 'sales', label: 'Sales', short: 'Sales', path: '/sales', feature: 'sales', hint: 'Sales and new sale' },
-  money: { id: 'money', label: 'Transport costs', short: 'Money', path: '/money', feature: ['finance', 'truck-expenses'], hint: 'Transport owed, agreed prices and payments' },
-  reports: { id: 'reports', label: 'Reports', short: 'Reports', path: '/reports', feature: 'reports', hint: 'Sales, on-time, plan used' },
-  approvals: { id: 'approvals', label: 'Approvals', short: 'Approve', path: '/approvals', hint: 'Waiting for your decision' },
-  notifications: { id: 'notifications', label: 'Notifications', short: 'Alerts', path: '/notifications', hint: 'What happened' },
-  more: { id: 'more', label: 'More', short: 'More', path: '/more', hint: 'Everything else' },
+  home: { id: 'home', label: 'Home', short: 'Home', path: '/' },
+  load: { id: 'load', label: 'Load at GBI Mombasa', short: 'Load', path: '/load', feature: 'loading' },
+  queue: { id: 'queue', label: 'Truck desk queues', short: 'Queue', path: '/queue', feature: 'trucks' },
+  fleet: { id: 'fleet', label: 'Truck desk', short: 'Trucks', path: '/fleet', feature: 'trucks' },
+  trucks: { id: 'trucks', label: 'Shipments', short: 'Trucks', path: '/trucks', feature: 'logistics' },
+  tracking: { id: 'tracking', label: 'Shipments map', short: 'Map', path: '/trucks?view=map', feature: 'fleet' },
+  orders: { id: 'orders', label: 'Purchase orders', short: 'Orders', path: '/orders', feature: 'purchase-orders' },
+  periods: { id: 'periods', label: 'Period plans', short: 'Plans', path: '/orders?seg=period', feature: 'period-plans' },
+  stock: { id: 'stock', label: 'Stock', short: 'Stock', path: '/stock', feature: 'inventory' },
+  sales: { id: 'sales', label: 'Sales', short: 'Sales', path: '/sales', feature: 'sales' },
+  money: { id: 'money', label: 'Transport costs', short: 'Money', path: '/money', feature: ['finance', 'truck-expenses'] },
+  reports: { id: 'reports', label: 'Reports', short: 'Reports', path: '/reports', feature: 'reports' },
+  approvals: { id: 'approvals', label: 'Approvals', short: 'Approve', path: '/approvals' },
+  notifications: { id: 'notifications', label: 'Notifications', short: 'Alerts', path: '/notifications' },
+  more: { id: 'more', label: 'More', short: 'More', path: '/more' },
 };
 const allowed = (u: User | null, s: Section) => (!s.feature || (Array.isArray(s.feature) ? s.feature.some((f) => can(u, f)) : can(u, s.feature))) && (s.id !== 'load' || loadsHere(u));
 export const sectionAllowed = allowed;

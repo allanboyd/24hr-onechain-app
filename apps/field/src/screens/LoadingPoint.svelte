@@ -158,7 +158,7 @@
   {:else if !order}
     <p class="eyebrow">Nothing to load</p>
     <p class="headline">No open orders here</p>
-    <p class="subline">When a purchase order for {supplier?.code} is issued, its trucks appear here.{#if queue.length}{' '}{queue.length} truck{queue.length > 1 ? 's' : ''} waiting.{/if}</p>
+    <p class="subline">{#if queue.length}{queue.length} truck{queue.length > 1 ? 's' : ''} waiting.{/if}</p>
   {:else if order.blocked}
     <CompanyChip entityId={order.entityId} />
     <p class="eyebrow">{orderRef} · truck {order.truckNo}</p>
@@ -248,10 +248,8 @@
       <PhotoInput bind:names={photos} label="Delivery note" />
     </section>
 
-    <p class="note">Agreed price is recorded later by the truck follow-up officer.</p>
-
     {#if check.underMin && (check.needsReason || check.partLoadReason)}
-      <label class="field"><span>Why does it load less?</span><select class="select" bind:value={partReason} aria-invalid={!partReason}><option value="">Pick the reason</option>{#each PART_LOAD_REASONS as x}<option value={x}>{x}</option>{/each}</select><span class="caption">Below the truck minimum. The planner is told.</span></label>
+      <label class="field"><span>Why does it load less?</span><select class="select" bind:value={partReason} aria-invalid={!partReason}><option value="">Pick the reason</option>{#each PART_LOAD_REASONS as x}<option value={x}>{x}</option>{/each}</select><span class="caption">Below the truck minimum</span></label>
     {/if}
     {#if check.error}<p class="error-box" role="alert">{check.error}</p>{:else if error}<p class="error-box" role="alert">{error}</p>{/if}
     {#if check.deviates && !check.error}<p class="note">Loaded differs from the PO. This will create <strong>{order.nextRevisionRef ?? 'a PO revision'}</strong> and tell the planner.</p>{/if}
@@ -282,7 +280,7 @@
   <Sheet modal title="Truck arrived" onclose={() => (arrived = false)}>
     <label class="field"><span>Which truck?</span>
       <select class="select" bind:value={pick} onchange={() => (arrivedError = '')}><option value="">Choose a truck</option>{#each known as t (t.id)}{@const b = busyMap.get(t.id)}<option value={t.id} disabled={!!b}>{t.reg} · {lookup.provider(t.providerId)?.name}{b ? ` (${BUSY_TEXT[b]})` : ''}</option>{/each}</select></label>
-    <p class="caption">Trucks on a trip or in a queue can't be added. A truck from the market (not in the list)? Ask the office to add it in the web app.</p>
+    <p class="caption">Not in the list? Ask the office to add it.</p>
     {#if arrivedError}<p class="error-box" role="alert">{arrivedError}</p>{/if}
     <button class="btn btn-primary btn-lg btn-block" disabled={!pick || adding} onclick={addArrived}>{adding ? 'Adding…' : 'Add to queue'}</button>
   </Sheet>

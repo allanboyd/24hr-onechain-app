@@ -38,7 +38,7 @@
         {/each}
       </ul>
       <button class="btn btn-secondary btn-block" onclick={() => outbox.flush()} disabled={!s.online || s.syncing}>{s.online ? 'Send now' : 'Waiting for signal'}</button>
-    {:else}<p class="muted small">Nothing waiting. Everything you did has been sent.</p>{/if}
+    {:else}<p class="muted small">Nothing waiting to send</p>{/if}
     <label class="row between toggle"><span>Work offline (test)</span><input type="checkbox" class="switch" bind:checked={offline} onchange={() => outbox.setForcedOffline(offline)} /></label>
   </section>
 

@@ -59,7 +59,7 @@
 {:else if r.data && !r.data.pays.length && !r.data.orders.length}
   <Empty title="Nothing to approve" text="You're all caught up." />
 {:else if r.data}
-  {#if readOnly}<p class="t-hint">You're in the Group view. Switch to a company to approve.</p>{/if}
+  {#if readOnly}<p class="t-hint">Switch to a company to approve.</p>{/if}
   {#if r.data.pays.length}
     <h3 class="t-title">Transport payments · {r.data.pays.length}</h3>
     <div class="t-list">
@@ -103,7 +103,7 @@
   <Sheet modal title="Approve this payment?" onclose={() => (confirming = null)}>
     <p class="t-row between"><strong class="amt">{usdFull(p.amount, t.costs.find((c) => c.id === p.costId)?.currency ?? 'USD')}</strong><Badge status={p.status} /></p>
     <p class="t-meta">To {transporter(t.shipment)} · {truckReg(t.shipment.legs[0])} · {t.shipment.ref}<br />{costLabel(t, p.costId)} · ref {p.reference}</p>
-    <p class="t-hint">Once approved, the payment can be paid out. This cannot be undone here.</p>
+    <p class="t-hint">Approving can't be undone.</p>
     <div class="t-actions">
       <button class="btn btn-secondary btn-lg" onclick={() => (confirming = null)}>Cancel</button>
       <button class="btn btn-accent btn-lg" onclick={() => approve(p.id)}>Approve</button>

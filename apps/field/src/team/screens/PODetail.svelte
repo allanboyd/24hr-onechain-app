@@ -105,7 +105,7 @@
       <div><span class="t-meta">Trucks</span><strong>{trucks.length}</strong></div>
       <div><span class="t-meta">Dated</span><strong>{fmtDate(po.date)}</strong></div>
     </div>
-    {#if awaiting}<p class="t-hint">Waiting for a director's approval before it can be sent to the supplier.</p>
+    {#if awaiting}<p class="t-hint">Waiting for a director's approval</p>
     {:else if !deleted && po.approvedAt}<p class="t-meta">{R.approvalText(po, who(po.approvedById))}{po.sentAt ? ` · sent ${fmtDate(po.sentAt)}` : ' · not sent yet'}</p>{/if}
 
     {#if mayDecide}
@@ -178,7 +178,7 @@
 {#if sheet}
   <Sheet modal title={sheet === 'delete' ? `Delete ${po?.ref ?? ''}` : sheet === 'approved' ? 'Approve & sign' : 'Reject order'} onclose={() => (sheet = '')}>
     {#if sheet === 'approved'}<SignaturePad bind:value={signature} />
-    {:else}<p class="t-hint">{sheet === 'delete' ? 'The order is kept for the record but no longer counts. Nothing has been loaded yet.' : 'Rejecting deletes the purchase order; the planner sees your comment.'}</p>{/if}
+    {:else}<p class="t-hint">{sheet === 'delete' ? 'The order is kept for the record but no longer counts.' : 'Rejecting deletes the purchase order; the planner sees your comment.'}</p>{/if}
     <label class="field"><span>{sheet === 'delete' ? 'Reason' : 'Comment'} {sheet === 'approved' ? '(optional)' : '(required)'}</span><textarea class="textarea" bind:value={text} rows="3"></textarea></label>
     <div class="t-actions">
       <button class="btn btn-lg {sheet === 'approved' ? 'btn-primary' : 'btn-danger'}" onclick={confirm} disabled={busy !== ''}>{busy ? 'Saving…' : sheet === 'delete' ? 'Delete order' : sheet === 'approved' ? 'Approve & issue' : 'Reject'}</button>

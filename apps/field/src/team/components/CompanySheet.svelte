@@ -14,7 +14,7 @@
     {#if user.canGroup}
       <button class="opt" role="radio" aria-checked={co.active === null} onclick={() => pick(null)}>
         {#if groupMark}<img src={groupMark} alt="" />{:else}<span class="mono">G</span>{/if}
-        <span class="grow"><strong>Group</strong><span class="caption">All companies · read-only overview</span></span>
+        <span class="grow"><strong>Group</strong><span class="caption">All companies</span></span>
         {#if co.active === null}<Check size={22} />{/if}
       </button>
     {/if}
