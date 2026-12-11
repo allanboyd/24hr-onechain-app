@@ -15,8 +15,7 @@
   $effect(() => { writeQuery({ mode: mode === 'check' ? 'check' : null }); });
 </script>
 
-<PageHeader overline="Procurement · Period plans" title="Plan or check a period" description="What a coming period needs, or whether a past one was captured completely."
-  info="Plan: expected demand per brand and warehouse, minus stock, trucks on the road and what period plans and purchase orders already cover, turned into trucks per lane. Check: deliveries, sales, costs and documents of a past period that look incomplete.">
+<PageHeader overline="Procurement · Period plans" title="Plan or check a period">
   {#snippet secondary()}<a class="btn btn-secondary" href="#/period-plans"><ArrowLeft size={16} aria-hidden="true" />Period plans</a>{/snippet}
 </PageHeader>
 <PeriodTab bind:mode wh={readQuery('wh')} {canCheck} />

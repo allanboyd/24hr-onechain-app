@@ -110,8 +110,7 @@
   const listRows = () => [['Date', 'Warehouse', 'Category', 'What it was', 'Amount', 'Currency', 'USD', 'Reference', 'Note', 'Receipt', 'Recorded by'], ...tableRows.map((x) => [x.date, lookup.warehouse(x.warehouseId)?.name ?? '', x.category, x.detail ?? '', x.amount, x.currency, x.amountUsd, x.reference ?? '', x.note ?? '', x.receipt?.name ?? '', lookup.user(x.byUserId)?.name ?? x.byUserId])];
 </script>
 
-<PageHeader overline="Stock & sales" title="Warehouse expenses" description="Offloading, storage, salaries, rent, utilities and damaged goods of {mine.length === 1 ? lookup.warehouse(mine[0].id)?.name : 'our warehouses'}." analysis="warehouse"
-  info="Amounts in local currency are converted to USD at the approved rate of the month. Each month's expenses are spread over the goods received that month in the landed cost.">
+<PageHeader overline="Stock & sales" title="Warehouse expenses" analysis="warehouse">
   {#snippet secondary()}{#if view.values.view !== 'cash'}<ExportMenu name="warehouse-expenses" rows={listRows} />{/if}{/snippet}
   {#snippet primary()}{#if mine.length && view.values.view !== 'cash'}<button class="btn btn-primary" onclick={() => { form = blank(); err = ''; }}><Plus size={16} aria-hidden="true" />Record an expense</button>{/if}{/snippet}
 </PageHeader>

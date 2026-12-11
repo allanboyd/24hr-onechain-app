@@ -108,16 +108,12 @@
 
 {#if user.roles.includes('truck_planner') && canTransport(user)}
   <section class="t-card make">
-    <strong>Onboarding a transporter, sacco or truck?</strong>
-    <span class="t-meta">Provider, truck and driver forms work best on a computer.</span>
     <WebButton path="/master?tab=providers" label="Add provider or truck" />
   </section>
 {/if}
 
 {#if canIssuePO(user) && co.active}
   <section class="t-card make">
-    <strong>Need to raise a new purchase order or period plan?</strong>
-    <span class="t-meta">Bigger forms work best on a computer.</span>
     <WebButton path="/pos/new" label="New purchase order" />
   </section>
 {/if}

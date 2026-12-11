@@ -99,7 +99,7 @@
     {#if m.entries.length}
       <div class="entries"><DataTable plain label="Supplier money records" noun="records" rows={m.entries} columns={cols} rowKey={(x) => x.id} /></div>
     {:else}
-      <p class="caption">Nothing recorded yet. Add the supplier's pro-forma when it arrives; advances are paid against it.{m.approvalOn ? ' Advances wait for a director (Settings & alerts → Approvals).' : ''}</p>
+      <p class="caption">Nothing recorded yet</p>
     {/if}
   {/if}
 </section>
@@ -108,8 +108,7 @@
   {#if m}
   <form class="body stack" onsubmit={save}>
     <h3 id="smd-h">{kind === 'proforma' ? 'Add the supplier\'s pro-forma' : kind === 'credit-note' ? 'Record a credit note' : 'Record an advance payment'}</h3>
-    {#if kind === 'advance'}<p class="caption">Open on the pro-forma: <strong>{money(m.po.open)}</strong>. The supplier holds <strong>{usd(m.held.available)}</strong> for {company}.{m.approvalOn ? ' This advance waits for a director.' : ' It counts at once; the directors are told.'}</p>{/if}
-    {#if kind === 'credit-note'}<p class="caption">A credit note (promotion) adds to what the supplier holds for {company}. It can be used on a later advance.</p>{/if}
+    {#if kind === 'advance'}<p class="caption">Open on the pro-forma: <strong>{money(m.po.open)}</strong>. The supplier holds <strong>{usd(m.held.available)}</strong> for {company}.</p>{/if}
     <div class="form-grid">
       <label class="field"><span>{kind === 'advance' ? `Paid now (${m.currency})` : `Amount (${m.currency})`}</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.amount} /></label>
       {#if kind === 'advance'}<label class="field"><span>From money the supplier holds ({m.currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.useHeld} /></label>{/if}

@@ -66,7 +66,7 @@
   {:else}
     <div class="summary" class:issue>
       <strong>{cases(good)} in good condition</strong>
-      <span class="caption">{issue ? `${expected - good} short or damaged: the office, the planner and the truck follow-up officer are told` : 'Matches what was loaded'}</span>
+      <span class="caption">{issue ? `${expected - good} short or damaged` : 'Matches what was loaded'}</span>
       <span class="caption">{isFinal ? 'Goes into stock now' : 'Goes into stock here · sent on later as a new shipment'}</span>
     </div>
     {#if !issue}<label class="field"><span>Photo (optional)</span><PhotoInput bind:names={photos} label="Add photo" /></label>{/if}

@@ -45,7 +45,7 @@
 </script>
 
 <section class="mrep" aria-labelledby="sp-h">
-  <header><h1 id="sp-h">Supplier balances</h1><p class="muted">{whName} · {res?.period?.label ?? ''} · cash held = short loads and credit notes, less what later advances used</p></header>
+  <header><h1 id="sp-h">Supplier balances</h1><p class="muted">{whName} · {res?.period?.label ?? ''}</p></header>
   <ReportFilters {f} />
   <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
   {#if d}
@@ -78,12 +78,12 @@
 
     <div class="g2">
       <div class="card">
-        <h3 class="ct">Brands loaded short: cash held by the supplier (this period)<span class="chip">Total {usd(k.addedInPeriod)}</span></h3>
+        <h3 class="ct">Brands loaded short<span class="chip">Total {usd(k.addedInPeriod)}</span></h3>
         {#if d.byBrand.length}<GroupedBars label="Value of cases loaded short by brand" categories={d.byBrand.slice(0, 10).map((x) => x.label)} series={[{ name: 'Held by the supplier', values: d.byBrand.slice(0, 10).map((x) => x.value) }]} format={(n) => `$${compact(n)}`} gaps={false} height={260} />
         {:else}<p class="muted">No short loads in this period.</p>{/if}
       </div>
       <div class="card">
-        <h3 class="ct">Advance payments and pro-forma invoices<span class="chip">Recorded on the purchase orders</span></h3>
+        <h3 class="ct">Advance payments and pro-forma invoices</h3>
         <dl class="facts">
           <div><dt>Advances paid this period</dt><dd>{usd(k.advancesPaid)}</dd></div>
           <div><dt>Pro-formas still open</dt><dd>{usd(k.proformaOpen)}</dd></div>
@@ -91,22 +91,20 @@
         </dl>
         {#if d.pendingAdvances.length}
           <ul class="pending">{#each d.pendingAdvances as x (x.id)}<li><span>{x.supplier} · <span class="mono">{x.poRef}</span> · {fmtDate(x.date)} · by {x.by}</span><strong>{usd(x.amountUsd)}</strong></li>{/each}</ul>
-          <p class="small muted">A director approves or rejects them on the purchase order.</p>
-        {:else}<p class="small muted">Advances are recorded on the purchase order, against the supplier's pro-forma. Approval is set in Settings & alerts → Approvals.</p>{/if}
+        {/if}
       </div>
     </div>
 
     <div class="card">
-      <h3 class="ct">Short loads: PO vs loaded (cash held by the supplier)</h3>
+      <h3 class="ct">Short loads: PO vs loaded</h3>
       <DataTable id="mgmt-short-loads" label="Short loads" noun="short loads" rows={d.loads} columns={loadCols} rowKey={(r) => r.id} initialSort={{ key: 'at', dir: 'desc' }} filename="short-loads"
         searchable searchPlaceholder="Order, supplier, brand…" bind:search={s1} bind:filters={f1} maxHeight="420px" />
     </div>
     <div class="card">
-      <h3 class="ct">Supplier account statement (every addition, with the running balance)</h3>
+      <h3 class="ct">Supplier account statement</h3>
       <DataTable id="mgmt-supplier-statement" label="Supplier account statement" noun="entries" rows={d.statement} columns={stCols} rowKey={(r) => r.id} initialSort={{ key: 'at', dir: 'desc' }} filename="supplier-statement"
         searchable searchPlaceholder="Supplier, order, brand…" bind:search={s2} bind:filters={f2} maxHeight="420px" />
     </div>
-    <p class="caption">{res?.definition}</p>
   {:else}
     <div class="kpis">{#each Array(5) as _}<div class="card kpi"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
   {/if}

@@ -24,7 +24,7 @@
     {@const Icon = ICONS[s.id]}
     <a class="t-item" href="#{s.path}">
       <span class="t-icon" style:color={TINT[s.id]}><Icon size={22} /></span>
-      <span class="t-main"><span class="t-line1">{s.label}</span><span class="t-meta">{s.hint}</span></span>
+      <span class="t-main"><span class="t-line1">{s.label}</span></span>
       <ChevronRight class="t-chev" size={20} />
     </a>
   {/each}
@@ -32,7 +32,6 @@
 
 {#if big.length}
   <h3 class="t-title">On a bigger screen</h3>
-  <p class="t-meta">These need more room. They open in the web app, in the same company.</p>
   <div class="t-list">{#each big as b (b.path)}<WebButton path={b.path} label={b.label} />{/each}</div>
 {/if}
 <WebButton path="/" label="Open full web app" primary />

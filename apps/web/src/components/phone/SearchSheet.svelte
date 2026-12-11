@@ -46,7 +46,7 @@
       <h3>{g.group}</h3>
       <ul>{#each g.items as h, i (h.href + h.label + i)}{@const I = h.icon}<li><a href={h.href}><span class="ic"><I size={17} aria-hidden="true" /></span><span class="tx"><strong>{h.label}</strong><span class="caption">{h.sub}</span></span></a></li>{/each}</ul>
     {:else}
-      <p class="caption hint">{q.trim().length < 2 ? 'Type at least two letters: a page (Stock), a truck (KBV 894T), a shipment (SHP-2026) or a client.' : ships === null ? 'Searching…' : 'Nothing found.'}</p>
+      <p class="caption hint">{q.trim().length < 2 ? 'Type at least two letters' : ships === null ? 'Searching…' : 'Nothing found'}</p>
     {/each}
   </div>
 </Sheet>

@@ -99,7 +99,7 @@
 </script>
 
 <div class="page-head">
-  <div><h1>Users & access</h1><p class="muted small">Who signs in, their roles and what they see.</p></div>
+  <div><h1>Users & access</h1></div>
   <button class="btn btn-primary" onclick={() => open(null)}><UserPlus size={16} />New user</button>
 </div>
 
@@ -125,7 +125,7 @@
     <div class="row between"><h3>{editing ? editing.name : 'New user'}</h3>{#if editing && !editing.active}<Badge tone="danger">Deactivated</Badge>{/if}</div>
     <div class="form-grid">
       <label class="field"><span>Full name</span><input class="input" id="u-name" bind:value={form.name} required /></label>
-      <label class="field"><span>Phone (sign-in for the field app)</span><input class="input mono" id="u-phone" bind:value={form.phone} inputmode="tel" placeholder="+254712345678" disabled={!!editing} />{#if editing}<span class="help">The phone is their sign-in; create a new user if it changes.</span>{/if}</label>
+      <label class="field"><span>Phone (sign-in for the field app)</span><input class="input mono" id="u-phone" bind:value={form.phone} inputmode="tel" placeholder="+254712345678" disabled={!!editing} /></label>
     </div>
 
     <fieldset><legend class="label">Field app role</legend>
@@ -151,7 +151,6 @@
         <div class="routes">{#each r.routes as rt}<label class="check"><input type="checkbox" checked={form.routeIds.includes(rt.id)} onchange={() => (form.routeIds = toggle(form.routeIds, rt.id))} />{rt.name}</label>{/each}</div>
       </fieldset>
     </div>
-    {#if fieldPicked && !editing}<p class="help">After saving, open the user and use “Set new PIN” so they can sign in to the field app with their phone number.</p>{/if}
 
     {#if editing}
       <section class="stack-sm">

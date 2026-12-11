@@ -145,16 +145,16 @@
           {:else if check.deviates}<p class="small">Differs from the PO, so this creates <strong class="mono">{cur.nextRevisionRef ?? 'a PO revision'}</strong> (no approval needed).</p>
           {:else}<p class="small muted">Exactly as ordered, no PO revision.</p>{/if}
           {#if check.underMin && (check.needsReason || check.partLoadReason)}
-            <label class="field"><span>Why does it load less?</span><select class="select" bind:value={partReason} aria-invalid={!partReason}><option value="">Pick the reason</option>{#each PART_LOAD_REASONS as x}<option value={x}>{x}</option>{/each}</select><span class="help">Below the truck minimum. The planner is told.</span></label>
+            <label class="field"><span>Why does it load less?</span><select class="select" bind:value={partReason} aria-invalid={!partReason}><option value="">Pick the reason</option>{#each PART_LOAD_REASONS as x}<option value={x}>{x}</option>{/each}</select><span class="help">Below the truck minimum</span></label>
           {/if}
         </div>
       {/if}
       {#if priceAtLoading}
         <div class="form-grid">
-          <label class="field"><span>Agreed transport price (optional)</span><input class="input num" type="number" min="0" step="0.01" bind:value={transport} /><span class="help">Can be recorded later in the Truck desk, Costs.</span></label>
+          <label class="field"><span>Agreed transport price (optional)</span><input class="input num" type="number" min="0" step="0.01" bind:value={transport} /></label>
           <label class="field"><span>Currency</span><select class="select" bind:value={transportCurrency}>{#each ['USD', 'KES', 'UGX', 'TZS', 'RWF'] as c}<option>{c}</option>{/each}</select></label>
         </div>
-      {:else}<p class="caption">No prices here. The truck follow-up officer records the agreed transport price after loading.</p>{/if}
+      {/if}
       <div class="stack-sm">
         <span class="label">Supplier documents</span>
         {#each Object.keys(docs) as k}

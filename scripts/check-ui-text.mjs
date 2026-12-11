@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Fails when user-facing text contains internal spec references:
-//   "§", "docs/", spec codes like LD-01 / AK-05 / FN-03, question codes like Q-P7.
+// Fails when user-facing text breaks docs/LANGUAGE.md:
+//   "§", "docs/", spec codes like LD-01 / AK-05 / FN-03, question codes like Q-P7,
+//   em dashes, "(unassigned)" in names, and a description on <PageHeader>.
 // Comments, <style> blocks, tests and import paths are ignored; only text that
 // can reach the screen is checked (markup text and attribute values in .svelte,
 // string literals in .ts / <script>).
@@ -33,9 +34,37 @@ const RULES = [
   { name: 'docs/ reference', re: /\bdocs\// },
   { name: 'spec code', re: /\b[A-Z]{2}-\d{2}\b/ },
   { name: 'question code', re: /\bQ-[A-Z]\d+\b/ },
-  // AGENTS.md section 4: no em dashes in product text. Phone app only for now (V3-48); the web app has its own row.
-  { name: 'em dash', re: /\u2014/, only: 'apps/field/' },
+  { name: 'em dash', re: /\u2014/ },
+  { name: '(unassigned)', re: /\(unassigned\)/i },
 ];
+
+// Files still waiting on the other V3-53 parts, skipped per rule.
+// TODO(V3-53): remove once T4 (server and shared messages) is merged.
+const PENDING = {
+  'em dash': new Set([
+    'apps/api/src/domain/companies.ts',
+    'apps/api/src/domain/dashboards.service.ts',
+    'apps/api/src/domain/finance.service.ts',
+    'apps/api/src/domain/logistics.service.ts',
+    'apps/api/src/domain/money.service.ts',
+    'apps/api/src/domain/planning.service.ts',
+    'apps/api/src/domain/platform.service.ts',
+    'apps/api/src/domain/ref.service.ts',
+    'apps/web/src/components/dashboard/export/pdf.ts',
+    'packages/api/src/amounts.ts',
+    'packages/api/src/dashboards.ts',
+    'packages/api/src/mock-client.ts',
+    'packages/api/src/mock/db.ts',
+    'packages/api/src/mock/money.ts',
+    'packages/api/src/mock/po.ts',
+    'packages/api/src/money.ts',
+    'packages/api/src/performance.ts',
+    'packages/api/src/reports.ts',
+    'packages/api/src/rules.ts',
+    'packages/api/src/static-data.ts',
+  ]),
+};
+const pending = (rule, rel) => PENDING[rule]?.has(rel) ?? false;
 
 // Legitimate references removed before the rules run.
 const ALLOW = [
@@ -214,7 +243,31 @@ function lineIndex(src) {
 function check(text, rel) {
   let t = text;
   for (const a of ALLOW) t = t.replace(a, ' ');
-  return RULES.filter((r) => (!r.only || rel.startsWith(r.only)) && r.re.test(t)).map((r) => r.name);
+  return RULES.filter((r) => !pending(r.name, rel) && r.re.test(t)).map((r) => r.name);
+}
+
+// <PageHeader ... description=...>: the page has its title and nothing under it.
+// Markup outside comments and <script>/<style>; the tag ends at the first '>' outside quotes and braces.
+function pageHeaderDescriptions(src, lineOf) {
+  const blank = (m) => m.replace(/[^\n]/g, ' ');
+  const s = src.replace(/<!--[\s\S]*?-->/g, blank).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, blank);
+  const out = [];
+  for (const m of s.matchAll(/<PageHeader\b/g)) {
+    let i = m.index + m[0].length, depth = 0, q = '';
+    while (i < s.length) {
+      const c = s[i];
+      if (q) { if (c === q) q = ''; }
+      else if (c === '"' || c === "'" || c === '`') q = c;
+      else if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (c === '>' && depth === 0) break;
+      i++;
+    }
+    const tag = s.slice(m.index, i + 1);
+    const d = /(?:\sdescription\s*=|\{description\})/.exec(tag);
+    if (d) out.push({ line: lineOf(m.index + d.index), text: tag.replace(/\s+/g, ' ').slice(0, 160) });
+  }
+  return out;
 }
 
 const files = [];
@@ -233,18 +286,24 @@ for (const file of files) {
   const src = readFileSync(file, 'utf8');
   const lineOf = lineIndex(src);
   const chunks = [];
-  if (file.endsWith('.svelte')) scanSvelte(src, lineOf, chunks);
-  else scanCode(src, 0, false, lineOf, chunks);
+  const rel = relative(root, file).split(sep).join('/');
+  if (file.endsWith('.svelte')) {
+    scanSvelte(src, lineOf, chunks);
+    if (!pending('PageHeader description', rel)) {
+      for (const { line, text } of pageHeaderDescriptions(src, lineOf)) findings.push(`${rel}:${line}  [PageHeader description]  ${text}`);
+    }
+  } else scanCode(src, 0, false, lineOf, chunks);
   for (const { text, line } of chunks) {
-    const hits = check(text, relative(root, file).split(sep).join('/'));
-    if (hits.length) findings.push(`${relative(root, file)}:${line}  [${hits.join(', ')}]  ${text.trim().slice(0, 160)}`);
+    const hits = check(text, rel);
+    if (hits.length) findings.push(`${rel}:${line}  [${hits.join(', ')}]  ${text.trim().slice(0, 160)}`);
   }
 }
 
 if (findings.length) {
-  console.error(`check-ui-text: ${findings.length} user-facing string(s) contain internal references:\n`);
+  console.error(`check-ui-text: ${findings.length} finding(s) in screen text:\n`);
   for (const f of findings) console.error('  ' + f);
-  console.error('\nRemove spec codes / § / docs/ references from screen text (comments are fine).');
+  console.error('\nFollow docs/LANGUAGE.md: no spec codes, § or docs/ references, no em dashes, no "(unassigned)",');
+  console.error('no description on PageHeader (comments are fine).');
   process.exit(1);
 }
 console.log(`check-ui-text: ok (${files.length} files)`);

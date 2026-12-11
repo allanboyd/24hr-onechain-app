@@ -11,7 +11,7 @@
   import { canRecordPayment } from '@btw/api/access';
   import { laneOf, sortDesk, truckDesk, type TruckRow } from '@btw/api/trucks';
   import { canEditQueue } from '@btw/api/access';
-  import { PageHeader, ActionInCompany, Tabs, hashQuery, readQuery, writeQuery, takeIntent } from '../components/page';
+  import { PageHeader, AnalysisLink, ActionInCompany, Tabs, hashQuery, readQuery, writeQuery, takeIntent } from '../components/page';
   import ErrorState from '../components/ErrorState.svelte';
   import ExportMenu from '../components/ExportMenu.svelte';
   import Board from '../components/trucks/Board.svelte';
@@ -24,7 +24,6 @@
   import { watch } from '../lib/load.svelte';
   import { canAny, features } from '../lib/features';
   import * as MX from '@btw/api/metrics';
-  import ChartPie from '@lucide/svelte/icons/chart-pie';
   import { tripFee } from '../components/costs/costs';
   let { user }: { params?: any; user: User } = $props();
 
@@ -75,14 +74,6 @@
   const countOf = (t: Tab): number | null => (!w.loaded ? null : t === 'board' ? rows.filter((x) => laneOf(x.state)).length : t === 'queues' ? waiting.filter((x) => x.status === 'Waiting').length : t === 'costs' ? owedTrips : null);
   const tabs = $derived(keys.map((k) => ({ key: k, label: LABEL[k], n: countOf(k) })));
 
-  // ---- header: one line by role ----
-  const lpCodes = $derived(user.loadingPointIds.map((id) => r.suppliers.find((s) => s.id === id)?.code).filter(Boolean).join(', '));
-  const description = $derived(
-    keys.length === 1 && keys[0] === 'queues' ? `Trucks waiting and loading${lpCodes ? ` at ${lpCodes}` : ' at your loading points'}.`
-    : keys.length === 1 && keys[0] === 'costs' ? 'What transport costs and what is still owed to the transporters.'
-    : seesMoney ? 'Where every truck is, the loading queues and what transport costs.'
-    : 'Where every truck is and the loading queues.');
-
   // ---- drawer + money dialogs ----
   let drawerOpen = $state(false);
   let sel = $state<TruckRow | null>(null);
@@ -115,11 +106,11 @@
 
 <!-- V3-49 (UI-A15): the actions stay beside the title on every tab, so the tabs do not move -->
 <div class="desk-head">
-<PageHeader title="Truck desk" {description}>
+<PageHeader title="Truck desk">
   {#snippet secondary()}
     <!-- V3-44: the analysis is one small link with the actions (Reports & analytics) -->
-    {#if tab === 'board' || (tab === 'queues' && seesTrucks)}<a class="btn btn-ghost" href="#/dashboards/fleet" title="Reports · Shipments"><ChartPie size={18} aria-hidden="true" />Analysis</a>
-    {:else if tab === 'costs'}<a class="btn btn-ghost" href="#/dashboards/fees" title="Reports · Fees & expenses"><ChartPie size={18} aria-hidden="true" />Analysis</a>{/if}
+    {#if tab === 'board' || (tab === 'queues' && seesTrucks)}<AnalysisLink group="fleet" />
+    {:else if tab === 'costs'}<AnalysisLink group="fees" />{/if}
     {#if tab === 'board' && board}<ExportMenu name={exportName} rows={() => board!.exportRows()} />{/if}
     {#if tab === 'costs' && costs}<ExportMenu name={costs.exportOf().name} rows={() => costs!.exportOf().rows()} />{/if}
     {#if tab === 'costs' && m.record}

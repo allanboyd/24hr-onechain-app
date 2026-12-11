@@ -114,7 +114,7 @@
 
 <div class="layout">
   <div class="stack">
-    <ChartCard title="Velocity heatmap" subtitle="brand × warehouse · click a cell to drill into the brand" rows={() => [['Brand · Package', ...whs.map((w) => lookup.warehouse(w.id)?.name ?? w.id)], ...prods.map((p) => [label(p), ...whs.map((w) => { const c = cell(p, w.id); return c ? `${c.cls} ${c.index}%` : ''; })])]}>
+    <ChartCard title="Velocity heatmap" subtitle="brand × warehouse" rows={() => [['Brand · Package', ...whs.map((w) => lookup.warehouse(w.id)?.name ?? w.id)], ...prods.map((p) => [label(p), ...whs.map((w) => { const c = cell(p, w.id); return c ? `${c.cls} ${c.index}%` : ''; })])]}>
       {#if rows}
         <Heatmap label="Sales velocity heatmap by brand and warehouse" rows={prods.map(label)} cols={whs.map((w) => destinationLabel(w.id))}
           classes={[{ label: 'Fast', tone: 'success' }, { label: 'Normal', tone: 'info' }, { label: 'Slow', tone: 'warning' }, { label: 'Stagnant', tone: 'danger' }]}
@@ -168,7 +168,6 @@
       <div class="th"><span class="small grow">Overstock cover &gt;</span><input class="input num" type="number" bind:value={edit.overstockDays} disabled={!isDirector} aria-label="Overstock days" /><span class="small">d</span></div>
       <div class="th"><span class="small grow">Stock-out risk cover &lt;</span><input class="input num" type="number" bind:value={edit.stockOutDays} disabled={!isDirector} aria-label="Stock-out days" /><span class="small">d</span></div>
       {#if isDirector}<div class="row" style="justify-content:flex-end"><button class="btn btn-ghost btn-sm" disabled={!dirty} onclick={() => (edit = { ...t })}>Reset</button><button class="btn btn-primary btn-sm" disabled={!dirty} onclick={applyThresholds}>Apply</button></div>{/if}
-      <p class="caption">Per brand and branch targets and the measurement period are to be confirmed.</p>
     </details>
 
     <section class="card flush">

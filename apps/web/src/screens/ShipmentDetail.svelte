@@ -202,7 +202,7 @@
     <div class="alert info" role="status"><PackageCheck size={18} aria-hidden="true" /><div><strong>{toReceive.status === 'Arrived' ? `Arrived at ${lookup.checkpoint(toReceive.toId)?.name?.split(' (')[0]}, waiting for the receiver` : `On the way to ${lookup.checkpoint(toReceive.toId)?.name?.split(' (')[0]}`}</strong>. Count the cases and receive them here when the truck is in.</div></div>
   {/if}
   <section class="card journey" aria-label="Journey">
-    <header><h3>Journey</h3><span class="caption">{steps.length > 1 ? `${steps.length} ${chainModel() || chain.length > 1 ? 'shipments' : 'legs'} · goods are received into stock at each warehouse, the next move is a new shipment` : 'direct to the final warehouse'}</span></header>
+    <header><h3>Journey</h3><span class="caption">{steps.length > 1 ? `${steps.length} ${chainModel() || chain.length > 1 ? 'shipments' : 'legs'}` : 'Direct to the final warehouse'}</span></header>
     <ol class="steps">
       <li class="end"><span class="dot"></span><div><div class="caption">Loaded at</div><strong>{steps[0]?.from}</strong></div></li>
       {#each steps as st (st.key)}
@@ -217,7 +217,7 @@
       {/each}
       <li class="end"><span class="dot"></span><div><div class="caption">Final warehouse</div><strong>{destinationLabel(sh.warehouseId)}</strong></div></li>
     </ol>
-    {#if atWarehouse && mayOnward}<p class="small note">Goods are in stock at <strong>{atWarehouse}</strong>. {last?.toId === finalCp ? 'To move them further (e.g. on to Goma or a goods transfer), send them on as a new shipment.' : 'Send them on as a new shipment when the next truck is ready.'}</p>{/if}
+    {#if atWarehouse && mayOnward}<p class="small note">Goods are in stock at <strong>{atWarehouse}</strong>.</p>{/if}
   </section>
 
   <div class="stack">
@@ -256,7 +256,6 @@
                 {#if a && mayAct(leg, a)}<button class="btn {leg.status === 'Planned' || leg.status === 'Loaded' ? 'btn-primary' : 'btn-secondary'} btn-block wrap" onclick={() => act(leg, a)}>{a.label}</button>{/if}
                 {#each canSplitLeg(user) ? transferPoints(leg) : [] as tp}<button class="btn btn-secondary btn-block wrap" onclick={() => split(leg, tp.checkpointId)}>Unload & transfer at {lookup.checkpoint(tp.checkpointId)?.name}</button>{/each}
                 {#if leg.status !== 'Acknowledged' && canUpdateTrip(user, leg)}<button class="btn btn-ghost btn-block wrap" onclick={() => openIssue(leg)}><AlertTriangle size={16} />Log truck issue</button>{/if}
-                <p class="caption">Normally recorded by the driver app or geofence; use these when the driver has no app (SMS) or the GPS provider is down.</p>
               </div>
             {/if}
             {#if leg.issues.length}
@@ -286,7 +285,7 @@
     {/each}
 
     <section class="card flush">
-      <header><div><h3>Quantity reconciliation</h3><div class="caption">Loaded vs received per leg, losses show on the leg where they happened</div></div></header>
+      <header><h3>Quantity reconciliation</h3></header>
       <DataTable plain label="Quantity reconciliation" noun="lines" rows={recRows} columns={recCols} rowKey={(x) => x.key} />
     </section>
   </div>
@@ -297,7 +296,7 @@
   <dialog class="sheet" bind:this={issueDlg}>
     <div class="body stack">
       <h3>Log truck issue</h3>
-      <p class="caption">{issueLeg ? lookup.truck(issueLeg.truckId)?.reg : ''}: where it stopped, why, and the new due date.</p>
+      <p class="caption">{issueLeg ? lookup.truck(issueLeg.truckId)?.reg : ''}</p>
       {#if issueLeg}
         <label class="field"><span>Checkpoint</span><select class="select" bind:value={iss.checkpointId} onchange={() => (iss.place = lookup.checkpoint(iss.checkpointId)?.name ?? iss.place)}><option value="">Between checkpoints</option>{#each issueLeg.passes as p}<option value={p.checkpointId}>{lookup.checkpoint(p.checkpointId)?.name}</option>{/each}</select></label>
       {/if}
@@ -312,8 +311,6 @@
   <dialog class="sheet" bind:this={legDlg}>
     <div class="body stack">
       <h3>Send on as a new shipment from {atWarehouse || 'this warehouse'}</h3>
-      <p class="small muted">The goods were received into this warehouse's stock. Sending them on creates a new shipment with its own truck, driver and route; it takes the stock out here and posts it at the next warehouse when received.</p>
-      <p class="caption">Goods received at {last ? lookup.checkpoint(last.toId)?.name : ''} are reloaded onto another truck. The new leg carries forward the good quantity received.</p>
       {#if legErr}<p class="error">{legErr}</p>{/if}
       <label class="field"><span>Route</span><select class="select" bind:value={nl.routeId}>{#each nextRoutes as rt}<option value={rt.id}>{rt.name}{rt.stops.at(-1)!.checkpointId === finalCp ? ', to final destination' : ''}</option>{:else}<option value="">No route starts here</option>{/each}</select></label>
       <label class="field"><span>Truck</span><select class="select" bind:value={nl.truckId} onchange={() => (nl.driverId = lookup.truck(nl.truckId)?.defaultDriverId ?? nl.driverId)}>{#each r.trucks as t}<option value={t.id} disabled={busyTrucks.has(t.id) || tooSmall(t.id)}>{t.reg} · {lookup.provider(t.providerId)?.name} · {t.capacityCases} cases{busyTrucks.has(t.id) ? ' (on the road)' : tooSmall(t.id) ? ' (too small)' : ''}</option>{/each}</select><span class="help">This leg carries {carry} cases.</span></label>
@@ -323,7 +320,7 @@
   </dialog>
   <dialog class="sheet" bind:this={apDlg} aria-labelledby="ap-t">
     <form class="body stack" onsubmit={saveAgreed}>
-      <div><h3 id="ap-t">Agreed transport price · {sh.ref}</h3><div class="caption">{lookup.truck(sh.legs[0]?.truckId ?? '')?.reg} · agreed with the transporter after loading; it becomes the trip's transport cost.</div></div>
+      <div><h3 id="ap-t">Agreed transport price · {sh.ref}</h3><div class="caption">{lookup.truck(sh.legs[0]?.truckId ?? '')?.reg}</div></div>
       <label class="field"><span>Agreed price</span><span class="row"><select class="select" style="width:90px" bind:value={apCur} aria-label="Currency">{#each ['USD', 'KES', 'UGX', 'TZS', 'RWF'] as c}<option>{c}</option>{/each}</select><input class="input num" type="number" min="0" step="0.01" bind:value={apAmount} aria-label="Agreed price" /></span></label>
       {#if apErr}<p class="error" role="alert">{apErr}</p>{/if}
       <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => apDlg?.close()}>Cancel</button><button class="btn btn-primary">Record price</button></div>

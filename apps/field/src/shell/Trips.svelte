@@ -14,11 +14,10 @@
 
 <div class="page">
   <h1>Your trips</h1>
-  <p class="caption">Active trips assigned to you. Finished deliveries stay with the office.</p>
   {#if !trips}
     <div class="skeleton" style="height:64px"></div>
   {:else if !trips.length}
-    <p class="muted">No trip right now. When a truck is loaded for you, it appears here.</p>
+    <p class="muted">No trip right now</p>
   {:else}
     <ul class="list">
       {#each trips as t (t.leg.id)}

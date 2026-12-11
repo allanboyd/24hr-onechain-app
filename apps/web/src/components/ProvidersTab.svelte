@@ -142,7 +142,7 @@
 
 <dialog class="sheet" bind:this={pDlg} aria-labelledby="pr-title">
   <form class="body stack" onsubmit={saveProvider}>
-    <div><h3 id="pr-title">{pId ? 'Edit provider' : 'Add transport provider'}</h3><div class="caption">Transport companies, saccos, individual owners or market trucks hired on the spot.</div></div>
+    <div><h3 id="pr-title">{pId ? 'Edit provider' : 'Add transport provider'}</h3></div>
     <div class="form-grid">
       <label class="field"><span>Name</span><input class="input" bind:value={pf.name} required maxlength="120" placeholder="e.g. Umoja Truckers Sacco" /></label>
       <label class="field"><span>Kind</span><select class="select" bind:value={pf.kind} onchange={() => { if (pf.kind === 'market') pf.regular = false; }}>{#each PROVIDER_KINDS as k}<option value={k.kind}>{k.label}</option>{/each}</select></label>
@@ -160,7 +160,7 @@
 
 <dialog class="sheet" bind:this={tDlg} aria-labelledby="tr-title">
   <form class="body stack" onsubmit={saveTruck}>
-    <div><h3 id="tr-title">{tId ? `Edit ${tf.reg}` : 'Add truck'}</h3><div class="caption">Registration is unique; capacity in cases is used to check loadings.</div></div>
+    <div><h3 id="tr-title">{tId ? `Edit ${tf.reg}` : 'Add truck'}</h3></div>
     <div class="form-grid">
       <label class="field"><span>Provider</span><select class="select" bind:value={tf.providerId}>{#each r.providers.filter((p) => p.active !== false || p.id === tf.providerId) as p}<option value={p.id}>{p.name}</option>{/each}</select></label>
       <label class="field"><span>Capacity (cases)</span><input class="input num" type="number" min="1" max="10000" step="1" bind:value={tf.capacityCases} /></label>
@@ -170,10 +170,10 @@
         <option value={null}>None yet</option>
         {#if providerDrivers.length}<optgroup label="This provider">{#each providerDrivers as d}<option value={d.id}>{d.name} · {d.phone}</option>{/each}</optgroup>{/if}
         <optgroup label="Other drivers">{#each otherDrivers as d}<option value={d.id}>{d.name} · {d.phone}</option>{/each}</optgroup>
-      </select><span class="help">Add new drivers in the Drivers tab.</span></label>
+      </select></label>
       {#if canLimits}
-        <label class="field"><span>Minimum cases (optional)</span><input class="input num" type="number" min="0" step="1" bind:value={tf.minCases} placeholder="Default" /><span class="help">Empty uses the default in Settings, Thresholds.</span></label>
-        <label class="field"><span>Maximum cases (optional)</span><input class="input num" type="number" min="0" step="1" bind:value={tf.maxCases} placeholder="Default" /><span class="help">The loader must load between the two.</span></label>
+        <label class="field"><span>Minimum cases (optional)</span><input class="input num" type="number" min="0" step="1" bind:value={tf.minCases} placeholder="Default" /></label>
+        <label class="field"><span>Maximum cases (optional)</span><input class="input num" type="number" min="0" step="1" bind:value={tf.maxCases} placeholder="Default" /></label>
       {/if}
       <label class="field"><span>Note (optional)</span><input class="input" value={tf.note ?? ''} oninput={(e) => (tf.note = (e.currentTarget as HTMLInputElement).value || null)} placeholder="e.g. capacity to confirm" /></label>
     </div>

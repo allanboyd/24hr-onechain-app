@@ -79,7 +79,6 @@
     </div>
     <div class="hello">
       <h1>Welcome back</h1>
-      <p class="muted">Sign in to BTW: supply chain, logistics, stock and sales for BTW Global, Nihna Unique and Kivu.</p>
     </div>
     {#if session.notice}<p class="notice small" role="status">{session.notice}</p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -141,7 +140,6 @@
         </div>
       </section>
     {/if}
-    <p class="caption center">Two-factor sign-in for directors and admins comes with the production release.</p>
   </main>
 
   <!-- V3-16: the brand side. Deep blue panel with a notched corner; the truck card below carries the orange. -->
@@ -181,7 +179,6 @@
   .wrap { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: var(--space-6); padding: var(--space-6) var(--space-4) var(--space-8); background: var(--page); --page: color-mix(in srgb, var(--surface-sunken) 78%, var(--bg)); }
   .col { width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--space-5); }
   .hello h1 { font: 800 34px/1.15 var(--ff-display); margin: 0 0 6px; letter-spacing: -.01em; }
-  .hello p { margin: 0; }
   .form .input.big { border-radius: 14px; background: var(--surface-sunken); border-color: transparent; }
   .form .input.big:focus { background: var(--surface); border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
   .form .btn { border-radius: 14px; height: 52px; font-size: 16px; }

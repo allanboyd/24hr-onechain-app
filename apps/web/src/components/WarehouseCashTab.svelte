@@ -69,8 +69,7 @@
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 {#if o}
-  <div class="head row between">
-    <p class="caption">Cash at start is set once by the directors or accounts; each warehouse sends its cash to the company account with the bank slip.</p>
+  <div class="head row" style="justify-content:flex-end">
     {#if o.canSend.length}<button class="btn btn-primary" onclick={openSend}><Send size={16} aria-hidden="true" />Send to the company account</button>{/if}
   </div>
   <div class="cos">
@@ -79,7 +78,7 @@
         <header class="row between"><h3 class="row"><Landmark size={18} aria-hidden="true" />{rc.name}</h3>
           {#if o.canSetOpening}<button class="btn btn-ghost btn-sm" onclick={() => openOpening(rc)} aria-label="Set cash at start of {rc.name}"><Pencil size={14} />{rc.opening ? 'Change' : 'Set cash at start'}</button>{/if}</header>
         <p class="big">{rc.opening ? money(rc.opening) : 'Cash at start not set'}</p>
-        {#if rc.opening}<p class="caption">On {fmtDate(rc.opening.date)}. Its warehouses use this date and currency.</p>{/if}
+        {#if rc.opening}<p class="caption">On {fmtDate(rc.opening.date)}</p>{/if}
         <ul class="whs">
           {#each rc.warehouses as x (x.warehouseId)}
             <li><span>{x.name}</span><strong class="num">{x.opening ? money(x.opening) : '-'}</strong>
@@ -100,9 +99,7 @@
 <dialog class="sheet" bind:this={oDialog} style="width:min(480px,calc(100vw - 32px))" aria-labelledby="op-h">
   <form class="body stack" onsubmit={saveOpening}>
     <h3 id="op-h">Cash at start · {of.name}</h3>
-    {#if of.warehouseId && of.company}<p class="caption">This warehouse's part of {money(of.company)} on {fmtDate(of.company.date)}. It uses the company's date and currency.</p>
-    {:else if of.warehouseId}<p class="caption">The company has no cash at start yet; this warehouse's amount stands on its own.</p>
-    {:else}<p class="caption">The date and currency become the default for the company's warehouses.</p>{/if}
+    {#if of.warehouseId && of.company}<p class="caption">Part of {money(of.company)} on {fmtDate(of.company.date)}</p>{/if}
     <div class="form-grid">
       <label class="field"><span>Amount</span><input class="input num" type="number" min="0" step="0.01" bind:value={of.amount} required /></label>
       <label class="field"><span>Currency</span><select class="select" bind:value={of.currency} disabled={!!(of.warehouseId && of.company)}>{#each CURRENCIES as c}<option>{c}</option>{/each}</select></label>
@@ -136,7 +133,6 @@
 
 <style>
   .head { gap: var(--space-3); margin-bottom: var(--space-3); flex-wrap: wrap; }
-  .head .caption { margin: 0; }
   .cos { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-bottom: var(--space-5); }
   .co h3 { gap: 8px; margin: 0; }
   .big { font: 800 24px/1.3 var(--ff-display); margin: 8px 0 2px; font-variant-numeric: tabular-nums; }

@@ -57,7 +57,7 @@
 <div class="grid wrap">
   <form class="card stack" onsubmit={create}>
     <div class="field"><span>Company</span>
-      {#if co}<div class="co"><CompanyMark {entityId} size={32} /><div><strong>{co.name}</strong><div class="caption">Switch company in the top bar to plan for another company.</div></div></div>
+      {#if co}<div class="co"><CompanyMark {entityId} size={32} /><strong>{co.name}</strong></div>
       {:else}<RecordFor what="a period plan"><span></span></RecordFor>{/if}</div>
 
     <fieldset class="kinds">
@@ -71,10 +71,8 @@
         <label class="field"><span>From</span><input class="input" type="date" bind:value={customFrom} /></label>
         <label class="field"><span>To</span><input class="input" type="date" bind:value={customTo} aria-invalid={!valid} /></label>
       </div>
-      <p class="caption">Tip: pick the first day of a month and the last day of another to plan whole months.</p>
     {:else}
-      <label class="field"><span>{kind === 'month' ? 'Month' : 'Starting in'}</span><input class="input" type="month" bind:value={startMonth} />
-        {#if kind !== 'month'}<span class="help">{KIND_LABEL[kind]}s follow the calendar: the period below is aligned automatically.</span>{/if}</label>
+      <label class="field"><span>{kind === 'month' ? 'Month' : 'Starting in'}</span><input class="input" type="month" bind:value={startMonth} /></label>
     {/if}
     <div class="summary"><strong>{label}</strong><span class="caption">{period.from} → {period.to} · {valid ? monthsOf(period.from, period.to).length : 0} month(s)</span></div>
 
@@ -83,8 +81,7 @@
       <select class="select" bind:value={copyFrom}>
         <option value="">Start empty</option>
         {#each earlier as p (p.id)}<option value={p.id}>{p.ref} · {periodLabel(p)} · {p.lines.length} lines · {p.status}</option>{/each}
-      </select>
-      <span class="help">Copies every line (supplier, brand, cases, price, destination); monthly splits are spread evenly over the new period.</span></label>
+      </select></label>
 
     {#if overlaps.length}
       <div class="card flag-warning warn" role="alert">

@@ -93,8 +93,7 @@
   const exportRows = () => [['Product', 'Warehouse', 'Selling price', 'Landed per case', 'Margin', `Price for ${target} %`], ...lines.map((l) => [lookup.product(l.productId)?.brand ?? l.productId, l.warehouseId ? lookup.warehouse(l.warehouseId)?.name ?? '' : 'All warehouses', l.price ?? '', l.unit === null ? '' : Math.round(l.unit * 100) / 100, l.price && l.unit !== null ? Math.round(marginAt(l.price, l.unit)! * 1000) / 10 : '', l.unit === null ? '' : priceForMargin(l.unit, target / 100) ?? ''])];
 </script>
 
-<PageHeader overline="Finance" title="Selling prices" description="The price per case of each product, company-wide or for one warehouse." analysis="business"
-  info="New sales start from the price in force. A warehouse price wins over the company price. Landed cost per case is over the last 90 days; the helper proposes price = landed cost ÷ (1 − target margin).">
+<PageHeader overline="Finance" title="Selling prices" analysis="business">
   {#snippet secondary()}<a class="btn btn-secondary" href="#/performance">Performance and margins</a>{/snippet}
 </PageHeader>
 <SummaryStrip {tiles} bind:value={f.values.show} param="show" label="Selling prices summary" allValue="all" noun="price lines" total={prices ? lines.length : null} shown={prices ? shownLines.length : null} {auto} />

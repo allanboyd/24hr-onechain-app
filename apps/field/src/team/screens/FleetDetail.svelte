@@ -108,7 +108,6 @@
     <label class="field"><span>Kind</span><select class="select" bind:value={kind}>{#each KINDS as k}<option>{k}</option>{/each}</select></label>
     <label class="field"><span>Amount (USD)</span><input class="input" type="number" inputmode="decimal" min="0" step="0.01" bind:value={amount} /></label>
     <label class="field"><span>Receipt / reference</span><input class="input" bind:value={docRef} placeholder="e.g. weighbridge fine receipt" /></label>
-    <p class="t-meta">The directors record and approve payments.</p>
     <div class="t-actions"><button class="btn btn-secondary btn-lg" onclick={() => (adding = false)}>Cancel</button><button class="btn btn-primary btn-lg" onclick={saveCost}>Add expense</button></div>
   </div>
 {/if}

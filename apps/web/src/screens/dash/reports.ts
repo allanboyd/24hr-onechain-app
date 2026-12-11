@@ -16,28 +16,28 @@ export const TOPICS: { key: TopicKey; label: string }[] = [
   { key: 'money', label: 'Money' },
   { key: 'alerts', label: 'Records' },
 ];
-export interface Report { key: string; topic: TopicKey; label: string; href: string; /** live dashboards of this group */ group?: DashGroup; /** a Management page */ page?: string; blurb?: string }
-const live = (topic: TopicKey, group: DashGroup, label: string, blurb: string): Report => ({ key: `live-${group}`, topic, label, href: `#/dashboards/${group}`, group, blurb });
+export interface Report { key: string; topic: TopicKey; label: string; href: string; /** live dashboards of this group */ group?: DashGroup; /** a Management page */ page?: string }
+const live = (topic: TopicKey, group: DashGroup, label: string): Report => ({ key: `live-${group}`, topic, label, href: `#/dashboards/${group}`, group });
 const mgmt = (topic: TopicKey, page: string, label: string): Report => ({ key: `mgmt-${page}`, topic, label, href: `#/management/${page}`, page });
 /** Reading order inside each topic. */
 export const REPORTS: Report[] = [
   mgmt('business', 'overview', 'Business overview'),
   mgmt('business', 'exec', 'Executive report'),
-  live('business', 'business', 'Prices and landed cost', 'Selling prices against the target margin, and what makes up the landed cost of a case.'),
-  { key: 'companies', topic: 'business', label: 'Companies', href: '#/overview', blurb: 'BTW, Nihna and Kivu compared on the same measures.' },
+  live('business', 'business', 'Prices and landed cost'),
+  { key: 'companies', topic: 'business', label: 'Companies', href: '#/overview' },
   mgmt('orders', 'plans', 'Plans and orders'),
-  live('orders', 'purchasing', 'Purchase orders', 'Orders by stage, open orders, and what was ordered, loaded and delivered.'),
-  live('trucks', 'loading', 'Loading', 'Today’s loading list, how far each order is loaded, and where trucks wait.'),
-  live('trucks', 'fleet', 'Shipments', 'Where the trucks are, then delays, issues, and border waiting.'),
-  live('trucks', 'fees', 'Fees & expenses', 'Agreed vs actual, trip costs, payments, and unpaid ageing.'),
-  live('warehouses', 'warehouse', 'Warehouse', 'Stock on hand and cover, stock on the road, movements, and warehouse spend.'),
-  live('warehouses', 'deliveries', 'Deliveries', 'Incoming trucks, damage and shortage, and loss causes.'),
+  live('orders', 'purchasing', 'Purchase orders'),
+  live('trucks', 'loading', 'Loading'),
+  live('trucks', 'fleet', 'Shipments'),
+  live('trucks', 'fees', 'Fees & expenses'),
+  live('warehouses', 'warehouse', 'Warehouse'),
+  live('warehouses', 'deliveries', 'Deliveries'),
   mgmt('warehouses', 'perf', 'Warehouse performance'),
   mgmt('sales', 'clients', 'Sales and clients'),
-  live('sales', 'sales', 'Sales', 'Sales mix, cash vs credit, and who still owes.'),
+  live('sales', 'sales', 'Sales'),
   mgmt('money', 'suppliers', 'Supplier balances'),
   mgmt('money', 'cash', 'Cash and closing'),
-  live('alerts', 'admin', 'Missing records', 'Photos, signatures, prices and expenses that are not recorded yet.'),
+  live('alerts', 'admin', 'Missing records'),
 ];
 
 /** Reports that moved (V3-19): the old address opens the page that shows the same figures now. */

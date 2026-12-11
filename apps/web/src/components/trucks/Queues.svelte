@@ -149,8 +149,6 @@
 <Tabs label="Queue lists" tabs={[{ key: 'waiting', label: 'Waiting trucks', n: ready ? queue.length : null }, { key: 'load', label: 'To load', n: ready ? pending.length : null }, { key: 'done', label: 'Recently loaded', n: ready ? done.length : null }]} value={qtab} onselect={setQtab} />
 <div class="qwrap">
   {#if qtab === 'waiting'}
-  <!-- V3-44: no card title repeating the tab; one short rule -->
-  <p class="hint caption">First in, first loaded at {lpLabel}.{#if canQueue && queue.length > 1}{' '}Drag a row or pick a place to reorder.{/if}</p>
   <section class="card flush">
     <div class="table-wrap"><table class="table">
       <thead><tr><th class="num">#</th><th>Provider – Truck</th><th class="opt">Driver</th><th class="opt">Waiting</th>{#if canQueue}<th><span class="sr-only">Actions</span></th>{/if}</tr></thead>
@@ -178,14 +176,12 @@
     </table></div>
   </section>
   {:else if qtab === 'load'}
-  <p class="hint caption">Truck lines from approved purchase orders. A line of an order that is not paid yet loads once its pro-forma is paid.</p>
   <section class="card flush">
     <DataTable plain label="Truck lines to load" noun="truck lines" rows={ready ? pending : null} columns={loadCols} rowKey={(l) => l.id}>
-      {#snippet empty()}<div class="empty">Nothing to load here. New lines appear when a plan for this supplier is approved.</div>{/snippet}
+      {#snippet empty()}<div class="empty">Nothing to load here</div>{/snippet}
     </DataTable>
   </section>
   {:else}
-  <p class="hint caption">The last trucks loaded here, newest first.</p>
   <section class="card flush">
     <DataTable plain label="Recently loaded" noun="trucks" rows={ready ? done : null} columns={doneCols} rowKey={(l) => l.id} emptyTitle="No truck loaded here yet" />
   </section>
@@ -235,5 +231,4 @@
     .acts .btn { padding-inline: 6px; }
   }
   .qwrap { margin-top: var(--space-3); }
-  .hint { margin: 0 0 var(--space-2); }
 </style>

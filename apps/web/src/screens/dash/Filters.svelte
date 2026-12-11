@@ -111,7 +111,7 @@
   {/each}
   {#if money}<label>Currency <select class="select" value={currency.code} onchange={(e) => setCurrency(e.currentTarget.value)}>{#each CODES as c}<option>{c}</option>{/each}</select></label>{/if}
   {#if !embedded && any}<button class="btn btn-ghost btn-sm" onclick={reset}>Clear</button>{/if}
-  <span class="caption scope">Company: {company.active === GROUP ? 'Group (all companies, read-only)' : (lookup.entity(company.active)?.shortName ?? 'yours')} · change it at the top{#if currency.code !== 'USD' && currency.month} · {currency.code} at the {currency.month} rate{/if}</span>
+  <span class="caption scope">Company: {company.active === GROUP ? 'Group (all companies, read-only)' : (lookup.entity(company.active)?.shortName ?? 'yours')}{#if currency.code !== 'USD' && currency.month} · {currency.code} at the {currency.month} rate{/if}</span>
 {/snippet}
 
 {#if embedded}

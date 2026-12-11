@@ -200,7 +200,7 @@
   {#if !noPrice && !deleted}<SupplierMoneyCard poId={data.po.id} issued={!awaiting} />{/if}
 
   <section class="card versions no-print" aria-labelledby="ver-h">
-    <header class="row between"><h3 id="ver-h" class="row"><History size={18} />Versions</h3><span class="caption">{versions.length === 1 ? 'Original only. An update or a difference at loading adds a revision' : `${versions.length - 1} revision${versions.length > 2 ? 's' : ''} · one counter for office updates and loading`}</span></header>
+    <header class="row between"><h3 id="ver-h" class="row"><History size={18} />Versions</h3><span class="caption">{versions.length === 1 ? 'Original only' : `${versions.length - 1} revision${versions.length > 2 ? 's' : ''}`}</span></header>
     <ol class="vlist">
       {#each versions as v, i (v.poId)}
         <li class:current={v.poId === data.effectiveId} class:here={v.poId === data.po.id}>
