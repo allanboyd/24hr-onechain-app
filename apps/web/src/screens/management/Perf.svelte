@@ -92,7 +92,6 @@
       <h3 class="ct">Price floor: the lowest safe selling price<span class="chip {d.floor.some((x) => x.below) ? 'bad' : 'good'}">{d.floor.filter((x) => x.below).length} below the floor</span></h3>
       <DataTable id="mgmt-price-floor" label="Price floor per brand" noun="brands" rows={d.floor} {columns} rowKey={(x) => x.productId} filename="price-floor" searchable searchPlaceholder="Brand" bind:search bind:filters maxHeight="420px" />
     </div>
-    <p class="caption">{res?.definition}</p>
   {:else}
     <div class="kpis">{#each Array(6) as _}<div class="card kpi"><div class="skeleton" style="height:56px"></div></div>{/each}</div>
   {/if}

@@ -45,25 +45,24 @@
       confirmDlg?.close();
     } catch (e) { err = { [which]: (e as Error).message }; confirmDlg?.close(); } finally { busy = ''; }
   }
-  const STOCK: { k: keyof Thresholds; label: string; hint: string; unit: string }[] = [
-    { k: 'fast', label: 'Fast at', hint: 'sells at least this % of the usual speed for the product', unit: '%' },
-    { k: 'normal', label: 'Normal at', hint: 'from this % up to fast', unit: '%' },
-    { k: 'slow', label: 'Slow at', hint: 'from this % up to normal; below it the product is stagnant', unit: '%' },
-    { k: 'overstockDays', label: 'Overstock above', hint: 'days of stock cover', unit: 'days' },
-    { k: 'stockOutDays', label: 'Stock-out risk below', hint: 'days of cover for a fast product', unit: 'days' },
-    { k: 'deadDays', label: 'Dead stock after', hint: 'days without a sale', unit: 'days' },
+  const STOCK: { k: keyof Thresholds; label: string; unit: string }[] = [
+    { k: 'fast', label: 'Fast at', unit: '%' },
+    { k: 'normal', label: 'Normal at', unit: '%' },
+    { k: 'slow', label: 'Slow at', unit: '%' },
+    { k: 'overstockDays', label: 'Overstock above', unit: 'days' },
+    { k: 'stockOutDays', label: 'Stock-out risk below', unit: 'days' },
+    { k: 'deadDays', label: 'Dead stock after', unit: 'days' },
   ];
 </script>
 
-<div class="page-head"><div><h1>Thresholds</h1><p class="muted small">How much a truck carries, when plans are flagged behind or over, and how stock is classed.{canEdit ? '' : ' Directors change them.'}</p></div></div>
+<div class="page-head"><h1>Thresholds</h1></div>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 
 {#if truckMax !== null}
   <section class="card blk" aria-labelledby="th-truck">
-    <header><h3 id="th-truck">Trucks</h3><p class="caption">Checked on every purchase order and at loading. Leave empty for no limit. A truck can have its own in Master data, Trucks.</p></header>
+    <header><h3 id="th-truck">Trucks</h3></header>
     <div class="grid">
-      <label class="field"><span>Minimum cases per truck</span><span class="unit"><input class="input num" type="number" min="0" step="1" placeholder="No minimum" bind:value={truckMinF} disabled={!canEdit} aria-describedby="th-min-h" /><i>cases</i></span>
-        <span class="help" id="th-min-h">A truck must be filled to at least the minimum so bottles do not move and break.</span></label>
+      <label class="field"><span>Minimum cases per truck</span><span class="unit"><input class="input num" type="number" min="0" step="1" placeholder="No minimum" bind:value={truckMinF} disabled={!canEdit} /><i>cases</i></span></label>
       <label class="field"><span>Maximum cases per truck</span><span class="unit"><input class="input num" type="number" min="0" step="1" placeholder="No limit" bind:value={truckF} disabled={!canEdit} /><i>cases</i></span></label>
     </div>
     {#if truckErr && truckDirty}<p class="error" role="alert">{truckErr}</p>{/if}
@@ -77,7 +76,7 @@
 
 {#if pv && st}
   <section class="card blk" aria-labelledby="th-pv">
-    <header><h3 id="th-pv">Planned vs actual</h3><p class="caption">Flags on period plans and Reports → Plans and orders.</p></header>
+    <header><h3 id="th-pv">Planned vs actual</h3></header>
     <div class="grid">
       <label class="field"><span>Behind when ordered to date is below</span><span class="unit"><input class="input num" type="number" min="1" max="100" step="1" bind:value={pvf.behind} disabled={!canEdit} /><i>% of expected</i></span></label>
       <label class="field"><span>Over when ordered is above</span><span class="unit"><input class="input num" type="number" min="100" max="200" step="1" bind:value={pvf.over} disabled={!canEdit} /><i>% of plan</i></span></label>
@@ -90,10 +89,10 @@
   </section>
 
   <section class="card blk" aria-labelledby="th-st">
-    <header><h3 id="th-st">Stock</h3><p class="caption">How products are classed on Stock and the dashboards (speed compared with the same product in the other warehouses).</p></header>
+    <header><h3 id="th-st">Stock</h3></header>
     <div class="grid three">
       {#each STOCK as s (s.k)}
-        <label class="field"><span>{s.label}</span><span class="unit"><input class="input num" type="number" min="0" step="1" bind:value={stf[s.k]} disabled={!canEdit} /><i>{s.unit}</i></span><small class="caption">{s.hint}</small></label>
+        <label class="field"><span>{s.label}</span><span class="unit"><input class="input num" type="number" min="0" step="1" bind:value={stf[s.k]} disabled={!canEdit} /><i>{s.unit}</i></span></label>
       {/each}
     </div>
     {#if err.st}<p class="error" role="alert">{err.st}</p>{/if}
@@ -116,7 +115,7 @@
 
 <style>
   .blk { padding: var(--space-4) var(--space-5); margin-bottom: var(--space-4); }
-  .blk header h3 { margin: 0; font-size: 15px; } .blk header p { margin: 2px 0 var(--space-3); }
+  .blk header h3 { margin: 0 0 var(--space-3); font-size: 15px; }
   .grid { display: grid; gap: var(--space-3) var(--space-4); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
   .unit { display: flex; align-items: center; gap: 8px; } .unit .input { width: 110px; } .unit i { font-style: normal; color: var(--text-muted); font-size: 13px; }
   .acts { display: flex; align-items: center; gap: 8px; margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border); }

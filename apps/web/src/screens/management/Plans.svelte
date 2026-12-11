@@ -51,7 +51,6 @@
       <DataTable id="mgmt-plans-brands" label="Planned and PO issued by brand" noun="brands" rows={d.byBrand} {columns} rowKey={(b) => b.productId} initialSort={{ key: 'planned', dir: 'desc' }} filename="plans-by-brand"
         searchable searchPlaceholder="Brand" bind:search bind:filters maxHeight="420px" />
     </div>
-    <p class="caption">{res?.definition}</p>
   {:else}
     <div class="kpis">{#each Array(5) as _}<div class="card kpi"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
   {/if}

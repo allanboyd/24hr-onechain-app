@@ -75,7 +75,7 @@
     </div>
 
     <div class="card">
-      <h3 class="ct">Month by month (cash received − bills = net movement)</h3>
+      <h3 class="ct">Month by month</h3>
       <GroupedBars label="Cash received, bills and net movement by month" categories={d.byMonth.map((x) => monthLabel(x.month))} series={[{ name: 'Received', values: d.byMonth.map((x) => x.received) }, { name: 'Bills', values: d.byMonth.map((x) => x.bills) }, { name: 'Net', values: d.byMonth.map((x) => x.net) }]} format={(n) => `$${compact(n)}`} gaps={false} height={280} />
     </div>
 
@@ -90,9 +90,8 @@
       <h3 class="ct">Cash sent to the company account<span class="chip">{usd(d.cash.transfers)} this period</span></h3>
       {#if d.transfers.length}
         <DataTable plain label="Cash sent to the company account" rows={d.transfers} columns={trCols} rowKey={(x) => x.id} />
-      {:else}<p class="muted">No cash sent to the company account in this period. Warehouses record it on Warehouse expenses → Cash.</p>{/if}
+      {:else}<p class="muted">No cash sent to the company account in this period.</p>{/if}
     </div>
-    <p class="caption">{res?.definition}</p>
   {:else}
     <div class="kpis">{#each Array(5) as _}<div class="card kpi"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
   {/if}

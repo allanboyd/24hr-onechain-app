@@ -86,8 +86,7 @@
         {:else}<p class="muted">Nobody owes us.</p>{/if}
       </div>
       <div class="card">
-        <h3 class="ct">Client credit terms<a class="small" href="#/sales?view=clients">Set on Sales → Clients</a></h3>
-        <p class="muted small">Each client has its own credit days ({d.terms} unless set). A sale is overdue after the days it was made with.</p>
+        <h3 class="ct">Client credit terms<span class="chip">Default {d.terms} days</span></h3>
         {#if d.termsMix.length}
           <DataTable plain label="Client credit terms" rows={d.termsMix} columns={termsCols} rowKey={(x) => String(x.days)} />
         {:else}<p class="muted">No client owes anything.</p>{/if}
@@ -95,11 +94,10 @@
     </div>
 
     <div class="card">
-      <h3 class="ct">Sales records with client names, amount paid and balance</h3>
+      <h3 class="ct">Sales records</h3>
       <DataTable id="mgmt-sales-records" label="Sales records" noun="sales" rows={d.records} {columns} rowKey={(r) => r.id} initialSort={{ key: 'at', dir: 'desc' }} filename="sales-records"
         searchable searchPlaceholder="Client, sale No., warehouse…" bind:search bind:filters maxHeight="480px" />
     </div>
-    <p class="caption">{res?.definition}</p>
   {:else}
     <div class="kpis">{#each Array(5) as _}<div class="card kpi"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
   {/if}

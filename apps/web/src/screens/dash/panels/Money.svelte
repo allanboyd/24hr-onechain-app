@@ -83,7 +83,7 @@
         {#each x.legs as l}<div class="small">Leg {l.seq} · {l.route}: {(d.kinds as string[]).filter((k) => l.byKind[k]).map((k) => `${k} ${money(l.byKind[k])}`).join(' · ') || 'no costs recorded'}</div>{/each}
         <a class="small" href="#/shipments/{x.shipmentId}">Open the trip</a></div>
     {/each}
-    <p class="caption">Showing {tripTop.length} of {(d.rows ?? []).length} trips. Click a bar for legs.{#if d.noAgreed} {n0(d.noAgreed)} {d.noAgreed === 1 ? 'trip has' : 'trips have'} no agreed price yet.{/if}</p>
+    <p class="caption">Showing {tripTop.length} of {(d.rows ?? []).length} trips.{#if d.noAgreed} {n0(d.noAgreed)} {d.noAgreed === 1 ? 'trip has' : 'trips have'} no agreed price yet.{/if}</p>
   </DashboardPanel>
 {:else if key === 'cash-vs-credit'}
   <DashboardPanel span={span ?? 1} subtitle="last 6 months · cash share on the caption" decision="Chase credit when cash share falls; keep the cash customers supplied." {...fr} title={r.title} period="Last 6 months" rows={() => [['Month', `Cash (${C})`, `Credit (${C})`, 'Cash share'], ...(d.months ?? []).map((m: any) => [m.month, cvRow(m.cash), cvRow(m.credit), m.share == null ? '' : `${Math.round(m.share * 100)}%`])]} filename="cash-vs-credit" {drill}>

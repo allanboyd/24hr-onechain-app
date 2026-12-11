@@ -100,7 +100,7 @@
 </script>
 
 <div class="page-head">
-  <div><h1>Alerts</h1><p class="muted small">{seesExceptions ? 'What needs attention now, and what you were told.' : 'What you were told about your work.'}</p></div>
+  <h1>Alerts</h1>
   {#if view === 'inbox'}<button class="btn btn-secondary" onclick={readAll} disabled={!unread}>Mark all read</button>{/if}
 </div>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
