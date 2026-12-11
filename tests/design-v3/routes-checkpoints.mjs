@@ -38,7 +38,7 @@ async function run(mode) {
   const c = dlg();
   ok(await c.getByLabel('Name').inputValue() === 'Busia', `${mode}: the search text becomes the new checkpoint name`);
   await c.getByLabel('Type').selectOption('border'); await c.getByLabel('Country').fill('Kenya');
-  ok(await c.getByText('No location yet. Trucks are marked here by check-in or SMS until a pin is added.').count() >= 1, `${mode}: quiet note when there is no pin`);
+  ok(await c.getByText('No location', { exact: true }).count() >= 1, `${mode}: quiet note when there is no pin`);
   await shot('02-checkpoint-no-location');
   await c.getByRole('button', { name: 'Pick on the map' }).click(); await p.waitForTimeout(900);
   // V3-52 (MD-1): coordinates and the pasted link are behind "Enter coordinates"

@@ -293,7 +293,7 @@ export function validateWarehouse(w: Partial<WarehouseInput>, receivingCompanyId
 export function pinError(p: { lat?: number | null; lng?: number | null }): string | null {
   const none = (v: unknown) => v === undefined || v === null;
   if (none(p.lat) && none(p.lng)) return null;
-  if (none(p.lat) || none(p.lng)) return 'Set both latitude and longitude, or leave the location empty';
+  if (none(p.lat) || none(p.lng)) return 'The location is not valid. Search the place again or leave it empty';
   if (!(typeof p.lat === 'number' && Number.isFinite(p.lat) && p.lat >= -90 && p.lat <= 90)) return 'Latitude must be between -90 and 90';
   if (!(typeof p.lng === 'number' && Number.isFinite(p.lng) && p.lng >= -180 && p.lng <= 180)) return 'Longitude must be between -180 and 180';
   return null;

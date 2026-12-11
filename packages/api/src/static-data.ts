@@ -103,7 +103,7 @@ export function validateSupplier(s: Partial<import('./types').SupplierInput>, ot
   out.push(...emailListErrors(supplierEmails(s), 'Email'));
   // V3-51: the loading point's pin is optional; both or neither
   const none = (v: unknown) => v === undefined || v === null;
-  if (!(none(s.lat) && none(s.lng)) && !(typeof s.lat === 'number' && s.lat >= -90 && s.lat <= 90 && typeof s.lng === 'number' && s.lng >= -180 && s.lng <= 180)) out.push('Loading point location: set both latitude and longitude, in range, or leave it empty');
+  if (!(none(s.lat) && none(s.lng)) && !(typeof s.lat === 'number' && s.lat >= -90 && s.lat <= 90 && typeof s.lng === 'number' && s.lng >= -180 && s.lng <= 180)) out.push('The location is not valid. Search the place again or leave it empty');
   if (s.active !== undefined && typeof s.active !== 'boolean') out.push('active must be true or false');
   if (!id && others.length >= MASTER_LIMITS.suppliers) out.push(`There is room for ${MASTER_LIMITS.suppliers} suppliers — deactivate or edit one instead`);
   return out;

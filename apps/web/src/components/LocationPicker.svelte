@@ -136,7 +136,7 @@
       <p class="pinned" role="status"><MapPin size={16} />{words ? `Pinned${near ? ' near' : ':'} ${words}` : 'Pinned on the map'}</p>
       <button type="button" class="btn btn-ghost btn-sm" onclick={clear}><MapPinOff size={16} />Remove the pin</button>
     {:else}
-      <p class="nopin"><MapPinOff size={16} />No location yet. Trucks are marked here by check-in or SMS until a pin is added.{shown ? ' Search a place or tap the map.' : ''}</p>
+      <p class="nopin"><MapPinOff size={16} />No location</p>
       {#if !shown}<button type="button" class="btn btn-ghost btn-sm" onclick={() => (shown = true)}><MapPin size={16} />Pick on the map</button>{/if}
     {/if}
   </div>

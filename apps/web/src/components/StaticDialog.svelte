@@ -148,7 +148,7 @@
         <label class="field full"><span>Name</span><input class="input" bind:value={f.name} placeholder="Asie" /></label>
         <label class="field full"><span>Countries (comma separated)</span><input class="input" bind:value={f.countries} placeholder="Rwanda, DR Congo" /></label>
       {/if}
-      <label class="check full"><input type="checkbox" bind:checked={f.active} /> Active <span class="caption">(deactivated records stay in history and are no longer offered)</span></label>
+      <label class="check full"><input type="checkbox" bind:checked={f.active} /> Active</label>
     </div>
     {#if (touched || id) && errors.length}<ul class="errs" role="alert">{#each errors as e}<li>{e}</li>{/each}</ul>{/if}
     {#if serverErr}<p class="error" role="alert">{serverErr}</p>{/if}
