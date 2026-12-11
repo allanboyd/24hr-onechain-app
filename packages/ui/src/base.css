@@ -136,6 +136,24 @@ hr.sep { border: 0; border-top: 1px solid var(--border); margin: var(--space-4) 
 dialog.sheet { border: 0; border-radius: var(--radius-xl); padding: 0; background: var(--surface-raised); color: var(--text); box-shadow: var(--elevation-3); width: min(560px, calc(100vw - 32px)); }
 dialog.sheet::backdrop { background: rgb(4 21 43 / .5); }
 dialog.sheet > .body { padding: var(--space-6); }
+/* Wide form dialog: a header, sections in two columns, the buttons always in view. One column below 820 px.
+   <dialog class="sheet form-wide"><form><div class="fw-head"/><div class="fw-body"><div class="fw-cols"><div class="fw-col">
+   <section class="fw-sec"><h4/>fields</section></div>...</div></div><div class="fw-foot"/></form></dialog> */
+dialog.sheet.form-wide { width: min(960px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: hidden; }
+dialog.sheet.form-wide.fw-narrow { width: min(560px, calc(100vw - 32px)); }
+dialog.sheet.form-wide[open] { display: flex; }
+dialog.sheet.form-wide > form { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+.fw-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-5) var(--space-6) var(--space-4); border-bottom: 1px solid var(--border); }
+.fw-head h3 { margin: 0; }
+.fw-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-6); }
+.fw-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6) var(--space-8); align-items: start; }
+.fw-col { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.fw-sec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); align-content: start; min-width: 0; }
+.fw-sec > h4 { grid-column: 1 / -1; margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); font-size: var(--fs-body); line-height: 1.4; }
+.fw-sec > .full { grid-column: 1 / -1; }
+.fw-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-6); border-top: 1px solid var(--border); background: var(--surface-raised); }
+@media (max-width: 820px) { .fw-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .fw-sec { grid-template-columns: minmax(0, 1fr); } .fw-head, .fw-body, .fw-foot { padding-inline: var(--space-4); } }
 
 /* ---------- Selection states (docs/13 "Selection states") ----------
    ONE language for every pick / filter / switch, web and phone. The chosen state comes from ARIA — aria-pressed,
