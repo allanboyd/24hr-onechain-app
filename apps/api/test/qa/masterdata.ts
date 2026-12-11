@@ -128,4 +128,11 @@ export async function masterdataSuite(env: Env) {
   const other2 = (await ref()).suppliers.find((x: any) => x.id !== 's-kbl' && x.active !== false);
   r = await req('POST', '/masterdata/products/bulk', T.kab, { rows: [rowOf({ brand: 'QA Imp One', supplierId: 's-kbl' }), rowOf({ brand: 'QA Imp Two', supplierId: other2.id, sizeMl: 750, unitsPerCase: 6 })] });
   ok(r.status === 201 && r.body[0].supplierId === 's-kbl' && r.body[0].sku === kblNext && r.body[1].supplierId === other2.id && r.body[1].sku.startsWith(`${other2.code}-`) && r.body[1].pack === '6 x 750 ml', 'goods of two suppliers in one import, SKUs by supplier code', r.body);
+
+  section('V3-56 · GP-2 a category added by hand');
+  r = await req('POST', '/masterdata/products/bulk', T.kab, { supplierId: 's-kbl', rows: [rowOf({ brand: 'QA Cider One', category: 'Cider' })] });
+  ok(r.status === 201 && r.body[0].category === 'Cider', 'a new category text is saved', r.body);
+  ok((await env.sql`select category from products where id = ${r.body[0]?.id ?? ''}`)[0]?.category === 'Cider', 'and stored');
+  r = await req('POST', '/masterdata/products/bulk', T.kab, { supplierId: 's-kbl', rows: [rowOf({ brand: 'QA Cider Two', category: 'x'.repeat(41) })] });
+  ok(r.status === 422 && /rows\[0\]\.category/.test(r.body.detail), 'a category over 40 characters is refused', r.body);
 }

@@ -3,13 +3,14 @@
   // With `value` it keeps the choice (From, To); without, it only reports the pick (add a stop).
   import Search from '@lucide/svelte/icons/search';
   import Check from '@lucide/svelte/icons/check';
+  import { floatList } from '../../lib/float-list';
   export interface PlaceOption { id: string; title: string; sub?: string }
   let { label, options, value = $bindable(''), placeholder = 'Search', disabled = false, error = '', empty = 'Nothing matches', keep = true, onpick }: {
     label: string; options: PlaceOption[]; value?: string; placeholder?: string; disabled?: boolean; error?: string; empty?: string; /** false = report the pick only (add a stop) */ keep?: boolean;
     onpick?: (o: PlaceOption) => void;
   } = $props();
   const uid = $props.id();
-  let q = $state(''), open = $state(false), active = $state(0);
+  let q = $state(''), open = $state(false), active = $state(0), input = $state<HTMLInputElement>();
   const chosen = $derived(options.find((o) => o.id === value));
   const shown = $derived.by(() => {
     const t = q.trim().toLowerCase();
@@ -28,13 +29,14 @@
   <span class="lbl" id="{uid}-l">{label}</span>
   <span class="box">
     <Search size={16} />
-    <input class="input" role="combobox" aria-labelledby="{uid}-l" aria-expanded={open} aria-controls="{uid}-m" aria-autocomplete="list" aria-invalid={!!error} aria-describedby={error ? `${uid}-e` : undefined}
+    <input bind:this={input} class="input" role="combobox" aria-labelledby="{uid}-l" aria-expanded={open} aria-controls="{uid}-m" aria-autocomplete="list" aria-invalid={!!error} aria-describedby={error ? `${uid}-e` : undefined}
       autocomplete="off" {disabled} placeholder={chosen ? chosen.title : placeholder} class:has={!!chosen && !open}
       value={open ? q : chosen?.title ?? q}
       oninput={(e) => { q = e.currentTarget.value; open = true; active = 0; }}
       onfocus={(e) => e.currentTarget.select()} onclick={() => { if (!open) { q = ''; active = 0; open = true; } }} onblur={() => { open = false; q = ''; }} onkeydown={key} />
     {#if open && !disabled}
-      <ul class="menu" id="{uid}-m" role="listbox" aria-labelledby="{uid}-l">
+      <!-- V3-56 (GP-1): in the top layer, placed at the input, so the route form never cuts it off -->
+      <ul class="menu" id="{uid}-m" role="listbox" aria-labelledby="{uid}-l" use:floatList={{ anchor: input, maxHeight: 260, key: shown.length }}>
         {#each shown as o, i (o.id)}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li role="option" aria-selected={o.id === value} class:active={i === active} onmousedown={(e) => e.preventDefault()} onclick={() => pick(o)} onmouseenter={() => (active = i)}>
@@ -59,7 +61,7 @@
   .box .input:not(.has)::placeholder { color: var(--text-subtle); }
   .bad .input { border-color: var(--danger); }
   .sub { color: var(--text-muted); }
-  .menu { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; list-style: none; margin: 0; padding: var(--space-1); max-height: 260px; overflow: auto; background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-2); }
+  .menu { color: var(--text); list-style: none; margin: 0; padding: var(--space-1); max-height: 260px; overflow: auto; background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elevation-2); }
   .menu li[role='option'] { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; }
   .menu li.active { background: var(--surface-sunken); }
   .menu li :global(svg) { flex: none; color: var(--accent); }

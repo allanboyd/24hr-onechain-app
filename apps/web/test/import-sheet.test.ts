@@ -49,7 +49,7 @@ r = readImport('product', [
   ['kbl', 'RTD & other', 'Snapp', '330 ml', '', '24', 'USD 10', ''],
   ['', 'Spirits', 'Gin', '75cl', '', 6, '', ''],
   ['XYZ', 'Spirits', 'Rum', '1 L', '', 12, '', ''],
-  ['NRB', 'Juice', '', 'big', '', 0, -1, 'KBL-131'],
+  ['NRB', 'x'.repeat(41), '', 'big', '', 0, -1, 'KBL-131'], // V3-56: any category up to 40 characters
 ], ctx);
 const [a, b, c, d, e] = r.rows;
 ok(a.payload.sizeMl === 500 && a.payload.sizeUnit === 'ml' && a.payload.unitsPerCase === 24 && a.payload.price === 12.5 && a.payload.supplierId === 's-kbl' && a.payload.category === 'beer' && !Object.keys(a.errors).length, 'goods row: number size with the unit column', a);
@@ -57,6 +57,7 @@ ok(b.payload.sizeMl === 330 && b.payload.category === 'rtd' && b.payload.price =
 ok(a.auto === 'KBL-132' && b.auto === 'KBL-133', 'SKUs the server will give, in row order', [a.auto, b.auto]);
 ok(c.payload.sizeMl === 750 && c.payload.sizeUnit === 'cl' && /supplier/.test(c.errors.supplier ?? ''), '"75cl"; no supplier code and none picked: an error on the row', c);
 ok(/XYZ is not in the list/.test(d.errors.supplier ?? '') && d.payload.sizeMl === 1000 && d.payload.sizeUnit === 'L', 'an unknown supplier code; "1 L"', d);
+ok(readImport('product', [['Supplier code', 'Category', 'Brand', 'Size', 'Units per case'], ['KBL', ' Soft  drinks ', 'Krest', '300 ml', 24]], ctx).rows[0].payload.category === 'Soft drinks', 'a new category keeps its name (V3-56)');
 ok(e.errors.brand && e.errors.size && e.errors.unitsPerCase && e.errors.category && e.errors.price && /already used/.test(e.errors.sku ?? ''), 'every bad cell named', e.errors);
 r = readImport('product', [['Brand', 'Size (cl)', 'Units per case'], ['Gin', 75, 6]], { ...ctx, supplierId: 's-nrb' });
 ok(r.rows[0].payload.supplierId === 's-nrb' && r.rows[0].payload.sizeMl === 750 && r.rows[0].payload.sizeUnit === 'cl' && !Object.keys(r.rows[0].errors).length, 'the supplier picked in the dialog; the unit from the header', r.rows[0]);
