@@ -110,7 +110,6 @@
         </div>
       </div>
     </div>
-    <p class="caption">{res?.definition}</p>
   {/if}
 </section>
 

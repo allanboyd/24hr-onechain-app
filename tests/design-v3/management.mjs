@@ -42,9 +42,9 @@ await p.screenshot({ path: `${out}/mgmt-plans-live.png`, fullPage: true });
 await p.goto(`${base}#/management/clients`); await p.locator('.mrep .kpi .val').first().waitFor({ timeout: 20_000 }); await p.waitForTimeout(1000);
 ok(await p.locator('iframe[title^="Management report"]').count() === 0, 'Clients: our page, no report frame');
 ok(/^\$[\d,]+$/.test((await p.locator('.mrep .kpi .val').first().textContent())?.trim() ?? '') && await p.locator('.mrep .rank li').count() > 0, 'Clients: sales from our data, clients ranked');
-// V3-12 step 1: credit days are recorded per client now: the card shows the days in use and links to Sales → Clients
+// V3-12 step 1: credit days are recorded per client now: the card shows the days in use (V3-53 TX-2: no prose link)
 { const card = p.locator('.mrep .card', { has: p.locator('.ct', { hasText: 'Client credit terms' }) });
-  ok(await card.getByText('Not recorded yet').count() === 0 && await card.locator('tbody tr').count() > 0 && await card.locator('a[href="#/sales?view=clients"]').count() === 1, 'Clients: credit days in use, with a link to Sales → Clients'); }
+  ok(await card.getByText('Not recorded yet').count() === 0 && await card.locator('tbody tr').count() > 0, 'Clients: credit days in use'); }
 const recs = p.locator('.mrep .dt-table tbody tr[data-dt-row]'); const r0 = await recs.count();
 await p.locator('.mrep .dt-search input').fill('Walk-in'); await p.waitForTimeout(500);
 ok(r0 > 0 && (await p.locator('.mrep .dt-table tbody tr[data-dt-row] td:nth-child(3)').allTextContents()).every((t) => /Walk-in/i.test(t)), 'Clients: the sales records search by client');
@@ -61,7 +61,7 @@ await p.goto(`${base}#/management/suppliers?p=ytd`); await p.locator('.mrep .kpi
 ok(await p.locator('iframe[title^="Management report"]').count() === 0, 'Suppliers: our page, no report frame');
 ok(n(await p.locator('.mrep .kpi .val').first().textContent()) > 0 && await p.locator('.mrep .rank li').count() > 0, 'Suppliers: money held from our short loads, per supplier');
 // V3-12 step 3: credit notes, advances and pro-formas are recorded on the PO page now
-ok(await p.locator('.mrep').getByText('Not recorded yet').count() === 0 && await p.locator('.mrep .ct', { hasText: 'Advance payments' }).locator('.chip', { hasText: 'Recorded on the purchase orders' }).count() === 1, 'Suppliers: credit notes and advances come from the purchase orders (nothing "Not recorded yet")');
+ok(await p.locator('.mrep').getByText('Not recorded yet').count() === 0 && await p.locator('.mrep .ct', { hasText: 'Advance payments' }).count() === 1, 'Suppliers: credit notes and advances come from the purchase orders (nothing "Not recorded yet")');
 ok(await p.locator('.mrep .dt-table').count() === 2 && await p.locator('.mrep .dt-table').first().locator('tbody tr[data-dt-row]').count() > 0, 'Suppliers: short loads and the statement as tables');
 await p.screenshot({ path: `${out}/mgmt-suppliers-live.png`, fullPage: true });
 // V3-10 step 3d: Cash and closing on live data

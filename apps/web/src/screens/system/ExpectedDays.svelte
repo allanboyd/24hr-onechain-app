@@ -28,7 +28,7 @@
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 <section class="card blk" aria-labelledby="ed-h">
-  <header><h3 id="ed-h">Expected days</h3><p class="caption">Days from the order to loading, and from loading to arrival. New trips and the late alerts use them; without a row, the route's usual hours are used.</p></header>
+  <header><h3 id="ed-h">Expected days</h3></header>
   {#each rows as y, i}
     <div class="ln">
       <label class="field"><span>Supplier</span><select class="select" bind:value={y.supplierId} disabled={!canEdit}>{#each supplierChoices(y.supplierId) as s (s.id)}<option value={s.id}>{supplierName(s.id)}</option>{/each}</select></label>
@@ -47,7 +47,7 @@
 
 <style>
   .blk { padding: var(--space-4); margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-  header { display: flex; justify-content: space-between; gap: var(--space-4); align-items: baseline; } h3 { font-size: 15px; white-space: nowrap; } header p { margin: 0; }
+  header { display: flex; justify-content: space-between; gap: var(--space-4); align-items: baseline; } h3 { font-size: 15px; white-space: nowrap; }
   .ln { display: grid; grid-template-columns: 1fr 1.6fr 120px 120px auto; gap: var(--space-3); align-items: end; }
   .acts { display: flex; gap: var(--space-2); } .grow { flex: 1; }
   @media (max-width: 760px) { header { flex-direction: column; gap: 4px; } .ln { grid-template-columns: 1fr 1fr; padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); } }

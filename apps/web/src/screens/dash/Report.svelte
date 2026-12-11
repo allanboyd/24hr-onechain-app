@@ -1,5 +1,5 @@
 <script lang="ts">
-  // V3-17: one live dashboards report (a feature group): title and description, filters, then its panels.
+  // V3-17: one live dashboards report (a feature group): title, filters, then its panels.
   import type { DashFilter, DashResponse, User } from '@btw/api';
   import { dashDef, dashboardsFor } from '@btw/api/dashboards';
   import Board from './Board.svelte';
@@ -16,7 +16,7 @@
   let options = $state<DashResponse['options'] | null>(null);
 </script>
 
-<header class="hd"><h1>{report.label}</h1>{#if report.blurb}<p class="muted">{report.blurb}</p>{/if}</header>
+<header class="hd"><h1>{report.label}</h1></header>
 {#if !keys.length}
   <div class="card empty"><h2>Nothing to show for your role</h2><p class="small">Use the menu to open your work.</p></div>
 {:else}
@@ -29,5 +29,4 @@
   /* the same header as the Management pages, so every report on the page reads alike */
   .hd { margin-bottom: var(--space-3); }
   .hd h1 { margin: 0; font-size: var(--fs-h2, 24px); }
-  .hd p { margin: 2px 0 0; }
 </style>

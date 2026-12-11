@@ -97,7 +97,7 @@
   <DashboardPanel span={span ?? 1} subtitle="products by days of stock · click a band to list them" decision="Reorder at-risk products; count the no-sales lines." {...fr} title={r.title} rows={() => { const c = bandCounts((d.items ?? []).map((x: any) => x.cover)); return [['Days of cover', 'Products'], ...DEFAULT_BANDS.map((b, i) => [b.label, c.counts[i]]), ['No sales (no cover figure)', c.missing]]; }} filename="stock-cover-bands" filterText={band ? `Band ${band.label}` : ''} {drill}>
     <StockCoverBands days={(d.items ?? []).map((x: any) => x.cover)} selected={band?.label ?? null} onselect={(b) => (band = b)} />
     {#if runningOut.length}
-      <p class="caption">Running out: 14 days of cover or less. Trucks already on the road are on Stock in transit.</p>
+      <p class="caption">Running out: 14 days of cover or less</p>
       <ul class="att">{#each runningOut as x}<li><b>{x.label}</b><span class="caption">{x.cover} days of cover · {n0(x.held)} cases held</span></li>{/each}</ul>
     {/if}
   </DashboardPanel>

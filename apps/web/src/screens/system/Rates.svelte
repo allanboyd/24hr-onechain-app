@@ -43,7 +43,7 @@
 </script>
 
 <div class="page-head">
-  <div><h1>Exchange rates</h1><p class="muted small">Approved monthly rates: the average turns that month's sales, costs and expenses into USD; the closing rate values stock and balances.</p></div>
+  <h1>Exchange rates</h1>
   {#if canApprove}<button class="btn btn-primary" onclick={() => open()}><Plus size={16} aria-hidden="true" />Approve a rate</button>{/if}
 </div>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
