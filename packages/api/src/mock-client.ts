@@ -5,7 +5,7 @@ import { placedWarehouse } from './names';
 import * as m from './mock/db';
 import * as seed from './mock/seed';
 import * as R from './rules';
-import { loadBlock } from './po-steps';
+import { truckBlocks } from './po-steps';
 import * as A from './access';
 import * as RP from './reports';
 import * as PO from './mock/po';
@@ -343,13 +343,15 @@ const assertLp = (lp: ID) => { if (!seesLp(lp)) throw httpErr('Not your loading 
 const canQueue = (lp: ID) => { assertLp(lp); if (!A.canEditQueue(me(), lp)) throw httpErr('Only the truck follow-up officer, the planner of that loading point and its loaders change the waiting list', 403); };
 const loadingOut = <T extends import('./types').Loading>(l: T): T => (A.seesPrices(me()) ? l : (A.loadingWithoutPrice(l) as T));
 const queueAt = (lp: ID) => m.db.waiting.filter((w) => w.loadingPointId === lp && w.status === 'Waiting').sort((a, b) => a.position - b.position);
-/** V3-23: why a pending truck of an unpaid order may not be loaded yet. */
-function blockedOf(l: { poId: ID; status: string }): { blocked?: string } {
+/** V3-23, V3-62: why a pending truck may not be loaded yet (the payments do not cover it). */
+function blockedOf(l: { poId: ID; status: string; truckNo: number }): { blocked?: string } {
   if (l.status !== 'Pending') return {};
   const base = basePo(l.poId); if (!base?.steps) return {};
   const es = (m.db.supplierEntries ?? []).filter((e) => e.poId === base.id && e.status !== 'Rejected');
   const s = (f: (k: string, st: string) => boolean) => es.filter((e) => f(e.kind, e.status)).reduce((a, e) => a + e.amount, 0), paid = (k: string) => k === 'advance' || k === 'use';
-  const why = loadBlock(base, { proforma: s((k) => k === 'proforma'), advances: s((k, st) => paid(k) && st === 'Recorded'), pending: s((k, st) => paid(k) && st === 'Pending approval') });
+  const chain = m.db.pos.filter((p) => p.id === base.id || p.revisionOf === base.id), ids = chain.map((p) => p.id), eff = chain.find((p) => !p.supersededById) ?? base;
+  const trucks = m.db.loadings.filter((x) => ids.includes(x.poId)).map((x) => ({ truckNo: x.truckNo, loaded: x.status === 'Loaded' }));
+  const why = truckBlocks(base, { proforma: s((k) => k === 'proforma'), advances: s((k, st) => paid(k) && st === 'Recorded'), pending: s((k, st) => paid(k) && st === 'Pending approval') }, (poPlan(eff).lines ?? []) as PlanLine[], trucks).get(l.truckNo);
   return why ? { blocked: why } : {};
 }
 export const loading = {

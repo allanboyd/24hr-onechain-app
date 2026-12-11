@@ -16,8 +16,9 @@ export async function steps(x: Ctx, id: ID): Promise<PoStepsView> {
     const base = c.chain.find((y) => !y.revisionOf) ?? c.chain[0], money = M.poMoney(m.db.supplierEntries ?? [], base.id), ids = c.chain.map((x) => x.id);
     const lds = m.db.loadings.filter((l) => ids.includes(l.poId)), loaded = lds.filter((l) => l.status === 'Loaded').length;
     const open = c.effective.status === 'Issued' || !c.effective.status, block = M.loadBlock(base, money), full = fullAccess(current!.roles);
+    const tr = (await import('../po-cover')).stepsTrucks(base, money, poPlan(c.effective)?.lines ?? [], lds.map((l) => ({ truckNo: l.truckNo, loaded: l.status === 'Loaded' }))); // V3-62
     const dates = M.expectedDates(base.date, M.expectedFor(m.db.expectedDays, base.supplierId, poPlan(c.effective)?.lines[0]?.routeId));
-    return wait({ applies: M.hasSteps(base), block: open && loaded < lds.length ? block : null, confirmed: base.confirmed ?? null, override: base.loadOverride ?? null,
+    return wait({ applies: M.hasSteps(base), block: open && loaded < lds.length ? tr.block : null, cover: open ? tr.cover : null, confirmed: base.confirmed ?? null, override: base.loadOverride ?? null,
       steps: M.poSteps({ base, revised: c.chain.some((x) => x.revisionKind === 'updated'), sent: c.chain.some((x) => !!x.sentAt), money, loadedTrucks: loaded, trucks: lds.length }),
       canConfirm: open && M.hasSteps(base) && (full || (current!.roles.includes('planner') && A.seesPair(me(), base.entityId, base.supplierId))), canOverride: open && M.hasSteps(base) && !!block && full,
       expectedLoad: loaded && loaded === lds.length ? null : dates.load, expectedArrive: dates.arrive });
@@ -35,7 +36,7 @@ export async function allowEarly(x: Ctx, id: ID, reason: string): Promise<PoStep
     const { current, httpErr, forbid, log, commit } = x;
     const v = await steps(x, id); if (!fullAccess(current!.roles)) throw forbid('Only the directors and the administrator allow loading before payment');
     if (typeof reason !== 'string' || reason.trim().length < 5) throw httpErr('Give the reason (5 to 300 characters)', 422);
-    if (!v.block) throw httpErr('This order can already be loaded', 409);
+    if (!v.canOverride) throw httpErr('This order can already be loaded', 409);
     const base = PO.chainOf(m.db, id)!.chain.find((y) => !y.revisionOf)!;
     base.loadOverride = { at: new Date().toISOString(), byUserId: current!.id, reason: reason.trim() };
     log('POST', `/pos/${id}/load-early`, { recordType: 'po', recordId: base.id, entityId: base.entityId, summary: `${base.ref}: loading allowed before payment · ${reason.trim()}` });

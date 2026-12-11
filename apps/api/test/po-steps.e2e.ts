@@ -17,8 +17,8 @@ let fails = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fa
   for (const u of ['joel', 'testfie', 'yonas']) ok((await req('POST', `/pos/${a.id}/confirm`, { ...T[u], body: { date: today } })).status >= 403, `${u} cannot confirm for the supplier`);
   ok((await req('POST', `/pos/${a.id}/confirm`, { ...T.kabonge, body: { date: '2099-01-01' } })).status === 422, 'not a day in the future');
   r = await req('POST', `/pos/${a.id}/confirm`, { ...T.kabonge, body: { date: today, changes: 'Price of A300 up' } }); ok(r.status === 200 && r.body.confirmed.changes === 'Price of A300 up' && r.body.steps.find((x: any) => x.key === 'confirmed').state === 'done', 'the planner records the confirmation', r.body);
-  await money(a.id, 'proforma', 20000); await money(a.id, 'advance', 12000); l = await lds(a.id); ok(/not fully paid/.test(l[0].blocked) && (await load(l[0])).status === 409, 'part paid: refused');
-  await money(a.id, 'advance', 8000); l = await lds(a.id); ok(!l[0].blocked, 'fully paid: no block'); r = await load(l[0]); ok(r.status === 201, 'and it loads', r.body);
+  await money(a.id, 'proforma', 20000); await money(a.id, 'advance', 8000); l = await lds(a.id); ok(/not fully paid/.test(l[0].blocked) && (await load(l[0])).status === 409, 'part paid, less than a truck\'s share: refused'); // V3-62: a truck's share is 10,000
+  await money(a.id, 'advance', 12000); l = await lds(a.id); ok(!l[0].blocked, 'fully paid: no block'); r = await load(l[0]); ok(r.status === 201, 'and it loads', r.body);
   s = await steps(a.id); ok(s.steps.at(-1).detail === '1 of 2 trucks' && s.steps.find((x: any) => x.key === 'paid').state === 'done', 'steps follow', s.steps);
   // an update makes a revision; the base order still decides
   const b = await mk(); const pl = (await req('GET', `/pos/${b.id}`, T.kabonge)).body.plan.lines; const u1 = (await req('PUT', `/pos/${b.id}`, { ...T.kabonge, body: { title: 'Steps', lines: pl.map((x: any) => ({ ...x, qty: 900 })), reason: 'Supplier has less' } })).body;

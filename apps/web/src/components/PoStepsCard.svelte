@@ -44,6 +44,7 @@
     <ol>
       {#each v.steps as s, i (s.key)}<li class={s.state} aria-current={s.state === 'now' ? 'step' : undefined}><span class="dot" aria-hidden="true">{#if s.state === 'done'}<Check size={14} />{:else}{i + 1}{/if}</span><span><strong>{s.label}</strong>{#if s.detail}<span class="caption block">{s.detail}</span>{/if}</span></li>{/each}
     </ol>
+    {#if v.cover}<p class="small">{v.cover}</p>{/if}
     {#if v.block}<div class="blk" role="status"><Lock size={16} aria-hidden="true" /><span class="grow">{v.block}.</span>{#if onpay && /not fully paid/.test(v.block)}<button class="btn btn-primary btn-sm" type="button" onclick={onpay}>Record payment</button>{/if}</div>{/if}
     {#if v.confirmed}<p class="small">Supplier confirmed on {fmtDate(v.confirmed.date)} (recorded by {lookup.user(v.confirmed.byUserId)?.name ?? '-'}).{#if v.confirmed.changes} Changed: {v.confirmed.changes}.{/if}{#if v.confirmed.document?.url} <a href={v.confirmed.document.url} target="_blank" rel="noopener">{v.confirmed.document.name}</a>{/if}</p>{/if}
     {#if v.override}<p class="small">Loading allowed before payment by {lookup.user(v.override.byUserId)?.name ?? '-'}: {v.override.reason}</p>{/if}

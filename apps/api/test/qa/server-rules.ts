@@ -69,6 +69,38 @@ export async function serverRulesSuite(env: Env) {
     const [ld1] = await pendingOf(p0.id);
     ok(r.status === 200 && !/not fully paid|cannot be loaded/.test(JSON.stringify(ld1)), 'once the rest is paid the order may load', ld1); }
 
+  section('V3-62 · a truck loads once its share of the pro-forma is paid');
+  { const p0 = await newPo('QA truck share', [1, 2, 3, 4].map((n) => line(n, 'p-a300', 2000, 'r-nbo-kgl'))); // four trucks of equal value
+    expectStatus(await approve(p0.id), 200, 'approved');
+    const h = { token: T.dir, headers: { 'x-entity-id': 'e-btw' } };
+    const pay = (kind: string, amount: number) => c.req('POST', `/pos/${p0.id}/supplier-money`, { ...h, body: { kind, amount } });
+    const drivers = (ref.drivers as any[]).filter((d) => d.active !== false).map((d) => d.id);
+    const [t1, t2, t3, t4] = await freeTrucks();
+    const load = (ld: any, t: any, i: number) => req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: t.id, driverId: drivers[i % drivers.length], loadedQty: {} });
+    const byNo = async () => (await pendingOf(p0.id)).sort((a, b) => a.truckNo - b.truckNo);
+    await pay('proforma', 400000); await pay('advance', 100000);
+    let l = await byNo();
+    ok(l.length === 4 && l.every((x) => !x.blocked), 'paid 100,000 of 400,000: each truck alone is covered (share 100,000)', l.map((x) => x.blocked));
+    let r = await load(l[0], t1, 0);
+    ok(r.status === 201, 'truck 1 loads', r.body);
+    l = await byNo();
+    ok(l.every((x) => /This truck cannot be loaded yet: the pro-forma is not fully paid/.test(x.blocked ?? '')) && !/\d/.test(l[0].blocked), 'the other trucks now wait, in words without amounts', l.map((x) => x.blocked));
+    r = await load(l[0], t2, 1);
+    ok(r.status === 409 && r.body.title === l[0].blocked, 'truck 2 is refused with the same words the phone shows', r.body);
+    const st = (await c.req('GET', `/pos/${p0.id}/steps`, h)).body;
+    ok(st.cover === 'Paid USD 100,000.00 of USD 400,000.00 · truck 2 needs USD 100,000.00 more' && /^Truck 2 cannot be loaded yet/.test(st.block), 'the steps show what is paid and what the next truck needs', st);
+    await pay('advance', 100000);
+    r = await load((await byNo())[0], t2, 1);
+    ok(r.status === 201, 'once its share is paid truck 2 loads', r.body);
+    await pay('advance', 100000); // money for one more truck, two loaders at once
+    l = await byNo();
+    const rs = await Promise.all([load(l[0], t3, 2), load(l[1], t4, 3)]);
+    ok(rs.map((x) => x.status).sort().join() === '201,409' && /not fully paid/.test(rs.find((x) => x.status === 409)?.body.title ?? ''), 'two trucks at once with money for one: one loads, one is refused', rs.map((x) => [x.status, x.body.title]));
+    await pay('advance', 100000);
+    const last = (await byNo())[0];
+    r = await load(last, rs[0].status === 201 ? t4 : t3, 3);
+    ok(r.status === 201, 'paid in full: the last truck loads', r.body); }
+
   section('V3-47 · QA-9 / QA-6 / QA-14 loading');
   const po = await newPo('QA server rules load', [line(1, 'p-a300', 1500, 'r-nbo-kgl'), line(1, 'p-b500', 1500, 'r-nbo-kgl')]); // to Gisenyi, so it can be sent on
   expectStatus(await approve(po.id), 200, 'approved');

@@ -318,6 +318,7 @@ export interface PoConfirmationInput { date: string; changes?: string | null; do
 export interface PoStepsView {
   applies: boolean; steps: { key: string; label: string; state: 'done' | 'now' | 'todo'; detail?: string }[];
   /** why trucks may not be loaded yet; null = they may */ block: string | null;
+  /** V3-62: paid so far, the trucks it covers and what the next one needs (office words, with amounts) */ cover?: string | null;
   confirmed: PoConfirmation | null; override: { at: ISODate; byUserId: ID; reason: string } | null;
   canConfirm: boolean; canOverride: boolean; expectedLoad: string | null; expectedArrive: string | null;
 }
