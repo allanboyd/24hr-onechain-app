@@ -190,6 +190,8 @@ export class RefController {
   @Post('masterdata/suppliers') addSupplier(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveSupplier(p, null, b); }
   @Patch('masterdata/suppliers/:id') editSupplier(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveSupplier(p, id, b); }
   @Post('masterdata/products') addProduct(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveProduct(p, null, b); }
+  /** V3-52 (MD-3): several goods of one supplier, all or none */
+  @Post('masterdata/products/bulk') addProducts(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveProducts(p, b); }
   @Patch('masterdata/products/:id') editProduct(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveProduct(p, id, b); }
   @Post('masterdata/receiving-companies') addRc(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveReceivingCompany(p, null, b); }
   @Patch('masterdata/receiving-companies/:id') editRc(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveReceivingCompany(p, id, b); }

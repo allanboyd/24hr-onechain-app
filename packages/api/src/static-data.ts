@@ -1,6 +1,7 @@
 // Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — validation shared by the web forms,
 // the mock and the API. Its own module so it stays out of the apps' entry chunks (only admin screens load it).
-import type { ID } from './types';
+import type { ID, ProductInput, SizeUnit } from './types';
+import { defaultSizeUnit, isSizeUnit, packLabel } from './rules';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // ---- V3-51: several supplier addresses; a PO sent to several of them --------------------------------------------------
@@ -42,6 +43,11 @@ export function recipientsErrors(to: unknown, cc: unknown = []): string[] {
   const both = c.filter((x) => inTo.has(x.toLowerCase()));
   if (both.length) out.push(`${both.join(', ')} is in To and CC`);
   return out;
+}
+/** V3-52 (MD-2): a PO email's default recipients: the supplier's main address in To, every other address in CC. */
+export function poRecipients(s: { email?: string; emails?: unknown }): { to: string[]; cc: string[] } {
+  const all = supplierEmails(s);
+  return { to: all.slice(0, 1), cc: all.slice(1) };
 }
 /** Room for 2 more companies (5) and 3 more suppliers (7) — roles document §2; limits to confirm. */
 export const MASTER_LIMITS = { entities: 5, suppliers: 7 };
@@ -102,22 +108,86 @@ export function validateSupplier(s: Partial<import('./types').SupplierInput>, ot
   if (!id && others.length >= MASTER_LIMITS.suppliers) out.push(`There is room for ${MASTER_LIMITS.suppliers} suppliers — deactivate or edit one instead`);
   return out;
 }
-/** Problems with a goods (product) form: unique SKU, known supplier, pack and case size. */
-export function validateProduct(p: Partial<import('./types').ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }, id?: ID | null): string[] {
-  const out: string[] = [];
+/** Field → message for a goods (product) form: unique SKU, known supplier, case size, size unit (V3-52: no pack needed). */
+export type ProductField = 'sku' | 'brand' | 'pack' | 'supplierId' | 'unitsPerCase' | 'sizeMl' | 'sizeUnit' | 'category' | 'price' | 'active';
+export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }, id?: ID | null): Partial<Record<ProductField, string>> {
+  const out: Partial<Record<ProductField, string>> = {};
   const sku = txt(p.sku).toUpperCase();
-  if (!/^[A-Z0-9][A-Z0-9-]{1,23}$/.test(sku)) out.push('SKU must be letters, digits or "-" (e.g. KBL-42)');
-  else if (ctx.products.some((o) => o.id !== id && o.sku.toUpperCase() === sku)) out.push(`SKU ${sku} is already used`);
-  if (!txt(p.brand)) out.push('Enter the brand');
-  if (!txt(p.pack)) out.push('Enter the pack (e.g. 24 x 330 ml cans)');
-  if (!ctx.supplierIds.includes(p.supplierId as ID)) out.push('Pick the supplier');
-  if (!(Number.isInteger(p.unitsPerCase) && (p.unitsPerCase as number) > 0 && (p.unitsPerCase as number) <= 200)) out.push('Units per case must be a whole number (1–200)');
-  if (!(Number.isInteger(p.sizeMl) && (p.sizeMl as number) > 0 && (p.sizeMl as number) <= 20000)) out.push('Size must be a whole number of ml (1–20,000)');
-  if (p.category !== undefined && p.category !== null && p.category !== '' && !(PRODUCT_CATEGORIES as readonly string[]).includes(p.category)) out.push('Category must be spirits, beer, wine or rtd');
-  if (p.price !== undefined && p.price !== null && !(typeof p.price === 'number' && p.price >= 0 && p.price < 1e6)) out.push('Price must be a number ≥ 0');
-  if (p.active !== undefined && typeof p.active !== 'boolean') out.push('active must be true or false');
+  if (!/^[A-Z0-9][A-Z0-9-]{1,23}$/.test(sku)) out.sku = 'SKU must be letters, digits or "-" (e.g. KBL-42)';
+  else if (ctx.products.some((o) => o.id !== id && o.sku.toUpperCase() === sku)) out.sku = `SKU ${sku} is already used`;
+  if (!txt(p.brand)) out.brand = 'Enter the brand';
+  if (p.pack !== undefined && p.pack !== null && (typeof p.pack !== 'string' || p.pack.length > 80)) out.pack = 'Package label: at most 80 characters';
+  if (!ctx.supplierIds.includes(p.supplierId as ID)) out.supplierId = 'Pick the supplier';
+  if (!(Number.isInteger(p.unitsPerCase) && (p.unitsPerCase as number) > 0 && (p.unitsPerCase as number) <= 200)) out.unitsPerCase = 'Units per case must be a whole number (1–200)';
+  if (!(Number.isInteger(p.sizeMl) && (p.sizeMl as number) > 0 && (p.sizeMl as number) <= 20000)) out.sizeMl = 'Size must be 1 ml to 20 L';
+  if (p.sizeUnit !== undefined && !isSizeUnit(p.sizeUnit)) out.sizeUnit = 'Unit must be ml, cl or L';
+  if (p.category !== undefined && p.category !== null && p.category !== '' && !(PRODUCT_CATEGORIES as readonly string[]).includes(p.category)) out.category = 'Category must be spirits, beer, wine or rtd';
+  if (p.price !== undefined && p.price !== null && !(typeof p.price === 'number' && p.price >= 0 && p.price < 1e6)) out.price = 'Price must be a number ≥ 0';
+  if (p.active !== undefined && typeof p.active !== 'boolean') out.active = 'active must be true or false';
   return out;
 }
+/** Problems with a goods (product) form, as a list (the API's error message). */
+export function validateProduct(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }, id?: ID | null): string[] {
+  return Object.values(productFieldErrors(p, ctx, id)) as string[];
+}
+type StoredProduct = { sku: string; brand: string; pack: string; unitsPerCase: number; sizeMl: number; sizeUnit?: SizeUnit | null; supplierId: ID; category?: string | null; active?: boolean; packConfirmed?: boolean };
+/** V3-52 (MD-4, MD-6): the values a goods save stores, for the server and the demo alike. The input over the current
+ *  record; the unit kept unless sent (an older record: whole litres → L); the package label rebuilt from units per case
+ *  and size whenever the case or size is part of the save (a label typed by an older client or import is kept, unless
+ *  it is the old "to confirm" text), and then `packConfirmed` is true: the case size was just entered. A save that does
+ *  not touch the case (e.g. deactivate) keeps the label and the flag. */
+export function mergeProduct(cur: StoredProduct | null | undefined, input: Partial<ProductInput>): { v: Partial<ProductInput> & { pack: string }; packConfirmed: boolean } {
+  const base = { sku: cur?.sku, brand: cur?.brand, unitsPerCase: cur?.unitsPerCase, sizeMl: cur?.sizeMl, supplierId: cur?.supplierId, category: cur?.category ?? null, active: cur?.active ?? true, ...input };
+  const sizeUnit = input.sizeUnit !== undefined ? input.sizeUnit : cur?.sizeUnit && isSizeUnit(cur.sizeUnit) ? cur.sizeUnit : typeof base.sizeMl === 'number' ? defaultSizeUnit(base.sizeMl) : 'ml';
+  const caseTouched = !cur || (['unitsPerCase', 'sizeMl', 'sizeUnit', 'pack'] as const).some((k) => k in input);
+  if (!caseTouched && cur) return { v: { ...base, sizeUnit, pack: cur.pack }, packConfirmed: cur.packConfirmed !== false };
+  const given = txt(input.pack);
+  const keep = given && !/confirm/i.test(given) && (!cur || given !== cur.pack);
+  const built = Number.isInteger(base.unitsPerCase) && Number.isInteger(base.sizeMl) && isSizeUnit(sizeUnit) ? packLabel(base.unitsPerCase as number, base.sizeMl as number, sizeUnit) : '';
+  return { v: { ...base, sizeUnit, pack: keep ? given : built }, packConfirmed: true };
+}
+
+// ---- V3-52 (MD-3): goods added many at a time, one supplier, all rows saved or none --------------------------------
+export const MAX_PRODUCT_ROWS = 100;
+/** Errors of a rows grid: row index → field → message (what LineGrid's `errors` takes). */
+export type RowErrors = Record<number, Record<string, string>>;
+/** Next free SKUs for a supplier: `suggestSkus('KBL', ['KBL-131', 'kbl-7'], 2)` = ['KBL-132', 'KBL-133'] (after the
+ *  highest number used with that code, so a gap left by a removed item is not reused). */
+export function suggestSkus(supplierCode: string, existing: string[], n = 1): string[] {
+  const code = txt(supplierCode).toUpperCase() || 'SKU';
+  const re = new RegExp(`^${code.replace(/[^A-Z0-9]/g, '')}-(\\d+)$`, 'i');
+  const max = existing.reduce((a, s) => { const m = re.exec(txt(s)); return m ? Math.max(a, Number(m[1])) : a; }, 0);
+  return Array.from({ length: Math.max(0, n) }, (_, i) => `${code}-${max + 1 + i}`);
+}
+/** The next free SKU for a supplier (`KBL-132`). */
+export const suggestSku = (supplierCode: string, existing: string[]) => suggestSkus(supplierCode, existing, 1)[0];
+/** Problems with a bulk add: the supplier, 1 to 100 rows, each row as the goods form, SKUs unique in the batch and
+ *  against the goods already there. `rows` maps a row to its field errors; `list` names them ("rows[2].brand: ...").
+ *  Rows are checked as sent: fill missing SKUs first (`fillRowSkus`). */
+export function validateProductRows(input: { supplierId?: unknown; rows?: unknown }, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }): { rows: RowErrors; list: string[] } {
+  const rows: RowErrors = {}, list: string[] = [];
+  if (!ctx.supplierIds.includes(input.supplierId as ID)) list.push('supplierId: Pick the supplier');
+  if (!Array.isArray(input.rows) || !input.rows.length) { list.push('rows: Add at least one row'); return { rows, list }; }
+  if (input.rows.length > MAX_PRODUCT_ROWS) { list.push(`rows: at most ${MAX_PRODUCT_ROWS} rows at a time`); return { rows, list }; }
+  const seen = new Map<string, number>();
+  input.rows.forEach((raw, i) => {
+    const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<ProductInput>;
+    const e: Record<string, string> = { ...productFieldErrors({ ...r, supplierId: input.supplierId as ID, active: undefined }, ctx) };
+    delete e.supplierId; // named once above
+    const sku = txt(r.sku).toUpperCase();
+    if (!e.sku && seen.has(sku)) e.sku = `SKU ${sku} is in row ${seen.get(sku)! + 1} too`;
+    if (sku && !seen.has(sku)) seen.set(sku, i);
+    if (Object.keys(e).length) { rows[i] = e; for (const [k, msg] of Object.entries(e)) list.push(`rows[${i}].${k}: ${msg}`); }
+  });
+  return { rows, list };
+}
+/** Rows without a SKU get the next free ones for the supplier (in row order, after any SKU used, the batch's included). */
+export function fillRowSkus<T extends { sku?: string }>(rows: T[], supplierCode: string, existing: string[]): (T & { sku: string })[] {
+  const taken = [...existing, ...rows.map((r) => txt(r?.sku))];
+  const free = suggestSkus(supplierCode, taken, rows.filter((r) => !txt(r?.sku)).length);
+  return rows.map((r) => ({ ...r, sku: txt(r?.sku) || free.shift()! }));
+}
+
 /** Problems with a receiving-company form (unique name, at least one country). */
 export function validateReceivingCompany(r: Partial<import('./types').ReceivingCompanyInput>, others: { id: ID; name: string }[], id?: ID | null): string[] {
   const out: string[] = [];

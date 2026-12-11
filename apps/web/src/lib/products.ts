@@ -27,7 +27,14 @@ export function categoryOf(p: Product): Category {
   return 'Spirits';
 }
 
-export const packToConfirm = (p: Product) => (p as Extra).packConfirmed === false || (p as Extra).packToConfirm === true || !p.pack || /confirm/i.test(p.pack);
+/** The case size still has to be confirmed. V3-52 (MD-6): a record saved as confirmed is never "to confirm" because of an
+ *  old pack text; the text is only a fallback for records without the flag. */
+export const packToConfirm = (p: Product) => {
+  const x = p as Extra;
+  if (x.packToConfirm === true || x.packConfirmed === false) return true;
+  if (x.packConfirmed === true) return false;
+  return !p.pack || /confirm/i.test(p.pack);
+};
 export const priceToConfirm = (p: Product) => (p as Extra).priceToConfirm !== false; // the sheet has no prices yet
 export const sourceCode = (p: Product) => lookup.supplier(p.supplierId)?.code ?? '-';
 export const productLabel = (p: Product) => (packToConfirm(p) ? `${p.brand} · pack to confirm` : `${p.brand} · ${p.pack}`);
