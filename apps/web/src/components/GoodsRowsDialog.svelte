@@ -135,7 +135,7 @@
     </div>
     <LineGrid label="Goods to add" {columns} bind:rows {newRow} {errors} min={1} max={100} addLabel="Add row" minWidth="1160px" disabled={busy} />
     {#if other.length}<p class="error" role="alert">{other.join('. ')}</p>{/if}
-    <div class="row end">
+    <div class="row foot">
       <button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button>
       <button class="btn btn-primary" disabled={busy}>{n ? `Add ${what(n)}` : 'Add goods'}</button>
     </div>
@@ -165,6 +165,7 @@
   .err { color: var(--danger); font-size: var(--fs-caption); }
   .size-cell { outline: none; }
   .input[aria-invalid='true'] { border-color: var(--danger); }
-  .end { justify-content: flex-end; }
-  @media (max-width: 600px) { dialog.goods > .body { padding: var(--space-4); } }
+  /* MD-9: the buttons stay in view while the form scrolls */
+  .foot { position: sticky; bottom: calc(-1 * var(--fp, var(--space-6))); z-index: 1100; justify-content: flex-end; margin: 0 calc(-1 * var(--fp, var(--space-6))) calc(-1 * var(--fp, var(--space-6))); padding: var(--space-3) var(--fp, var(--space-6)) var(--fp, var(--space-6)); background: var(--surface-raised); border-top: 1px solid var(--border); }
+  @media (max-width: 600px) { dialog.goods > .body { padding: var(--space-4); --fp: var(--space-4); } }
 </style>

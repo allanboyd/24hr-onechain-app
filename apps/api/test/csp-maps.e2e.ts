@@ -27,7 +27,7 @@ async function main() {
     ok(await p.locator('dialog[open] .map .leaflet-tile-loaded').count() > 0, 'route map tiles load');
     await p.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click();
     await p.goto(`${origin}/#/master?tab=checkpoints`); await p.waitForTimeout(1500);
-    await p.getByRole('button', { name: 'New checkpoint' }).click(); await p.waitForTimeout(600);
+    await p.getByRole('button', { name: 'Add checkpoint' }).click(); await p.waitForTimeout(600);
     await p.locator('dialog[open]').getByRole('button', { name: 'Pick on the map' }).click(); await p.waitForTimeout(2500);
     ok(await p.locator('dialog[open] .leaflet-tile-loaded').count() > 0, 'picker map tiles load (no key: the free map)');
     // V3-52 (MD-1): the free place search; offline it says so, either way no CSP violation

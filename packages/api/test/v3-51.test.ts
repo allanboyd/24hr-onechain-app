@@ -17,7 +17,7 @@ ok(R.validateCheckpoint({ name: 'malaba BORDER', kind: 'border', country: 'Kenya
 ok(R.validateCheckpoint({ name: 'Malaba border', kind: 'border', country: 'Uganda' }, others).length === 0, 'RC-1 the same name in another country is fine');
 ok(R.validateCheckpoint({ name: 'Malaba border', kind: 'border', country: 'KE' }, others, 'a').length === 0, 'RC-1 editing itself is not a duplicate');
 ok(R.validateCheckpoint({ name: 'X', kind: 'warehouse', country: 'KE' }, []).some((e) => /type/.test(e)), 'RC-1 warehouse checkpoints are not made here');
-ok(R.validateCheckpoint({ name: 'X', kind: 'town', country: 'KE', radiusM: 40 }, []).some((e) => /radius/.test(e)) && R.validateCheckpoint({ name: 'X', kind: 'town', country: 'KE', radiusM: 5000 }, []).length === 0, 'RC-1 radius 50 to 5,000 m');
+ok(R.validateCheckpoint({ name: 'X', kind: 'town', country: 'KE', radiusM: 40 }, []).some((e) => /radius/i.test(e)) && R.validateCheckpoint({ name: 'X', kind: 'town', country: 'KE', radiusM: 5000 }, []).length === 0, 'RC-1 radius 50 to 5,000 m');
 ok(R.uniqueCheckpointCodes('Malaba border (KE/UG)', 'border', ['MALABA'])[0] === 'MALABA2' && R.uniqueCheckpointCodes('Busia', 'town', ['MALABA'])[0] === 'BUSIA', 'RC-1 codes stay unique');
 const st = (id: string, h: number, d = 0) => ({ checkpointId: id, plannedHours: h, plannedDwellHours: d });
 const ids = ['a', 'b', 'c'];

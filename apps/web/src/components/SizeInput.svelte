@@ -45,7 +45,7 @@
 </script>
 
 <div class="field size" class:compact>
-  {#if !compact}<label for={nid}>{label}</label>{/if}
+  {#if !compact}<label class="label" for={nid}>{label}</label>{/if}
   <div class="pair">
     <input class="input num" id={nid} type="number" min="0" step="any" inputmode="decimal" value={value ?? ''} oninput={typed} aria-label={compact ? label : undefined}
       aria-invalid={bad} aria-describedby={error || help ? `${nid}-d` : undefined} {disabled} />
@@ -59,7 +59,7 @@
 <style>
   .pair { display: flex; min-width: 0; }
   .pair .input { border-radius: var(--radius-md) 0 0 var(--radius-md); min-width: 0; flex: 1 1 auto; }
-  .pair .unit { flex: 0 0 4.5rem; width: 4.5rem; border-radius: 0 var(--radius-md) var(--radius-md) 0; margin-left: -1px; padding-right: 26px; background-position: right 6px center; }
+  .pair .unit { flex: 0 0 4.5rem; width: 4.5rem; border-radius: 0 var(--radius-md) var(--radius-md) 0; margin-left: -1px; padding-right: 26px; background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; } /* MD-9: the two strokes of the arrow */
   .input[aria-invalid='true'] { border-color: var(--danger); }
   .compact .input { height: var(--control-sm); padding-left: var(--space-2); }
   .compact .unit { flex-basis: 4rem; width: 4rem; }

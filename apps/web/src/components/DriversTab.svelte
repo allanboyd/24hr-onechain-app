@@ -11,6 +11,7 @@
   import { Badge, say } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import History from '@lucide/svelte/icons/history';
   import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
   import { DataTable, type Column } from './page';
   import { can } from '../lib/features';
@@ -22,9 +23,11 @@
   $effect(() => onChange(() => v++));
   const r = $derived.by(() => { void v; return ref(); });
   const canEdit = $derived(can(user, 'master-data.transport'));
+  const audit = $derived(can(user, 'audit')); // MD-9: History, like the other tabs
   let q = $state('');
   // FX-18: status is a column like the other tabs; a phone number to confirm is a filter, not a line of text per row
-  const rows = $derived(r.drivers);
+  // MD-9: a new list on every change, so the table sorts and shows an edited driver at once
+  const rows = $derived([...r.drivers]);
   const toConfirm = $derived(r.drivers.filter((d) => d.active !== false && d.phoneNote).length);
   let df = $state<Record<string, any>>({});
   const trucksOf = (id: string) => r.trucks.filter((t) => t.defaultDriverId === id).map((t) => t.reg);
@@ -115,10 +118,10 @@
 {#snippet phoneCell(d: Driver)}<span class="ph">{d.localPhone ?? d.phone}{#if d.phoneNote}<span class="q" role="img" aria-label={toConfirmText(d.phoneNote)} title={toConfirmText(d.phoneNote)}><CircleHelp size={14} aria-hidden="true" /></span>{/if}</span>{/snippet}
 {#snippet channelCell(d: Driver)}{#if d.hasApp && !hasLogin(d.phone)}<Badge tone="warning">App, no login yet</Badge>{:else if d.hasApp}<Badge tone="info">Driver app</Badge>{:else}<Badge tone="neutral">SMS or office</Badge>{/if}{/snippet}
 {#snippet papersCell(d: Driver)}<button class="btn btn-ghost btn-sm" onclick={(e) => { e.stopPropagation(); openPapers(d); }} aria-label="Papers of {d.name}"><FileText size={14} />{#if !of(d.id).length}Add{:else if worst(d.id) === 'expired'}<Badge tone="danger">Expired</Badge>{:else if worst(d.id) === 'soon'}<Badge tone="warning">Expires soon</Badge>{:else}{of(d.id).length}{/if}</button>{/snippet}
-{#snippet actsCell(d: Driver)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => open(d)} aria-label="Edit {d.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggle(d)} aria-label="{d.active === false ? 'Reactivate' : 'Deactivate'} {d.name}">{d.active === false ? 'Reactivate' : 'Deactivate'}</button></div>{/snippet}
+{#snippet actsCell(d: Driver)}<div class="acts"><button class="btn btn-ghost btn-sm" onclick={() => open(d)} aria-label="Edit {d.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggle(d)} aria-label="{d.active === false ? 'Reactivate' : 'Deactivate'} {d.name}">{d.active === false ? 'Reactivate' : 'Deactivate'}</button>{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={d.id}" aria-label="History of {d.name}"><History size={14} /></a>{/if}</div>{/snippet}
 
 <dialog class="sheet" bind:this={dlg} aria-labelledby="dr-title">
-  <form class="body stack" onsubmit={save}>
+  <form class="body stack" onsubmit={save} novalidate>
     <div><h3 id="dr-title">{id ? `Edit ${f.name}` : 'Add driver'}</h3></div>
     <div class="form-grid">
       <label class="field"><span>Provider</span><select class="select" bind:value={f.providerId}>{#each r.providers.filter((p) => p.active !== false || p.id === f.providerId) as p}<option value={p.id}>{p.name}</option>{/each}</select></label>
@@ -126,11 +129,11 @@
       <label class="field"><span>Phone</span><input class="input" type="tel" bind:value={f.phone} required placeholder="+254 7xx xxx xxx" /><span class="help">Local numbers (07…) are read as Kenyan (+254).</span></label>
       <label class="field"><span>Driving licence</span><input class="input" bind:value={f.licence} placeholder="DL-KE-…" /></label>
     </div>
-    <label class="small chk"><input type="checkbox" bind:checked={f.hasApp} />Uses the BTW driver app (otherwise SMS check-ins and office updates)</label>
-    {#if f.hasApp && !hasLogin(f.phone)}<label class="small chk indent"><input type="checkbox" bind:checked={f.appLogin} />Create the field-app login now (a PIN is shown once to pass on)</label>{/if}
+    <label class="small chk"><input type="checkbox" bind:checked={f.hasApp} />Uses the driver app</label>
+    {#if f.hasApp && !hasLogin(f.phone)}<label class="small chk indent"><input type="checkbox" bind:checked={f.appLogin} />Create the app login now</label>{/if}
     {#if id}<label class="small chk"><input type="checkbox" bind:checked={f.active} />Active</label>{/if}
     {#if errs.length}<ul class="errs" role="alert">{#each errs as x}<li>{x}</li>{/each}</ul>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save' : 'Add driver'}</button></div>
+    <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : 'Add driver'}</button></div>
   </form>
 </dialog>
 
@@ -144,7 +147,7 @@
           {#if st === 'expired'}<Badge tone="danger">Expired</Badge>{:else if st === 'soon'}<Badge tone="warning">Expires soon</Badge>{/if}
           <button type="button" class="btn btn-secondary btn-sm" onclick={() => openFile(p)}>Open</button>
           <button type="button" class="btn btn-ghost btn-sm" aria-label="Remove {p.kind}" onclick={() => removePaper(p)}><Trash size={14} /></button></li>
-      {:else}<li class="caption">No papers yet.</li>{/each}
+      {:else}<li class="caption">No papers yet</li>{/each}
     </ul>
     <div class="form-grid">
       <label class="field"><span>Paper</span><select class="select" bind:value={pf.kind}>{#each DRIVER_PAPER_KINDS as k}<option>{k}</option>{/each}</select></label>
@@ -153,7 +156,7 @@
       <div class="field"><span class="label">File</span><FileDrop compact label="File" accept="image/jpeg,image/png,image/webp,application/pdf" names={file ? [file.name] : []} busy={ppBusy} onchange={(e) => (file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null)} onremove={() => (file = null)} /></div>
     </div>
     {#if ppErr}<div class="error" role="alert">{ppErr}</div>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => ppDlg?.close()}>Close</button><button class="btn btn-primary" disabled={ppBusy}>{ppBusy ? 'Saving…' : 'Add paper'}</button></div>
+    <div class="row foot"><button type="button" class="btn btn-ghost" onclick={() => ppDlg?.close()}>Close</button><button class="btn btn-primary" disabled={ppBusy}>{ppBusy ? 'Saving…' : 'Add paper'}</button></div>
   </form>
   {/if}
 </dialog>
@@ -182,6 +185,8 @@
   .acts { display: flex; flex-wrap: nowrap; gap: 2px; justify-content: flex-end; }
   :global(tr.off) { opacity: 0.6; }
   .errs { margin: 0; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6); background: var(--danger-subtle); color: var(--danger); border-radius: var(--radius-md); font-weight: 600; }
+  /* MD-9: the buttons stay in view while the form scrolls */
+  .foot { position: sticky; bottom: calc(-1 * var(--fp, var(--space-6))); z-index: 1100; justify-content: flex-end; margin: 0 calc(-1 * var(--fp, var(--space-6))) calc(-1 * var(--fp, var(--space-6))); padding: var(--space-3) var(--fp, var(--space-6)) var(--fp, var(--space-6)); background: var(--surface-raised); border-top: 1px solid var(--border); }
   .pin { display: flex; gap: var(--space-6); padding: var(--space-3) var(--space-4); background: var(--surface-sunken); border-radius: var(--radius-md); }
   .pin div { display: flex; flex-direction: column; }
   .pin strong { font-size: 22px; }

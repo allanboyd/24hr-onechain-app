@@ -40,7 +40,7 @@
     sku: '', brand: '', pack: '', unitsPerCase: 24 as number | '', sizeMl: 330 as number | '', supplierId: '', category: '', price: '' as number | '',
     countries: '', active: true });
 
-  const TITLE: Record<StaticKind, string> = { entity: 'company', supplier: 'supplier', product: 'goods item', 'receiving-company': 'receiver' };
+  const TITLE: Record<StaticKind, string> = { entity: 'company', supplier: 'supplier', product: 'goods item', 'receiving-company': 'receiving company' };
   const lines = (s: string) => s.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
   const num = (v: number | '') => (v === '' || v === null || v === undefined ? undefined : Number(v));
 
@@ -153,7 +153,7 @@
     {#if (touched || id) && errors.length}<ul class="errs" role="alert">{#each errors as e}<li>{e}</li>{/each}</ul>{/if}
     {#if serverErr}<p class="error" role="alert">{serverErr}</p>{/if}
     </div>
-    <div class="row end foot"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : 'Add'}</button></div>
+    <div class="row end foot"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{id ? 'Save changes' : `Add ${TITLE[kind]}`}</button></div>
   </form>
 </dialog>
 

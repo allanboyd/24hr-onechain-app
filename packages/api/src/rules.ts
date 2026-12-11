@@ -286,7 +286,7 @@ export function validateWarehouse(w: Partial<WarehouseInput>, receivingCompanyId
   for (const k of ['name', 'country', 'town'] as const) if (typeof w[k] !== 'string' || !w[k]!.trim()) e.push(`Enter the ${k === 'town' ? 'town or city' : k}`);
   if (!receivingCompanyIds.includes(w.receivingCompanyId as ID)) e.push('Pick who receives the goods');
   const pe = pinError(w); if (pe) e.push(pe); // V3-51: the pin is optional
-  if (w.radiusM !== undefined && !(Number.isInteger(w.radiusM) && w.radiusM >= 50 && w.radiusM <= 20000)) e.push('Geofence radius must be 50–20,000 m');
+  if (w.radiusM !== undefined && !(Number.isInteger(w.radiusM) && w.radiusM >= 50 && w.radiusM <= 20000)) e.push('Radius must be 50–20,000 m');
   return e;
 }
 /** V3-51: a pin is optional; when given, both latitude and longitude, in range. undefined / null = no pin. */
@@ -310,7 +310,7 @@ export function validateCheckpoint(c: CheckpointForm, others: { id: ID; name: st
   if (!(CHECKPOINT_KINDS as readonly string[]).includes(c.kind as string)) e.push('Pick the type: loading, weighbridge, town or border');
   if (!country) e.push('Enter the country');
   const pe = pinError(c); if (pe) e.push(pe);
-  if (c.radiusM !== undefined && !(Number.isInteger(c.radiusM) && c.radiusM >= CHECKPOINT_RADIUS.min && c.radiusM <= CHECKPOINT_RADIUS.max)) e.push('Geofence radius must be 50 to 5,000 m');
+  if (c.radiusM !== undefined && !(Number.isInteger(c.radiusM) && c.radiusM >= CHECKPOINT_RADIUS.min && c.radiusM <= CHECKPOINT_RADIUS.max)) e.push('Radius must be 50 to 5,000 m');
   if (name && country && others.some((o) => o.id !== id && o.name.trim().toLowerCase() === name.toLowerCase() && countryCode(o.country) === countryCode(country))) e.push(`${name} is already a checkpoint in ${country}`);
   return e;
 }
