@@ -69,7 +69,7 @@
 
 <Chips options={chips} bind:value={lp} label="Loading point" />
 <ErrorNote error={r.error} onretry={() => r.reload()} />
-{#if co.active === null && canQueue(user)}<p class="t-hint">Pick one company (top right) to change a queue. The Group view only reads.</p>{/if}
+{#if co.active === null && canQueue(user)}<p class="t-hint">Pick a company (top right) to change a queue.</p>{/if}
 {#if r.loading}
   <Skeleton rows={5} />
 {:else if list.length}
@@ -122,7 +122,6 @@
     <h3 id="add-h">Add a truck to {lookup.supplier(lp)?.code} {lookup.supplier(lp)?.city}</h3>
     <label class="field"><span>Truck</span><select class="select" bind:value={truckId} onchange={() => (driverId = lookup.truck(truckId)?.defaultDriverId ?? driverId)}>{#each free as t (t.id)}<option value={t.id}>{t.reg} · {lookup.provider(t.providerId)?.name}</option>{:else}<option value="">No free truck: the others are queued or on a trip</option>{/each}</select></label>
     <label class="field"><span>Driver</span><select class="select" bind:value={driverId}>{#each ref().drivers.filter((d) => d.active !== false) as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</select></label>
-    <p class="t-meta">New provider or truck? Add it in the web app (Master data → Providers & trucks) first.</p>
     <div class="t-actions"><button class="btn btn-secondary btn-lg" onclick={() => (adding = false)}>Cancel</button><button class="btn btn-primary btn-lg" disabled={!truckId || !driverId} onclick={add}>Add to queue</button></div>
   </div>
 {/if}

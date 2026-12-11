@@ -79,8 +79,6 @@
 
 {#if canIssuePO(user) && co.active}
   <section class="t-card make">
-    <strong>Need to raise a new purchase order or period plan?</strong>
-    <span class="t-meta">Bigger forms work best on a computer.</span>
     <WebButton path="/pos/new" label="New purchase order" />
   </section>
 {/if}

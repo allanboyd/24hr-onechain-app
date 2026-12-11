@@ -29,27 +29,21 @@
   }
 </script>
 
-<header class="sec-head"><h1>Approvals</h1><p class="muted">How money records are approved before they count.</p></header>
+<header class="sec-head"><h1>Approvals</h1></header>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 {#if error}<p class="note bad" role="alert">{error}</p>{/if}
 {#if money}
   <section class="card set">
     <div class="row-set">
-      <div class="grow">
-        <div class="lbl">Advance payments to suppliers need director approval</div>
-        <p class="muted small">{money.advanceApproval
-          ? 'On: an advance waits as "Pending approval" until a director approves it on the purchase order.'
-          : 'Off: an advance counts as soon as it is recorded. The system keeps who recorded it and tells the directors.'}</p>
-      </div>
+      <div class="grow lbl">Advance payments to suppliers need director approval</div>
       <Switch on={money.advanceApproval} label="Advance payments need director approval" disabled={busy} onchange={ask} />
     </div>
   </section>
 {/if}
 
 <section class="card rules" aria-labelledby="ap-rules">
-  <header><h3 id="ap-rules">Business rules</h3><p class="caption">Set in the server configuration by the system administrator; shown here so everyone can see them.</p></header>
+  <header><h3 id="ap-rules">Business rules</h3></header>
   <dl>{#each RULES as r (r.label)}<div><dt>{r.label}</dt><dd>{r.value}</dd></div>{/each}</dl>
-  <p class="caption">Company names, addresses and order prefixes are in <a href="#/master?tab=companies">Master data → Companies</a>.</p>
 </section>
 
 <dialog class="sheet" bind:this={confirmDlg} style="width:min(460px,calc(100vw - 32px))" aria-labelledby="ap-h">
@@ -61,12 +55,12 @@
 </dialog>
 
 <style>
-  .sec-head { margin-bottom: var(--space-4); } .sec-head h1 { font-size: 24px; line-height: 30px; margin: 0; } .sec-head p { margin: 2px 0 0; }
+  .sec-head { margin-bottom: var(--space-4); } .sec-head h1 { font-size: 24px; line-height: 30px; margin: 0; }
   .set { padding: var(--space-4) var(--space-5); }
   .row-set { display: flex; align-items: center; gap: 14px; }
-  .grow { flex: 1; min-width: 0; } .lbl { font-weight: 600; } .small { font-size: 13px; } .row-set p { margin: 2px 0 0; }
+  .grow { flex: 1; min-width: 0; } .lbl { font-weight: 600; } .small { font-size: 13px; }
   .rules { padding: var(--space-4) var(--space-5); margin-top: var(--space-4); }
-  .rules h3 { margin: 0; font-size: 15px; } .rules header p { margin: 2px 0 var(--space-2); }
+  .rules h3 { margin: 0 0 var(--space-2); font-size: 15px; }
   .rules dl { margin: 0; } .rules dl div { display: grid; grid-template-columns: minmax(180px, 280px) 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
   .rules dt { color: var(--text-muted); } .rules dd { margin: 0; font-weight: 500; }
   @media (max-width: 640px) { .rules dl div { grid-template-columns: 1fr; gap: 2px; } }

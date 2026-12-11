@@ -52,7 +52,6 @@
 <dialog class="sheet" bind:this={cDlg} style="width:min(520px,calc(100vw - 32px))" aria-labelledby="pc-h">
   <form class="body stack" onsubmit={saveConfirm}>
     <h3 id="pc-h">Supplier confirmed</h3>
-    <p class="caption">The supplier has the stock and agrees the prices. If quantities or prices changed, also update the order: it becomes a revision.</p>
     <label class="field"><span>Day the supplier confirmed</span><input class="input" type="date" bind:value={cf.date} max={today()} required /></label>
     <label class="field"><span>What changed (if anything)</span><textarea class="input" rows="3" maxlength="500" bind:value={cf.changes}></textarea></label>
     <div class="field"><span class="label">The supplier's document</span><FileDrop compact label="The supplier's document" names={doc ? [doc.name] : []} {busy} onchange={pick} onremove={() => (doc = null)} /></div>
@@ -63,7 +62,7 @@
 <dialog class="sheet" bind:this={oDlg} style="width:min(480px,calc(100vw - 32px))" aria-labelledby="po-h">
   <form class="body stack" onsubmit={saveEarly}>
     <h3 id="po-h">Allow loading before payment?</h3>
-    <p class="caption">The trucks of this order may be loaded although the pro-forma is not fully paid. The reason is kept in the audit log.</p>
+    <p class="caption">The trucks of this order may be loaded although the pro-forma is not fully paid.</p>
     <label class="field"><span>Reason</span><textarea class="input" rows="3" minlength="5" maxlength="300" required bind:value={reason}></textarea></label>
     {#if err}<div class="error" role="alert">{err}</div>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => oDlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Allow loading</button></div>

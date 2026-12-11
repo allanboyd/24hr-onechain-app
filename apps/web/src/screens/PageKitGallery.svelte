@@ -128,8 +128,7 @@
 
 <WorkPage>
   {#snippet header()}
-    <PageHeader overline="Logistics" title="Shipments" description="Every truck from loading to signed delivery." analysis="fleet"
-      info="Position comes from checkpoint check-ins: the driver app, SMS, geofence or the office. A truck with no check-in for longer than its plan shows under No check-in.">
+    <PageHeader overline="Logistics" title="Shipments" analysis="fleet">
       {#snippet secondary()}<a class="btn btn-secondary" href="#/shipments?view=map"><MapIcon size={16} aria-hidden="true" />Map view</a>{/snippet}
       {#snippet primary()}<ActionInCompany label="Record a shipment" what="shipment" feature="logistics" onclick={(id) => say(`Record a shipment for ${companyLabel(id)}`)} />{/snippet}
     </PageHeader>
@@ -157,14 +156,13 @@
           <dt>Where</dt><dd>{sel.at} · {sel.last} h ago</dd>
           <dt>ETA</dt><dd>{sel.eta} <span class="caption">({tone(sel.status) === 'bad' ? 'later than plan' : 'as planned'})</span></dd>
         </dl>
-        <p class="caption">The full shipment page keeps the checkpoint timeline, documents and costs.</p>
       {/if}
       {#snippet footer()}<button class="btn btn-secondary" onclick={() => (open = false)}>Close</button><a class="btn btn-primary" href="#/shipments">Open shipment</a>{/snippet}
     </DetailDrawer>
   {/snippet}
 </WorkPage>
 
-<h2 class="sec">Group view — one action, "Which company?"</h2>
+<h2 class="sec">Group view: one action, "Which company?"</h2>
 <section class="card demo">
   <p class="small muted">Replaces the "Choose a company to record …: BTW / NUD / Kivu" rows. In one company the button acts at once; in Group view it asks
     which company (only the ones you may record for), switches to it and carries on. People without the feature don't see it.</p>

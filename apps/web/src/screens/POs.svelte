@@ -10,7 +10,6 @@
   import { loading, lookup, pos, ref, shipments, type Loading, type PoStage, type PurchaseOrder, type Shipment, type User } from '@btw/api';
   import { Badge, fmtDate, fmtMoney, fmtNum, router } from '@btw/ui';
   import SearchX from '@lucide/svelte/icons/search-x';
-  import ChartColumn from '@lucide/svelte/icons/chart-column';
   import Download from '@lucide/svelte/icons/download';
   import Eye from '@lucide/svelte/icons/eye';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -126,8 +125,7 @@
 </script>
 {#if SendPo}<SendPo bind:this={spd} />{/if}
 
-<PageHeader overline="Procurement" title="Purchase orders" description="Orders to the suppliers, from sending to delivery.">
-  {#snippet secondary()}<a class="btn btn-secondary" href="#/dashboards/purchasing"><ChartColumn size={16} aria-hidden="true" />See the analysis</a>{/snippet}
+<PageHeader overline="Procurement" title="Purchase orders" analysis="purchasing">
   {#snippet primary()}<ActionInCompany label="Create purchase order" what="purchase order" intent="create-po" when={canCreate} onclick={() => openForm()} />{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
@@ -140,7 +138,7 @@
   searchable searchPlaceholder="Search reference, title, supplier…" bind:search={tq.search.get, tq.search.set}
   bind:filters={tq.filters.get, tq.filters.set} bind:shown>
   {#snippet empty()}
-    {#if stage || f.values.q || f.values.entity || f.values.supplier || f.values.amount}<EmptyState title="No purchase orders match these filters" icon={SearchX} compact><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState>{:else}<EmptyState title="No purchase orders yet" hint="Create one with the button above." compact />{/if}
+    {#if stage || f.values.q || f.values.entity || f.values.supplier || f.values.amount}<EmptyState title="No purchase orders match these filters" icon={SearchX} compact><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState>{:else}<EmptyState title="No purchase orders yet" compact />{/if}
   {/snippet}
 </DataTable>
 

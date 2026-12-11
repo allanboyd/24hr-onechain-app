@@ -65,7 +65,7 @@
 
 {#snippet empty(compact: boolean)}
   {#if active || f.values.q}<EmptyState title="No expenses match these filters" icon={SearchX} {compact}><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState>
-  {:else}<EmptyState title="No trip expenses yet" hint="Record them with Record costs above." {compact} />{/if}
+  {:else}<EmptyState title="No trip expenses yet" {compact} />{/if}
 {/snippet}
 
 {#snippet emptyTable()}{@render empty(true)}{/snippet}

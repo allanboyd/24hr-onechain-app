@@ -60,7 +60,6 @@
         {#snippet empty()}<p class="muted">No sales in this period.</p>{/snippet}
       </DataTable>
     </div>
-    <p class="caption">{res?.definition}</p>
   {:else}
     <div class="g2">{#each Array(2) as _}<div class="card"><div class="skeleton" style="height:180px"></div></div>{/each}</div>
   {/if}

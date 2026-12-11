@@ -23,7 +23,7 @@
   {#if !incoming}
     <div class="skeleton" style="height:64px"></div>
   {:else if !incoming.length}
-    <p class="muted">No trucks coming. When one is loaded for your warehouse, it appears here.</p>
+    <p class="muted">No trucks coming</p>
   {:else}
     <ul class="list">
       {#each incoming as v (v.leg.id)}

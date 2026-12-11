@@ -78,13 +78,11 @@
     <PhotoInput bind:names={photos} label="Delivery note" />
   </section>
 
-  <p class="note">The agreed transport price is recorded later by the truck follow-up officer.</p>
 
   {#if error}<p class="error-box" role="alert">{error}</p>{/if}
   <SlideToConfirm label={busy ? 'Sending…' : 'Hand over to driver'} disabled={busy} onconfirm={go} />
 </Sheet>
 <style>
-  .note { margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--accent-subtle); color: var(--text); font-size: 14px; }
   .group { display: flex; flex-direction: column; gap: var(--space-2); }
   .choices { display: flex; flex-direction: column; gap: var(--space-2); }
   .choice { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 56px; padding: 0 14px; border-radius: var(--radius-md); border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; text-align: left; }

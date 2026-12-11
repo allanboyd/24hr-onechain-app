@@ -118,7 +118,6 @@
   {:else if !job}
     <p class="eyebrow">Nothing on the way</p>
     <p class="headline">No trucks coming</p>
-    <p class="subline">When a truck is loaded for {user.warehouseIds.map((w) => warehouseLabel(w)).join(' or ')}, you'll see it here with its arrival time.</p>
   {:else}
     {@const { shipment, leg } = job.item}
     {@const eta = job.item.eta}

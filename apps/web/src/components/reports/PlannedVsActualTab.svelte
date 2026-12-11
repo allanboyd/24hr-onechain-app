@@ -86,7 +86,7 @@
 {#if !data || !m}
   <div class="tiles">{#each Array(6) as _}<div class="card"><div class="skeleton" style="height:56px"></div></div>{/each}</div>
 {:else}
-  <p class="caption">{fmtDate(data.range.from)} – {fmtDate(data.range.to)} · ordered = cases on approved purchase orders · expected to date follows the monthly split (or evenly when none) · {focus ? companyLabel(focus.entityId) : isGroup() ? 'all companies' : companyLabel(data.lines[0]?.entityId)}</p>
+  <p class="caption">{fmtDate(data.range.from)} – {fmtDate(data.range.to)} · {focus ? companyLabel(focus.entityId) : isGroup() ? 'all companies' : companyLabel(data.lines[0]?.entityId)}</p>
   <div class="tiles six">
     <StatTile label="Planned" value={fmtNum(m.planned)} hint="cases in period plans" />
     <StatTile label="Ordered" value={fmtNum(m.ordered)} hint="cases on approved POs" />
@@ -127,7 +127,7 @@
   </div>
 
   <section class="card flush" style="margin-top:var(--space-4)">
-    <header><div><h3>Plan lines</h3><div class="caption">Open a line to see the purchase orders that draw on it.</div></div>{#if flagFilter}<button class="btn btn-ghost btn-sm" onclick={() => (flagFilter = '')}>Show all flags</button>{/if}</header>
+    <header><h3>Plan lines</h3>{#if flagFilter}<button class="btn btn-ghost btn-sm" onclick={() => (flagFilter = '')}>Show all flags</button>{/if}</header>
     <div class="table-wrap"><table class="table">
       <thead><tr><th><span class="sr">Open</span></th>{#if isGroup()}<th>Company</th>{/if}<th>Plan</th><th>Supplier</th><th>Brand · Package</th><th>Destination</th><th class="num">Planned</th><th class="num">Expected to date</th><th class="num">Ordered</th><th class="num">Variance</th><th class="num">Remaining</th><th>Flag</th></tr></thead>
       <tbody>

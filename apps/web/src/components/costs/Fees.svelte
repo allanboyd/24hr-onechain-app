@@ -66,7 +66,7 @@
 
 {#snippet empty(compact: boolean)}
   {#if active || f.values.q}<EmptyState title="No trips match these filters" icon={SearchX} {compact}><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState>
-  {:else}<EmptyState title="No transport fees yet" hint="Trips appear here once they are loaded." {compact} />{/if}
+  {:else}<EmptyState title="No transport fees yet" {compact} />{/if}
 {/snippet}
 
 <DataTable id="fees" label="Transport fee per trip" noun="trips" rows={rows ? shown : null} {columns} rowKey={(r) => r.shipmentId} onrowclick={(r) => onopen(r.shipmentId)}

@@ -55,14 +55,13 @@
 </script>
 
 {#if embedded}
-  <!-- V3-49 (UI-A4): a title and a description first, as on the other report tabs, then the period -->
-  <header class="hd"><h1>Companies</h1><p class="muted">BTW Global, Nihna Unique and Kivu side by side · {PERIODS.find((p) => p.key === period)?.label}</p></header>
+  <header class="hd"><h1>Companies</h1></header>
   <div class="fbar"><p class="caption">{g ? g.fxBasis : ''}</p>
     <label>Period <select class="select" bind:value={period}>{#each PERIODS as p}<option value={p.key}>{p.label}</option>{/each}</select></label></div>
 {:else}
 <div class="page-head">
   <div><div class="overline crumb">Group command view</div><h1>Good day, {user.name.split(' ')[0]}</h1>
-    <p class="caption">BTW Global · Nihna Unique · Kivu combined{g ? ` · ${g.fxBasis}` : ''}</p></div>
+    {#if g}<p class="caption">{g.fxBasis}</p>{/if}</div>
   <label class="field" style="width:auto">Period <select class="select" bind:value={period}>{#each PERIODS as p}<option value={p.key}>{p.label}</option>{/each}</select></label>
 </div>
 {/if}
@@ -85,7 +84,7 @@
   {#if can(user, 'planned-vs-actual')}<div style="margin-top:var(--space-4)"><PlanUsedTile group /></div>{/if}
 
   <section class="card flush" style="margin-top:var(--space-4)">
-    <header class="pad"><h3>How the companies compare</h3><p class="caption">ranked by sales · best in each column in bold green · click a company to work in it</p></header>
+    <header class="pad"><h3>How the companies compare</h3></header>
     <div class="table-wrap"><table class="table league">
       <thead><tr><th>#</th><th>Company</th>{#each cols as c}<th class="num">{c.label}</th>{/each}<th class="num">Share</th><th class="num">Change</th></tr></thead>
       <tbody>
@@ -106,7 +105,7 @@
   </section>
 
   <div class="charts-grid" style="margin-top:var(--space-4)">
-    <ChartCard span={2} title="Sales by month, by company" subtitle="each company and the consolidated group (dashed) · click a line to work in that company" filename="group-sales-by-month"
+    <ChartCard span={2} title="Sales by month, by company" subtitle="each company and the group (dashed)" filename="group-sales-by-month"
       rows={() => [['Month', ...league.map((c) => c.shortName), 'Group'], ...trend.map((m) => [m.label, ...league.map((c) => m.byEntity[c.entityId] ?? 0), m.total])]}>
       <LineChart label="Sales by month for each company and the group" labels={trend.map((m) => m.key)} format={usd} rangeslider={false}
         series={[...league.map((c, i) => ({ name: c.shortName, values: trend.map((m) => m.byEntity[c.entityId] ?? 0), slot: i })), { name: 'Group', values: trend.map((m) => m.total), dashed: true, slot: 8 }]}
@@ -125,7 +124,7 @@
   </div>
 
   <section class="card flush" style="margin-top:var(--space-4)">
-    <header class="pad"><h3>Order before you run out, by company</h3><p class="caption">overdue and this week · each company orders on its own letterhead</p></header>
+    <header class="pad"><h3>Order before you run out, by company</h3></header>
     <ul class="att">
       {#each sugg as s}
         <li><CompanyMark entityId={s.entityId} size={22} /><span class="grow small"><strong>{companyBrand(s.entityId).shortName}</strong> · {s.text}</span>
@@ -137,7 +136,7 @@
 
 <style>
   .pad { padding: var(--space-4) var(--space-5); }
-  .hd { margin-bottom: var(--space-3); } .hd h1 { font-size: 24px; line-height: 30px; } .hd p { margin: 2px 0 0; }
+  .hd { margin-bottom: var(--space-3); } .hd h1 { font-size: 24px; line-height: 30px; }
   /* the KPI tiles read as on the other report tabs: sentence-case labels, one-line values */
   .tiles :global(.overline) { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--text-muted); }
   .tiles :global(.value) { white-space: nowrap; font-size: 25px; }

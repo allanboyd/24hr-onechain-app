@@ -48,6 +48,7 @@
       ...(me.warehouseIds.length ? [{ label: 'Warehouses', value: me.warehouseIds.map((id) => lookup.warehouse(id)?.name ?? id).join(', ') }] : []),
       ...(me.loadingPointIds.length ? [{ label: 'Loading points', value: me.loadingPointIds.map((id) => lookup.supplier(id)?.code ?? id).join(', ') }] : []),
       ...(me.pairs.length ? [{ label: 'Buyer and supplier pairs', value: me.pairs.map((p) => `${companyLabel(p.entityId)}–${lookup.supplier(p.supplierId)?.code ?? p.supplierId}`).join(', ') }] : []),
+      ...(me.lastLoginAt ? [{ label: 'Last sign-in', value: ago(me.lastLoginAt) }] : []),
     ];
   });
 
@@ -84,27 +85,26 @@
   const companies = $derived([...(canGroup(user) ? [GROUP] : []), ...allowedIds(user)]);
 </script>
 
-<div class="page-head"><div><h1>Profile</h1><p class="muted small">Your details, how you sign in, and your preferences.</p></div></div>
+<div class="page-head"><h1>Profile</h1></div>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 
 {#if me}
   <section class="card blk" aria-labelledby="pf-d">
-    <header><h3 id="pf-d">Details</h3><p class="caption">Your name shows on records you make and on documents you sign.</p></header>
+    <header><h3 id="pf-d">Details</h3></header>
     <form class="grid" onsubmit={saveDetails}>
       <label class="field"><span>Name</span><input class="input" bind:value={form.name} autocomplete="name" required /></label>
       <label class="field"><span>Email</span><input class="input" type="email" bind:value={form.email} autocomplete="email" placeholder="For emails from the system" /></label>
-      <label class="field"><span>Phone</span><input class="input mono" value={me.phone} disabled /><small class="caption">Your field-app sign-in: the admin changes it in Users & access.</small></label>
+      <label class="field"><span>Phone</span><input class="input mono" value={me.phone} disabled /></label>
       {#if dErr}<p class="error full" role="alert">{dErr}</p>{/if}
       <div class="acts full"><span class="grow"></span><button type="button" class="btn btn-ghost btn-sm" disabled={!dirty} onclick={reset}>Cancel</button><button class="btn btn-primary btn-sm" disabled={!dirty || busy === 'details'}>Save</button></div>
     </form>
     <dl class="scope">
       {#each scope as x (x.label)}<div><dt>{x.label}</dt><dd>{x.value}</dd></div>{/each}
     </dl>
-    <p class="caption">What you can see is set by the admin in Users & access.{me.lastLoginAt ? ` Last sign-in ${ago(me.lastLoginAt)}.` : ''}</p>
   </section>
 
   <section class="card blk" aria-labelledby="pf-s">
-    <header><h3 id="pf-s">Sign-in and security</h3><p class="caption">Changing it signs you out on your other devices; you stay signed in here.</p></header>
+    <header><h3 id="pf-s">Sign-in and security</h3></header>
     {#if kinds.length}
       {#if kinds.length > 1}
         <div class="seg" role="group" aria-label="What to change">{#each kinds as k (k)}<button type="button" class:on={kind === k} aria-pressed={kind === k} onclick={() => { kind = k; sErr = ''; }}>{k === 'pin' ? 'Field-app PIN' : 'Web password'}</button>{/each}</div>
@@ -116,7 +116,7 @@
         {#if sErr}<p class="error full" role="alert">{sErr}</p>{/if}
         <div class="acts full"><span class="grow"></span><button class="btn btn-primary btn-sm" disabled={busy === 'secret' || !sf.current || !sf.next}>Change {kind === 'pin' ? 'PIN' : 'password'}</button></div>
       </form>
-    {:else}<p class="caption">Your account has no password or PIN of its own; ask the admin in Users & access.</p>{/if}
+    {:else}<p class="caption">No password or PIN set. Ask the admin.</p>{/if}
 
     <h4 class="sub">Signed-in devices</h4>
     <ul class="devs">
@@ -130,14 +130,13 @@
   </section>
 
   <section class="card blk" aria-labelledby="pf-p">
-    <header><h3 id="pf-p">Preferences</h3><p class="caption">Kept on this device.</p></header>
+    <header><h3 id="pf-p">Preferences</h3></header>
     <div class="grid">
       <div class="field"><span>Theme</span>
         <div class="seg" role="radiogroup" aria-label="Theme">{#each themes as t (t.v)}<button type="button" role="radio" aria-checked={theme.value === t.v} class:on={theme.value === t.v} onclick={() => (theme.value = t.v)}>{t.label}</button>{/each}</div></div>
       {#if companies.length > 1}
         <label class="field"><span>Company to work in</span><select class="select" value={company.active} onchange={(e) => { setCompany(user, e.currentTarget.value); say('The app opens in this company next time too'); }}>
-          {#each companies as id (id)}<option value={id}>{id === GROUP ? 'Group (all companies)' : companyLabel(id)}</option>{/each}</select>
-          <small class="caption">The app opens in it next time too.</small></label>
+          {#each companies as id (id)}<option value={id}>{id === GROUP ? 'Group (all companies)' : companyLabel(id)}</option>{/each}</select></label>
       {/if}
     </div>
   </section>
@@ -153,7 +152,7 @@
 
 <style>
   .blk { padding: var(--space-4) var(--space-5); margin-bottom: var(--space-4); }
-  .blk header h3 { margin: 0; font-size: 15px; } .blk header p { margin: 2px 0 var(--space-3); }
+  .blk header h3 { margin: 0 0 var(--space-3); font-size: 15px; }
   .grid { display: grid; gap: var(--space-3) var(--space-4); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
   .full { grid-column: 1 / -1; }
   .acts { display: flex; align-items: center; gap: 8px; }

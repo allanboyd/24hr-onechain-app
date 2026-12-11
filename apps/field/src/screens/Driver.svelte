@@ -179,11 +179,10 @@
     <div class="skeleton" style="height:24px;width:60%"></div><div class="skeleton" style="height:64px"></div>
   {:else if !driver}
     <p class="headline">Phone not linked</p>
-    <p class="subline">This account isn't linked to a driver yet. Ask the office to add your phone number to your driver record.</p>
+    <p class="subline">Ask the office to add your phone number to your driver record.</p>
   {:else if !current || !leg}
     <p class="eyebrow">No trip right now</p>
     <p class="headline">You're all clear</p>
-    <p class="subline">When a truck is loaded for you, the trip appears here and your phone buzzes.</p>
   {:else}
     <div class="trip">
       <div class="grow">
@@ -216,7 +215,7 @@
     {:else if action}
       <SlideToConfirm label={action.label} onconfirm={slide} />
     {:else if atDestination}
-      <p class="subline">The receiver counts the cargo and signs. You'll get a buzz when the delivery is accepted.</p>
+      <p class="subline">Waiting for the receiver to sign</p>
     {/if}
 
     {#if !openIssue}

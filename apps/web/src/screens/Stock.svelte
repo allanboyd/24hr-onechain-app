@@ -232,9 +232,7 @@
 
 <WorkPage>
   {#snippet header()}
-    <PageHeader overline="Warehouse" title="Stock" analysis="warehouse"
-      description={money ? 'Cases on hand, in transit and their value, per warehouse and product.' : 'Cases received, sold, damaged and held at your warehouse, per product.'}
-      info="Movements over the last 30 days; on hand is now. Stock posts only after the delivery is signed for; cases on a truck show under In transit and are not on hand. Cover = cases on hand ÷ cases sold per day over 30 days.{money ? ' Value = cases on hand × landed cost per case.' : ''}">
+    <PageHeader overline="Warehouse" title="Stock" analysis="warehouse">
       {#snippet secondary()}<ExportMenu name="stock" rows={exportRows} />{/snippet}
       {#snippet primary()}<ActionInCompany label="Count / adjust stock" what="stock count" feature="warehouse-stock" intent="count" when={recordable.length > 0} onclick={() => count()} />{/snippet}
     </PageHeader>
@@ -307,7 +305,6 @@
             <div class="ledger"><DataTable plain label="Stock ledger" rows={ledger} columns={moveCols} rowKey={(m) => String(ledger?.indexOf(m))}>
               {#snippet empty()}<p class="empty">No movements</p>{/snippet}
             </DataTable></div>
-            <p class="caption">Most recent 50 movements, each with its source document.</p>
           {/if}
         {/if}
       {/if}
@@ -342,7 +339,7 @@
   {#if (lines ?? []).length}
     <EmptyState title="No stock matches these filters" icon={SearchX} {compact}><button class="btn btn-secondary btn-sm" onclick={clearAll}>Clear filters</button></EmptyState>
   {:else}
-    <EmptyState title="No stock recorded yet" hint="Stock appears here once a delivery is signed for at the warehouse." {compact} />
+    <EmptyState title="No stock recorded yet" {compact} />
   {/if}
 {/snippet}
 

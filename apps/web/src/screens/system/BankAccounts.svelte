@@ -41,7 +41,7 @@
 </script>
 
 <div class="page-head">
-  <div><h1>Bank accounts</h1><p class="muted small">Where the warehouses send their cash. Other people see the bank, the account name and the last four digits.</p></div>
+  <h1>Bank accounts</h1>
   <button class="btn btn-primary" onclick={() => open()}><Plus size={16} aria-hidden="true" />Add bank account</button>
 </div>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />

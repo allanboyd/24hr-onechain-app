@@ -117,8 +117,6 @@
   {/if}
   {#if canTransport(user)}
     <section class="t-card make">
-      <strong>New transport provider, sacco or truck?</strong>
-      <span class="t-meta">Onboarding forms work best on a computer.</span>
       <WebButton path="/master?tab=providers" label="Add provider or truck" />
     </section>
   {/if}
