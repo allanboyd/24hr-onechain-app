@@ -66,7 +66,7 @@ export class FinanceService {
     const currency = check.currency as Currency;
     return db.transaction(async (tx) => {
       const [cur] = await tx.select().from(t.tripCosts).where(and(eq(t.tripCosts.shipmentId, s.id), eq(t.tripCosts.kind, 'Transport')));
-      if (cur && (await tx.select({ id: t.tripPayments.id }).from(t.tripPayments).where(eq(t.tripPayments.costId, cur.id))).length) fail('Payments were made against this price — record a correction as another cost instead', 409, 'state');
+      if (cur && (await tx.select({ id: t.tripPayments.id }).from(t.tripPayments).where(eq(t.tripPayments.costId, cur.id))).length) fail('Payments were made against this price. Record a correction as another cost instead', 409, 'state');
       const [leg] = await tx.select({ id: t.legs.id }).from(t.legs).where(eq(t.legs.shipmentId, s.id)).orderBy(t.legs.seq).limit(1);
       const x = { id: cur?.id ?? uid('cost'), entityId: s.entityId, shipmentId: s.id, legId: leg?.id ?? null, kind: 'Transport', amount, currency, docRef: input?.docRef?.trim() || `Agreed after loading ${iso().slice(0, 10)}`, ...(await usdOf(tx, amount, currency)) };
       if (cur) await tx.update(t.tripCosts).set(x).where(eq(t.tripCosts.id, cur.id)); else await tx.insert(t.tripCosts).values(x);

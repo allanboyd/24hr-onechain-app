@@ -194,7 +194,7 @@ const r2 = (await api.pos.get(sh2.poId))!;
 ok(r2.po.ref === `${baseRef}-rev002` && r2.po.revisionOf === issued.po.id && r2.revisions.length === 3, 'next deviation → rev002, numbered from the original ref');
 ok(r2.plan.lines.filter((l) => l.truckNo === 1).reduce((a, l) => a + l.qty, 0) === 1800 && r2.plan.lines.filter((l) => l.truckNo === 2).reduce((a, l) => a + l.qty, 0) === 1900, 'rev002 is cloned from rev001 (truck 1 as loaded) + truck 2 as loaded');
 ok((await api.shipments.get(sh1.id))!.poId === r2.po.id, 'earlier shipments follow the latest revision');
-ok(api.lookup.poRef(sh1.poId) !== '—', 'shipment PO ref resolves');
+ok(api.lookup.poRef(sh1.poId) !== '-', 'shipment PO ref resolves');
 await api.auth.login('u-kabonge', ''); api.entities.setActive('e-kivu');
 const n2 = await api.notifications.list();
 ok(n2.some((x) => x.title === 'PO revised at loading' && x.body.includes(`${baseRef} revised → ${baseRef}-rev001`)), 'planner notified of the revision');

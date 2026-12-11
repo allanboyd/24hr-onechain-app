@@ -136,13 +136,13 @@
   type Alert = ExceptionItem & { impact: string; sev: string };
   const alerts: Alert[] = [
     { id: 'a1', impact: 'High', sev: 'High', severity: 'critical', title: 'KCX 412B overdue at Malaba (31 h)', owner: 'Testfie', due: NOW - 6 * 3.6e6 },
-    { id: 'a2', impact: 'High', sev: 'High', severity: 'critical', title: 'Damaged load 96 cases — Guinness 24×330 ml', owner: 'Asie', due: NOW + 2 * 3.6e6 },
-    { id: 'a3', impact: 'High', sev: 'Medium', severity: 'high', title: 'Shortage awaiting review — PO-2026-0412', owner: 'Asie', due: NOW + 5 * 3.6e6 },
-    { id: 'a4', impact: 'Medium', sev: 'High', severity: 'high', title: 'Clearing fee unpaid > 1 month — ETS Sabrina', owner: 'Daniel', due: NOW - 48 * 3.6e6 },
-    { id: 'a5', impact: 'Medium', sev: 'Medium', severity: 'medium', title: 'No GPS update for 9 h — KDA 220M', owner: 'Testfie', due: NOW + 3 * 3.6e6 },
-    { id: 'a6', impact: 'Medium', sev: 'Medium', severity: 'medium', title: 'Loading photos missing — PO-2026-0418', owner: 'Joel', due: NOW + 20 * 3.6e6 },
-    { id: 'a7', impact: 'Low', sev: 'Medium', severity: 'medium', title: 'Delivery not acknowledged for 2 days — Juba', owner: 'Yonas', due: NOW + 30 * 3.6e6 },
-    { id: 'a8', impact: 'Low', sev: 'Low', severity: 'low', title: 'Driver phone not synced for 26 h — Moses', owner: null, due: NOW + 70 * 3.6e6 },
+    { id: 'a2', impact: 'High', sev: 'High', severity: 'critical', title: 'Damaged load 96 cases: Guinness 24×330 ml', owner: 'Asie', due: NOW + 2 * 3.6e6 },
+    { id: 'a3', impact: 'High', sev: 'Medium', severity: 'high', title: 'Shortage awaiting review: PO-2026-0412', owner: 'Asie', due: NOW + 5 * 3.6e6 },
+    { id: 'a4', impact: 'Medium', sev: 'High', severity: 'high', title: 'Clearing fee unpaid > 1 month: ETS Sabrina', owner: 'Daniel', due: NOW - 48 * 3.6e6 },
+    { id: 'a5', impact: 'Medium', sev: 'Medium', severity: 'medium', title: 'No GPS update for 9 h: KDA 220M', owner: 'Testfie', due: NOW + 3 * 3.6e6 },
+    { id: 'a6', impact: 'Medium', sev: 'Medium', severity: 'medium', title: 'Loading photos missing: PO-2026-0418', owner: 'Joel', due: NOW + 20 * 3.6e6 },
+    { id: 'a7', impact: 'Low', sev: 'Medium', severity: 'medium', title: 'Delivery not acknowledged for 2 days: Juba', owner: 'Yonas', due: NOW + 30 * 3.6e6 },
+    { id: 'a8', impact: 'Low', sev: 'Low', severity: 'low', title: 'Driver phone not synced for 26 h: Moses', owner: null, due: NOW + 70 * 3.6e6 },
   ];
   let cell = $state<{ row: string; col: string } | null>(null);
   const counts = impacts.map((r) => sevs.map((c) => alerts.filter((a) => a.impact === r && a.sev === c).length));
@@ -182,7 +182,7 @@
   <div class="empty card">The chart gallery is only available in development and demo builds.</div>
 {:else}
 <div class="page-head">
-  <div><div class="overline crumb">Developer</div><h1>Dashboard kit — chart gallery</h1></div>
+  <div><div class="overline crumb">Developer</div><h1>Dashboard kit: chart gallery</h1></div>
   <div class="row" style="gap:var(--space-2)">
     <p class="caption" style="max-width:60ch">Sample data only (illustrative, not business results). Every panel has a definition (info button), unit, period, freshness, <b>View data</b> and <b>Export</b> (CSV · Excel · PDF). Click marks to drill down.</p>
     <button class="btn btn-secondary btn-sm" onclick={toggleTheme}><SunMoon size={16} />Light / dark</button>
@@ -195,7 +195,7 @@
   <span class="caption">Always icon + words, never colour alone.</span>
 </section>
 
-<h2 class="sec">1 · Executive overview — KPI scorecard + exceptions</h2>
+<h2 class="sec">1 · Executive overview: KPI scorecard + exceptions</h2>
 <DashboardGrid cols={1}>
   <DashboardPanel title="Executive overview" subtitle="Directors' home · tap a tile to open its list" definition="Each figure is separate (no combined chart). Change compares with the previous period named on the tile; the line shows the last 6 periods." unit="USD" period={PERIOD} updatedAt={min(5)} rows={kpiRows} filename="executive-overview" owner="Daniel (Director)">
     <KpiScorecard items={kpis} />
@@ -245,7 +245,7 @@
   <DashboardPanel title="Stock cover against minimum" subtitle="Goma warehouse" definition="Days of stock = cases on hand ÷ average daily sales (30 days). Minimum and slow-moving limits are set per product." unit="days" period="As of 25 Oct 2026" updatedAt={min(25)} rows={coverRows} filename="stock-cover">
     <StockCoverBars label="Days of stock cover against minimum by product" items={cover} onselect={(c) => drill(c.label)} />
   </DashboardPanel>
-  <DashboardPanel span={2} title="Stock cover distribution" subtitle="all 131 products · click a band to list its products" definition="Products grouped by days of stock cover. Products without sales history are listed separately — no data, not zero." unit="products" period="As of 25 Oct 2026" updatedAt={min(25)} rows={bandRows} filename="stock-cover-bands" filterText={band ? `Band ${band.label}` : ''}>
+  <DashboardPanel span={2} title="Stock cover distribution" subtitle="all 131 products · click a band to list its products" definition="Products grouped by days of stock cover. Products without sales history are listed separately: no data, not zero." unit="products" period="As of 25 Oct 2026" updatedAt={min(25)} rows={bandRows} filename="stock-cover-bands" filterText={band ? `Band ${band.label}` : ''}>
     <StockCoverBands days={skuDays} selected={band?.label ?? null} onselect={(b) => { band = b; if (b) drill(`products with ${b.label}`); }} />
   </DashboardPanel>
 </DashboardGrid>
@@ -260,9 +260,9 @@
   </DashboardPanel>
 </DashboardGrid>
 
-<h2 class="sec">12 · Alerts centre — triage matrix + list</h2>
+<h2 class="sec">12 · Alerts centre: triage matrix + list</h2>
 <DashboardGrid>
-  <DashboardPanel title="Alert triage" subtitle="severity × business impact · click a cell to filter the list" definition="Severity = how bad the event is; impact = money or customers affected. The matrix supplements the list — every alert keeps an owner, due time and status." period="Open now" updatedAt={min(1)} rows={alertRows} filename="alert-triage" filterText={cell ? `${cell.row} impact · ${cell.col} severity` : ''}>
+  <DashboardPanel title="Alert triage" subtitle="severity × business impact · click a cell to filter the list" definition="Severity = how bad the event is; impact = money or customers affected. The matrix supplements the list. Every alert keeps an owner, due time and status." period="Open now" updatedAt={min(1)} rows={alertRows} filename="alert-triage" filterText={cell ? `${cell.row} impact · ${cell.col} severity` : ''}>
     <TriageMatrix rows={impacts} cols={sevs} {counts} selected={cell} onselect={(c) => (cell = c)} />
   </DashboardPanel>
   <DashboardPanel title={cell ? `Alerts · ${cell.row} impact, ${cell.col} severity` : 'All open alerts'} subtitle="{shownAlerts.length} of {alerts.length}" period="Open now" updatedAt={min(1)} rows={alertRows} filename="alerts" exports={['csv', 'xlsx']}>
@@ -292,7 +292,7 @@
   <DashboardPanel title="Error" subtitle="with retry" error={new Error('The server could not be reached.')} onretry={() => say('Retry')}>
     <p>never shown</p>
   </DashboardPanel>
-  <DashboardPanel title="Warehouse expenses — Juba" subtitle="no records, not zero" unit="USD" period={PERIOD} updatedAt={min(400)} freshness="synced" rows={() => [['Category', 'USD']]} emptyHint="Yonas has not recorded expenses for October yet.">
+  <DashboardPanel title="Warehouse expenses, Juba" subtitle="no records, not zero" unit="USD" period={PERIOD} updatedAt={min(400)} freshness="synced" rows={() => [['Category', 'USD']]} emptyHint="Yonas has not recorded expenses for October yet.">
     <p>never shown</p>
   </DashboardPanel>
 </DashboardGrid>

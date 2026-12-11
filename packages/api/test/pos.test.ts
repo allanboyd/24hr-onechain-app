@@ -26,7 +26,7 @@ const prev = [L('a', 1, 'p1', 100), L('b', 2, 'p1', 50)];
 ok(R.poUpdateBlock({ status: 'Issued' }, prev, [L('a', 1, 'p1', 90), L('b', 2, 'p1', 10)], [1], { a: 90 }, 2) === null, 'update: a loaded line may stay at its loaded quantity; unloaded trucks change freely');
 ok(/can't go below/.test(R.poUpdateBlock({ status: 'Issued' }, prev, [L('a', 1, 'p1', 80), L('b', 2, 'p1', 50)], [1], { a: 90 }, 2) ?? ''), 'update: below the loaded quantity refused');
 ok(/can't be removed/.test(R.poUpdateBlock({ status: 'Issued' }, prev, [L('b', 2, 'p1', 50)], [1], { a: 90 }, 2) ?? ''), 'update: a loaded line cannot be removed');
-ok(/add the goods on another truck/.test(R.poUpdateBlock({ status: 'Issued' }, prev, [...prev, L('x', 1, 'p2', 5)], [1], { a: 100 }, 2) ?? ''), 'update: no new lines on a loaded truck');
+ok(/Add the goods on another truck/.test(R.poUpdateBlock({ status: 'Issued' }, prev, [...prev, L('x', 1, 'p2', 5)], [1], { a: 100 }, 2) ?? ''), 'update: no new lines on a loaded truck');
 ok(/no longer be updated/.test(R.poUpdateBlock({ status: 'Issued' }, prev, prev, [1, 2], { a: 100, b: 50 }, 2) ?? ''), 'update: fully loaded refused');
 ok(R.nextRef(['BTW-PO-2026-0002', 'BTW-PO-2026-0002-rev001', 'BTW-PO-2026-0007'], 'BTW-PO', 2026) === 'BTW-PO-2026-0008', 'nextRef skips revision refs');
 
