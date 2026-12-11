@@ -12,11 +12,16 @@
   import FileDrop from './FileDrop.svelte';
   import { DataTable, type Column } from './page';
 
-  let { poId, issued }: { poId: string; issued: boolean } = $props();
+  // V3-61: `canRecord` tells the page a payment can be recorded here (the steps card offers it next to its block);
+  // `onchange` runs after a save, so the steps card reads the new state
+  let { poId, issued, canRecord = $bindable(false), onchange }: { poId: string; issued: boolean; canRecord?: boolean; onchange?: () => void } = $props();
   let m = $state<SupplierMoney | null>(null);
   const w = watch(async () => { m = await supplierMoney.forPo(poId); }, () => poId);
+  $effect(() => { canRecord = !!m?.canRecord && issued && (m?.po.proforma ?? 0) > 0; });
+  /** Opens the payment form (the steps card's "Record payment"). */
+  export function openPayment() { open('advance'); }
 
-  const KIND: Record<SupplierEntry['kind'], string> = { proforma: 'Pro-forma', advance: 'Advance paid', 'credit-note': 'Credit note', use: 'Paid from money the supplier holds' };
+  const KIND: Record<SupplierEntry['kind'], string> = { proforma: 'Pro-forma', advance: 'Payment', 'credit-note': 'Credit note', use: 'Paid from money the supplier holds' };
   const money = (n: number) => `${m?.currency ?? ''} ${fmtNum(n, 2)}`;
   const usd = (n: number) => `USD ${fmtNum(n, 2)}`;
   const tone = (s: SupplierEntry['status']) => (s === 'Recorded' ? 'success' : s === 'Pending approval' ? 'warning' : 'neutral');
@@ -57,14 +62,14 @@
       await supplierMoney.record(poId, { kind, amount: Number(form.amount) || 0, useHeld: kind === 'advance' ? Number(form.useHeld) || 0 : undefined, date: form.date || undefined,
         reference: form.reference, note: form.note, ...(kind === 'proforma' && paidInFull ? { paidInFull: true } : {}), documentFileId: doc?.id ?? null, documentName: doc?.name ?? null, documentUrl: doc?.url ?? null });
       dialog?.close();
-      say(kind === 'proforma' ? (paidInFull ? (m?.approvalOn ? 'Pro-forma added · the payment waits for a director' : 'Pro-forma added and paid') : 'Pro-forma added') : kind === 'credit-note' ? 'Credit note recorded · the directors are told' : m?.approvalOn ? 'Advance recorded · waiting for a director' : 'Advance recorded · the directors are told');
-      w.retry();
+      say(kind === 'proforma' ? (paidInFull ? (m?.approvalOn ? 'Pro-forma added · the payment waits for a director' : 'Pro-forma added and paid') : 'Pro-forma added') : kind === 'credit-note' ? 'Credit note recorded · the directors are told' : m?.approvalOn ? 'Payment recorded · waiting for a director' : 'Payment recorded · the directors are told');
+      w.retry(); onchange?.();
     } catch (err) { error = (err as Error).message; }
     busy = false;
   }
   async function decide(x: SupplierEntry, approve: boolean) {
     busy = true;
-    try { await supplierMoney.decide(x.id, approve); say(approve ? 'Advance approved' : 'Advance rejected'); w.retry(); }
+    try { await supplierMoney.decide(x.id, approve); say(approve ? 'Payment approved' : 'Payment rejected'); w.retry(); }
     catch (err) { say((err as Error).message); }
     busy = false;
   }
@@ -83,7 +88,7 @@
       <div class="row acts">
         <button class="btn btn-ghost btn-sm" onclick={() => open('proforma')}>Add pro-forma</button>
         <button class="btn btn-ghost btn-sm" onclick={() => open('credit-note')}>Record credit note</button>
-        <button class="btn btn-primary btn-sm" onclick={() => open('advance')} disabled={!m.po.proforma}>Record advance</button>
+        <button class="btn btn-primary btn-sm" onclick={() => open('advance')} disabled={!m.po.proforma}>Record payment</button>
       </div>
     {/if}
   </header>
@@ -91,7 +96,7 @@
   {#if m}
     <dl class="facts">
       <div><dt>Pro-forma</dt><dd>{m.po.proforma ? money(m.po.proforma) : '-'}</dd></div>
-      <div><dt>Advances paid</dt><dd>{money(m.po.advances)}</dd></div>
+      <div><dt>Paid</dt><dd>{money(m.po.advances)}</dd></div>
       {#if m.po.pending}<div><dt>Waiting for a director</dt><dd class="warn">{money(m.po.pending)}</dd></div>{/if}
       <div><dt>Still open</dt><dd>{money(m.po.open)}</dd></div>
       <div class="held"><dt>The supplier holds for {company}</dt><dd>{usd(m.held.balance)}</dd>
@@ -108,7 +113,7 @@
 <dialog class="sheet" bind:this={dialog} style="width:min(560px,calc(100vw - 32px))" aria-labelledby="smd-h">
   {#if m}
   <form class="body stack" onsubmit={save}>
-    <h3 id="smd-h">{kind === 'proforma' ? 'Add the supplier\'s pro-forma' : kind === 'credit-note' ? 'Record a credit note' : 'Record an advance payment'}</h3>
+    <h3 id="smd-h">{kind === 'proforma' ? 'Add the supplier\'s pro-forma' : kind === 'credit-note' ? 'Record a credit note' : 'Record a payment'}</h3>
     {#if kind === 'advance'}<p class="caption">Open on the pro-forma: <strong>{money(m.po.open)}</strong>. The supplier holds <strong>{usd(m.held.available)}</strong> for {company}.</p>{/if}
     <div class="form-grid">
       <label class="field"><span>{kind === 'advance' ? `Paid now (${m.currency})` : `Amount (${m.currency})`}</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.amount} /></label>
@@ -121,7 +126,7 @@
     <label class="field"><span>Note</span><input class="input" bind:value={form.note} autocomplete="off" /></label>
     <div class="field"><span class="label">Document</span><FileDrop compact label="Document" names={doc ? [doc.name] : []} {busy} onchange={pick} onremove={() => (doc = null)} /></div>
     {#if error}<div class="error" role="alert">{error}</div>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{kind === 'proforma' ? 'Add pro-forma' : kind === 'credit-note' ? 'Record credit note' : 'Record advance'}</button></div>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{kind === 'proforma' ? 'Add pro-forma' : kind === 'credit-note' ? 'Record credit note' : 'Record payment'}</button></div>
   </form>
   {/if}
 </dialog>

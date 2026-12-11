@@ -427,7 +427,7 @@ for (const [who, whs] of [['u-asie', ['w-kgl', 'w-goma']], ['u-yonas', ['w-juba'
   await api.supplierMoney.record(po.id, { kind: 'advance', amount: 4000, reference: 'TT-1' });
   const m1 = await api.supplierMoney.forPo(po.id);
   ok(m1.po.proforma === 10000 && m1.po.advances === 4000 && m1.po.open === 6000, 'pro-forma 10,000, advance 4,000 counted at once (approval off): 6,000 open', m1.po);
-  ok(mdb.notifications.length === n0 + 1 && /Advance payment recorded/.test(mdb.notifications[0].title) && mdb.notifications[0].forRoles.includes('director'), 'the advance tells the directors (who recorded it is in the message)');
+  ok(mdb.notifications.length === n0 + 1 && /^Payment recorded/.test(mdb.notifications[0].title) && mdb.notifications[0].forRoles.includes('director'), 'the payment tells the directors (who recorded it is in the message)');
 
   const held0 = m1.held.balance;
   await api.supplierMoney.record(po.id, { kind: 'credit-note', amount: 500, reference: 'CN-9', note: 'Promotion' });

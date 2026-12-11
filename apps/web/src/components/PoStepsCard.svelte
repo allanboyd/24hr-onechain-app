@@ -10,9 +10,12 @@
   import Lock from '@lucide/svelte/icons/lock';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import FileDrop from './FileDrop.svelte';
-  let { poId }: { poId: string } = $props();
+  // V3-61: `onpay` opens the payment form of the supplier money card (shown next to "not fully paid")
+  let { poId, onpay }: { poId: string; onpay?: () => void } = $props();
   let v = $state<PoStepsView | null>(null);
   const w = watch(async () => { v = await pos.steps(poId); }, () => poId);
+  /** Reads the steps again (after a payment). */
+  export function refresh() { w.retry(); }
   const today = () => new Date().toISOString().slice(0, 10);
   let cDlg = $state<HTMLDialogElement>(), oDlg = $state<HTMLDialogElement>();
   let cf = $state({ date: '', changes: '' }), doc = $state<{ id: string; name: string; url: string } | null>(null), reason = $state(''), err = $state(''), busy = $state(false);
@@ -41,7 +44,7 @@
     <ol>
       {#each v.steps as s, i (s.key)}<li class={s.state} aria-current={s.state === 'now' ? 'step' : undefined}><span class="dot" aria-hidden="true">{#if s.state === 'done'}<Check size={14} />{:else}{i + 1}{/if}</span><span><strong>{s.label}</strong>{#if s.detail}<span class="caption block">{s.detail}</span>{/if}</span></li>{/each}
     </ol>
-    {#if v.block}<p class="blk" role="status"><Lock size={16} aria-hidden="true" />{v.block}.</p>{/if}
+    {#if v.block}<div class="blk" role="status"><Lock size={16} aria-hidden="true" /><span class="grow">{v.block}.</span>{#if onpay && /not fully paid/.test(v.block)}<button class="btn btn-primary btn-sm" type="button" onclick={onpay}>Record payment</button>{/if}</div>{/if}
     {#if v.confirmed}<p class="small">Supplier confirmed on {fmtDate(v.confirmed.date)} (recorded by {lookup.user(v.confirmed.byUserId)?.name ?? '-'}).{#if v.confirmed.changes} Changed: {v.confirmed.changes}.{/if}{#if v.confirmed.document?.url} <a href={v.confirmed.document.url} target="_blank" rel="noopener">{v.confirmed.document.name}</a>{/if}</p>{/if}
     {#if v.override}<p class="small">Loading allowed before payment by {lookup.user(v.override.byUserId)?.name ?? '-'}: {v.override.reason}</p>{/if}
   {/if}
@@ -81,4 +84,5 @@
   .block { display: block; }
   .blk { display: flex; gap: var(--space-2); align-items: center; padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 10%, var(--surface)); }
   .blk :global(svg) { color: var(--warning); flex: none; }
+  .blk .grow { flex: 1; }
 </style>

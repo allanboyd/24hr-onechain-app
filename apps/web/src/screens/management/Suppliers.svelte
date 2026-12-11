@@ -40,7 +40,7 @@
     { key: 'balance', label: 'Balance', align: 'right', sortValue: (r) => r.balance, value: (r) => usd(r.balance), csv: (r) => r.balance },
   ];
   // V3-12 step 3: what each statement line is (advances and pro-formas are listed for the story; they don't change what a supplier holds)
-  const KIND: Record<S['kind'], string> = { 'short-load': 'Short load', 'credit-note': 'Credit note', use: 'Used on an advance', advance: 'Advance paid', proforma: 'Pro-forma' };
+  const KIND: Record<S['kind'], string> = { 'short-load': 'Short load', 'credit-note': 'Credit note', use: 'Used on a payment', advance: 'Payment', proforma: 'Pro-forma' };
   let s1 = $state(''), f1 = $state({}), s2 = $state(''), f2 = $state({});
 </script>
 
@@ -83,9 +83,9 @@
         {:else}<p class="muted">No short loads in this period.</p>{/if}
       </div>
       <div class="card">
-        <h3 class="ct">Advance payments and pro-forma invoices</h3>
+        <h3 class="ct">Payments and pro-forma invoices</h3>
         <dl class="facts">
-          <div><dt>Advances paid this period</dt><dd>{usd(k.advancesPaid)}</dd></div>
+          <div><dt>Paid this period</dt><dd>{usd(k.advancesPaid)}</dd></div>
           <div><dt>Pro-formas still open</dt><dd>{usd(k.proformaOpen)}</dd></div>
           <div><dt>Waiting for a director</dt><dd class:warn={k.pending > 0}>{usd(k.pending)}</dd></div>
         </dl>

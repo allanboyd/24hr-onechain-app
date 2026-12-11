@@ -577,16 +577,16 @@ export const supplierMoney = {
     const payStatus = money.approvalOn ? 'Pending approval' as const : 'Recorded' as const;
     if (paidNow) out.push({ ...base, id: m.uid('se'), kind: 'advance', amount: amt, amountUsd: usd(amt), status: payStatus });
     (m.db.supplierEntries ??= []).push(...out);
-    const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Advance payment';
+    const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Payment';
     const total = out.filter((e) => e.kind === input.kind || e.kind === 'use').reduce((a, e) => a + e.amount, 0);
     log('POST', `/pos/${po.id}/supplier-money`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from money the supplier holds)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: out });
-    if (paidNow) m.notify(payStatus === 'Pending approval' ? 'Advance payment to approve' : 'Advance payment recorded', `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${amt.toLocaleString('en-US')} by ${current!.name}`, `#/pos/${po.id}`, ['director'], po.entityId);
+    if (paidNow) m.notify(payStatus === 'Pending approval' ? 'Payment to approve' : 'Payment recorded', `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${amt.toLocaleString('en-US')} by ${current!.name}`, `#/pos/${po.id}`, ['director'], po.entityId);
     if (input.kind !== 'proforma') m.notify(status === 'Pending approval' ? `${what} to approve` : `${what} recorded`, `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${total.toLocaleString('en-US')} by ${current!.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from money the supplier holds)` : ''}`, `#/pos/${po.id}`, ['director'], po.entityId);
     return commit(out);
   },
   async decide(entryId: ID, approve: boolean): Promise<SupplierEntry[]> {
     ensure();
-    if (!fullAccess(current?.roles ?? [])) throw forbid('A director approves advance payments');
+    if (!fullAccess(current?.roles ?? [])) throw forbid('A director approves payments to suppliers');
     const e = (m.db.supplierEntries ?? []).find((x) => x.id === entryId && inScope(x.entityId));
     if (!e) throw httpErr('Not found', 404);
     if (e.status !== 'Pending approval') throw Object.assign(new Error('Already decided'), { status: 409 });
