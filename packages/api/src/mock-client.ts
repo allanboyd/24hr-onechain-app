@@ -581,9 +581,9 @@ export const supplierMoney = {
     (m.db.supplierEntries ??= []).push(...out);
     const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Payment';
     const total = out.filter((e) => e.kind === input.kind || e.kind === 'use').reduce((a, e) => a + e.amount, 0);
-    log('POST', `/pos/${po.id}/supplier-money`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from money the supplier holds)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: out });
+    log('POST', `/pos/${po.id}/supplier-money`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from supplier credit)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: out });
     if (paidNow) m.notify(payStatus === 'Pending approval' ? 'Payment to approve' : 'Payment recorded', `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${amt.toLocaleString('en-US')} by ${current!.name}`, `#/pos/${po.id}`, ['director'], po.entityId);
-    if (input.kind !== 'proforma') m.notify(status === 'Pending approval' ? `${what} to approve` : `${what} recorded`, `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${total.toLocaleString('en-US')} by ${current!.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from money the supplier holds)` : ''}`, `#/pos/${po.id}`, ['director'], po.entityId);
+    if (input.kind !== 'proforma') m.notify(status === 'Pending approval' ? `${what} to approve` : `${what} recorded`, `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${total.toLocaleString('en-US')} by ${current!.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from supplier credit)` : ''}`, `#/pos/${po.id}`, ['director'], po.entityId);
     return commit(out);
   },
   async decide(entryId: ID, approve: boolean): Promise<SupplierEntry[]> {

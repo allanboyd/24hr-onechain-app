@@ -433,7 +433,7 @@ for (const [who, whs] of [['u-asie', ['w-kgl', 'w-goma']], ['u-yonas', ['w-juba'
   await api.supplierMoney.record(po.id, { kind: 'credit-note', amount: 500, reference: 'CN-9', note: 'Promotion' });
   const m2 = await api.supplierMoney.forPo(po.id);
   ok(Math.abs(m2.held.balance - held0 - 500) < 0.01 && m2.held.creditNotes >= 500, 'a credit note of 500 adds to what the supplier holds', [held0, m2.held.balance]);
-  await rejects(api.supplierMoney.record(po.id, { kind: 'advance', amount: 0, useHeld: m2.held.available + 50 }), /holds USD/, 'money used from the supplier cannot be more than it holds');
+  await rejects(api.supplierMoney.record(po.id, { kind: 'advance', amount: 0, useHeld: m2.held.available + 50 }), /Supplier credit for this company is USD/, 'supplier credit used cannot be more than the credit');
   await api.supplierMoney.record(po.id, { kind: 'advance', amount: 1000, useHeld: 300 });
   const m3 = await api.supplierMoney.forPo(po.id);
   ok(m3.po.advances === 5300 && m3.po.open === 4700 && Math.abs(m3.held.balance - (m2.held.balance - 300)) < 0.01, 'an advance of 1,000 paid + 300 from what the supplier holds: 4,700 open, the supplier holds 300 less');

@@ -21,7 +21,7 @@
   /** Opens the payment form (the steps card's "Record payment"). */
   export function openPayment() { open('advance'); }
 
-  const KIND: Record<SupplierEntry['kind'], string> = { proforma: 'Pro-forma', advance: 'Payment', 'credit-note': 'Credit note', use: 'Paid from money the supplier holds' };
+  const KIND: Record<SupplierEntry['kind'], string> = { proforma: 'Pro-forma', advance: 'Payment', 'credit-note': 'Credit note', use: 'Paid with supplier credit' };
   const money = (n: number) => `${m?.currency ?? ''} ${fmtNum(n, 2)}`;
   const usd = (n: number) => `USD ${fmtNum(n, 2)}`;
   const tone = (s: SupplierEntry['status']) => (s === 'Recorded' ? 'success' : s === 'Pending approval' ? 'warning' : 'neutral');
@@ -47,11 +47,14 @@
   const today = () => new Date().toISOString().slice(0, 10);
   function open(k: Kind) {
     kind = k; error = ''; doc = null; paidInFull = false;
-    // V3-23: what the supplier already holds is offered first (held money is kept in USD)
-    const open = m?.po.open ?? 0, use = k === 'advance' && m?.currency === 'USD' ? Math.max(0, Math.min(m.held.available, open)) : 0;
-    form = { amount: k === 'advance' ? Math.round((open - use) * 100) / 100 : 0, useHeld: use, date: today(), reference: '', note: '' };
+    // V3-63: supplier credit is used only when the person chooses it ("Use credit"); the full open amount is "Paid now"
+    const open = m?.po.open ?? 0;
+    form = { amount: k === 'advance' ? Math.round(open * 100) / 100 : 0, useHeld: 0, date: today(), reference: '', note: '' };
     dialog?.showModal();
   }
+  // V3-63: the credit that can go on this payment (kept in USD; only on orders in USD) and the button that uses it
+  const credit = $derived(m && m.currency === 'USD' ? Math.max(0, Math.min(m.held.available, m.po.open)) : 0);
+  function useCredit() { const c = Math.round(credit * 100) / 100; form.useHeld = c; form.amount = Math.max(0, Math.round(((Number(form.amount) || 0) - c) * 100) / 100); }
   async function pick(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0]; if (!f) return;
     busy = true; try { doc = await uploadPhoto(f); } catch (err) { error = (err as Error).message; } busy = false;
@@ -99,7 +102,7 @@
       <div><dt>Paid</dt><dd>{money(m.po.advances)}</dd></div>
       {#if m.po.pending}<div><dt>Waiting for a director</dt><dd class="warn">{money(m.po.pending)}</dd></div>{/if}
       <div><dt>Still open</dt><dd>{money(m.po.open)}</dd></div>
-      <div class="held"><dt>The supplier holds for {company}</dt><dd>{usd(m.held.balance)}</dd>
+      <div class="held"><dt>Supplier credit for {company}</dt><dd>{usd(m.held.balance)}</dd>
         <span class="caption">short loads {usd(m.held.shortLoads)} · credit notes {usd(m.held.creditNotes)} · used {usd(m.held.used)}{#if m.held.pendingUse} · set aside {usd(m.held.pendingUse)}{/if}</span></div>
     </dl>
     {#if m.entries.length}
@@ -114,10 +117,10 @@
   {#if m}
   <form class="body stack" onsubmit={save}>
     <h3 id="smd-h">{kind === 'proforma' ? 'Add the supplier\'s pro-forma' : kind === 'credit-note' ? 'Record a credit note' : 'Record a payment'}</h3>
-    {#if kind === 'advance'}<p class="caption">Open on the pro-forma: <strong>{money(m.po.open)}</strong>. The supplier holds <strong>{usd(m.held.available)}</strong> for {company}.</p>{/if}
+    {#if kind === 'advance'}<p class="caption">Open on the pro-forma: <strong>{money(m.po.open)}</strong>. Supplier credit for {company}: <strong>{usd(m.held.available)}</strong>.</p>{/if}
     <div class="form-grid">
       <label class="field"><span>{kind === 'advance' ? `Paid now (${m.currency})` : `Amount (${m.currency})`}</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.amount} /></label>
-      {#if kind === 'advance'}<label class="field"><span>From money the supplier holds ({m.currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.useHeld} /></label>{/if}
+      {#if kind === 'advance'}<label class="field"><span>Use supplier credit ({m.currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.useHeld} />{#if credit > 0 && !(Number(form.useHeld) > 0)}<button type="button" class="btn btn-ghost btn-sm use-credit" onclick={useCredit}>Use credit ({usd(m.held.available)} available)</button>{/if}</label>{/if}
       <label class="field"><span>Date</span><input class="input" type="date" bind:value={form.date} max={today()} /></label>
       <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} placeholder={kind === 'proforma' ? 'Pro-forma number' : kind === 'credit-note' ? 'Credit note number' : 'Transfer or slip number'} autocomplete="off" /></label>
     </div>
@@ -143,4 +146,5 @@
   .facts dd.warn { color: var(--warning); }
   .facts .held { grid-column: span 2; }
   @media (max-width: 700px) { .facts .held { grid-column: auto; } }
+  .use-credit { align-self: flex-start; margin-top: var(--space-1); }
 </style>
