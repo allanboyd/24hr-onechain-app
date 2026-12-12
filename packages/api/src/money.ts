@@ -342,9 +342,9 @@ export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { pro
   if (input.kind === 'proforma' || input.kind === 'credit-note') return amt > 0 ? null : 'Enter the amount';
   if (!(amt + use > 0)) return 'Enter the amount paid';
   if (!(po.proforma > 0)) return 'Add the supplier\'s pro-forma first: a payment is made against it';
-  if (use > 0 && usd(use) > available + 0.005) return `The supplier holds USD ${available.toFixed(2)} for this company`;
+  if (use > 0 && usd(use) > available + 0.005) return `Supplier credit for this company is USD ${available.toFixed(2)}`;
   // V3-41: money paid now may go above the pro-forma (the rest stays with the supplier); held money only covers what is open
-  if (use > po.open + 0.005) return `Money the supplier holds can cover only what is open on the pro-forma (${po.open.toFixed(2)})`;
+  if (use > po.open + 0.005) return `Supplier credit can cover only what is open on the pro-forma (${po.open.toFixed(2)})`;
   return null;
 }
 

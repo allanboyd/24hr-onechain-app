@@ -324,7 +324,7 @@ export async function fullChain(ctx) {
     await pay.click();
     const pd = dlg(page, 'Record a payment'); await pd.waitFor();
     await pd.getByLabel(/^Paid now/).fill(String(poTotal));
-    await pd.getByLabel(/^From money the supplier holds/).fill('0');
+    await pd.getByLabel(/^Use supplier credit/).fill('0');
     await pd.getByLabel('Reference').fill('TT-E2E-1');
     await pd.getByRole('button', { name: 'Record payment' }).click();
     await pd.waitFor({ state: 'hidden' });

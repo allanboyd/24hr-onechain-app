@@ -29,7 +29,7 @@
     { key: 'ordered', label: 'Ordered', align: 'right', sortValue: (r) => r.ordered, value: (r) => num(r.ordered) },
     { key: 'loaded', label: 'Loaded', align: 'right', sortValue: (r) => r.loaded, value: (r) => num(r.loaded) },
     { key: 'short', label: 'Short (cases)', align: 'right', sortValue: (r) => r.short, value: (r) => num(r.short), total: (l) => num(l.reduce((a, r) => a + r.short, 0)) },
-    { key: 'value', label: 'Held by the supplier', align: 'right', filter: 'range', sortValue: (r) => r.value, value: (r) => usd(r.value), csv: (r) => r.value, total: (l) => usd(l.reduce((a, r) => a + r.value, 0)) },
+    { key: 'value', label: 'Supplier credit', align: 'right', filter: 'range', sortValue: (r) => r.value, value: (r) => usd(r.value), csv: (r) => r.value, total: (l) => usd(l.reduce((a, r) => a + r.value, 0)) },
   ];
   const stCols: Column<S>[] = [
     { key: 'at', label: 'Date', sortValue: (r) => ts(r.at), value: (r) => fmtDate(r.at), csv: (r) => r.at.slice(0, 10), class: 'small nowrap' },
@@ -51,20 +51,20 @@
   {#if d}
     {@const k = d.kpis}
     <div class="kpis">
-      <div class="card kpi"><span class="lbl">With suppliers in total</span><b class="val">{usd(k.held)}</b><span class="sub">short loads and credit notes, less what was used</span></div>
+      <div class="card kpi"><span class="lbl">Supplier credit in total</span><b class="val">{usd(k.held)}</b><span class="sub">short loads and credit notes, less what was used</span></div>
       <div class="card kpi"><span class="lbl">Added this period</span><b class="val">{usd(k.addedInPeriod)}</b><span class="sub">{num(k.shortCases)} cases loaded short</span></div>
       <div class="card kpi"><span class="lbl">Short loads</span><b class="val">{num(k.shortLoads)}</b><span class="sub">trucks loaded short this period</span></div>
-      <div class="card kpi"><span class="lbl">Suppliers</span><b class="val">{num(k.suppliers)}</b><span class="sub">holding our money</span></div>
+      <div class="card kpi"><span class="lbl">Suppliers</span><b class="val">{num(k.suppliers)}</b><span class="sub">with credit for us</span></div>
       <div class="card kpi"><span class="lbl">Credit notes</span><b class="val">{usd(k.creditNotes)}</b><span class="sub">supplier promotions this period</span></div>
     </div>
 
     <div class="g2">
       <div class="card">
-        <h3 class="ct">Money with suppliers by month<span class="chip">Now {usd(k.held)}</span></h3>
-        <GroupedBars label="Cash held by suppliers: added each month and the total" categories={d.byMonth.map((x) => monthLabel(x.month))} series={[{ name: 'Added (short loads)', values: d.byMonth.map((x) => x.added) }, { name: 'Still with suppliers', values: d.byMonth.map((x) => x.total) }]} format={(n) => `$${compact(n)}`} gaps={false} height={260} />
+        <h3 class="ct">Supplier credit by month<span class="chip">Now {usd(k.held)}</span></h3>
+        <GroupedBars label="Supplier credit: added each month and the total" categories={d.byMonth.map((x) => monthLabel(x.month))} series={[{ name: 'Added (short loads)', values: d.byMonth.map((x) => x.added) }, { name: 'Still with suppliers', values: d.byMonth.map((x) => x.total) }]} format={(n) => `$${compact(n)}`} gaps={false} height={260} />
       </div>
       <div class="card">
-        <h3 class="ct">Money still with each supplier<span class="chip">Total {usd(k.held)}</span></h3>
+        <h3 class="ct">Supplier credit by supplier<span class="chip">Total {usd(k.held)}</span></h3>
         {#if d.bySupplier.length}
           {@const max = Math.max(...d.bySupplier.map((x) => x.held), 1)}
           <ol class="rank">
@@ -79,7 +79,7 @@
     <div class="g2">
       <div class="card">
         <h3 class="ct">Brands loaded short<span class="chip">Total {usd(k.addedInPeriod)}</span></h3>
-        {#if d.byBrand.length}<GroupedBars label="Value of cases loaded short by brand" categories={d.byBrand.slice(0, 10).map((x) => x.label)} series={[{ name: 'Held by the supplier', values: d.byBrand.slice(0, 10).map((x) => x.value) }]} format={(n) => `$${compact(n)}`} gaps={false} height={260} />
+        {#if d.byBrand.length}<GroupedBars label="Value of cases loaded short by brand" categories={d.byBrand.slice(0, 10).map((x) => x.label)} series={[{ name: 'Supplier credit', values: d.byBrand.slice(0, 10).map((x) => x.value) }]} format={(n) => `$${compact(n)}`} gaps={false} height={260} />
         {:else}<p class="muted">No short loads in this period.</p>{/if}
       </div>
       <div class="card">

@@ -380,7 +380,7 @@ export class MoneyService {
       canRecord: M.canRecordSupplierMoney(p, po.entityId, po.supplierId), canDecide: fullAccess(p.roles), approvalOn: st.advanceApproval } };
   }
   async supplierMoney(p: Principal, poId: string) { return (await this.supplierMoneyOf(p, poId)).money; }
-  /** Pro-forma, advance (with any part from money the supplier holds) or credit note, on the PO. Advances wait for a director
+  /** Pro-forma, advance (with any part from supplier credit) or credit note, on the PO. Advances wait for a director
    *  when Management → Settings says so. Advances and credit notes tell the directors (in-app; email / SMS as they chose). */
   async recordSupplierMoney(p: Principal, poId: string, input: SupplierEntryInput) {
     const out = await db.transaction(async (tx) => {
@@ -409,7 +409,7 @@ export class MoneyService {
       const saved = (await tx.insert(t.supplierEntries).values(rows).returning()).map((r) => this.entryOut(r));
       const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Payment';
       const total = amt + use;
-      auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from money the supplier holds)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: saved });
+      auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from supplier credit)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: saved });
       if (paidNow) {
         auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: payment ${po.currency} ${amt} (pro-forma paid in full)${payStatus === 'Pending approval' ? ' · waiting for a director' : ''}` });
         const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)?.code ?? '';
@@ -418,7 +418,7 @@ export class MoneyService {
       if (input.kind !== 'proforma') {
         const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)?.code ?? '';
         await this.notify.notifyMoney(tx, status === 'Pending approval' ? `${what} to approve` : `${what} recorded`,
-          `${po.ref} · ${sup}: ${po.currency} ${total.toLocaleString('en-US')} by ${p.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from money the supplier holds)` : ''}`, `#/pos/${po.id}`, po.entityId);
+          `${po.ref} · ${sup}: ${po.currency} ${total.toLocaleString('en-US')} by ${p.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from supplier credit)` : ''}`, `#/pos/${po.id}`, po.entityId);
       }
       return saved;
     });

@@ -13,6 +13,12 @@ ok(/not fully paid/.test(await st.innerText()), 'after the pro-forma: not fully 
 const btn = st.getByRole('button', { name: 'Record payment' }); ok(await btn.count() === 1, 'Record payment next to the block');
 await p.screenshot({ path: `${out}/steps-pay-1440-light.png` });
 await btn.click(); await d.waitFor(); ok(/Record a payment/.test(await d.innerText()), 'it opens the payment form');
+// V3-63: supplier credit is not used unless chosen: the box starts at 0, "Use credit" fills it and lowers "Paid now"
+const credit = d.getByLabel(/^Use supplier credit/); const paid = d.getByLabel(/^Paid now/);
+ok(await credit.inputValue() === '0' && await paid.inputValue() === '1000', 'credit starts at 0, the full open amount is paid now');
+const use = d.getByRole('button', { name: /^Use credit/ }); ok(await use.count() === 1, '"Use credit (… available)" is offered');
+await p.screenshot({ path: `${out}/credit-offered-1440-light.png` });
+await use.click(); ok(Number(await credit.inputValue()) > 0 && Number(await paid.inputValue()) + Number(await credit.inputValue()) === 1000, 'Use credit moves part of the amount to supplier credit');
 await d.getByRole('button', { name: 'Record payment' }).click(); await p.waitForTimeout(2000);
 ok(!/not fully paid/.test(await st.innerText()), 'after the payment the block is gone');
 ok(!/Advance/.test(await sm.innerText()) && /\bPaid\b/.test(await sm.innerText()), 'the card says Paid and Payment, never Advance');
