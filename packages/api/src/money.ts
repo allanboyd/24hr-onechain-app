@@ -303,7 +303,7 @@ export function overPaidMoves(entries: SupplierEntry[]) {
     const es = entries.filter((e) => e.poId === poId && e.status === 'Recorded');
     const proforma = es.filter((e) => e.kind === 'proforma').reduce((a, e) => a + e.amountUsd, 0);
     let paid = 0;
-    for (const e of es.filter((x) => x.kind === 'advance' || x.kind === 'use').sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1))) {
+    for (const e of es.filter((x) => paidKind(x.kind)).sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1))) {
       const before = Math.max(0, paid - proforma); paid += e.amountUsd; const over = r2(Math.max(0, paid - proforma) - before);
       if (over > 0.005) out.push({ id: e.id, poId, entityId: e.entityId, supplierId: e.supplierId, date: e.date, amountUsd: over });
     }
@@ -321,26 +321,38 @@ export function supplierHeld(shorts: ShortLoadRow[], entries: SupplierEntry[], e
   const balance = r2(shortLoads + creditNotes + overPaid - used);
   return { shortLoads, creditNotes, overPaid, used, pendingUse, balance, available: r2(balance - pendingUse) };
 }
-/** One PO's pro-forma and what is paid against it (PO currency): advances + uses, recorded or waiting for a director. */
+/** V3-64: what pays the supplier: money paid now, supplier credit used, and a bank's credit (the bank paid; we owe the bank). */
+export const paidKind = (k: SupplierEntry['kind']) => k === 'advance' || k === 'use' || k === 'bank-credit';
+/** One PO's pro-forma and what is paid against it (PO currency): advances + uses + bank credit, recorded or waiting for a
+ *  director. V3-64: bankOwed = approved bank credit less approved settlements; bankOpen also sets aside waiting settlements. */
 export function poMoney(entries: SupplierEntry[], poId: ID) {
   const es = entries.filter((e) => e.poId === poId && e.status !== 'Rejected');
   const sumOf = (f: (e: SupplierEntry) => boolean) => r2(es.filter(f).reduce((a, e) => a + e.amount, 0));
   const proforma = sumOf((e) => e.kind === 'proforma');
-  const advances = sumOf((e) => (e.kind === 'advance' || e.kind === 'use') && e.status === 'Recorded');
-  const pending = sumOf((e) => (e.kind === 'advance' || e.kind === 'use') && e.status === 'Pending approval');
-  return { proforma, advances, pending, open: r2(Math.max(0, proforma - advances - pending)) };
+  const advances = sumOf((e) => paidKind(e.kind) && e.status === 'Recorded');
+  const pending = sumOf((e) => paidKind(e.kind) && e.status === 'Pending approval');
+  const bankOwed = r2(Math.max(0, sumOf((e) => e.kind === 'bank-credit' && e.status === 'Recorded') - sumOf((e) => e.kind === 'bank-settle' && e.status === 'Recorded')));
+  const bankOpen = r2(Math.max(0, bankOwed - sumOf((e) => e.kind === 'bank-settle' && e.status === 'Pending approval')));
+  return { proforma, advances, pending, open: r2(Math.max(0, proforma - advances - pending)), bankOwed, bankOpen };
 }
 /** Who records supplier money: directors, accounts, the system administrator, and the planner of that buyer–supplier pair. */
 export const canRecordSupplierMoney = (u: { roles: Role[]; pairs?: { entityId: ID; supplierId: ID }[] }, entityId: ID, supplierId: ID) =>
   has(u, 'director', 'accounts', 'admin') || (has(u, 'planner') && (!u.pairs?.length || u.pairs.some((p) => p.entityId === entityId && p.supplierId === supplierId)));
 /** Checks a pro-forma / advance / credit note. `usd(x)` converts PO currency to USD at the entry date. Returns the error or null. */
-export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { proforma: number; open: number }, available: number, usd: (x: number) => number): string | null {
-  const amt = Number(input.amount ?? 0), use = Number(input.useHeld ?? 0);
-  if (!['proforma', 'advance', 'credit-note'].includes(String(input.kind))) return 'Pick what you are recording';
-  if (!(amt >= 0) || !(use >= 0) || !Number.isFinite(amt) || !Number.isFinite(use)) return 'Amounts must be numbers of zero or more';
+export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { proforma: number; open: number; bankOpen?: number }, available: number, usd: (x: number) => number): string | null {
+  const amt = Number(input.amount ?? 0), use = Number(input.useHeld ?? 0), bank = Number(input.bankCredit ?? 0);
+  if (!['proforma', 'advance', 'credit-note', 'bank-settle'].includes(String(input.kind))) return 'Pick what you are recording';
+  if (!(amt >= 0) || !(use >= 0) || !(bank >= 0) || !Number.isFinite(amt) || !Number.isFinite(use) || !Number.isFinite(bank)) return 'Amounts must be numbers of zero or more';
   if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return 'Give the date as YYYY-MM-DD';
   if (input.kind === 'proforma' || input.kind === 'credit-note') return amt > 0 ? null : 'Enter the amount';
-  if (!(amt + use > 0)) return 'Enter the amount paid';
+  // V3-64: paying the bank back: up to what is still owed to it on this order
+  if (input.kind === 'bank-settle') {
+    if (!(amt > 0)) return 'Enter the amount paid to the bank';
+    if (amt > (po.bankOpen ?? 0) + 0.005) return `Bank credit owed on this order is ${(po.bankOpen ?? 0).toFixed(2)}`;
+    return null;
+  }
+  if (!(amt + use + bank > 0)) return 'Enter the amount paid';
+  if (bank > 0 && !String(input.bank ?? '').trim()) return 'Enter the bank that gave the credit';
   if (!(po.proforma > 0)) return 'Add the supplier\'s pro-forma first: a payment is made against it';
   if (use > 0 && usd(use) > available + 0.005) return `Supplier credit for this company is USD ${available.toFixed(2)}`;
   // V3-41: money paid now may go above the pro-forma (the rest stays with the supplier); held money only covers what is open
