@@ -57,8 +57,8 @@ const REF = 'SHP-2026-0044'; // Gisenyi → Goma, on its way, no trip costs yet
   }
 
   // ---- Settings: how common costs are shared, and the target margin ---------------------------------------------------
-  await p.goto(`${base}#/system/approvals`); await p.waitForTimeout(2000);
-  const split = p.getByLabel('Common trip costs on each product'); ok(await split.count() === 1 && await split.inputValue() === 'full', 'Settings: common trip costs, full on each product by default');
+  await p.goto(`${base}#/system/approvals`); await p.waitForTimeout(1000);
+  const split = p.getByLabel('Common trip costs on each product'); await split.waitFor({ timeout: 10000 }); ok(await split.count() === 1 && await split.inputValue() === 'full', 'Settings: common trip costs, full on each product by default');
   ok((await split.locator('option').allInnerTexts()).join() === 'Full on each product,By cases,By value,Equally', 'the four ways');
   await split.selectOption('cases'); await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2000);
   ok(await p.getByLabel('Common trip costs on each product').inputValue() === 'cases', 'the choice is kept');
