@@ -6,7 +6,8 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
 import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H, queueAddError, truckLimits, notLoaded, notLoadedText } from '@btw/api/rules';
 import { partLoadReasonOk, PART_LOAD_REASONS, ackInputError, discrepancyText, eventDateError, onTripError, partLoadText, withMissingLines, type BusyTruck } from '@btw/api/checks';
-import { canAcknowledge, discrepancyRecipients, pairPlanners, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
+import { editShipment, type ShipmentEditInput } from '@btw/api/shipment-edit';
+import { canAcknowledge, canEditShipment, warehouseManagers, discrepancyRecipients, pairPlanners, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
 import { ACK_REASONS, validAckReason } from '@btw/api/money';
 import type { AckLine, CheckpointPass, Leg, Loading, LoadingAlternative, PurchaseOrder, Role, TruckIssue } from '@btw/api/types';
@@ -573,6 +574,47 @@ export class LogisticsService implements InboundHandler {
     });
     void this.notify.pushToDriver(input.driverId, 'Trip assigned', `${await this.ref.truckReg(input.truckId)} · ${result.ref}. Slide “I’m leaving” when you depart.`, `#/trip/${result.legs[0].id}`);
     return publicShipment(result);
+  }
+
+  /** V3-66: change the truck, driver or route of a shipment not yet received. A route ending at another warehouse reroutes
+   *  it: the new warehouse's managers receive it, the old ones are told; passed checkpoints stay, the rest follow the route. */
+  async edit(p: Principal, id: string, input: ShipmentEditInput) {
+    if (!canEditShipment(p)) forbidden('Only the truck follow-up officer or a director changes a shipment');
+    const { bundle } = await this.ref.get();
+    const res = await db.transaction(async (tx) => {
+      const sh = await loadShipment(tx, id, true);
+      assertEntity(p, sh.entityId);
+      if (!(await this.canSeeShipment(p, sh))) forbidden();
+      await this.derive(sh);
+      for (const tid of new Set([input?.truckId, sh.legs.find((l) => ACTIVE(l))?.truckId].filter((x): x is string => typeof x === 'string'))) await lockTruck(tx, tid);
+      const legs = await tx.select({ id: t.legs.id, truckId: t.legs.truckId, driverId: t.legs.driverId, status: t.legs.status }).from(t.legs);
+      const queued = await tx.select({ truckId: t.waitingEntries.truckId, lp: t.waitingEntries.loadingPointId }).from(t.waitingEntries).where(inArray(t.waitingEntries.status, ['Waiting', 'Assigned']));
+      const out = editShipment(sh, input, {
+        routes: bundle.routes, warehouses: bundle.warehouses, drivers: bundle.drivers, legs,
+        trucks: bundle.trucks.map((x) => ({ ...x, inactive: inactiveTruck(bundle, x) })),
+        checkpointName: (c) => bundle.checkpoints.find((x) => x.id === c)?.name ?? c,
+        queued: queued.map((q) => ({ truckId: q.truckId, place: bundle.suppliers.find((s) => s.id === q.lp)?.city ?? '' })),
+      });
+      if ('error' in out) fail(out.error, out.status, out.status === 409 ? 'state' : undefined);
+      const ok = out as Exclude<typeof out, { error: string }>;
+      await this.derive(sh); await saveShipment(tx, sh);
+      auditNote({ recordType: 'shipment', recordId: sh.id, summary: ok.summary, before: ok.before, after: ok.after, entityId: sh.entityId });
+      const link = `#/shipments/${sh.id}`, people = await this.notify.people(tx), reg = await this.ref.truckReg(ok.leg.truckId);
+      const managers = (wh: string) => warehouseManagers(people, wh).map((u) => u.id);
+      const moved = ok.changes.find((c) => c.field === 'destination');
+      if (moved) {
+        await this.notify.notifyUsers(tx, managers(ok.fromWarehouseId), 'Shipment rerouted', `${sh.ref} (${reg}) no longer comes to ${moved.from}. It now goes to ${moved.to}`, undefined, sh.entityId);
+        await this.notify.notifyUsers(tx, managers(ok.toWarehouseId), 'Shipment coming to you', `${sh.ref} (${reg}) was rerouted to ${moved.to}. You receive it`, link, sh.entityId);
+      } else await this.notify.notifyUsers(tx, managers(sh.warehouseId), 'Shipment changed', ok.summary, link, sh.entityId);
+      await this.notify.notify(tx, 'Shipment changed', ok.summary, link, ['operations', 'fleet', 'director'], { entityId: sh.entityId });
+      return { sh, out: ok, reg };
+    });
+    const { sh, out, reg } = res;
+    if (out.newDriverId !== out.oldDriverId) {
+      void this.notify.pushToDriver(out.newDriverId, 'Trip assigned', `${reg} · ${sh.ref}. Open the trip for the route.`, `#/trip/${out.leg.id}`);
+      void this.notify.pushToDriver(out.oldDriverId, 'Trip moved', `${sh.ref} is now with another driver.`);
+    } else if (out.changes.some((c) => c.field === 'route' || c.field === 'truck')) void this.notify.pushToDriver(out.newDriverId, 'Trip changed', out.summary, `#/trip/${out.leg.id}`);
+    return { ...publicShipment(sh), poRef: (await this.poRefs()).get(sh.poId) ?? '' };
   }
 
   /** Doc 08 §2: the whole journey containing a shipment (origin first) — loaded vs received per shipment. */

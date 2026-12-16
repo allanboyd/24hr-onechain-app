@@ -15,6 +15,7 @@ import { seedDemo } from '../db/seed';
 import { PDF, type PdfPort } from '../integrations/ports';
 import { FinanceService } from '../domain/finance.service';
 import { LogisticsService, type AckInput, type ConfirmLoadingInput } from '../domain/logistics.service';
+import type { ShipmentEditInput } from '@btw/api/shipment-edit';
 import { PeriodPlansService } from '../domain/period-plans.service';
 import { PlanningService } from '../domain/planning.service';
 import { PlatformService } from '../domain/platform.service';
@@ -280,6 +281,7 @@ export class ShipmentsController {
   @Get('shipments') list(@Me() p: Principal) { return this.logistics.list(p); }
   @Get('shipments/:id') get(@Me() p: Principal, @Param('id') id: string) { return this.logistics.get(p, id); }
   @Get('shipments/:id/acks') acks(@Me() p: Principal, @Param('id') id: string) { return this.logistics.acks(p, id); }
+  @Patch('shipments/:id') edit(@Me() p: Principal, @Param('id') id: string, @Body() b: ShipmentEditInput) { return this.logistics.edit(p, id, b ?? {}); } // V3-66
   @Get('shipments/:id/journey') journey(@Me() p: Principal, @Param('id') id: string) { return this.logistics.journey(p, id); }
   @Post('shipments/:id/send-on') sendOn(@Me() p: Principal, @Param('id') id: string, @Body() b: { routeId: string; truckId: string; driverId: string; lines?: Leg['lines'] }, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'shipment.sendOn', () => this.logistics.sendOn(p, id, b)).then((r) => r.result); }
   @Post('shipments/:id/legs') addLeg(@Me() p: Principal, @Param('id') id: string, @Body() b: { routeId: string; truckId: string; driverId: string }) { return this.logistics.addLeg(p, id, b?.routeId, b?.truckId, b?.driverId); }
