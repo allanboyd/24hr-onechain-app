@@ -9,7 +9,6 @@ import * as PO from './po';
 import * as R from '../rules';
 import * as A from '../access';
 import { coverDays, lowStockCrossed } from '../stock-level';
-import { landedByWarehouse, landedCostMap, suggestedPrice } from '../landed';
 import type {
   Acknowledgement, AckLine, AuditEntry, ReexportOrder, SellingPrice, WarehouseExpense, Checkpoint, CheckpointPass, Entity, PriceListItem, Product, ReceivingCompany, Supplier, EtaInfo, Flag, FxRate, ID, Leg, LegStatus, Loading, Notification, PeriodPlan, Plan,
   PoVersion, PurchaseOrder, PvThresholds, Role, Sale, Shipment, StockRow, TripCost, TripPayment, TruckIssue, User, VelocityRow, Warehouse, WaitingEntry,
@@ -509,12 +508,15 @@ export function addIssue(legId: ID, issue: Omit<TruckIssue, 'id'>) {
 
 // ---- Inventory (§7.5) & analytics (§9): see rules.ts --------------------------
 const priceOf = (pid: ID) => seed.priceList.find((x) => x.productId === pid)?.price ?? 0;
-/** docs/18: each row carries the landed cost per case behind every "stock value" (same as the server). */
+/** docs/18: each row carries the landed cost per case behind every "stock value" (same as the server). V3-67: landing
+ *  per warehouse (else the product's average) and the suggested selling price. The sums (landed.ts) load next to the
+ *  entry; `landedReady` is awaited by the async calls, a sync call before it is loaded shows list price × 1.21. */
+let LD: typeof import('../landed') | null = null;
+export const landedReady = import('../landed').then((x) => { LD = x; });
 export function stock(): StockRow[] {
-  // V3-67: landing per warehouse (else the product's average) and the suggested selling price
-  const ld = landingData(), landed = landedCostMap(ld), byWh = landedByWarehouse(ld);
-  return R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), (pid, wid) => byWh.get(`${wid}|${pid}`) ?? landed.get(pid))
-    .map((r) => ({ ...r, suggestedPrice: suggestedPrice(r.landedCostPerCase, ld.targetMargin) }));
+  const ld = landingData(), byWh = new Map<string, number>(), landed = LD?.landedCostMap(ld, byWh);
+  return R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), (pid, wid) => byWh.get(`${wid}|${pid}`) ?? landed?.get(pid))
+    .map((r) => ({ ...r, suggestedPrice: LD?.suggestedPrice(r.landedCostPerCase, ld.targetMargin) ?? null }));
 }
 /** V3-67: what the landing cost needs, with the common cost split and target margin of Settings. */
 export function landingData() {

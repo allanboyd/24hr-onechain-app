@@ -1,6 +1,6 @@
 // Offline sync (MA-06): every outbox op through POST /sync/batch, idempotent replay, ordering, partial
 // rejection, stale items, concurrent duplicate submits.
-import { client, ok, section, type Env } from './harness';
+import { client, enterTripCosts, ok, section, type Env } from './harness';
 
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const key = () => crypto.randomUUID();
@@ -78,6 +78,7 @@ export async function syncSuite(env: Env) {
   const kdaLegs = (await c.req('GET', '/field/receiver', { token: T.asie })).body.incoming as any[];
   const target = kdaLegs.find((x) => x.leg.driverId === 'd1') ?? kdaLegs[0];
   const lines = target.leg.lines.map((l: any) => ({ productId: l.productId, expected: l.loadedQty, received: l.loadedQty, damaged: 0 }));
+  await enterTripCosts(env, target.shipment.id); // V3-67: receiving waits for the trip costs
   const ackKey = key();
   r = await batch(T.asie, [{ idempotencyKey: ackKey, op: 'leg.acknowledge', payload: { legId: target.leg.id, input: { receiverName: 'QA Asie', lines, signature: SIG } } }]);
   ok(r.body[0].status === 'applied', 'leg.acknowledge applied', r.body[0]);

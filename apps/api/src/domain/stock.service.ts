@@ -8,7 +8,7 @@ import { canSell, seesPrices, seesShipment } from '@btw/api/access';
 import { sellingPriceFor } from '@btw/api/money';
 import { maySell, ownSaleError, saleKindError, sellsOwnOnly } from '@btw/api/rules';
 import { eventDateError, saleCurrencyError, salePaidError } from '@btw/api/checks';
-import { landedByWarehouse, landedCostMap, suggestedPrice } from '@btw/api/landed';
+import { landedCostMap, suggestedPrice } from '@btw/api/landed';
 import { landingData } from './landing';
 import { casesInTransit, casesOnHand, clientFigures, fleetFigures, owedByCustomers, stockValue } from '@btw/api/metrics';
 import type { Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, Sale } from '@btw/api/types';
@@ -37,7 +37,7 @@ export class StockService {
     // docs/18: stock value = cases on hand × landed cost per case (landed.ts), the same figure on every surface
     // V3-67: the landing cost of the trucks delivered to that warehouse, else the product's average; with the suggested price
     const ld = await landingData(this.ref, shipments);
-    const landed = landedCostMap(ld), byWh = landedByWarehouse(ld);
+    const byWh = new Map<string, number>(), landed = landedCostMap(ld, byWh);
     const rows = computeStock(moves, shipments, await this.ref.priceOf(), now, (pid, wid) => byWh.get(`${wid}|${pid}`) ?? landed.get(pid))
       .map((r) => ({ ...r, suggestedPrice: suggestedPrice(r.landedCostPerCase, ld.targetMargin) }));
     if (!p) return rows;

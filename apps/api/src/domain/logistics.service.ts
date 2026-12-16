@@ -1,5 +1,5 @@
 import { expectedFor, stopsForDays } from '@btw/api/money';
-import { TRIP_COSTS_MISSING, tripCostsEntered } from '@btw/api/landed';
+import { TRIP_COSTS_MISSING, tripCostsEntered } from '@btw/api/money';
 import { expectedDays, loadBlocks, truckBlock, truckSettings } from './po-steps';
 import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';

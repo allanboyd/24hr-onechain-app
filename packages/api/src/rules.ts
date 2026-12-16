@@ -1088,8 +1088,6 @@ export function ackProblems(lines: { productId: ID; expected: number; received: 
 export const goodCases = (lines: { received: number; damaged: number }[]) => lines.reduce((a, l) => a + l.received - l.damaged, 0);
 /** The audit line of a Settings change (server and mock). */
 export function moneySettingsSummary(b: Partial<MoneySettings>, v: MoneySettings): string {
-  if (b.commonSplit !== undefined) return `Common trip costs per product: ${({ full: 'full on each product', cases: 'by cases', value: 'by value', equal: 'equally' } as const)[v.commonSplit ?? 'full']}`;
-  if (b.targetMargin !== undefined) return `Target margin: ${Math.round((v.targetMargin ?? 0) * 1000) / 10}%`;
   if (b.maxTruckCases !== undefined || b.minTruckCases !== undefined) return `Cases per truck: at least ${v.minTruckCases ? fmtN(v.minTruckCases) : 'no minimum'}, at most ${v.maxTruckCases ? fmtN(v.maxTruckCases) : 'no limit'}`;
   return `Advance payments need director approval: ${v.advanceApproval ? 'on' : 'off'}`;
 }

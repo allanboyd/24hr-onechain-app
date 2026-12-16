@@ -1,6 +1,7 @@
 // V3-67: landing cost per product per case. Common costs (transport, entry cards...) and costs of one product; the split
 // setting (full on each product by default, by cases, by value, equally); onward legs carry the landing cost before them.
-import { landedByWarehouse, landedCostMap, landingPerProduct, landingSettingsError, shipmentLanding, suggestedPrice, tripCostsEntered } from '../src/landed';
+import { landedByWarehouse, landedCostMap, landingPerProduct, suggestedPrice } from '../src/landed';
+import { landingSettingsError, shipmentLanding, tripCostsEntered } from '../src/money';
 import type { Leg, Plan, PurchaseOrder, Shipment, TripCost } from '../src/types';
 
 let fails = 0;
@@ -11,16 +12,16 @@ const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a
 {
   // price 0 so the figures are the costs themselves; one case each so per case = the total
   const lines = [{ productId: 'A', cases: 1, base: 0 }, { productId: 'B', cases: 1, base: 0 }];
-  const full = landingPerProduct(lines, 100, { A: 120, B: 1000 });
+  const full = landingPerProduct(lines, 100, new Map(Object.entries({ A: 120, B: 1000 })));
   ok(near(full[0].perCase, 220) && near(full[1].perCase, 1100), 'full on each product (default): A = 100 + 120 = 220, B = 100 + 1000 = 1100', full);
-  const eq = landingPerProduct(lines, 100, { A: 120, B: 1000 }, 'equal');
+  const eq = landingPerProduct(lines, 100, new Map(Object.entries({ A: 120, B: 1000 })), 'equal');
   ok(near(eq[0].perCase, 170) && near(eq[1].perCase, 1050), 'equally: A = 50 + 120, B = 50 + 1000', eq);
 }
 // ---- per case, and each split mode ------------------------------------------------------------------------------------
 {
   // A: 300 cases at 10, B: 100 cases at 30 (value 3,000 each); common 400; own: A 60, B 50
   const lines = [{ productId: 'A', cases: 300, base: 10 }, { productId: 'B', cases: 100, base: 30 }];
-  const own = { A: 60, B: 50 };
+  const own = new Map(Object.entries({ A: 60, B: 50 }));
   const f = Object.fromEntries(landingPerProduct(lines, 400, own, 'full').map((x) => [x.productId, x.perCase]));
   ok(near(f.A, 10 + (400 + 60) / 300) && near(f.B, 30 + (400 + 50) / 100), 'full: price + (all common + own) ÷ its cases', f);
   const c = Object.fromEntries(landingPerProduct(lines, 400, own, 'cases').map((x) => [x.productId, x.perCase]));
@@ -29,9 +30,9 @@ const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a
   ok(near(v.A, 10 + (200 + 60) / 300) && near(v.B, 30 + (200 + 50) / 100), 'by value: same value, half each', v);
   const e = Object.fromEntries(landingPerProduct(lines, 400, own, 'equal').map((x) => [x.productId, x.perCase]));
   ok(near(e.A, 10 + (200 + 60) / 300) && near(e.B, 30 + (200 + 50) / 100), 'equally: half each', e);
-  const stray = landingPerProduct([lines[0]], 0, { A: 0, Z: 30 });
+  const stray = landingPerProduct([lines[0]], 0, new Map(Object.entries({ A: 0, Z: 30 })));
   ok(near(stray[0].perCase, 10 + 30 / 300), 'a cost of a product not on the truck counts as common', stray);
-  const one = landingPerProduct([{ productId: 'A', cases: 1000, base: 9 }], 1000, {}, 'full');
+  const one = landingPerProduct([{ productId: 'A', cases: 1000, base: 9 }], 1000, new Map(), 'full');
   ok(near(one[0].perCase, 10), 'one product: every split is the same, (9 × 1000 + 1000) ÷ 1000 = 10');
 }
 // ---- trucks, chained legs, per warehouse ---------------------------------------------------------------------------------

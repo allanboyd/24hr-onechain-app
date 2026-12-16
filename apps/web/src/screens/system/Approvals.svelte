@@ -5,6 +5,7 @@
   import ErrorState from '../../components/ErrorState.svelte';
   import { watch } from '../../lib/load.svelte';
   import Switch from './Switch.svelte';
+  import { COMMON_SPLITS } from '@btw/api/money';
   let { user: _u }: { user?: unknown; params?: unknown; section?: boolean } = $props();
   let money = $state<MoneySettings | null>(null);
   // the server's business rules (config.toml), read when it starts: shown here, changed by the system administrator
@@ -18,6 +19,14 @@
     ...(cfg.costs ? [{ label: 'Shared truck and warehouse costs', value: cfg.costs.allocation === 'value' ? 'split by goods value' : 'split by cases' }] : []),
   ]);
   let busy = $state(false), error = $state('');
+  // V3-67: how a truck's common costs reach each product's landing cost, and the margin behind the suggested sale price
+  let margin = $state<number | ''>('');
+  $effect(() => { if (money && margin === '') margin = Math.round((money.targetMargin ?? 0.2) * 1000) / 10; });
+  async function saveLanding(b: Partial<MoneySettings>, done: string) {
+    busy = true; error = '';
+    try { money = await settings.setMoney(b); say(done); } catch (e) { error = (e as Error).message; } finally { busy = false; }
+  }
+  function saveMargin() { const v = Number(margin); if (margin === '' || !(v >= 0 && v <= 90)) { error = 'Target margin: 0 to 90%'; return; } if (Math.abs(v / 100 - (money?.targetMargin ?? 0.2)) > 1e-9) saveLanding({ targetMargin: v / 100 }, 'Target margin saved'); }
   const w = watch(async () => { money = await settings.money(); });
   let confirmDlg = $state<HTMLDialogElement>();
   let next = $state(false);
@@ -39,6 +48,19 @@
       <Switch on={money.advanceApproval} label="Payments to suppliers need director approval" disabled={busy} onchange={ask} />
     </div>
   </section>
+  <section class="card set lc" aria-labelledby="ap-lc">
+    <header><h3 id="ap-lc">Landing cost</h3></header>
+    <div class="row-set">
+      <label class="grow lbl" for="ap-split">Common trip costs on each product</label>
+      <select id="ap-split" class="select" value={money.commonSplit ?? 'full'} disabled={busy} onchange={(e) => saveLanding({ commonSplit: (e.currentTarget as HTMLSelectElement).value as MoneySettings['commonSplit'] }, 'Common trip costs saved')}>
+        {#each COMMON_SPLITS as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+      </select>
+    </div>
+    <div class="row-set">
+      <label class="grow lbl" for="ap-margin">Target margin for suggested prices (%)</label>
+      <input id="ap-margin" class="input num" type="number" min="0" max="90" step="0.5" style="width:96px" bind:value={margin} disabled={busy} onchange={saveMargin} />
+    </div>
+  </section>
 {/if}
 
 <section class="card rules" aria-labelledby="ap-rules">
@@ -58,6 +80,7 @@
   .sec-head { margin-bottom: var(--space-4); } .sec-head h1 { font-size: 24px; line-height: 30px; margin: 0; }
   .set { padding: var(--space-4) var(--space-5); }
   .row-set { display: flex; align-items: center; gap: 14px; }
+  .lc { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); } .lc h3 { margin: 0; font-size: 15px; }
   .grow { flex: 1; min-width: 0; } .lbl { font-weight: 600; } .small { font-size: 13px; }
   .rules { padding: var(--space-4) var(--space-5); margin-top: var(--space-4); }
   .rules h3 { margin: 0 0 var(--space-2); font-size: 15px; }
