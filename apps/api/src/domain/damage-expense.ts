@@ -7,6 +7,7 @@ import type { Acknowledgement, ID, PriceListItem, Product, Warehouse } from '@bt
 import { schema as t, type Tx } from '../db/client';
 import { iso } from '../common/ids';
 import { loadShipments, map } from './store';
+import { moneySettingsNow } from './landing';
 
 type Ack = Pick<Acknowledgement, 'id' | 'warehouseId' | 'shipmentId' | 'at' | 'lines'>;
 type Bundle = { warehouses: Warehouse[]; products: Product[]; priceList: PriceListItem[] };
@@ -18,7 +19,7 @@ export async function recordDamageExpense(tx: Tx, ack: Ack, shipmentRef: string,
   let d: ReturnType<typeof M.damageExpenseOf> = null;
   if (w && lost) {
     const [shipments, costs, plans, pos] = await Promise.all([loadShipments(tx), tx.select().from(t.tripCosts), tx.select().from(t.plans), tx.select().from(t.pos)]);
-    const perCase = M.landingPerCase({ shipments, costs: costs.map(map.cost), plans: plans.map(map.plan), pos: pos.map(map.po), priceList: bundle.priceList, products: bundle.products }, ack.shipmentId);
+    const perCase = M.landingPerCase({ shipments, costs: costs.map(map.cost), plans: plans.map(map.plan), pos: pos.map(map.po), priceList: bundle.priceList, products: bundle.products, split: (await moneySettingsNow()).commonSplit }, ack.shipmentId);
     d = M.damageExpenseOf(ack.lines, perCase, (pid) => bundle.products.find((p) => p.id === pid)?.brand ?? pid);
   }
   if (!d || !(d.amount > 0)) { if (cur) await tx.delete(t.warehouseExpenses).where(eq(t.warehouseExpenses.id, cur.id)); return null; }

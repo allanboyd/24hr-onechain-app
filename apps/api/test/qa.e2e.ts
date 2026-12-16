@@ -1,6 +1,6 @@
 // QA suite: security, cross-company isolation, business rules, offline sync, integrations and a light load test against
 // isolated databases (btw_qa_*) and API processes (:3290–3298). Never touches the `btw` database or :3101.
-// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,load]  (needs `docker compose up -d`)
+// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,load]  (needs `docker compose up -d`)
 import { boot, summary } from './qa/harness';
 import { JWT_SECRET, productionSuite, securitySuite, webhookSecretSuite } from './qa/security';
 import { rulesSuite } from './qa/rules';
@@ -21,6 +21,7 @@ import { masterdataSuite } from './qa/masterdata';
 import { unitsSuite } from './qa/units';
 import { shipmentEditSuite } from './qa/shipment-edit';
 import { damageTaxSuite } from './qa/damage-tax';
+import { landingSuite } from './qa/landing';
 import path from 'node:path';
 
 /** config.toml for the approval-flow suites: director approval on, ±5 % allowance, no alternatives. */
@@ -60,6 +61,8 @@ async function main() {
   if (want('shipment-edit')) { const e = await boot('btw_qa_shed', 3279, { JWT_SECRET }); try { await shipmentEditSuite(e); } finally { await e.stop(); } }
   // V3-68: damaged goods on a receipt are a warehouse expense; tax rate on warehouse expenses
   if (want('V3-68') || want('damage-tax')) { const e = await boot('btw_qa_dmgtax', 3279, { JWT_SECRET }); try { await damageTaxSuite(e); } finally { await e.stop(); } }
+  // V3-67: landing cost per product, trip costs before receiving
+  if (want('landing')) { const e = await boot('btw_qa_landing', 3279, { JWT_SECRET }); try { await landingSuite(e); } finally { await e.stop(); } }
   if (want('trucks')) { const e = await boot('btw_qa_trucks', 3288, { JWT_SECRET }); try { await trucksSuite(e); } finally { await e.stop(); } }
   if (want('security')) {
     const prod = await boot('btw_qa_prod', 3292, { JWT_SECRET, NODE_ENV: 'production', WEBHOOK_SECRET: '' });

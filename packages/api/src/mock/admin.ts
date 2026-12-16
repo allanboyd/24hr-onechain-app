@@ -257,14 +257,17 @@ export async function saveCostSheet(c: Ctx, sh: Shipment, input: CostSheetInput)
     const other = grn ? m.db.shipments.find((x) => x.id !== sh.id && x.entityId === sh.entityId && x.grn === grn) : null; if (other) throw c.httpErr(`GRN ${grn} is already on ${other.ref}`, 409);
     const paid = (id: string) => m.db.payments.some((p) => p.costId === id);
     const line = (id: string) => { const x = m.db.costs.find((y) => y.id === id && y.shipmentId === sh.id && y.item); if (!x) throw c.httpErr('That line is not on this cost sheet any more. Close it and open it again.', 409); return x; };
-    const same = (x: TripCost, l: CostSheetInput['lines'][number]) => x.item === l.item.trim() && x.qty === l.qty && x.unitPrice === l.unitPrice && x.currency === input.currency;
+    const same = (x: TripCost, l: CostSheetInput['lines'][number]) => x.item === l.item.trim() && x.qty === l.qty && x.unitPrice === l.unitPrice && x.currency === input.currency && (x.productId ?? null) === (l.productId || null);
+    // V3-67: a line for one product names a product of this truck
+    const onTruck = new Set(sh.legs.flatMap((g) => g.lines.map((x) => x.productId)));
+    for (const l of input.lines) if (l.productId && !onTruck.has(l.productId)) throw c.httpErr(`${l.item.trim()}: that product is not on this truck`, 422);
     for (const id of input.removed ?? []) if (paid(line(id).id)) throw c.httpErr(`${line(id).item}: a payment was made, it cannot be removed`, 409);
     for (const l of input.lines) if (l.id && !same(line(l.id), l) && paid(l.id)) throw c.httpErr(`${line(l.id).item}: a payment was made, it cannot be changed`, 409);
     m.db.costs = m.db.costs.filter((x) => !(input.removed ?? []).includes(x.id));
     const rate = R.fxFor(m.db.fxRates ?? seed.seedFxRates(), input.currency, Date.now());
     for (const l of input.lines) {
       const amount = MO.sheetAmount(l), item = l.item.trim();
-      const v = { item, qty: l.qty, unitPrice: l.unitPrice, kind: MO.costKindOf(item), amount, currency: input.currency, fxRate: rate, amountUsd: Math.round((amount / rate) * 100) / 100 };
+      const v = { item, qty: l.qty, unitPrice: l.unitPrice, productId: l.productId || null, kind: MO.costKindOf(item), amount, currency: input.currency, fxRate: rate, amountUsd: Math.round((amount / rate) * 100) / 100 };
       if (l.id) { const x = line(l.id); if (!same(x, l)) Object.assign(x, v); } else m.db.costs.push({ id: m.uid('cost'), entityId: sh.entityId, shipmentId: sh.id, ...v });
     }
     sh.grn = grn;

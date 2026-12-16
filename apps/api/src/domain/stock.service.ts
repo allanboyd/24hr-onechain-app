@@ -8,7 +8,8 @@ import { canSell, seesPrices, seesShipment } from '@btw/api/access';
 import { sellingPriceFor } from '@btw/api/money';
 import { maySell, ownSaleError, saleKindError, sellsOwnOnly } from '@btw/api/rules';
 import { eventDateError, saleCurrencyError, salePaidError } from '@btw/api/checks';
-import { landedCostMap } from '@btw/api/landed';
+import { landedCostMap, suggestedPrice } from '@btw/api/landed';
+import { landingData } from './landing';
 import { casesInTransit, casesOnHand, clientFigures, fleetFigures, owedByCustomers, stockValue } from '@btw/api/metrics';
 import type { Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, Sale } from '@btw/api/types';
 import { auditNote } from '../common/audit-context';
@@ -34,10 +35,11 @@ export class StockService {
     const moves: StockMove[] = agg.map((r) => ({ entityId: r.entity_id, warehouseId: r.warehouse_id, productId: r.product_id, kind: r.kind as StockMove['kind'], qty: r.qty, at: r.before ? iso(0) : iso(now), ref: '' }));
     const shipments = await loadShipments(db);
     // docs/18: stock value = cases on hand × landed cost per case (landed.ts), the same figure on every surface
-    const { bundle } = await this.ref.get();
-    const [costs, plans, pos] = await Promise.all([db.select().from(t.tripCosts), db.select().from(t.plans), db.select().from(t.pos)]);
-    const landed = landedCostMap({ shipments, costs: costs.map(map.cost), plans: plans.map(map.plan), pos: pos.map(map.po), priceList: bundle.priceList as never, products: bundle.products as never });
-    const rows = computeStock(moves, shipments, await this.ref.priceOf(), now, (pid) => landed.get(pid));
+    // V3-67: the landing cost of the trucks delivered to that warehouse, else the product's average; with the suggested price
+    const ld = await landingData(this.ref, shipments);
+    const byWh = new Map<string, number>(), landed = landedCostMap(ld, byWh);
+    const rows = computeStock(moves, shipments, await this.ref.priceOf(), now, (pid, wid) => byWh.get(`${wid}|${pid}`) ?? landed.get(pid))
+      .map((r) => ({ ...r, suggestedPrice: suggestedPrice(r.landedCostPerCase, ld.targetMargin) }));
     if (!p) return rows;
     const mine = rows.filter((r) => canSeeEntity(p, r.entityId) && canSeeWarehouse(p, r.warehouseId));
     // A-04: receivers see quantities, not purchase prices / landed cost

@@ -43,11 +43,12 @@
     chainAcks = Object.fromEntries((await Promise.all(others.map((c) => tracking.acks(c.id)))).flat().map((a) => [a.legId, a]));
     poRef = lookup.poRef(sh.poId);
     acks = Object.fromEntries((await tracking.acks(sh.id)).map((a) => [a.legId, a]));
-    if (canMoney) { const t = (await finance.trips()).find((x) => x.shipment.id === sh!.id); agreed = t ? { recorded: t.agreedRecorded !== false, usd: t.transport } : null; }
+    if (canMoney) { const t = (await finance.trips()).find((x) => x.shipment.id === sh!.id); agreed = t ? { recorded: t.agreedRecorded !== false, usd: t.transport } : null; landing = t?.landingLines ?? []; }
   }
   // docs/12 A-04: the agreed transport price is recorded after loading (Testfie, directors)
   const canMoney = $derived(can(user, 'truck-expenses'));
   let agreed = $state<{ recorded: boolean; usd: number } | null>(null);
+  let landing = $state<{ productId: string; perCase: number }[]>([]); // V3-67: landing cost per case per product (directors)
   let apDlg = $state<HTMLDialogElement>();
   let apAmount = $state<number | ''>(''); let apCur = $state<'USD' | 'KES' | 'UGX' | 'TZS' | 'RWF'>('USD'); let apErr = $state('');
   async function saveAgreed(e: Event) {
@@ -200,6 +201,7 @@
     </div>
   </div>
 
+  {#if landing.length}<p class="caption">Landing cost per case: {landing.map((x) => `${lookup.product(x.productId)?.brand ?? 'Goods'} ${lookup.product(x.productId)?.pack ?? ''} USD ${fmtNum(x.perCase, 2)}`.replace(/\s+/g, ' ')).join(' · ')}</p>{/if}
   {#if sh.notLoaded}
     <div class="alert warning" role="status"><PackageMinus size={18} aria-hidden="true" /><div><strong>{fmtNum(sh.notLoaded)} cases not loaded</strong>. This truck took less than its order lines; the planner was told and decides whether to order them again.</div></div>
   {/if}

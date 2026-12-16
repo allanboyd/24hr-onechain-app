@@ -1,6 +1,7 @@
 // Warehouse and money data (docs/14-warehouse-money.md, workstream B): constants, validators, access rules and pure
 // calculations shared by the NestJS server, the in-browser mock (lazy chunk mock/money.ts) and the screens.
 // Kept out of rules.ts / access.ts so the apps' entry chunks don't grow: only the screens and the mock's lazy module import it.
+import { landedCostMap, landingOf, type LandingData, type LandingLine } from './landed';
 import { warehouseName } from './names';
 import type {
   AckLine, Acknowledgement, AppConfig, Currency, FeeFlag, FeeStatus, ID, ReexportOrder, Role, SellingPrice, Shipment, StockAdjustKind,
@@ -8,7 +9,6 @@ import type {
 } from './types';
 import type { StockMove } from './rules';
 import { fxFor } from './rules';
-import { landedCostMap } from './landed';
 import type { BankAccount, BankAccountInput, TripPayInfo, CashEntry, CashOpeningInput, CashTransferInput, FxRate, Loading, Plan, PurchaseOrder, SupplierEntry, SupplierEntryInput } from './types';
 
 const DAY = 864e5;
@@ -490,6 +490,7 @@ export function costSheetError(x: Partial<CostSheetInput> | null | undefined): s
     if (l.item.trim().length > 80) return 'What it was: 80 characters at most';
     if (!(typeof l.qty === 'number' && Number.isFinite(l.qty) && l.qty > 0 && l.qty < 1e7)) return `${l.item.trim()}: enter the quantity`;
     if (!(typeof l.unitPrice === 'number' && Number.isFinite(l.unitPrice) && l.unitPrice > 0 && l.unitPrice < 1e9)) return `${l.item.trim()}: enter the price`;
+    if (l.productId !== undefined && l.productId !== null && typeof l.productId !== 'string') return `${l.item.trim()}: choose the product`;
   }
   return null;
 }
@@ -556,6 +557,41 @@ export function cashCompanies(entries: CashEntry[], warehouses: { id: ID; name: 
   }).filter((c) => c.warehouses.length);
 }
 
+// ---- V3-67: landing cost per product (landed.ts does the sums; these are the rules and words, kept out of the entry) ----
+/** How the common costs of a truck (transport, entry cards...) reach each product. Default: each carries all of it. */
+export const COMMON_SPLITS: { id: import('./types').CommonSplit; label: string }[] = [
+  { id: 'full', label: 'Full on each product' }, { id: 'cases', label: 'By cases' }, { id: 'value', label: 'By value' }, { id: 'equal', label: 'Equally' },
+];
+export const isCommonSplit = (x: unknown): x is import('./types').CommonSplit => COMMON_SPLITS.some((s) => s.id === x);
+/** Settings checks (server and demo): the split from the list, a target margin from 0 to 90 %. */
+export function landingSettingsError(b: { commonSplit?: unknown; targetMargin?: unknown }, toThrow = false): string | undefined {
+  const e = b.commonSplit !== undefined && !isCommonSplit(b.commonSplit) ? 'Choose how common costs are shared'
+    : b.targetMargin !== undefined && !(typeof b.targetMargin === 'number' && b.targetMargin >= 0 && b.targetMargin <= 0.9) ? 'Target margin: 0 to 90%' : undefined;
+  if (e && toThrow) throw Object.assign(new Error(e), { status: 422 }); // the demo
+  return e;
+}
+/** The landing settings of a change (checked with landingSettingsError first). */
+export const landingPatch = (b: { commonSplit?: unknown; targetMargin?: unknown }) => ({ ...(b.commonSplit !== undefined ? { commonSplit: b.commonSplit as import('./types').CommonSplit } : {}), ...(b.targetMargin !== undefined ? { targetMargin: Number(b.targetMargin) } : {}) });
+/** The audit line of a landing setting change, else undefined (rules.moneySettingsSummary covers the rest). */
+export function landingSettingsSummary(b: { commonSplit?: unknown; targetMargin?: unknown }, v: { commonSplit?: string; targetMargin?: number }): string | undefined {
+  if (b.commonSplit !== undefined) return `Common trip costs on each product: ${(COMMON_SPLITS.find((x) => x.id === v.commonSplit)?.label ?? 'Full on each product').toLowerCase()}`;
+  if (b.targetMargin !== undefined) return `Target margin: ${Math.round((v.targetMargin ?? 0) * 1000) / 10}%`;
+}
+/** A truck's trip costs are entered once it has a line of the cost sheet (the agreed transport alone is not enough). */
+export const tripCostsEntered = (costs: { shipmentId: ID; kind: string; item?: string | null }[], shipmentId: ID) =>
+  costs.some((c) => c.shipmentId === shipmentId && (!!c.item || c.kind !== 'Transport'));
+export const TRIP_COSTS_MISSING = 'Trip costs are not entered yet. Ask the truck follow-up officer to enter them.';
+/** The demo's receipt check: throws 409 while the trip costs are not entered. */
+export function tripCostsGate(costs: Parameters<typeof tripCostsEntered>[0], shipmentId: ID, err: (m: string, code: number) => Error) { if (!tripCostsEntered(costs, shipmentId)) throw err(TRIP_COSTS_MISSING, 409); }
+/** The landing cost per case of each product on one shipment (rounded to cents). */
+export function shipmentLanding(dt: LandingData, shipmentId: ID): Record<ID, number> {
+  return Object.fromEntries(shipmentLandingLines(dt, shipmentId).map((x) => [x.productId, x.perCase]));
+}
+/** The products of one shipment: cases, price per case before this trip, share of the common costs, own costs, landing per case. */
+export function shipmentLandingLines(dt: LandingData, shipmentId: ID): LandingLine[] {
+  const sh = dt.shipments.find((s) => s.id === shipmentId);
+  return sh ? [...landingOf(dt)(sh).values()].map((x) => ({ ...x, base: r2(x.base), common: r2(x.common), own: r2(x.own), perCase: r2(x.perCase) })) : [];
+}
 // ---- V3-68: tax on an expense, damaged goods from a receipt ------------------------------------------------------------
 /** Net (as entered), tax at `rate` percent and the total with tax, in the expense's currency. */
 export function expenseTax(net: number, rate?: number | null) {
@@ -567,10 +603,11 @@ export function expenseTax(net: number, rate?: number | null) {
 export const expenseTotal = (e: Pick<WarehouseExpense, 'amount'> & { taxAmount?: number | null }) => r2(e.amount + (e.taxAmount ?? 0));
 type LandedData = Parameters<typeof landedCostMap>[0];
 /** Landing cost per case (USD) of each product on shipment `_shipmentId`. The one place the damage expense reads landing cost:
- *  today the average of landedCostMap; when landing cost is per product and shipment, only this body changes. */
-export function landingPerCase(dt: LandedData, _shipmentId: ID): (productId: ID) => number {
-  const map = landedCostMap(dt);
-  return (pid) => map.get(pid) ?? 0;
+ *  V3-67: per product on that shipment (landed.ts), else the average of landedCostMap. */
+export function landingPerCase(dt: LandedData, shipmentId: ID): (productId: ID) => number {
+  // V3-67: that product's landing cost per case on this shipment (common share + its own costs); else the average
+  const own = shipmentLanding(dt, shipmentId); let avg: Map<ID, number> | null = null;
+  return (pid) => own[pid] ?? (avg ??= landedCostMap(dt)).get(pid) ?? 0;
 }
 /** Cases lost on a receipt line: damaged, plus short (expected but not received). */
 export const lostCases = (l: Pick<Acknowledgement['lines'][number], 'expected' | 'received' | 'damaged'>) => Math.max(0, l.damaged || 0) + Math.max(0, (l.expected || 0) - (l.received || 0));
@@ -588,3 +625,5 @@ export function damageExpenseOf(lines: Acknowledgement['lines'], perCase: (produ
 }
 /** Fixed id of the receipt's damage expense, so running the receipt again replaces it. */
 export const damageExpenseId = (ackId: ID) => `wx-dmg-${ackId}`;
+/** A trip row's landing per product and the split behind it (the demo's trips list, directors). */
+export const tripLanding = (dt: LandingData) => (shipmentId: ID): { landingLines?: LandingLine[]; commonSplit?: import('./types').CommonSplit } => ({ landingLines: shipmentLandingLines(dt, shipmentId), commonSplit: dt.split ?? 'full' });

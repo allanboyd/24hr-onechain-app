@@ -246,6 +246,13 @@
       "when": 1797399283875,
       "tag": "0034_size_units",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797400277160,
+      "tag": "0035_trip_cost_product",
+      "breakpoints": true
     }
   ]
 }

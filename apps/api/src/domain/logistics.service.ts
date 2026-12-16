@@ -1,4 +1,5 @@
 import { expectedFor, stopsForDays } from '@btw/api/money';
+import { TRIP_COSTS_MISSING, tripCostsEntered } from '@btw/api/money';
 import { expectedDays, loadBlocks, truckBlock, truckSettings } from './po-steps';
 import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
@@ -471,6 +472,8 @@ export class LogisticsService implements InboundHandler {
       if (!canAcknowledge(p, leg, cps)) forbidden('This truck is not coming to your warehouse');
       if (leg.status === 'Acknowledged') fail('Already acknowledged', 409, 'state');
       { const e = ackInputError(leg.lines, input ?? {}); if (e) fail(e); }
+      // V3-67: the goods are received once the trip costs are entered (their landing cost is known)
+      if (!tripCostsEntered(await tx.select({ shipmentId: t.tripCosts.shipmentId, kind: t.tripCosts.kind, item: t.tripCosts.item }).from(t.tripCosts).where(eq(t.tripCosts.shipmentId, sh.id)), sh.id)) fail(TRIP_COSTS_MISSING, 409, 'costs-missing');
       const onTruck = new Map(leg.lines.map((l) => [l.productId, l.loadedQty]));
       input.lines = withMissingLines(leg.lines, input.lines) as AckLine[]; // V3-47 (QA-3): left off = short, the planner is told
       for (const l of input.lines) {

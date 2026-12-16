@@ -17,7 +17,7 @@ export interface DashCtx {
 
 /** Company-wide data of the active company scope (no role filtering, `buildDashboards` applies the person's scope). */
 async function source(c: DashCtx): Promise<DashSource> {
-  const sc = c.scopeIds(); const inS = (e?: ID | null) => !!e && sc.includes(e);
+  await m.landedReady; const sc = c.scopeIds(); const inS = (e?: ID | null) => !!e && sc.includes(e);
   const u = c.current!;
   const shipments = m.db.shipments.filter((s) => inS(s.entityId)).map((s) => ({ ...s, status: m.deriveShipmentStatus(s) }));
   const ids = new Set(shipments.map((s) => s.id));

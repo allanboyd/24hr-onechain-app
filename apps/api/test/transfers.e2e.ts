@@ -1,6 +1,6 @@
 // V3-21 on a real API: goods go from any warehouse to any other, once, and only from a warehouse you run.
 // Run: cd apps/api && node -r @swc-node/register test/transfers.e2e.ts   (needs `docker compose up -d db`)
-import { boot, client } from './qa/harness';
+import { boot, client, enterTripCosts } from './qa/harness';
 let fails = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fails++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d).slice(0, 300)); } else console.log('ok  ', m); };
 (async () => {
   const e = await boot('btw_transfers', 3195); const { req } = client(e.base) as any;
@@ -25,6 +25,7 @@ let fails = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fa
     const d = await req('POST', `/legs/${leg.id}/passes`, { token: who, headers: H, body: { checkpointId: leg.passes[0].checkpointId, kind: 'departed' } });
     ok(d.status < 300, `${from} → ${to}: the sending warehouse hands it over`, [d.status, d.body]);
     for (const x of leg.passes.slice(1)) for (const kind of x === leg.passes.at(-1) ? ['arrived'] : ['arrived', 'departed']) { const r = await req('POST', `/legs/${leg.id}/passes`, { token: T.testfie, body: { checkpointId: x.checkpointId, kind } }); if (r.status >= 300) ok(false, `${from} → ${to}: ${kind} ${x.checkpointId}`, [r.status, r.body]); }
+    await enterTripCosts(e, sh.id); // V3-67: receiving waits for the trip costs
     const ack = await req('POST', `/legs/${leg.id}/acknowledgement`, { token: T[RUNS[to]], headers: H, body: { receiverName: RUNS[to], lines: [{ productId: row.productId, expected: 10, received: 10, damaged: 0 }] } });
     const end = await stockOf();
     ok(ack.status < 300 && held(end, to, row.productId, row.entityId) === held(mid, to, row.productId, row.entityId) + 10 && held(end, from, row.productId, row.entityId) === row.held - 10, `${from} → ${to}: received once at the other end`, [ack.status, ack.body]);

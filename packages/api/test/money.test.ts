@@ -202,6 +202,7 @@ await as('u-yonas');
 ok((await api.reexports.list()).some((x) => x.id === o.id), 'Yonas sees the incoming re-export');
 const leg = (await api.shipments.get(lo.shipmentId!))!.legs[0];
 await rejects(api.shipments.acknowledge(leg.id, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', expected: 118, received: 116, damaged: 1, reason: 'Aliens' }] }), /422/, 'ack reason must come from the list');
+await as('u-testfie'); await api.finance.saveCostSheet(sh2!.id, { currency: 'USD', lines: [{ item: 'Entry cards', qty: 1, unitPrice: 20 }] }); await as('u-yonas'); // V3-67: costs before receiving
 await api.shipments.acknowledge(leg.id, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', expected: 118, received: 116, damaged: 1, reason: 'Theft/pilferage', remarks: '2 short, 1 broken' }] });
 ok((await api.reexports.get(o.id))?.status === 'Delivered', 'Yonas acknowledges: delivered');
 const ack2 = (await api.tracking.acks(lo.shipmentId!))[0];

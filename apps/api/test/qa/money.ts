@@ -2,7 +2,7 @@
 // transport fees with ageing flags (B-04), selling prices (B-05), landed cost v2 + combined performance (B-06/B-07) and
 // shortage / damage reasons on acknowledgements (B-08) — each with its access rules (receivers own warehouse only and no
 // values; Testfie no goods value; directors only for prices and performance).
-import { client, expectStatus, ok, section, waitFor, type Env } from './harness';
+import { client, enterTripCosts, expectStatus, ok, section, waitFor, type Env } from './harness';
 
 export async function moneySuite(env: Env) {
   const c = client(env.base);
@@ -97,6 +97,7 @@ export async function moneySuite(env: Env) {
   ok((await req('GET', '/reexports', T.tf)).body.some((x: any) => x.id === o.id), 'Testfie follows it up');
   for (const [who, t] of [['Kabonge', T.kab], ['a loader', T.joel], ['a driver', T.drv1]] as const) expectStatus(await req('GET', '/reexports', t), 403, `${who}: no re-exports`);
   expectStatus(await req('POST', `/legs/${sh.legs[0].id}/acknowledgement`, T.yonas, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', received: 116, damaged: 1, reason: 'Aliens' }] }), 422, 'B-08: a reason must come from the list');
+  await enterTripCosts(env, sh.id); // V3-67: receiving waits for the trip costs
   r = await req('POST', `/legs/${sh.legs[0].id}/acknowledgement`, T.yonas, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', received: 116, damaged: 1, reason: 'Theft/pilferage', remarks: '2 short, 1 broken' }] });
   ok(r.status === 201 && r.body.lines[0].reason === 'Theft/pilferage' && r.body.lines[0].expected === 118, 'Yonas acknowledges with a reason (stored)', r.body.lines);
   ok((await req('GET', `/reexports/${o.id}`, T.yonas)).body.status === 'Delivered', 'order: delivered');

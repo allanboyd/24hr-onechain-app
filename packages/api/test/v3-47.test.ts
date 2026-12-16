@@ -73,7 +73,8 @@ await api.auth.login('u-daniel', '');
 
 // receipts in the demo: a truck still on its way, counted by a director (RC-1)
 { const legs = (await api.shipments.list()).flatMap((s) => s.legs.map((l) => ({ s, l }))).filter((x) => x.l.status !== 'Acknowledged' && x.l.status !== 'Cancelled' && x.l.lines.length >= 2);
-  const { l } = legs[0];
+  const { l, s } = legs[0];
+  await api.finance.saveCostSheet(s.id, { currency: 'USD', lines: [{ item: 'Entry cards', qty: 1, unitPrice: 20 }] }); // V3-67: costs before receiving
   const all = l.lines.map((x) => ({ productId: x.productId, expected: x.loadedQty, received: x.loadedQty, damaged: 0 }));
   ok(await status(() => api.shipments.acknowledge(l.id, { receiverName: 'QA', lines: [all[0], all[0]] })) === 422, 'QA-4 demo: duplicate lines refused');
   ok(await status(() => api.shipments.acknowledge(l.id, { receiverName: 'QA', lines: [{ ...all[0], received: all[0].expected + 1, reason: 'Other', remarks: 'x' }] })) === 422, 'QA-5 demo: over-receipt refused');

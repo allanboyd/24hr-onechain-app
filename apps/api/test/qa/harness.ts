@@ -87,3 +87,9 @@ export function summary() {
   for (const f of failed) console.log(`  FAIL [${f.suite}] ${f.name}${f.detail ? ` — ${f.detail}` : ''}`);
   return failed.length;
 }
+
+/** V3-67: receiving waits for the trip costs; suites that receive a truck enter one cost line for it first. */
+export async function enterTripCosts(env: Env, shipmentId: string) {
+  await env.sql`insert into trip_costs (id, entity_id, shipment_id, kind, amount, currency, fx_rate, amount_usd, item, qty, unit_price)
+    select ${'qa-cost-' + shipmentId}, entity_id, id, 'Taxes & duties', 0, 'USD', 1, 0, 'Entry cards', 1, 0 from shipments where id = ${shipmentId} on conflict do nothing`;
+}

@@ -3,11 +3,12 @@
   // everything OK, or something short or damaged (received, damaged, the reason and what happened per line, photos), then
   // the name and a signature (on a computer the typed name may stand for it), confirm. Only good cases go into stock.
   // Lazy chunk: opened from the shipment page and the warehouse Home.
-  import { lookup, shipments, type Leg, type User } from '@btw/api';
+  import { finance, lookup, shipments, type Leg, type User } from '@btw/api';
+  import { can } from '../lib/features';
   import { ACK_REASONS } from '@btw/api/money';
   import { ackProblems, goodCases } from '@btw/api/rules';
   import { fmtNum, SignaturePad } from '@btw/ui';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import FileDrop from './FileDrop.svelte';
   import { uploadPhoto } from '../lib/upload';
   import { describe } from '../lib/errors';
@@ -24,6 +25,19 @@
   let signature = $state('');
   let error = $state(''); let busy = $state(false); let upBusy = $state(false);
   $effect(() => { dlg?.showModal(); });
+  // V3-67: goods are received once the trip costs are entered; people who record costs enter them from here
+  let costs = $state<{ shipmentId: string; entered: boolean } | null>(null);
+  const checkCosts = () => finance.costsEntered(leg.id).then((x) => (costs = x)).catch(() => (costs = null)); // the server still checks
+  $effect(() => { untrack(checkCosts); });
+  const blocked = $derived(costs?.entered === false);
+  const mayEnter = $derived(can(user, 'truck-expenses'));
+  let sheet = $state<{ openSheet: (shipmentId?: string) => void }>();
+  let sheetMod = $state<typeof import('./costs/CostSheet.svelte') | null>(null), sheetTrips = $state<Awaited<ReturnType<typeof finance.trips>> | null>(null);
+  async function enterCosts() {
+    error = '';
+    try { [sheetMod, sheetTrips] = await Promise.all([import('./costs/CostSheet.svelte'), finance.trips()]); await tick(); sheet?.openSheet(costs!.shipmentId); }
+    catch (err) { error = describe(err).message; }
+  }
 
   const truck = $derived(lookup.truck(leg.truckId));
   const place = $derived(lookup.checkpoint(leg.toId)?.name?.split(' (')[0] ?? '');
@@ -60,11 +74,14 @@
     </div>
 
     {#if step === 'check'}
-      <p class="small">Count the cases, then say how they arrived.</p>
+      {#if blocked}
+        <div class="gate" role="alert"><TriangleAlert size={18} aria-hidden="true" /><div><strong>Trip costs are not entered yet.</strong> {mayEnter ? 'Enter them before the goods are received.' : 'Ask the truck follow-up officer to enter them.'}</div></div>
+      {:else}<p class="small">Count the cases, then say how they arrived.</p>{/if}
       <ul class="cargo">{#each lines as l (l.productId)}<li><span>{prod(l.productId)}</span><strong>{fmtNum(l.expected)}</strong></li>{/each}</ul>
       <div class="row end">
-        <button type="button" class="btn btn-secondary" onclick={() => { error = ''; step = 'adjust'; }}>Something is short or damaged</button>
-        <button type="button" class="btn btn-primary" onclick={allOk}><CircleCheck size={18} aria-hidden="true" />Everything arrived OK</button>
+        {#if blocked && mayEnter}<button type="button" class="btn btn-primary" onclick={enterCosts}>Enter trip costs</button>{/if}
+        <button type="button" class="btn btn-secondary" disabled={blocked} onclick={() => { error = ''; step = 'adjust'; }}>Something is short or damaged</button>
+        <button type="button" class="btn {blocked ? 'btn-secondary' : 'btn-primary'}" disabled={blocked} onclick={allOk}><CircleCheck size={18} aria-hidden="true" />Everything arrived OK</button>
       </div>
     {:else if step === 'adjust'}
       <p class="small">For each brand: cases received and cases damaged. A line that is short or damaged needs the reason and what happened.</p>
@@ -109,6 +126,7 @@
     {#if error && step !== 'sign'}<p class="error" role="alert">{error}</p>{/if}
   </form>
 </dialog>
+{#if sheetMod}<sheetMod.default bind:this={sheet} trips={sheetTrips} onsaved={checkCosts} />{/if}
 
 <style>
   .rcv { width: min(640px, 96vw); }
@@ -125,4 +143,6 @@
   .summary strong { font: 800 18px var(--ff-display); }
   .summary.issue { background: var(--warning-subtle); }
   .summary.issue :global(svg) { color: var(--warning); }
+  .gate { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-lg); background: var(--danger-subtle); }
+  .gate :global(svg) { color: var(--danger); flex: none; margin-top: 2px; }
 </style>
