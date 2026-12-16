@@ -1061,6 +1061,12 @@ export const shipments = Object.assign(shipments0, {
     m.notify('Check-in corrected', `${m.truckReg(leg.truckId)}: ${kind} at ${lookup.checkpoint(checkpointId)?.name} undone`, `#/shipments/${sh.id}`, ['fleet', 'operations']);
     return commit(leg);
   },
+  /** V3-66: change the truck, driver or route (a route to another warehouse reroutes the shipment); same rule as the API. */
+  async edit(id: ID, input: import('./shipment-edit').ShipmentEditInput) {
+    ensure(); const sh = m.db.shipments.find((s) => s.id === id);
+    if (!sh || !seesSh(sh)) throw httpErr('Shipment not found', 404);
+    return commit((await import('./mock/shipment-edit')).edit({ sh, me: me(), httpErr, forbid, log, cpName: (c) => lookup.checkpoint(c)?.name ?? c }, input));
+  },
 });
 
 export const analytics = Object.assign(analytics0, {

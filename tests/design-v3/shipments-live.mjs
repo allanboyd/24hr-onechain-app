@@ -14,8 +14,9 @@ const p = await open();
 await p.goto(`${base}#/shipments?show=road`); await p.locator('.sc').first().waitFor({ timeout: 20_000 }); await p.waitForTimeout(1500);
 ok(await p.getByRole('button', { name: 'Split' }).getAttribute('aria-pressed') === 'true' && await p.locator('.mapcard .leaflet-container').count() === 1, 'a wide screen opens in Split: cards and the map');
 const cards = await p.locator('.sc').count();
-const strip = Number(((await p.locator('[aria-label="Shipments summary"]').textContent()) ?? '').match(/(\d+) of \d+/)?.[1] ?? cards);
-ok(cards > 0 && cards === strip, `cards follow the figure picked above (${cards} = ${strip})`);
+// V3-66: the states are tabs with counts (like Purchase orders); the cards follow the chosen tab
+const strip = Number((await p.locator('[aria-label="Shipments by state"] [aria-selected=true] .n').textContent()) ?? -1);
+ok(cards > 0 && cards === strip, `cards follow the tab picked above (${cards} = ${strip})`);
 ok(await p.locator('.sc').first().locator('.pg .dot').count() >= 2, 'each card has the checkpoint progress bar');
 // pick a card: the map frames it, the journey panel opens, the address keeps it
 await p.locator('.sc').nth(0).click(); await p.waitForTimeout(1500);
