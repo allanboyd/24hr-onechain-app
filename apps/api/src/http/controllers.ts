@@ -341,6 +341,7 @@ export class FinanceController {
   @Get('trips') trips(@Me() p: Principal) { return this.finance.trips(p); }
   /** V3-67: receiving waits for the trip costs (yes or no, no amounts). */
   @Get('legs/:id/costs-entered') costsEntered(@Me() p: Principal, @Param('id') id: string) { return this.finance.costsEntered(p, id); }
+  @Put('trips/:id/no-extra-costs') noExtra(@Me() p: Principal, @Param('id') id: string, @Body() b: { on?: unknown }) { return this.finance.setNoExtraCosts(p, id, b?.on); }
   @Put('trips/:id/cost-sheet') costSheet(@Me() p: Principal, @Param('id') id: string, @Body() b: Parameters<FinanceService['saveCostSheet']>[2]) { return this.finance.saveCostSheet(p, id, b); }
   @Post('costs') cost(@Me() p: Principal, @Body() b: Omit<TripCost, 'id'>) { return this.finance.addCost(p, b); }
   @Post('payments') pay(@Me() p: Principal, @Body() b: Parameters<FinanceService['pay']>[1]) { return this.finance.pay(p, b); }

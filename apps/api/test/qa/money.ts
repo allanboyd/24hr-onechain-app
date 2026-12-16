@@ -125,7 +125,8 @@ export async function moneySuite(env: Env) {
   expectStatus(await req('POST', '/finance/payments', T.tf, { shipmentId: nr.shipmentId, costId: tcost.id, amount: 100, reference: 'X' }), 403, 'Testfie cannot record payments');
   expectStatus(await req('POST', '/finance/payments', T.dir, { shipmentId: nr.shipmentId, costId: tcost.id, amount: 400, reference: 'MPESA QA1' }), 201, 'a director records a payment against a reference');
   fr = (await req('GET', '/finance/fees', T.dir)).body.find((f: any) => f.shipmentId === nr.shipmentId);
-  ok(fr.status === 'Part paid' && fr.paidUsd === 400 && fr.balanceUsd === 1400 && fr.references.includes('MPESA QA1'), 'part paid, balance 1,400, reference searchable', fr);
+  // V3-70: the 2 short cases of this receipt are charged to the provider (taken off the balance)
+  ok(fr.status === 'Part paid' && fr.paidUsd === 400 && Math.abs(fr.balanceUsd - (1400 - (fr.deductedUsd ?? 0))) < 0.005 && fr.references.includes('MPESA QA1'), 'part paid, balance 1,400 less missing cases, reference searchable', fr);
   for (const [who, t] of [['Kabonge', T.kab], ['Asie', T.asie], ['a loader', T.joel]] as const) expectStatus(await req('GET', '/finance/fees', t), 403, `${who}: no transport fees`);
 
   section('Money · PM-1 PM-2 several transport payments at once');

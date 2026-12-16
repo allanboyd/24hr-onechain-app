@@ -172,6 +172,8 @@ export const legs = pgTable('legs', {
   passes: jsonb('passes').$type<CheckpointPass[]>().notNull(), lastPing: jsonb('last_ping').$type<{ lat: number; lng: number; at: string } | null>(),
   lines: jsonb('lines').$type<{ productId: string; loadedQty: number }[]>().notNull(), ackId: text('ack_id'),
   issues: jsonb('issues').$type<TruckIssue[]>().notNull().default(sql`'[]'`),
+  /** V3-70: marked "No extra costs" (counts as trip costs entered; a cost line undoes it). */
+  noExtraCosts: boolean('no_extra_costs').notNull().default(false),
 }, (t) => [index('legs_shipment_idx').on(t.shipmentId), index('legs_driver_idx').on(t.driverId), index('legs_to_idx').on(t.toId), index('legs_truck_idx').on(t.truckId)]); // PF-11: truck desk, GPS by truck
 export const acks = pgTable('acks', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), legId: text('leg_id').notNull(), shipmentId: text('shipment_id').notNull(), warehouseId: text('warehouse_id').notNull(),
@@ -254,6 +256,13 @@ export const tripPayments = pgTable('trip_payments', {
   fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd'),
   /** V3-22 (older rows: null) */ kind: text('kind'), method: text('method'), paidOn: text('paid_on'), clearedOn: text('cleared_on'),
 }, (t) => [index('trip_payments_entity_idx').on(t.entityId, t.shipmentId)]);
+
+/** V3-70: missing (short) cases of a receipt charged to the transport provider of the trip (USD at the landing cost per
+ *  case); lowers what is owed for the trip, not a trip cost. One per receipt (ack_id unique). */
+export const transportDeductions = pgTable('transport_deductions', {
+  id: text('id').primaryKey(), entityId: text('entity_id').notNull(), shipmentId: text('shipment_id').notNull(), ackId: text('ack_id').notNull(), providerId: text('provider_id'),
+  cases: integer('cases').notNull(), amountUsd: doublePrecision('amount_usd').notNull(), note: text('note').notNull(), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
+}, (t) => [index('transport_deductions_shipment_idx').on(t.shipmentId), uniqueIndex('transport_deductions_ack_uq').on(t.ackId)]);
 
 // ---- Warehouse money and data (docs/14, workstream B) ------------------------------------------------
 /** B-01: expenses of a warehouse (its receiving company); USD at the approved month-average rate for landed cost v2. */

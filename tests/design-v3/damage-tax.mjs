@@ -46,7 +46,7 @@ if (target) {
   const row = p.locator('.dt-table tbody tr', { hasText: target.ref }).first();
   ok(await row.count() === 1, 'the Damaged goods expense is in Warehouse expenses with the shipment as reference');
   const t = await row.innerText().catch(() => '');
-  ok(/Damaged goods/.test(t) && /USD/.test(t) && /5 cases \(3 damaged, 2 short\)/.test(t), 'USD, with what was lost', t);
+  ok(/Damaged goods/.test(t) && /USD/.test(t) && /: 3 damaged/.test(t) && !/short/.test(t), "USD, with the damaged cases (V3-70: the 2 short are the transporter's)", t);
   ok(await row.getByRole('button', { name: 'Edit' }).count() === 0, 'Asie cannot change it (directors do)');
   await shot('damage-expense-light'); await dark(true); await shot('damage-expense-dark'); await dark(false);
 }

@@ -4,7 +4,9 @@
 //
 //   goods cost      = cases loaded × PO price (onward / re-exported goods: the landed cost per case at the warehouse they left)
 //   truck cost      = every trip cost of the shipment (transport, duties, clearing, loading, storage, other — all legs),
-//                     split over its products by cases ("quantity") or by goods value ("value"), config [costs] allocation
+//                     V3-70: common costs reach each product as Settings says (landed.ts landingPerProduct, default
+//                     full on each product), plus the product's own costs; without a split (old callers) by cases or value,
+//                     config [costs] allocation, which also splits the warehouse share
 //   warehouse share = the warehouse's expenses of the month ÷ what it received that month (good cases, or value), × the line's share
 //   quantity received = received − damaged (short cases are never received)
 //   landed cost per unit = (goods + truck + warehouse share) ÷ quantity received
@@ -12,8 +14,9 @@
 //   price for a target margin = landed cost per unit ÷ (1 − target margin)
 import { resolvePeriod, scopeReportData, type ReportData, type ReportFilter } from './reports';
 import { priceForMargin, sellingPriceFor } from './money';
+import { landingPerProduct } from './landed';
 import type {
-  Acknowledgement, CostAllocation, ID, Plan, PriceListItem, PurchaseOrder, SellingPrice, Shipment, TripCost, Warehouse, WarehouseExpense,
+  Acknowledgement, CommonSplit, CostAllocation, ID, Plan, PriceListItem, PurchaseOrder, SellingPrice, Shipment, TripCost, Warehouse, WarehouseExpense,
 } from './types';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -25,9 +28,10 @@ const DAY = 864e5;
 // LANDED COST V2
 // ======================================================================================================
 export interface LandedInput {
-  shipments: Shipment[]; acks: Acknowledgement[]; /** USD (amountUsd) */ costs: Pick<TripCost, 'shipmentId' | 'amount' | 'amountUsd' | 'kind'>[];
+  shipments: Shipment[]; acks: Acknowledgement[]; /** USD (amountUsd) */ costs: (Pick<TripCost, 'shipmentId' | 'amount' | 'amountUsd' | 'kind'> & { productId?: ID | null })[];
   plans: Pick<Plan, 'id' | 'lines'>[]; pos: Pick<PurchaseOrder, 'id' | 'planId'>[]; priceList: Pick<PriceListItem, 'productId' | 'price'>[];
   expenses: Pick<WarehouseExpense, 'warehouseId' | 'date' | 'amountUsd'>[]; allocation?: CostAllocation;
+  /** V3-70: Settings → Landing cost split; set = truck costs per product as the landing cost (landed.ts) */ split?: CommonSplit;
 }
 /** One product line of one received shipment, with its landed cost. */
 export interface ReceiptLine {
@@ -37,7 +41,7 @@ export interface ReceiptLine {
   /** goods that came from another of our warehouses (send-on or re-export) */ transfer: boolean; reexport: boolean;
 }
 export interface WarehouseRate { warehouseId: ID; month: string; expenses: number; base: number; rate: number | null }
-export interface LandedResult { lines: ReceiptLine[]; rates: WarehouseRate[]; unallocated: { warehouseId: ID; month: string; amount: number }[]; allocation: CostAllocation }
+export interface LandedResult { lines: ReceiptLine[]; rates: WarehouseRate[]; unallocated: { warehouseId: ID; month: string; amount: number }[]; allocation: CostAllocation; /** V3-70 */ commonSplit?: CommonSplit }
 
 const finalAck = (sh: Shipment, acks: Map<ID, Acknowledgement>) => { const last = sh.legs.at(-1); return last?.ackId ? acks.get(last.ackId) : undefined; };
 
@@ -48,6 +52,14 @@ export function landedCostV2(x: LandedInput): LandedResult {
   const list = new Map(x.priceList.map((p) => [p.productId, p.price]));
   const costOf = new Map<ID, number>();
   for (const c of x.costs) costOf.set(c.shipmentId, (costOf.get(c.shipmentId) ?? 0) + (c.amountUsd ?? c.amount));
+  // V3-70: common and per product costs of each shipment (landed.ts), when the split of Settings is given
+  const split = x.split;
+  const partsOf = new Map<ID, { common: number; own: Map<ID, number> }>();
+  if (split) for (const c of x.costs) {
+    const p = partsOf.get(c.shipmentId) ?? { common: 0, own: new Map<ID, number>() }; const usd = c.amountUsd ?? c.amount;
+    if (c.productId) p.own.set(c.productId, (p.own.get(c.productId) ?? 0) + usd); else p.common += usd;
+    partsOf.set(c.shipmentId, p);
+  }
   const byId = new Map(x.shipments.map((s) => [s.id, s]));
   const done = x.shipments.map((sh) => ({ sh, ack: finalAck(sh, ackById) })).filter((d): d is { sh: Shipment; ack: Acknowledgement } => !!d.ack)
     .sort((a, b) => Date.parse(a.ack.at) - Date.parse(b.ack.at));
@@ -62,7 +74,7 @@ export function landedCostV2(x: LandedInput): LandedResult {
   // warehouse's share of expenses — so the calculation is repeated until the chain (supplier → warehouse → warehouse) settles.
   let unitOf = new Map<string, number>(); // shipmentId|productId → per unit (previous pass)
   let avgOf = new Map<string, number>();  // entity|warehouse|product → average per unit of goods received there (previous pass)
-  let out: LandedResult = { lines: [], rates: [], unallocated: [], allocation };
+  let out: LandedResult = { lines: [], rates: [], unallocated: [], allocation, ...(split ? { commonSplit: split } : {}) };
   for (let pass = 0; pass < 4; pass++) {
     const lines: ReceiptLine[] = [];
     for (const { sh, ack } of done) {
@@ -81,8 +93,16 @@ export function landedCostV2(x: LandedInput): LandedResult {
         };
       });
       const truck = costOf.get(sh.id) ?? 0;
-      const base = allocation === 'value' ? sum(own, (l) => l.goods) : sum(own, (l) => l.loaded);
-      for (const l of own) l.truck = base > 0 ? truck * (allocation === 'value' ? l.goods : l.loaded) / base : (own.length ? truck / own.length : 0);
+      if (split) {
+        // V3-70: the product's share of the common costs + its own costs, as its landing cost (landed.ts)
+        const parts = partsOf.get(sh.id) ?? { common: 0, own: new Map<ID, number>() };
+        const by = new Map(landingPerProduct(own.map((l) => ({ productId: l.productId, cases: l.loaded, base: l.goodsUnit })), parts.common, parts.own, split).map((y) => [y.productId, y.common + y.own]));
+        const n = new Map<ID, number>(); for (const l of own) n.set(l.productId, (n.get(l.productId) ?? 0) + l.loaded);
+        for (const l of own) l.truck = (by.get(l.productId) ?? 0) * (n.get(l.productId) ? l.loaded / n.get(l.productId)! : 0);
+      } else {
+        const base = allocation === 'value' ? sum(own, (l) => l.goods) : sum(own, (l) => l.loaded);
+        for (const l of own) l.truck = base > 0 ? truck * (allocation === 'value' ? l.goods : l.loaded) / base : (own.length ? truck / own.length : 0);
+      }
       lines.push(...own);
     }
     // warehouse expenses of each month over what that warehouse received that month
@@ -104,7 +124,7 @@ export function landedCostV2(x: LandedInput): LandedResult {
     const acc = new Map<string, { t: number; q: number }>();
     for (const l of lines) { if (l.reexport) continue; const k = `${l.entityId}|${l.warehouseId}|${l.productId}`; const a = acc.get(k) ?? { t: 0, q: 0 }; a.t += l.total; a.q += l.good; acc.set(k, a); }
     avgOf = new Map([...acc].filter(([, a]) => a.q > 0).map(([k, a]) => [k, a.t / a.q]));
-    out = { lines, rates: rates.sort((a, b) => (a.month + a.warehouseId).localeCompare(b.month + b.warehouseId)), unallocated, allocation };
+    out = { lines, rates: rates.sort((a, b) => (a.month + a.warehouseId).localeCompare(b.month + b.warehouseId)), unallocated, allocation, ...(split ? { commonSplit: split } : {}) };
   }
   for (const l of out.lines) { l.goodsUnit = r4(l.goodsUnit); l.goods = r2(l.goods); l.truck = r2(l.truck); l.warehouse = r2(l.warehouse); l.total = r2(l.total); l.perUnit = l.perUnit === null ? null : r4(l.perUnit); }
   return out;
@@ -127,7 +147,7 @@ export function landedByTruck(lines: ReceiptLine[]) {
 // ======================================================================================================
 export type PerfLevel = 'product' | 'warehouse' | 'company' | 'receiving' | 'business';
 export interface PerfFilter extends ReportFilter { level?: PerfLevel; /** 0.2 = 20 % */ targetMargin?: number; receivingCompanyId?: ID }
-export interface PerformanceData extends ReportData { expenses?: WarehouseExpense[]; sellingPrices?: SellingPrice[]; allocation?: CostAllocation; receivingCompanies?: { id: ID; name: string }[] }
+export interface PerformanceData extends ReportData { expenses?: WarehouseExpense[]; sellingPrices?: SellingPrice[]; allocation?: CostAllocation; /** V3-70: Settings → Landing cost split */ split?: CommonSplit; receivingCompanies?: { id: ID; name: string }[] }
 export interface PerfRow {
   key: string; label: string; entityId?: ID; warehouseId?: ID; productId?: ID; receivingCompanyId?: ID;
   qtyReceived: number; goodsCost: number; truckCost: number; warehouseCost: number; landedCost: number; landedPerUnit: number | null;
@@ -138,14 +158,14 @@ export interface PerfRow {
 }
 export interface FastSlow { productId: ID; perDay: number; held: number; cover: number | null; qtySold: number }
 export interface PerformanceReport {
-  generatedAt: string; from: string; to: string; level: PerfLevel; allocation: CostAllocation; targetMargin: number; method: string;
+  generatedAt: string; from: string; to: string; level: PerfLevel; allocation: CostAllocation; /** V3-70: how the truck costs were shared (absent = by `allocation`) */ commonSplit?: CommonSplit; targetMargin: number; method: string;
   rows: PerfRow[]; totals: PerfRow;
   /** Revenue → goods → truck → warehouse → other → profit (USD) */ waterfall: { label: string; value: number; kind: 'total' | 'step' }[];
   /** warehouse expenses of months with no goods received (not in any landed cost) */ otherCosts: number; netProfit: number;
   byTruck: ReturnType<typeof landedByTruck>; fast: FastSlow[]; slow: FastSlow[];
   rates: WarehouseRate[];
 }
-export const PERFORMANCE_METHOD = 'Landed cost = goods (cases loaded × PO price) + truck costs of the shipment (all legs; split by cases or value) + the warehouse\'s monthly expenses spread over what it received that month, ÷ cases received good (received − damaged). Cost of units sold = cases sold × landed cost per case (this period\'s receipts, else all receipts of that product there, else of the product anywhere; else list price × 1.21, marked estimated). Profit = revenue − cost of units sold; margin = profit ÷ revenue. Goods moved between our own warehouses count once in company and business totals (their extra truck and warehouse costs are kept). Other = warehouse expenses of months with no goods received.';
+export const PERFORMANCE_METHOD = 'Landed cost = goods (cases loaded × PO price) + truck costs of the shipment (all legs): each product\'s share of the common costs, as set in Settings for the landing cost, plus its own costs + the warehouse\'s monthly expenses spread over what it received that month, ÷ cases received good (received − damaged). Cost of units sold = cases sold × landed cost per case (this period\'s receipts, else all receipts of that product there, else of the product anywhere; else list price × 1.21, marked estimated). Profit = revenue − cost of units sold; margin = profit ÷ revenue. Goods moved between our own warehouses count once in company and business totals (their extra truck and warehouse costs are kept). Other = warehouse expenses of months with no goods received.';
 
 const blank = (key: string, label: string): PerfRow => ({ key, label, qtyReceived: 0, goodsCost: 0, truckCost: 0, warehouseCost: 0, landedCost: 0, landedPerUnit: null, sellingPrice: null, avgSalePrice: null, qtySold: 0, revenue: 0, cogs: 0, cogsGoods: 0, cogsTruck: 0, cogsWarehouse: 0, profit: 0, margin: null, stockOnHand: 0, stockValue: null, priceForTarget: null, marginAtPrice: null, estimated: false });
 
@@ -160,7 +180,7 @@ export function performanceReport(raw: PerformanceData, f: PerfFilter = {}): Per
   const rcOf = new Map((dt.warehouses as Warehouse[]).map((w) => [w.id, w.receivingCompanyId]));
   const rcOk = (w: ID) => !f.receivingCompanyId || rcOf.get(w) === f.receivingCompanyId;
   const pOk = (p: ID) => !f.productId || p === f.productId;
-  const landed = landedCostV2({ shipments: dt.shipments, acks: dt.acks, costs: dt.costs, plans: dt.plans, pos: dt.pos, priceList: dt.priceList, expenses: raw.expenses ?? [], allocation: raw.allocation });
+  const landed = landedCostV2({ shipments: dt.shipments, acks: dt.acks, costs: dt.costs, plans: dt.plans, pos: dt.pos, priceList: dt.priceList, expenses: raw.expenses ?? [], allocation: raw.allocation, split: raw.split });
   const all = landed.lines;
   const inPeriod = all.filter((l) => { const t = Date.parse(l.at); return t >= from && t < to && whOk(l.warehouseId) && rcOk(l.warehouseId) && pOk(l.productId); });
 
@@ -270,7 +290,7 @@ export function performanceReport(raw: PerformanceData, f: PerfFilter = {}): Per
   const slow = fs.filter((x) => x.held > 0).sort((a, b) => (b.cover ?? 1e9) - (a.cover ?? 1e9)).slice(0, 5);
 
   return {
-    generatedAt: new Date(now).toISOString(), from: new Date(from).toISOString(), to: new Date(to).toISOString(), level, allocation: landed.allocation, targetMargin: tm, method: PERFORMANCE_METHOD,
+    generatedAt: new Date(now).toISOString(), from: new Date(from).toISOString(), to: new Date(to).toISOString(), level, allocation: landed.allocation, ...(landed.commonSplit ? { commonSplit: landed.commonSplit } : {}), targetMargin: tm, method: PERFORMANCE_METHOD,
     rows, totals, waterfall, otherCosts, netProfit, byTruck: landedByTruck(inPeriod).slice(0, 300), fast, slow,
     rates: landed.rates.filter((r) => months.has(r.month) && whOk(r.warehouseId)),
   };

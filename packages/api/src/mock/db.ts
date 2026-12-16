@@ -68,6 +68,8 @@ export interface DB {
   bankAccounts?: import('../types').BankAccount[];
   driverPapers?: (import('../types').DriverPaper & { url: string })[];
   expenses?: WarehouseExpense[]; sellingPrices?: SellingPrice[]; reexports?: ReexportOrder[];
+  /** V3-70: missing cases charged to the transport providers (one per receipt). */
+  deductions?: import('../types').TransportDeduction[];
   /** when this dataset was built (the money history is relative to it) */ builtAt?: number;
 }
 

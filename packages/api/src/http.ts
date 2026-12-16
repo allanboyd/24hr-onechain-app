@@ -311,11 +311,14 @@ export const sales = {
   payments: (saleId?: ID) => get<ClientPayment[]>(saleId ? `/sales/${saleId}/payments` : '/client-payments'),
 };
 type Trip = { shipment: Shipment; costs: TripCost[]; payments: TripPayment[]; transport: number; paid: number; balance: number; goods: number; expenses: number; landing: number; cases: number; perCase: number; /** false = agreed transport price not recorded yet */ agreedRecorded: boolean;
-  /** V3-67 (directors): landing cost per case per product of the truck, and the common cost split behind it */ landingLines?: import('./landed').LandingLine[]; commonSplit?: import('./types').CommonSplit };
+  /** V3-67 (directors): landing cost per case per product of the truck, and the common cost split behind it */ landingLines?: import('./landed').LandingLine[]; commonSplit?: import('./types').CommonSplit;
+  /** V3-70: missing cases charged to the provider (taken off `balance`) */ deductions?: import('./types').TransportDeduction[]; deductedUsd?: number };
 export const finance = {
   trips: () => get<Trip[]>('/finance/trips'),
   /** V3-67: are the trip costs of the truck on this leg entered? (receiving waits for them) */
-  costsEntered: (legId: ID) => get<{ shipmentId: ID; entered: boolean }>(`/finance/legs/${legId}/costs-entered`),
+  costsEntered: (legId: ID) => get<{ shipmentId: ID; entered: boolean; noExtraCosts?: boolean }>(`/finance/legs/${legId}/costs-entered`),
+  /** V3-70: mark (or unmark) a truck "No extra costs": it counts as trip costs entered. */
+  setNoExtraCosts: (shipmentId: ID, on: boolean) => mutate(call<{ shipmentId: ID; noExtraCosts: boolean }>('PUT', `/finance/trips/${shipmentId}/no-extra-costs`, { on })),
   /** docs/12 A-04: record (or correct, while unpaid) the agreed transport price of a loaded truck. */
   setAgreedPrice: (shipmentId: ID, input: { amount: number; currency?: Currency; docRef?: string; confirmUnusual?: boolean }) => mutate(post<TripCost>(`/shipments/${shipmentId}/agreed-price`, input)),
   /** FX-4: the cost sheet of a truck. */

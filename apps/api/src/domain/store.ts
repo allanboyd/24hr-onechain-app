@@ -33,8 +33,8 @@ export const map = {
   waiting: (r: typeof t.waitingEntries.$inferSelect): WaitingEntry => ({ ...r, arrivedAt: toIso(r.arrivedAt)!, status: r.status as WaitingEntry['status'] }),
   loading: (r: typeof t.loadings.$inferSelect): Loading => ({ ...r, loadedAt: toIso(r.loadedAt), status: r.status as Loading['status'], transportCurrency: r.transportCurrency as Loading['transportCurrency'] }),
   leg: (r: typeof t.legs.$inferSelect): Leg => {
-    const { shipmentId: _s, ...l } = r;
-    return { ...l, status: l.status as Leg['status'], departedAt: toIso(l.departedAt), plannedArrival: toIso(l.plannedArrival)!, lastPing: und(l.lastPing), ackId: und(l.ackId) };
+    const { shipmentId: _s, noExtraCosts, ...l } = r;
+    return { ...l, status: l.status as Leg['status'], departedAt: toIso(l.departedAt), plannedArrival: toIso(l.plannedArrival)!, lastPing: und(l.lastPing), ackId: und(l.ackId), ...(noExtraCosts ? { noExtraCosts } : {}) }; // V3-70
   },
   ack: (r: typeof t.acks.$inferSelect): Acknowledgement => { const { byUserId: _b, ...a } = r; return { ...a, at: toIso(a.at)!, signature: und(a.signature) }; },
   sale: (r: typeof t.sales.$inferSelect): Sale => ({ ...r, counterpartyEntityId: und(r.counterpartyEntityId), clientId: und(r.clientId), at: toIso(r.at)!, kind: r.kind as Sale['kind'], currency: r.currency as Sale['currency'], status: r.status as Sale['status'] }),

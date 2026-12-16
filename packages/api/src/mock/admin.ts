@@ -271,8 +271,27 @@ export async function saveCostSheet(c: Ctx, sh: Shipment, input: CostSheetInput)
       if (l.id) { const x = line(l.id); if (!same(x, l)) Object.assign(x, v); } else m.db.costs.push({ id: m.uid('cost'), entityId: sh.entityId, shipmentId: sh.id, ...v });
     }
     sh.grn = grn;
+    if (MO.hasCostLines(m.db.costs, sh.id)) undoNoExtra(c, sh); // V3-70: the truck has costs now
     c.log('PUT', `/finance/trips/${sh.id}/cost-sheet`, { recordType: 'shipment', recordId: sh.id, entityId: sh.entityId, summary: `${sh.ref}: cost sheet` });
     return c.commit({ grn, costs: m.db.costs.filter((x) => x.shipmentId === sh.id) });
+}
+/** V3-70: a cost line was added: the truck is no longer "No extra costs" (audited). */
+export function undoNoExtra(c: Pick<Ctx, 'log'>, sh: Shipment) {
+  if (!sh.legs.some((l) => l.noExtraCosts)) return;
+  for (const l of sh.legs) delete l.noExtraCosts;
+  c.log('PUT', `/finance/trips/${sh.id}/no-extra-costs`, { recordType: 'shipment', recordId: sh.id, entityId: sh.entityId, summary: `${sh.ref}: no extra costs undone, a cost was added`, before: { noExtraCosts: true }, after: { noExtraCosts: false } });
+}
+/** V3-70: mark a truck "No extra costs", or unmark it (same rules as the API). */
+export async function setNoExtraCosts(c: Ctx, sh: Shipment, on: unknown) {
+  const MO = await import('../money');
+  if (typeof on !== 'boolean') throw c.httpErr('Say if the truck has no extra costs', 422);
+  if (on && MO.hasCostLines(m.db.costs, sh.id)) throw c.httpErr('This truck has trip costs. Remove them first', 409);
+  const was = MO.noExtraCosts(sh);
+  if (was !== on) {
+    for (const l of sh.legs) { if (on) l.noExtraCosts = true; else delete l.noExtraCosts; }
+    c.log('PUT', `/finance/trips/${sh.id}/no-extra-costs`, { recordType: 'shipment', recordId: sh.id, entityId: sh.entityId, summary: `${sh.ref}: ${on ? 'no extra costs' : 'no extra costs undone'}`, before: { noExtraCosts: was }, after: { noExtraCosts: on } });
+  }
+  return c.commit({ shipmentId: sh.id, noExtraCosts: on });
 }
 export async function setAgreedPrice(c: Ctx, sh: Shipment, input: { amount: number; currency?: Currency; docRef?: string; confirmUnusual?: boolean }) {
     const shipmentId = sh.id;
@@ -442,7 +461,7 @@ export async function payMany(c: Ctx, input: TripPayManyInput, threshold: number
     if (!truck || truck.providerId !== g.providerId) throw rowErr(sh.id, `${sh.ref}: this truck is not ${provName(g.providerId)}'s`);
     const cost = m.db.costs.filter((c) => c.shipmentId === sh.id && c.kind === 'Transport').sort((a, b) => a.id.localeCompare(b.id))[0];
     if (!cost) throw rowErr(sh.id, `${sh.ref}: record the agreed price first`);
-    const balance = Math.round((cost.amount - m.db.payments.filter((p) => p.costId === cost.id).reduce((a, p) => a + p.amount, 0)) * 100) / 100;
+    const balance = Math.round((cost.amount - M.deductionIn(cost, M.deductedOn(m.db.deductions, sh.id)) - m.db.payments.filter((p) => p.costId === cost.id).reduce((a, p) => a + p.amount, 0)) * 100) / 100; // V3-70: less missing cases
     if (balance <= 0.005) throw rowErr(sh.id, `${sh.ref}: already paid`, 409);
     if (l.amount > balance + 0.005) throw rowErr(sh.id, `${sh.ref}: that is more than the balance of ${cost.currency} ${balance.toFixed(2)}`);
     const { note } = S.mockSane('payment', l.amount, cost.currency, Date.now(), input.confirmUnusual); if (note) notes.push(`${sh.ref}${note}`);

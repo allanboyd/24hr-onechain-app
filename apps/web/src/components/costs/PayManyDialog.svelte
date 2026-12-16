@@ -19,10 +19,10 @@
     ? trips.filter((t) => inScope(t.shipment.entityId)).map((t) => {
       const l = t.shipment.legs[0];
       return { shipmentId: t.shipment.id, ref: t.shipment.ref, entityId: t.shipment.entityId, truckId: l?.truckId ?? '', providerId: providerOfTruck(l?.truckId), routeId: l?.routeId ?? '', loadedAt: tripLoadedAt(t),
-        costs: t.costs, paidOf: (id: string) => t.payments.filter((p) => p.costId === id).reduce((a, p) => a + p.amount, 0) };
+        costs: t.costs, paidOf: (id: string) => t.payments.filter((p) => p.costId === id).reduce((a, p) => a + p.amount, 0), deductedUsd: t.deductedUsd };
     })
     : (fees ?? []).filter((r) => inScope(r.entityId)).map((r) => ({ shipmentId: r.shipmentId, ref: r.ref, entityId: r.entityId, truckId: r.truckId, providerId: r.providerId, routeId: r.routeId, loadedAt: r.loadedAt,
-      costs: r.costs, paidOf: (id: string) => { const c = r.costs.find((x) => x.id === id); return c ? (r.paidUsd + r.pendingUsd) * (c.amountUsd ? c.amount / c.amountUsd : 1) : 0; } }))));
+      costs: r.costs.map((c) => ({ ...c, fxRate: c.amountUsd ? c.amount / c.amountUsd : 1 })), paidOf: (id: string) => { const c = r.costs.find((x) => x.id === id); return c ? (r.paidUsd + r.pendingUsd) * (c.amountUsd ? c.amount / c.amountUsd : 1) : 0; }, deductedUsd: r.deductedUsd }))));
   const now = Date.now();
   const ageOf = (t: PayableTrip) => (t.loadedAt ? Math.max(0, Math.floor((now - Date.parse(t.loadedAt)) / 864e5)) : null);
 

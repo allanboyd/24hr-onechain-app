@@ -8,7 +8,7 @@
   import { DataTable, type Column } from '../page';
   import type { Trip } from './costs';
   let { trip, canClear = false, canApprove = false }: { trip: Trip; /** may set the day a payment cleared */ canClear?: boolean; canApprove?: boolean } = $props();
-  const s = $derived(tripStatement(trip.costs, trip.payments));
+  const s = $derived(tripStatement(trip.costs, trip.payments, trip.deductions));
   const today = new Date().toISOString().slice(0, 10);
   const m = (v: number) => fmtNum(v, 2);
   const bank = (p: TripPayment) => p.method === 'Cheque' || p.method === 'Bank transfer';
@@ -19,9 +19,10 @@
   // V3-43: both tables on the shared table (plain, in statement order). Rows of a statement: the agreed price, each
   // payment, then the balance; costs: each item, other costs by type, then the totals.
   type Line = (typeof s.lines)[number];
-  type StRow = { key: string; kind: 'agreed' } | { key: string; kind: 'pay'; l: Line } | { key: string; kind: 'none' } | { key: string; kind: 'balance' };
+  type StRow = { key: string; kind: 'agreed' } | { key: string; kind: 'deduct' } | { key: string; kind: 'pay'; l: Line } | { key: string; kind: 'none' } | { key: string; kind: 'balance' };
   const stRows = $derived<StRow[]>([
     ...(s.recorded ? [{ key: 'agreed', kind: 'agreed' as const }] : []),
+    ...(s.recorded && s.deducted ? [{ key: 'deduct', kind: 'deduct' as const }] : []), // V3-70: missing cases charged to the provider
     ...s.lines.map((l) => ({ key: l.payment.id, kind: 'pay' as const, l })),
     ...(s.lines.length ? [] : [{ key: 'none', kind: 'none' as const }]),
     { key: 'balance', kind: 'balance' as const },
@@ -54,6 +55,7 @@
 {#snippet dateCell(x: StRow)}{#if x.kind === 'pay'}{fmtDate(x.l.day)}{:else if x.kind === 'agreed'}-{/if}{/snippet}
 {#snippet whatCell(x: StRow)}
   {#if x.kind === 'agreed'}<strong>Agreed price</strong>
+  {:else if x.kind === 'deduct'}<span>Missing cases</span><span class="caption ref">{fmtNum(s.missingCases)} cases</span>
   {:else if x.kind === 'none'}<span class="small muted">No payments yet</span>
   {:else if x.kind === 'balance'}<strong>Balance</strong>{#if s.notCleared} <span class="caption">{m(s.notCleared)} paid but not cleared by the bank</span>{/if}
   {:else}{@const l = x.l}{@const p = l.payment}
@@ -65,9 +67,9 @@
     {:else if bank(p) && !l.waiting}<span class="caption ref">Not cleared</span>{:else if !p.method}<span class="caption ref">Cleared -</span>{/if}
   {/if}
 {/snippet}
-{#snippet amountCell(x: StRow)}{#if x.kind === 'agreed'}{m(s.agreed)}{:else if x.kind === 'pay'}-{m(x.l.amount)}{/if}{/snippet}
+{#snippet amountCell(x: StRow)}{#if x.kind === 'agreed'}{m(s.agreed)}{:else if x.kind === 'deduct'}-{m(s.deducted)}{:else if x.kind === 'pay'}-{m(x.l.amount)}{/if}{/snippet}
 {#snippet balanceCell(x: StRow)}
-  {#if x.kind === 'agreed'}<strong>{m(s.agreed)}</strong>{:else if x.kind === 'pay'}{x.l.waiting ? '-' : m(x.l.balance)}{:else if x.kind === 'balance'}<strong>{s.recorded ? m(s.balance) : '-'}</strong>{/if}
+  {#if x.kind === 'agreed'}<strong>{m(s.agreed)}</strong>{:else if x.kind === 'deduct'}{m(s.agreed - s.deducted)}{:else if x.kind === 'pay'}{x.l.waiting ? '-' : m(x.l.balance)}{:else if x.kind === 'balance'}<strong>{s.recorded ? m(s.balance) : '-'}</strong>{/if}
 {/snippet}
 {#snippet costCell(r: CostRow)}
   {#if r.kind === 'item'}{r.x.item}{#if r.x.currency !== 'USD'}<span class="caption ref">{r.x.currency} {m(r.x.amount)}</span>{/if}

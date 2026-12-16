@@ -9,6 +9,9 @@ import { db, schema as t, type Tx } from '../db/client';
 import * as M from '@btw/api/money';
 import { warehouseName } from '@btw/api/names';
 import { performanceReport, type PerfFilter } from '@btw/api/performance';
+import { DEFAULT_SPLIT } from '@btw/api/landed';
+import { moneySettingsNow } from './landing';
+import { deductionsOf } from './transport-deduction';
 import { hasFeature, normReg, TRUCK_CASES, type StockMove } from '@btw/api/rules';
 import { orderAccess, seesPrices, seesShipment } from '@btw/api/access';
 import { defaultMoneySettings, fxFor } from '@btw/api/rules';
@@ -320,9 +323,10 @@ export class MoneyService {
     for (const s of shs) await this.logistics.derive(s);
     const ids = shs.map((s) => s.id);
     if (!ids.length) return [];
-    const [costs, pays, loadings, orders] = await Promise.all([
+    const [costs, pays, loadings, orders, deductions] = await Promise.all([
       db.select().from(t.tripCosts).where(inArray(t.tripCosts.shipmentId, ids)), db.select().from(t.tripPayments).where(inArray(t.tripPayments.shipmentId, ids)),
       db.select({ poId: t.loadings.poId, truckNo: t.loadings.truckNo, loadedAt: t.loadings.loadedAt, status: t.loadings.status }).from(t.loadings), db.select({ shipmentId: t.reexportOrders.shipmentId, loadedAt: t.reexportOrders.loadedAt }).from(t.reexportOrders),
+      deductionsOf(db, ids), // V3-70: missing cases charged to the providers
     ]);
     const rx = new Map(orders.filter((o) => o.shipmentId).map((o) => [o.shipmentId!, o.loadedAt]));
     const byId = new Map(shs.map((s) => [s.id, s]));
@@ -332,7 +336,7 @@ export class MoneyService {
       const ld = !s.fromWarehouseId ? loadings.find((l) => l.poId === s.poId && l.truckNo === s.truckNo && l.status === 'Loaded') : undefined;
       return ld?.loadedAt ? new Date(ld.loadedAt).toISOString() : s.legs[0].passes[0]?.departedAt ?? s.legs[0].departedAt ?? null;
     };
-    return M.feeRows({ shipments: shs.map(publicShipment), costs: costs.map(map.cost), payments: pays.map(map.payment), loadedAt, providerOf: (tid) => bundle.trucks.find((x) => x.id === tid)?.providerId ?? null, now: Date.now(), cfg: appConfig, reexportIds: new Set(rx.keys()) }).reverse();
+    return M.feeRows({ shipments: shs.map(publicShipment), costs: costs.map(map.cost), payments: pays.map(map.payment), loadedAt, providerOf: (tid) => bundle.trucks.find((x) => x.id === tid)?.providerId ?? null, now: Date.now(), cfg: appConfig, reexportIds: new Set(rx.keys()), deductions }).reverse();
   }
 
   // ---- B-06/B-07 combined performance report ---------------------------------------------------------------------------------------------
@@ -340,7 +344,9 @@ export class MoneyService {
     this.feat(p, 'performance', 'The combined performance report is for the directors');
     const data = await this.reports.data(p, { entityId: f.entityId, report: 'reports' });
     const [expenses, prices] = await Promise.all([db.select().from(t.warehouseExpenses).orderBy(asc(t.warehouseExpenses.date)), db.select().from(t.sellingPrices).where(inArray(t.sellingPrices.entityId, p.scope))]);
-    return performanceReport({ ...data, expenses: expenses.map(toExpense), sellingPrices: prices.map(toPrice), allocation: appConfig.costs?.allocation ?? 'quantity' }, f);
+    // V3-70: truck costs per product with the landing cost split of Settings (config.toml allocation: warehouse share only)
+    const split = (await moneySettingsNow()).commonSplit ?? DEFAULT_SPLIT;
+    return performanceReport({ ...data, expenses: expenses.map(toExpense), sellingPrices: prices.map(toPrice), allocation: appConfig.costs?.allocation ?? 'quantity', split }, f);
   }
 
   // ---- Supplier money (V3-12 step 3) ---------------------------------------------------------------------------------
