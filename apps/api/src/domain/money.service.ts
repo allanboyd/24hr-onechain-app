@@ -59,18 +59,20 @@ export class MoneyService {
   }
   private async expenseRow(p: Principal, input: Partial<WarehouseExpenseInput>, cur?: WarehouseExpense) {
     const { bundle } = await this.ref.get();
-    const v = { ...(cur ? { warehouseId: cur.warehouseId, date: cur.date, category: cur.category, amount: cur.amount, currency: cur.currency, reference: cur.reference, note: cur.note, detail: cur.detail } : {}), ...(input ?? {}) };
+    const v = { ...(cur ? { warehouseId: cur.warehouseId, date: cur.date, category: cur.category, amount: cur.amount, currency: cur.currency, reference: cur.reference, note: cur.note, detail: cur.detail, taxRate: cur.taxRate ?? 0 } : {}), ...(input ?? {}) };
     const errs = M.validateExpense(v, { warehouseIds: bundle.warehouses.map((w) => w.id) });
     if (errs.length) fail(errs.join('; '));
     if (!M.canRecordWarehouse(p, v.warehouseId!)) forbidden('You record expenses for your own warehouses only');
     // docs/17 F4: plausible amount for its currency (checked when the amount or currency is entered or changed)
     const check = !cur || input?.amount !== undefined || input?.currency !== undefined ? await saneAmount(db, 'warehouse-expense', v.amount, v.currency, v.date!, input?.confirmUnusual) : null;
     const currency = v.currency!;
-    const fx = await usdOf(db, v.amount!, currency, v.date!);
+    const tax = M.expenseTax(v.amount!, v.taxRate); // V3-68: USD is the total with tax
+    const fx = await usdOf(db, tax.total, currency, v.date!);
     const receipt = input?.receiptFileId ? { id: input.receiptFileId, kind: 'receipt' as const, name: input.receiptName || 'receipt.jpg', ...(typeof input.receiptUrl === 'string' && input.receiptUrl.length < 2000 ? { url: input.receiptUrl } : {}) } : input?.receiptFileId === null ? null : cur?.receipt ?? null;
     const row = {
       id: cur?.id ?? uid('wx'), warehouseId: v.warehouseId!, receivingCompanyId: bundle.warehouses.find((w) => w.id === v.warehouseId)!.receivingCompanyId, date: v.date!, category: v.category!, amount: v.amount!, currency,
       fxRate: fx.fxRate, amountUsd: fx.amountUsd, reference: v.reference?.trim() || null, note: v.note?.trim() || null, detail: v.category === 'Other' ? v.detail!.trim() : null, receipt, byUserId: cur?.byUserId ?? p.id, at: cur?.at ?? iso(),
+      taxRate: tax.taxRate, taxAmount: tax.taxAmount, ackId: cur?.ackId ?? null,
     };
     /** audit words when an unusual amount was confirmed */
     return [row, check ? unusualNote(check) : ''] as const;

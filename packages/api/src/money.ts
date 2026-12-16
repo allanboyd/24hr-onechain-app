@@ -8,6 +8,7 @@ import type {
 } from './types';
 import type { StockMove } from './rules';
 import { fxFor } from './rules';
+import { landedCostMap } from './landed';
 import type { BankAccount, BankAccountInput, TripPayInfo, CashEntry, CashOpeningInput, CashTransferInput, FxRate, Loading, Plan, PurchaseOrder, SupplierEntry, SupplierEntryInput } from './types';
 
 const DAY = 864e5;
@@ -39,7 +40,7 @@ export const seesWarehouse = (u: U, wh: ID) => isDirector(u) || (has(u, 'receive
 /** Record an expense / a stock count at `wh`: the warehouse's receiver; directors (Full). */
 export const canRecordWarehouse = (u: U, wh: ID) => seesWarehouse(u, wh);
 /** Change or delete an expense: directors, or the person who recorded it (own warehouse). */
-export const canEditExpense = (u: U & { id?: ID }, e: Pick<WarehouseExpense, 'warehouseId' | 'byUserId'>) => isDirector(u) || (seesWarehouse(u, e.warehouseId) && !!u.id && e.byUserId === u.id);
+export const canEditExpense = (u: U & { id?: ID }, e: Pick<WarehouseExpense, 'warehouseId' | 'byUserId'> & { ackId?: ID | null }) => isDirector(u) || (!e.ackId && seesWarehouse(u, e.warehouseId) && !!u.id && e.byUserId === u.id); // V3-68: the expense from a receipt, directors only
 /** Raise / load a goods transfer from `wh`: the people of that warehouse; directors and the administrator (V3-21). */
 export const canRaiseReexport = (u: U, wh: ID) => isDirector(u) || (has(u, 'reexport', 'receiver') && u.warehouseIds.includes(wh));
 
@@ -64,6 +65,7 @@ export function validateExpense(e: Partial<WarehouseExpenseInput>, ctx: { wareho
   if (e.category === 'Other' && !text(e.detail)) out.push('Say what the expense was');
   if (e.detail !== undefined && e.detail !== null && (typeof e.detail !== 'string' || e.detail.length > 80)) out.push('What it was: text, 80 characters at most');
   if (!(typeof e.amount === 'number' && Number.isFinite(e.amount) && e.amount > 0 && e.amount < 1e10)) out.push('Enter the amount (above zero)');
+  if (e.taxRate !== undefined && e.taxRate !== null && !(typeof e.taxRate === 'number' && Number.isFinite(e.taxRate) && e.taxRate >= 0 && e.taxRate <= 100)) out.push('Tax must be between 0 and 100%'); // V3-68
   if (e.currency === undefined || e.currency === null) out.push('Choose the currency');
   else if (!CURRENCIES.includes(e.currency)) out.push('Unknown currency');
   if (typeof e.date !== 'string' || !DATE.test(e.date) || Number.isNaN(Date.parse(e.date))) out.push('Enter the date (YYYY-MM-DD)');
@@ -541,3 +543,35 @@ export function cashCompanies(entries: CashEntry[], warehouses: { id: ID; name: 
     return { receivingCompanyId: rc.id, name: rc.name, opening: company, warehouses: whs, notSplit: company ? r2(company.amount - split) : null };
   }).filter((c) => c.warehouses.length);
 }
+
+// ---- V3-68: tax on an expense, damaged goods from a receipt ------------------------------------------------------------
+/** Net (as entered), tax at `rate` percent and the total with tax, in the expense's currency. */
+export function expenseTax(net: number, rate?: number | null) {
+  const taxRate = typeof rate === 'number' && Number.isFinite(rate) ? rate : 0;
+  const taxAmount = r2((net * taxRate) / 100);
+  return { net: r2(net), taxRate, taxAmount, total: r2(net + taxAmount) };
+}
+/** What was paid, tax included (older expenses have no tax). */
+export const expenseTotal = (e: Pick<WarehouseExpense, 'amount'> & { taxAmount?: number | null }) => r2(e.amount + (e.taxAmount ?? 0));
+type LandedData = Parameters<typeof landedCostMap>[0];
+/** Landing cost per case (USD) of each product on shipment `_shipmentId`. The one place the damage expense reads landing cost:
+ *  today the average of landedCostMap; when landing cost is per product and shipment, only this body changes. */
+export function landingPerCase(dt: LandedData, _shipmentId: ID): (productId: ID) => number {
+  const map = landedCostMap(dt);
+  return (pid) => map.get(pid) ?? 0;
+}
+/** Cases lost on a receipt line: damaged, plus short (expected but not received). */
+export const lostCases = (l: Pick<Acknowledgement['lines'][number], 'expected' | 'received' | 'damaged'>) => Math.max(0, l.damaged || 0) + Math.max(0, (l.expected || 0) - (l.received || 0));
+/** The "Damaged goods" expense of a receipt: lost cases × landing cost per case, USD. Null when nothing was lost. */
+export function damageExpenseOf(lines: Acknowledgement['lines'], perCase: (productId: ID) => number, name: (productId: ID) => string) {
+  const parts = lines.map((l) => ({ l, lost: lostCases(l), each: perCase(l.productId) })).filter((x) => x.lost > 0);
+  if (!parts.length) return null;
+  const amount = r2(parts.reduce((a, x) => a + x.lost * x.each, 0));
+  const note = parts.map(({ l, lost, each }) => {
+    const short = Math.max(0, l.expected - l.received), why = [l.damaged > 0 ? `${l.damaged} damaged` : '', short > 0 ? `${short} short` : ''].filter(Boolean).join(', ');
+    return `${name(l.productId)}: ${lost} cases (${why}) at USD ${each.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }).join('; ');
+  return { cases: parts.reduce((a, x) => a + x.lost, 0), amount, note: note.slice(0, 1000) };
+}
+/** Fixed id of the receipt's damage expense, so running the receipt again replaces it. */
+export const damageExpenseId = (ackId: ID) => `wx-dmg-${ackId}`;

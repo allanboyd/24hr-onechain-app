@@ -440,6 +440,7 @@ const shipments0 = {
     input = { ...input, lines: (C.withMissingLines(leg.lines, input.lines) as AckLine[]).map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
     const ack = m.acknowledge(legId, { ...input, note: C.discrepancyText(input.lines, (pid) => lookup.product(pid)?.brand ?? pid), photos: (input.photos ?? []).map((n) => ({ id: m.uid('doc'), kind: 'photo' as const, name: n })) });
+    (await money()).recordDamage(ack, current!.id); // V3-68: damaged / short cases are an expense of the receiving warehouse
     log('POST', `/legs/${legId}/acknowledgement`, { recordType: 'ack', recordId: ack.id, entityId: sh.entityId, summary: `${sh.ref} received` });
     return commit(ack);
   },

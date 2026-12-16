@@ -21,6 +21,7 @@ import type { AckPdfData, InboundCheckin, InboundHandler } from '../integrations
 import { NotifyService } from './notify.service';
 import { lowSnap, notifyLowStock } from './low-stock';
 import { RefService } from './ref.service';
+import { recordDamageExpense } from './damage-expense';
 import { loadShipment, loadShipments, map, publicShipment, saveShipment, shipmentIdOfLeg, toIso, type ShipmentRow } from './store';
 
 const ACTIVE = (l: Leg) => !['Acknowledged', 'Cancelled'].includes(l.status);
@@ -495,6 +496,8 @@ export class LogisticsService implements InboundHandler {
         await tx.insert(t.stockMoves).values({ entityId: sh.entityId, warehouseId: ack.warehouseId, productId: l.productId, kind: sh.fromWarehouseId ? 'transferIn' : 'received', qty: l.received, at: ack.at, ref: sh.ref });
         if (l.damaged) await tx.insert(t.stockMoves).values({ entityId: sh.entityId, warehouseId: ack.warehouseId, productId: l.productId, kind: 'damaged', qty: l.damaged, at: ack.at, ref: sh.ref });
       }
+      // V3-68: damaged / short cases are an expense of the receiving warehouse (one per receipt)
+      if (wh) await recordDamageExpense(tx, ack, sh.ref, p.id, bundle as never);
       await this.derive(sh); await saveShipment(tx, sh);
       auditNote({ recordType: 'ack', recordId: ack.id, summary: `${sh.ref} leg ${leg.seq} received at ${wh ? warehouseName(wh) : ''}`, entityId: sh.entityId });
       if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the truck follow-up officer, by name
