@@ -121,8 +121,8 @@
     theme.value = dark ? 'light' : 'dark';
   }
   function logout() { signOut(); }
-  // Same origin when served from one point (/app/), else the field dev server.
-  const fieldAppUrl = location.port === '5173' ? 'http://localhost:5174/' : `${location.origin}/app/`;
+  // V3-69: the driver's trip screen loads on its own (size budget): office users never need it.
+  const loadDriver = () => import('./driver/DriverShell.svelte');
 </script>
 
 {#if !session.ready}
@@ -134,14 +134,14 @@
     <m.default />
   {/await}
 {:else if isFieldOnly(user.roles)}
-  <div class="fieldonly">
-    <div class="card stack">
-      <h2>Use the BTW field app</h2>
-      <p class="muted">Hi {user.name.split(' ')[0]}. Drivers check in, report problems and see their trip in the field app on their phone, sign in there with your phone number and PIN.</p>
-      <a class="btn btn-primary btn-lg" href={fieldAppUrl}>Open the field app</a>
-      <button class="btn btn-ghost" onclick={logout} aria-label="Sign out">Sign out</button>
-    </div>
-  </div>
+  <!-- V3-69: drivers use this app on the phone (PWA): one trip screen, no sidebar, loaded on its own -->
+  {#await loadDriver()}
+    <div class="boot" aria-busy="true"><div class="skeleton" style="width:160px;height:12px"></div></div>
+  {:then m}
+    <m.default {user} onlogout={logout} />
+  {:catch}
+    <div class="boot"><button class="btn btn-secondary" onclick={() => location.reload()}>Reload</button></div>
+  {/await}
 {:else}
   {#if auth.testLogin.active()}
     <div class="teststrip" role="status"><span><strong>Test mode:</strong> you are {user.name}</span><button type="button" onclick={() => signOut()}>Switch account</button></div>
@@ -243,8 +243,6 @@
 <style>
   .teststrip { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px var(--space-3); padding: 4px var(--space-3); background: var(--warning-subtle); color: var(--text); font-size: 13px; }
   .teststrip button { border: 0; background: none; padding: 4px 6px; font: inherit; font-weight: 700; color: var(--link); text-decoration: underline; cursor: pointer; }
-  .fieldonly { min-height: 100vh; display: grid; place-items: center; padding: var(--space-4); background: var(--bg); }
-  .fieldonly .card { max-width: 440px; }
   .shell { --side-w: 248px; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns var(--motion-base) var(--motion-easing); }
   .shell.rail { --side-w: 72px; }
   .side-col { background: var(--nav); }

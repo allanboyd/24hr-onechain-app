@@ -19,7 +19,12 @@ export async function restore() {
 export async function signIn(username: string, password: string) {
   // The API matches `username` against username, id or phone; `phone` is only for the field app's PIN sign-in.
   const id = username.trim();
-  const u = await auth.signIn({ username: /^\+?\d[\d\s]{6,}$/.test(id) ? id.replace(/\s/g, '') : id, password });
+  const name = /^\+?\d[\d\s]{6,}$/.test(id) ? id.replace(/\s/g, '') : id;
+  // V3-69: drivers have a PIN, not a password. A 4 to 6 digit secret that is not the password is tried as the PIN.
+  const u = await auth.signIn({ username: name, password }).catch((e) => {
+    if (!/^\d{4,6}$/.test(password) || (e as { status?: number })?.status !== 401) throw e;
+    return auth.signIn({ username: name, pin: password });
+  });
   if (!u) throw Object.assign(new Error('Wrong username or password.'), { status: 401 });
   session.notice = '';
   session.user = u;

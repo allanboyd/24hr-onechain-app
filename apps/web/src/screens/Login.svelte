@@ -88,7 +88,7 @@
     <form class="stack form" onsubmit={submit} novalidate>
       <label class="field"><span>Username or phone</span>
         <input class="input big" id="login-user" autocomplete="username" bind:value={username} placeholder="+254 7xx xxx xxx" aria-invalid={!!error} /></label>
-      <label class="field"><span>Password</span>
+      <label class="field"><span>Password or PIN</span>
         <span class="pw"><input class="input big" id="login-pass" type={showPass ? 'text' : 'password'} autocomplete="current-password" bind:value={password} aria-invalid={!!error} />
           <button type="button" class="eye" aria-label={showPass ? 'Hide the password' : 'Show the password'} aria-pressed={showPass} onclick={() => (showPass = !showPass)}>{#if showPass}<EyeOff size={18} />{:else}<Eye size={18} />{/if}</button></span></label>
       <button class="btn btn-primary btn-lg btn-block" disabled={!!busy}><LogIn size={18} />{busy === 'form' ? 'Signing in…' : 'Sign in'}</button>
@@ -123,7 +123,7 @@
     {#if field.length && !test}
       <section class="fieldapp" aria-labelledby="field-h">
         <div class="row"><Smartphone size={22} /><h2 id="field-h">Field · drivers, loaders &amp; receivers</h2></div>
-        <p class="small muted">Phone app PIN 1234 · web password {DEMO_PASSWORD}. App opens with that phone ready; Web signs in here (drivers are sent to the phone app).</p>
+        <p class="small muted">Phone app PIN 1234 · web password {DEMO_PASSWORD}. App opens with that phone ready; Web signs in here (drivers get their trip screen).</p>
         <div class="url"><code>{fieldUrl}</code><button type="button" class="btn btn-ghost btn-sm" onclick={copy} aria-label="Copy field app link"><Copy size={16} />{copied ? 'Copied' : 'Copy'}</button></div>
         <a class="btn btn-accent btn-lg btn-block" href={fieldUrl}>Open the field app <ArrowRight size={18} /></a>
         <div class="list in-card">

@@ -15,6 +15,7 @@ const ORDER = [
   ['reexport', J.reexport],
   ['layout', J.layoutSweep],
   ['brand', J.brand],
+  ['driverweb', J.driverWeb],
 ];
 const t0 = Date.now();
 rmSync(path.join(OUT, 'shots'), { recursive: true, force: true });
