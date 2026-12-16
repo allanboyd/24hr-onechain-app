@@ -64,7 +64,7 @@ export const fxRates = pgTable('fx_rates', {
 export const receivingCompanies = pgTable('receiving_companies', { id: text('id').primaryKey(), name: text('name').notNull(), countries: text('countries').array().notNull(), active: boolean('active').notNull().default(true) });
 export const warehouses = pgTable('warehouses', { id: text('id').primaryKey(), name: text('name').notNull(), receivingCompanyId: text('receiving_company_id').notNull(), checkpointId: text('checkpoint_id').notNull(), country: text('country').notNull().default(''), town: text('town').notNull().default(''), active: boolean('active').notNull().default(true) });
 export const suppliers = pgTable('suppliers', { id: text('id').primaryKey(), code: text('code').notNull(), name: text('name').notNull(), city: text('city').notNull(), country: text('country').notNull(), checkpointId: text('checkpoint_id').notNull(), email: text('email').notNull(), /** V3-51: every address, main first (email = the first) */ emails: text('emails').array().notNull().default(sql`'{}'`), active: boolean('active').notNull().default(true) });
-export const products = pgTable('products', { id: text('id').primaryKey(), sku: text('sku').notNull().unique(), brand: text('brand').notNull(), pack: text('pack').notNull(), unitsPerCase: integer('units_per_case').notNull(), sizeMl: integer('size_ml').notNull(), /** V3-52 (MD-5) ml | cl | L */ sizeUnit: text('size_unit').$type<'ml' | 'cl' | 'L'>().notNull().default('ml'), supplierId: text('supplier_id').notNull(),
+export const products = pgTable('products', { id: text('id').primaryKey(), sku: text('sku').notNull().unique(), brand: text('brand').notNull(), pack: text('pack').notNull(), unitsPerCase: integer('units_per_case').notNull(), sizeMl: integer('size_ml').notNull(), /** V3-52 (MD-5) ml | cl | L */ sizeUnit: text('size_unit').notNull().default('ml'), /* V3-65: a code from size_units */ supplierId: text('supplier_id').notNull(),
   category: text('category'), packConfirmed: boolean('pack_confirmed').notNull().default(true), sheetNo: integer('sheet_no'), active: boolean('active').notNull().default(true) });
 export const priceList = pgTable('price_list', {
   productId: text('product_id').notNull(), supplierId: text('supplier_id').notNull(), price: doublePrecision('price').notNull(), currency: text('currency').notNull(), from: text('from').notNull(), note: text('note'),
@@ -224,7 +224,7 @@ export const supplierEntries = pgTable('supplier_entries', {
   kind: text('kind').notNull(), amount: doublePrecision('amount').notNull(), currency: text('currency').notNull(), fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd').notNull(),
   date: text('date').notNull(), reference: text('reference'), note: text('note'), document: jsonb('document').$type<DocumentRef | null>(),
   status: text('status').notNull(), linkedId: text('linked_id'), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
-  decidedById: text('decided_by_id'), decidedAt: ts('decided_at'),
+  decidedById: text('decided_by_id'), decidedAt: ts('decided_at'), /** V3-64: the bank of a bank credit or its settlement */ bank: text('bank'),
 }, (t) => [index('supplier_entries_pair_idx').on(t.entityId, t.supplierId), index('supplier_entries_po_idx').on(t.poId)]);
 /** V3-12 step 2: money received from a client against a sale; `sales.paid` = the sum of its payments. */
 export const clientPayments = pgTable('client_payments', {
@@ -262,7 +262,9 @@ export const warehouseExpenses = pgTable('warehouse_expenses', {
   date: text('date').notNull(), category: text('category').notNull(), amount: doublePrecision('amount').notNull(), currency: text('currency').notNull(),
   fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd').notNull(),
   reference: text('reference'), note: text('note'), detail: text('detail'), receipt: jsonb('receipt').$type<DocumentRef | null>(), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
-}, (t) => [index('warehouse_expenses_wh_idx').on(t.warehouseId, t.date)]);
+  /** V3-68: amount is before tax; amount_usd is the total with tax. ack_id: the receipt behind a Damaged goods expense (one per receipt) */
+  taxRate: doublePrecision('tax_rate').notNull().default(0), taxAmount: doublePrecision('tax_amount').notNull().default(0), ackId: text('ack_id'),
+}, (t) => [index('warehouse_expenses_wh_idx').on(t.warehouseId, t.date), uniqueIndex('warehouse_expenses_ack_uq').on(t.ackId)]);
 /** B-05: selling price per product, per warehouse (null = company-wide default), effective from a date (history kept). */
 export const sellingPrices = pgTable('selling_prices', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), productId: text('product_id').notNull(), warehouseId: text('warehouse_id'),
@@ -313,4 +315,7 @@ export const files = pgTable('files', {
   id: text('id').primaryKey(), name: text('name').notNull(), contentType: text('content_type').notNull(), size: integer('size').notNull(),
   url: text('url').notNull(), byUserId: text('by_user_id'), at: ts('at').notNull().default(now()),
 });
+/** V3-65 (UM-1): units of measure for goods sizes, kept by the admin in Settings (seeded ml, cl, L). `factor`: base
+ *  units in one (a size is stored in base units, products.size_ml); off units are not offered on new goods. */
+export const sizeUnits = pgTable('size_units', { code: text('code').primaryKey(), factor: doublePrecision('factor').notNull().default(1), active: boolean('active').notNull().default(true), sort: integer('sort').notNull().default(0) });
 export const settings = pgTable('settings', { key: text('key').primaryKey(), value: jsonb('value').notNull() });

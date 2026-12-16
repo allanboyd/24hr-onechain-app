@@ -6,7 +6,7 @@
   import { lookup, warehouse, type Currency, type User, type WarehouseExpense, type WarehouseExpenseCategory } from '@btw/api';
   import { say } from '@btw/ui';
   import { untrack } from 'svelte';
-  import { CURRENCIES, WAREHOUSE_EXPENSE_CATEGORIES, expenseSummary, validateExpense } from '@btw/api/money';
+  import { CURRENCIES, WAREHOUSE_EXPENSE_CATEGORIES, expenseSummary, expenseTax, validateExpense } from '@btw/api/money';
   import Sheet from '../../components/Sheet.svelte';
   import Camera from '@lucide/svelte/icons/camera';
   import { haptic } from '../../native';
@@ -18,6 +18,8 @@
   let wh = $state(untrack(() => user.warehouseIds[0] ?? ''));
   let category = $state<WarehouseExpenseCategory>('Offloading');
   let amount = $state<number | null>(null);
+  let taxRate = $state<number | null>(0);
+  const sums = $derived(expenseTax(Number(amount) || 0, Number(taxRate) || 0)); // V3-68: net, tax, total
   let currency = $state<Currency>(untrack(() => localCcy(user.warehouseIds[0] ?? '')));
   let date = $state(today);
   let reference = $state(''); let note = $state(''); let detail = $state('');
@@ -33,11 +35,11 @@
     try { receipt = await uploadReceipt(f); } catch (x) { error = (x as Error).message || 'Could not attach the photo'; } finally { busy = false; e.currentTarget.value = ''; }
   }
   async function save() {
-    const input = { warehouseId: wh, date, category, amount: Number(amount), currency, reference: reference || null, note: note || null, detail: category === 'Other' ? detail.trim() : null, receiptFileId: receipt?.id ?? null, receiptName: receipt?.name ?? null, receiptUrl: receipt?.url ?? null };
+    const input = { warehouseId: wh, date, category, amount: Number(amount), taxRate: Number(taxRate) || 0, currency, reference: reference || null, note: note || null, detail: category === 'Other' ? detail.trim() : null, receiptFileId: receipt?.id ?? null, receiptName: receipt?.name ?? null, receiptUrl: receipt?.url ?? null };
     const p = validateExpense(input, { warehouseIds: user.warehouseIds }); if (p.length) { error = p[0]; return; }
     if (offline()) { error = NO_SIGNAL; return; }
     busy = true; error = '';
-    try { if (!(await withUnusualConfirm((confirmUnusual) => warehouse.addExpense({ ...input, confirmUnusual })))) return; haptic('success'); say(`${category} recorded`); amount = null; reference = ''; note = ''; detail = ''; receipt = null; load(); }
+    try { if (!(await withUnusualConfirm((confirmUnusual) => warehouse.addExpense({ ...input, confirmUnusual })))) return; haptic('success'); say(`${category} recorded`); amount = null; taxRate = 0; reference = ''; note = ''; detail = ''; receipt = null; load(); }
     catch (x) { error = failText(x); } finally { busy = false; }
   }
 </script>
@@ -53,6 +55,10 @@
   <div class="two">
     <label class="field grow"><span>Amount</span><input class="input big" type="number" inputmode="decimal" min="0" step="0.01" bind:value={amount} placeholder="0" /></label>
     <label class="field"><span>Currency</span><select class="input" bind:value={currency}>{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select></label>
+  </div>
+  <div class="two">
+    <label class="field"><span>Tax %</span><input class="input" type="number" inputmode="decimal" min="0" max="100" step="0.01" bind:value={taxRate} placeholder="0" /></label>
+    <div class="field grow sums" aria-label="Total with tax"><span>Total</span><strong>{currency} {sums.total.toLocaleString('en-US', { maximumFractionDigits: 2 })}</strong><span class="caption">Net {sums.net.toLocaleString('en-US', { maximumFractionDigits: 2 })} · Tax {sums.taxAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span></div>
   </div>
   <div class="two">
     <label class="field"><span>Date</span><input class="input" type="date" max={today} bind:value={date} /></label>
@@ -83,5 +89,6 @@
   .photo { display: flex; align-items: center; gap: var(--space-2); min-height: 52px; padding: 0 var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); cursor: pointer; font-weight: 600; }
   .month { display: flex; flex-direction: column; gap: 4px; padding-top: var(--space-3); border-top: 1px solid var(--border); }
   .row { display: flex; justify-content: space-between; gap: var(--space-2); }
+  .sums { justify-content: center; } .sums strong { font-size: 18px; font-variant-numeric: tabular-nums; }
   .error-box { color: var(--danger); font-weight: 600; }
 </style>

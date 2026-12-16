@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ask } from '../lib/ask.svelte';
+  import { ask, tell } from '../lib/ask.svelte';
   import { lookup, masterdata, onChange, ref, type User } from '@btw/api';
   import { MASTER_LIMITS } from '@btw/api/static-data';
   import Tabs from '../components/page/Tabs.svelte';
@@ -82,6 +82,12 @@
       else if (kind === 'product') await masterdata.saveProduct(id, x); else await masterdata.saveReceivingCompany(id, x);
       say(`${label} ${active ? 'reactivated' : 'deactivated'}`);
     } catch (err) { say(describe(err).message); }
+  }
+  // V3-65 (GD-1): goods not used anywhere can be deleted; the server refuses one in use and says where it is used
+  async function deleteGood(p: Prod) {
+    const label = `${p.brand} ${packText(p)}`;
+    if (!(await ask({ title: `Delete ${label}`, message: 'It is removed from the goods list and cannot be brought back.', ok: 'Delete', danger: true }))) return;
+    try { await masterdata.deleteProduct(p.id); say(`${label} deleted`); } catch (err) { await tell({ tone: 'error', title: `Delete ${label}`, message: describe(err).message }); }
   }
   let route = $state(untrack(() => ref().routes[0].id));
   const sel = $derived(r.routes.find((x) => x.id === route)!);
@@ -249,7 +255,7 @@
 {#snippet priceCell(x: Prod)}{@const pl = priceOf(x.id)}{#if pl}{pl.currency} {fmtNum(pl.price, 2)}{:else}-{/if}{/snippet}
 {#snippet cpActs(x: Cp)}<div class="acts">{#if x.kind === 'warehouse'}<span class="caption">In Warehouses</span>{:else if canEdit}<button class="btn btn-ghost btn-sm" onclick={() => editCheckpoint(x)} aria-label="Edit {x.name}"><Pencil size={14} />Edit</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={x.id}" aria-label="History of {x.name}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet kindCell(x: Cp)}<Badge tone="neutral">{kindName(x.kind)}</Badge>{/snippet}
-{#snippet goodsActs(p: Prod)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {packText(p)}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${packText(p)}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div>{/snippet}
+{#snippet goodsActs(p: Prod)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('product', p)} aria-label="Edit {p.brand} {packText(p)}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('product', p.id, p.active === false, `${p.brand} ${packText(p)}`)}>{p.active === false ? 'Reactivate' : 'Deactivate'}</button><button class="btn btn-ghost btn-sm del" onclick={() => deleteGood(p)}>Delete</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={p.id}" aria-label="History of {p.brand}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet supActs(s: Sup)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('supplier', s)} aria-label="Edit {s.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('supplier', s.id, s.active === false, s.code)}>{s.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={s.id}" aria-label="History of {s.code}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet entActs(e: Ent)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('entity', e)} aria-label="Edit {e.code}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('entity', e.id, e.active === false, e.shortName || e.code)}>{e.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={e.id}" aria-label="History of {e.code}"><History size={14} /></a>{/if}</div>{/snippet}
 {#snippet rcActs(c: Rc)}<div class="acts">{#if staticEdit}<button class="btn btn-ghost btn-sm" onclick={() => sd?.open('receiving-company', c)} aria-label="Edit {c.name}"><Pencil size={14} /></button><button class="btn btn-ghost btn-sm" onclick={() => toggleActive('receiving-company', c.id, c.active === false, c.name)}>{c.active === false ? 'Reactivate' : 'Deactivate'}</button>{/if}{#if audit}<a class="btn btn-ghost btn-sm" href="#/audit?q={c.id}" aria-label="History of {c.name}"><History size={14} /></a>{/if}</div>{/snippet}
@@ -262,4 +268,5 @@
   :global(tr.off) { opacity: .55; }
   .acts { display: flex; flex-wrap: nowrap; gap: 2px; justify-content: flex-end; align-items: center; }
   .room { margin: 0 0 var(--space-3); }
+  .del { color: var(--danger); }
 </style>

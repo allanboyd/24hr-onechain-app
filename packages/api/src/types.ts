@@ -80,7 +80,14 @@ export interface EntityInput { code: string; name: string; shortName?: string; p
 /** A supplier's loading point is a checkpoint at `lat`/`lng` (created with it). */
 export interface SupplierInput { code: string; name: string; city: string; country: string; email?: string; /** V3-51: several addresses, main first (wins over `email`) */ emails?: string[]; /** V3-51: optional pin (null clears it) */ lat?: number | null; lng?: number | null; active?: boolean }
 /** V3-52 (MD-5): the unit a size is shown in. `sizeMl` stays the number every calculation uses. */
-export type SizeUnit = 'ml' | 'cl' | 'L';
+/** V3-52: ml, cl, L; V3-65: any unit the admin keeps in Settings (`SizeUnitDef.code`). */
+export type SizeUnit = string;
+/** V3-65 (UM-1): a unit of measure for goods sizes, kept by the admin in Settings. `factor`: base units in one
+ *  (ml 1, cl 10, L 1000); a size is stored as the number in base units (`sizeMl`). Off units are not offered on new goods. */
+export interface SizeUnitDef { code: string; factor: number; active: boolean }
+export interface SizeUnitInput { code: string; factor?: number }
+/** V3-65 (GD-1): where a good is used (a good used anywhere is deactivated, not deleted). */
+export interface ProductUses { purchaseOrders?: number; plans?: number; shipments?: number; stockMoves?: number; sales?: number; reexports?: number }
 /** V3-52 (MD-4): `pack` is optional; without it the label is built from units per case and size ("24 x 330 ml"). */
 export interface ProductInput { sku: string; brand: string; pack?: string; unitsPerCase: number; sizeMl: number; /** V3-52: shown in (default ml) */ sizeUnit?: SizeUnit; supplierId: ID; category?: string | null; /** purchase price (USD) for the price list */ price?: number; active?: boolean }
 /** V3-52 (MD-3): one row of a bulk add; the supplier is chosen once for all rows. No `sku` → the next free one is given. */
@@ -450,25 +457,27 @@ export interface CashOverview {
 /** V3-12 step 3: supplier money, recorded on the purchase order. A pro-forma is the supplier's bill for the PO; an advance is
  *  paid against it (part of it may come from money the supplier already holds: a `use`); a credit note (promotion) adds to
  *  what the supplier holds. Short loads are not stored: they come from the loadings (`money.shortLoadRows`). */
-export type SupplierEntryKind = 'proforma' | 'advance' | 'credit-note' | 'use';
+export type SupplierEntryKind = 'proforma' | 'advance' | 'credit-note' | 'use' | 'bank-credit' | 'bank-settle';
 export type SupplierEntryStatus = 'Recorded' | 'Pending approval' | 'Rejected';
 export interface SupplierEntry {
   id: ID; entityId: ID; supplierId: ID; poId?: ID; poRef?: string; kind: SupplierEntryKind;
   amount: number; currency: Currency; fxRate: number; amountUsd: number; date: string;
   reference?: string; note?: string; document?: DocumentRef | null; status: SupplierEntryStatus;
   /** the advance a `use` belongs to (they are approved or rejected together) */ linkedId?: ID;
+  /** V3-64: bank-credit / bank-settle: the bank that gave the credit */ bank?: string;
   byUserId: ID; at: ISODate; decidedById?: ID; decidedAt?: ISODate;
 }
 export interface SupplierEntryInput {
-  kind: 'proforma' | 'advance' | 'credit-note'; amount: number; date?: string; reference?: string; note?: string;
+  kind: 'proforma' | 'advance' | 'credit-note' | 'bank-settle'; amount: number; date?: string; reference?: string; note?: string;
   /** advance only: the part paid from money the supplier already holds (PO currency) */ useHeld?: number;
+  /** V3-64: advance only: the part a bank paid on credit (PO currency), and that bank */ bankCredit?: number; bank?: string;
   documentFileId?: ID | null; documentName?: string | null; documentUrl?: string | null;
   /** V3-60: pro-forma only: it is already paid in full; a payment of the same amount and date is recorded with it */ paidInFull?: boolean;
 }
 /** Supplier money for one PO: its pro-formas and advances, and what the supplier holds for the company (USD). */
 export interface SupplierMoney {
   entityId: ID; supplierId: ID; currency: Currency;
-  po: { proforma: number; advances: number; pending: number; open: number };
+  po: { proforma: number; advances: number; pending: number; open: number; /** V3-64: bank credit still owed (approved), and what can still be settled */ bankOwed: number; bankOpen: number };
   held: { shortLoads: number; creditNotes: number; used: number; pendingUse: number; balance: number; available: number };
   entries: SupplierEntry[]; canRecord: boolean; canDecide: boolean; approvalOn: boolean;
 }
@@ -510,11 +519,14 @@ export interface WarehouseExpense {
   id: ID; warehouseId: ID; receivingCompanyId: ID; /** YYYY-MM-DD */ date: string; category: WarehouseExpenseCategory;
   amount: number; currency: Currency; /** units of currency per USD (approved month average) */ fxRate: number; amountUsd: number;
   reference?: string | null; note?: string | null; /** what it was, when the category is Other */ detail?: string | null; receipt?: DocumentRef | null; byUserId: ID; at: ISODate;
+  /** V3-68: `amount` is before tax; tax rate (0 to 100) and tax in the same currency; `amountUsd` is the total with tax */ taxRate?: number; taxAmount?: number;
+  /** V3-68: set on the "Damaged goods" expense the platform records from a receipt (one per receipt) */ ackId?: ID | null;
 }
 export interface WarehouseExpenseInput {
   warehouseId: ID; date: string; category: WarehouseExpenseCategory; amount: number; currency?: Currency;
   reference?: string | null; note?: string | null; /** uploaded file id (files.upload) or a name */ receiptFileId?: string | null; receiptName?: string | null; /** what it was, when the category is Other (V3-22) */ detail?: string | null; /** the link files.upload returned */ receiptUrl?: string | null;
   /** docs/17 F4: the person confirmed an amount outside the usual range */ confirmUnusual?: boolean;
+  /** V3-68: tax in percent (0 to 100, default 0); `amount` is before tax */ taxRate?: number | null;
 }
 export interface ExpenseFilter { warehouseId?: ID; from?: string; to?: string; category?: string }
 /** B-02: count = physical count (difference posted), damaged = write-off, moved-out = left other than a sale or re-export, found. */

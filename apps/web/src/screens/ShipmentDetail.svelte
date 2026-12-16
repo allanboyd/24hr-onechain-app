@@ -21,6 +21,11 @@
   import Plus from '@lucide/svelte/icons/plus';
   import AlertTriangle from '@lucide/svelte/icons/triangle-alert';
   import Clock from '@lucide/svelte/icons/clock';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import MapPinCheck from '@lucide/svelte/icons/map-pin-check';
+  import MapIcon from '@lucide/svelte/icons/map';
+  import { actionsFor, checkIn, nextCheckin, shipmentLinks } from '../lib/shipment-actions';
+  import type EditShipmentDialogT from '../components/EditShipmentDialog.svelte';
   let { params, user }: { params: { id: string }; user: User } = $props();
 
   const r = ref();
@@ -76,21 +81,18 @@
     receiving = null; say(`Received: ${fmtNum(good)} cases into stock at ${at}`); await w.retry();
   }
 
-  function nextAction(leg: Leg): { cp: string; kind: 'arrived' | 'departed'; label: string } | null {
-    if (leg.status === 'Acknowledged' || leg.status === 'Cancelled') return null;
-    const i = leg.passes.reduce((a, p, k) => (p.arrivedAt ? k : a), -1);
-    if (i >= 0 && !leg.passes[i].departedAt && i < leg.passes.length - 1)
-      return { cp: leg.passes[i].checkpointId, kind: 'departed', label: `Mark departed ${lookup.checkpoint(leg.passes[i].checkpointId)?.name}` };
-    const nx = leg.passes[i + 1];
-    if (!nx) return null;
-    if (i < 0) return { cp: nx.checkpointId, kind: 'departed', label: `Dispatch from ${lookup.checkpoint(nx.checkpointId)?.name}` };
-    return { cp: nx.checkpointId, kind: 'arrived', label: `Mark arrived ${lookup.checkpoint(nx.checkpointId)?.name}` };
-  }
-  async function act(leg: Leg, a: NonNullable<ReturnType<typeof nextAction>>) {
-    if (a.cp === leg.passes[0].checkpointId && a.kind === 'departed') { await tracking.dispatch(leg.id); say('Truck dispatched (source: office)'); return; }
-    await shipments.pass(leg.id, a.cp, a.kind, 'office'); say(`${a.kind === 'arrived' ? 'Arrival' : 'Departure'} recorded (source: office)`);
-  }
+  const nextAction = nextCheckin; // V3-66: shared with the list and the map (lib/shipment-actions)
+  async function act(leg: Leg, a: NonNullable<ReturnType<typeof nextAction>>) { say(await checkIn(leg, a)); }
 
+
+  // V3-66 (SE-2, SE-3): actions as buttons in the header; Edit (truck, driver, route) opens its dialog on first use
+  const acts = $derived(sh ? actionsFor(user, sh, { myLoadingCps, myWarehouseCps }) : null);
+  let EditDlg = $state<typeof EditShipmentDialogT | null>(null), esd = $state<EditShipmentDialogT>();
+  async function edit() {
+    EditDlg ??= (await import('../components/EditShipmentDialog.svelte')).default;
+    await new Promise((res) => setTimeout(res, 0));
+    if (await esd!.open(sh!)) await w.retry();
+  }
   // Truck issue
   let issueDlg = $state<HTMLDialogElement>();
   let issueLeg = $state<Leg | null>(null);
@@ -189,6 +191,9 @@
       <div class="muted small">PO <a class="mono" href="#/pos/{sh.poId}">{poRef}</a> · Delivered to {destinationLabel(sh.warehouseId)} · {sh.legs.length} leg{sh.legs.length > 1 ? 's' : ''}</div>
     </div>
     <div class="row">
+      {#if acts?.checkin && mayAct(acts.leg, acts.checkin)}<button class="btn btn-secondary" title={acts.checkin.label} onclick={() => act(acts.leg, acts.checkin!)}><MapPinCheck size={18} aria-hidden="true" />Check in</button>{/if}
+      {#if acts?.edit}<button class="btn btn-secondary" onclick={edit}><Pencil size={18} aria-hidden="true" />Edit</button>{/if}
+      <a class="btn btn-ghost" href={shipmentLinks(sh).map}><MapIcon size={18} aria-hidden="true" />Map</a>
       <a class="btn btn-secondary" href="#/trucks?tab=costs&by=trips">Trip costs & landing cost</a>
       {#if canMoney && agreed}{#if agreed.recorded}<span class="caption">Agreed transport USD {fmtNum(agreed.usd, 2)}</span>{:else}<Badge tone="warning">Agreed price: not recorded yet</Badge><button class="btn btn-secondary" onclick={() => { apAmount = ''; apErr = ''; apDlg?.showModal(); }}>Record agreed price</button>{/if}{/if}
       {#if toReceive}<button class="btn btn-primary" onclick={() => (receiving = toReceive)}><PackageCheck size={18} aria-hidden="true" />Receive goods</button>{/if}
@@ -292,6 +297,7 @@
     </section>
   </div>
 
+  {#if EditDlg}<EditDlg bind:this={esd} />{/if}
   {#if receiving}
     {#await ReceiveDialog() then m}<m.default leg={receiving} {user} shipmentRef={sh.ref} isFinal={lookup.warehouse(sh.warehouseId)?.checkpointId === receiving.toId} ondone={received} onclose={() => (receiving = null)} />{/await}
   {/if}

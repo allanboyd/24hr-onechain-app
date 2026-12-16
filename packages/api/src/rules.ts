@@ -1108,7 +1108,7 @@ export const truckOverride = (v: unknown, cur: number | null | undefined): numbe
 // ---- V3-52 (MD-4, MD-5): sizes with a unit of measure, the package label ------------------------------------------
 /** Units a size can be entered and shown in, with how many ml one of them is. */
 export const SIZE_UNITS: readonly SizeUnit[] = ['ml', 'cl', 'L'];
-const ML_PER: Record<SizeUnit, number> = { ml: 1, cl: 10, L: 1000 };
+const ML_PER: Record<SizeUnit, number> = { ml: 1, cl: 10, L: 1000 }; // V3-65: units the admin adds join through registerSizeUnits
 export const isSizeUnit = (u: unknown): u is SizeUnit => typeof u === 'string' && u in ML_PER;
 /** 33 cl → 330, 1.5 L → 1500 (whole ml; NaN for a value that is not a number). */
 export const sizeToMl = (value: number, unit: SizeUnit = 'ml') => Math.round(Number(value) * ML_PER[isSizeUnit(unit) ? unit : 'ml']);
@@ -1126,3 +1126,10 @@ export function fmtSize(p: { sizeMl?: number | null; sizeUnit?: SizeUnit | null 
 export const packLabel = (unitsPerCase: number, sizeMl: number, unit?: SizeUnit | null) => `${unitsPerCase} x ${fmtSize({ sizeMl, sizeUnit: unit })}`;
 /** V3-57: goods never say "to confirm" (migration 0030 does the same on the database). "1 L, case size to confirm" gives "1 L"; "to confirm" gives "". */
 export const cleanPack = (pack: string | null | undefined) => { const t = (pack ?? '').replace(/\s*[,\u2014\u2013-]?\s*case size to confirm\s*$/i, '').trim(); return /^to confirm$/i.test(t) ? '' : t; };
+
+// ---- V3-65 (UM-1..3, GD-1): units of measure kept by the admin, goods deleted only when unused ------------------------
+/** Makes units from Settings known to `fmtSize`, `sizeToMl` and `isSizeUnit` (called when the reference data loads).
+ *  A unit deleted later stays known, so an old label still reads right. */
+export function registerSizeUnits(list?: readonly { code: string; factor: number }[] | null) {
+  for (const u of list ?? []) if (u?.code && u.factor > 0) ML_PER[u.code] = +u.factor;
+}

@@ -1,7 +1,7 @@
 // V3-67: landing cost per product per case. Common costs (transport, entry cards...) and costs of one product; the split
 // setting (full on each product by default, by cases, by value, equally); onward legs carry the landing cost before them.
 import { landedByWarehouse, landedCostMap, landingPerProduct, suggestedPrice } from '../src/landed';
-import { landingSettingsError, shipmentLanding, tripCostsEntered } from '../src/money';
+import { landingPerCase, landingSettingsError, shipmentLanding, tripCostsEntered } from '../src/money';
 import type { Leg, Plan, PurchaseOrder, Shipment, TripCost } from '../src/types';
 
 let fails = 0;
@@ -57,6 +57,8 @@ const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a
   ok(sb.p1 === 12.5, 'onward leg: 12 at the first warehouse + 200 ÷ 400 = 12.5', sb);
   const byWh = landedByWarehouse(dt());
   ok(byWh.get('w1|p1') === 12 && byWh.get('w2|p1') === 12.5 && byWh.get('w1|p2') === 23.5, 'landing per warehouse: each warehouse its own figure', [...byWh]);
+  const per = landingPerCase(dt(), 'A');
+  ok(per('p1') === 12 && per('p2') === 23.5, 'damaged goods (V3-68) use that product\'s landing per case on the shipment', [per('p1'), per('p2')]);
   const all = landedCostMap(dt());
   ok(all.get('p1') === 12.14, 'all warehouses: by cases (1000 × 12 + 400 × 12.5) ÷ 1400', all.get('p1'));
 }

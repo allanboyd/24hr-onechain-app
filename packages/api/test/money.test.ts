@@ -477,6 +477,56 @@ for (const [who, whs] of [['u-asie', ['w-kgl', 'w-goma']], ['u-yonas', ['w-juba'
     const sup2 = (await api.dashboards.get(['mgmt-suppliers'], per)).results['mgmt-suppliers']!.data as import('../src/dashboards').MgmtSuppliers;
     ok(Math.abs(sup2.bySupplier.reduce((x, y) => x + y.held, 0) - sup2.kpis.held) < 0.05, 'Supplier balances still add up');
   }
+  // V3-64: a bank pays the supplier on credit: it counts as paid (the order may load); the bank is owed until it is paid back
+  {
+    const { loadBlock: lb, truckBlocks: tb } = await import('../src/po-steps');
+    const E = (kind: import('../src/types').SupplierEntryKind, amount: number, status: import('../src/types').SupplierEntryStatus = 'Recorded', x: object = {}) =>
+      ({ id: `x${kind}${amount}${status}`, entityId: 'e', supplierId: 's', poId: 'p', kind, amount, currency: 'USD', fxRate: 1, amountUsd: amount, date: '2026-12-16', status, byUserId: 'u', at: '2026-12-16T10:00:00Z', ...x }) as import('../src/types').SupplierEntry;
+    const pm = M3.poMoney([E('proforma', 1000), E('advance', 400), E('bank-credit', 600, 'Recorded', { bank: 'Equity' })], 'p');
+    ok(pm.advances === 1000 && pm.open === 0 && pm.bankOwed === 600 && pm.bankOpen === 600, 'BC-1: 400 paid now + 600 bank credit: fully paid, 600 owed to the bank', pm);
+    ok(lb({ steps: true }, pm) === null && tb({ steps: true }, pm, [{ truckNo: 1, qty: 1, price: 1 }, { truckNo: 2, qty: 1, price: 1 }], [{ truckNo: 1, loaded: false }, { truckNo: 2, loaded: false }]).size === 0, 'BC-1: the order and every truck may load');
+    const pp = M3.poMoney([E('proforma', 1000), E('advance', 400), E('bank-credit', 600, 'Pending approval')], 'p');
+    ok(pp.advances === 400 && pp.pending === 600 && pp.bankOwed === 0 && /waiting for a director/.test(lb({ steps: true }, pp)!), 'BC-3: bank credit waiting for a director does not count yet', pp);
+    const ps = M3.poMoney([E('proforma', 1000), E('bank-credit', 1000), E('bank-settle', 250), E('bank-settle', 300, 'Pending approval'), E('bank-settle', 100, 'Rejected')], 'p');
+    ok(ps.advances === 1000 && ps.bankOwed === 750 && ps.bankOpen === 450, 'BC-2: paying the bank back does not change what is paid; 750 owed, 450 still to settle (300 waits)', ps);
+    const usd1 = (x: number) => x;
+    ok(M3.supplierEntryError({ kind: 'bank-settle', amount: 500 }, { ...ps, open: 0 }, 0, usd1)?.includes('450.00') && M3.supplierEntryError({ kind: 'bank-settle', amount: 450 }, ps, 0, usd1) === null
+      && /amount paid to the bank/.test(M3.supplierEntryError({ kind: 'bank-settle', amount: 0 }, ps, 0, usd1)!), 'BC-2: the bank is paid back up to what is owed');
+    ok(/bank that gave/.test(M3.supplierEntryError({ kind: 'advance', amount: 0, bankCredit: 100 }, { proforma: 1000, open: 1000 }, 0, usd1)!) && M3.supplierEntryError({ kind: 'advance', amount: 0, bankCredit: 100, bank: 'KCB' }, { proforma: 1000, open: 1000 }, 0, usd1) === null
+      && /zero or more/.test(M3.supplierEntryError({ kind: 'advance', amount: 10, bankCredit: -1, bank: 'KCB' }, { proforma: 1000, open: 1000 }, 0, usd1)!), 'BC-1: bank credit needs the bank, and is not negative');
+    ok(M3.overPaidMoves([E('proforma', 1000), E('advance', 400), E('bank-credit', 700)]).reduce((x, y) => x + y.amountUsd, 0) === 100, 'BC-1: bank credit above the pro-forma stays with the supplier, like money paid now');
+
+    // the mock end to end
+    const po3 = mdb.pos.find((x) => x.id !== po.id && x.entityId === po.entityId && x.currency === 'USD' && x.status === 'Issued' && !x.revisionOf && !x.supersededById && !(mdb.supplierEntries ?? []).some((e) => e.poId === x.id))!;
+    await api.supplierMoney.record(po3.id, { kind: 'proforma', amount: 2000, reference: 'PF-B' });
+    await rejects(api.supplierMoney.record(po3.id, { kind: 'advance', amount: 500, bankCredit: 1500 }), /bank that gave/, 'BC-1: the bank is asked for');
+    await api.supplierMoney.record(po3.id, { kind: 'advance', amount: 500, bankCredit: 1500, bank: 'Equity Bank', reference: 'LC-1' });
+    const b1 = await api.supplierMoney.forPo(po3.id);
+    const bc = b1.entries.find((e) => e.kind === 'bank-credit')!;
+    ok(b1.po.advances === 2000 && b1.po.open === 0 && b1.po.bankOwed === 1500 && bc.bank === 'Equity Bank' && bc.status === 'Recorded', 'BC-1: mock: 500 now + 1,500 bank credit, nothing open, 1,500 owed to Equity Bank', b1.po);
+    await rejects(api.supplierMoney.record(po3.id, { kind: 'bank-settle', amount: 1600 }), /owed on this order is 1500.00/, 'BC-2: cannot pay the bank more than owed');
+    await api.supplierMoney.record(po3.id, { kind: 'bank-settle', amount: 1000, reference: 'TT-B' });
+    const b2 = await api.supplierMoney.forPo(po3.id);
+    ok(b2.po.advances === 2000 && b2.po.bankOwed === 500 && b2.entries.find((e) => e.kind === 'bank-settle')?.bank === 'Equity Bank', 'BC-2: 1,000 paid back: 500 owed, paid to the supplier unchanged', b2.po);
+    // approval on: bank credit and its settlement wait; deciding the payment decides the bank credit recorded with it
+    await api.settings.setMoney({ advanceApproval: true });
+    const po4 = mdb.pos.find((x) => x.id !== po.id && x.id !== po3.id && x.entityId === po.entityId && x.currency === 'USD' && x.status === 'Issued' && !x.revisionOf && !x.supersededById && !(mdb.supplierEntries ?? []).some((e) => e.poId === x.id))!;
+    await api.supplierMoney.record(po4.id, { kind: 'proforma', amount: 1000 });
+    await api.supplierMoney.record(po4.id, { kind: 'advance', amount: 200, bankCredit: 800, bank: 'KCB' });
+    const c1 = await api.supplierMoney.forPo(po4.id);
+    ok(c1.po.advances === 0 && c1.po.pending === 1000 && c1.po.bankOwed === 0, 'BC-3: approval on: payment and bank credit wait, nothing owed yet', c1.po);
+    await api.supplierMoney.decide(c1.entries.find((e) => e.kind === 'bank-credit')!.id, true);
+    const c2 = await api.supplierMoney.forPo(po4.id);
+    ok(c2.po.advances === 1000 && c2.po.bankOwed === 800 && c2.entries.filter((e) => e.poId === po4.id).every((e) => e.status === 'Recorded'), 'BC-3: approving the bank credit approves the payment with it', c2.po);
+    await api.supplierMoney.record(po4.id, { kind: 'bank-settle', amount: 800 });
+    const c3 = await api.supplierMoney.forPo(po4.id);
+    ok(c3.po.bankOwed === 800 && c3.po.bankOpen === 0, 'BC-3: a settlement waits: still owed, nothing more to settle', c3.po);
+    await api.supplierMoney.decide(c3.entries.find((e) => e.kind === 'bank-settle')!.id, true);
+    ok((await api.supplierMoney.forPo(po4.id)).po.bankOwed === 0, 'BC-3: approved: the bank is paid');
+    await api.settings.setMoney({ advanceApproval: false });
+    const sup3 = (await api.dashboards.get(['mgmt-suppliers'], per)).results['mgmt-suppliers']!.data as import('../src/dashboards').MgmtSuppliers;
+    ok(Math.abs((sup3.kpis.bankOwed ?? 0) - 500) < 0.01 && sup3.statement.some((x) => x.kind === 'bank-credit'), 'BC-4: Supplier balances: 500 bank credit owed', sup3.kpis);
+  }
   await as('u-yonas');
   await rejects(api.supplierMoney.forPo(po.id), /not found|404/, 'a warehouse user does not see supplier money');
   await as('u-daniel');
