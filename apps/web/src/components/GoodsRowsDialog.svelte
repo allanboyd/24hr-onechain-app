@@ -5,7 +5,7 @@
   // and after (the API's "rows[2].brand: ..." mapped back to the row). Loaded the first time "Add goods" is pressed.
   import { lookup, masterdata, onChange, ref, type SizeUnit } from '@btw/api';
   import { validateProductRows } from '@btw/api/static-data';
-  import { packLabel } from '@btw/api/rules';
+  import { packLabel, unitChoices } from '@btw/api/rules';
   import { say } from '@btw/ui';
   import { tick, untrack } from 'svelte';
   import LineGrid from './LineGrid.svelte';
@@ -31,6 +31,7 @@
 
   export async function open(sup?: string) {
     supplierId = sup ?? ''; touched = false; busy = false; server = { rows: {}, other: [], for: '' };
+    const on = unitChoices(ref().sizeUnits); if (!on.includes(lastUnit)) lastUnit = on[0]; // V3-65: a unit turned off since
     rows = [newGoodsRow(lastCat, lastUnit)];
     dlg?.showModal();
     await tick();
@@ -73,7 +74,7 @@
   const check = $derived.by(() => {
     void v;
     const r = ref();
-    const res = validateProductRows({ supplierId, rows: sent.rows }, { products: r.products, supplierIds: sups.map((s) => s.id) });
+    const res = validateProductRows({ supplierId, rows: sent.rows }, { products: r.products, supplierIds: sups.map((s) => s.id), units: unitChoices(r.sizeUnits) });
     return { rows: toGridErrors(res.rows, sent.index), supplier: res.list.some((x) => x.startsWith('supplierId:')) };
   });
   const snap = () => JSON.stringify(rows) + supplierId;

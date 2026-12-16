@@ -1136,6 +1136,8 @@ export const MAX_SIZE_UNITS = 30;
 export function registerSizeUnits(list?: readonly { code: string; factor: number }[] | null) {
   for (const u of list ?? []) if (u && typeof u.code === 'string' && u.code && Number(u.factor) > 0) ML_PER[u.code] = Number(u.factor);
 }
+/** A typed or pasted unit word to a known unit, any case ("KG" → "kg"); undefined when unknown. */
+export const findSizeUnit = (w: string): SizeUnit | undefined => Object.keys(ML_PER).find((k) => k.toLowerCase() === w.trim().toLowerCase());
 /** The units list from the reference data, or the defaults (older server or cache). */
 export const sizeUnitsOf = (list?: readonly SizeUnitDef[] | null): SizeUnitDef[] => (list?.length ? [...list] : DEFAULT_SIZE_UNITS.map((u) => ({ ...u })));
 /** The units a goods form offers: the active ones, plus `keep` (the unit of the good being edited) even when it is off. */
