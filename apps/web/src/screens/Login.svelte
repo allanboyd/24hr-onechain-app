@@ -123,7 +123,7 @@
     {#if field.length && !test}
       <section class="fieldapp" aria-labelledby="field-h">
         <div class="row"><Smartphone size={22} /><h2 id="field-h">Field · drivers, loaders &amp; receivers</h2></div>
-        <p class="small muted">Phone app PIN 1234 · web password {DEMO_PASSWORD}. App opens with that phone ready; Web signs in here (drivers are sent to the phone app).</p>
+        <p class="small muted">Phone app PIN 1234 · web password {DEMO_PASSWORD}. App opens with that phone ready; Web signs in here (drivers get their trip screen).</p>
         <div class="url"><code>{fieldUrl}</code><button type="button" class="btn btn-ghost btn-sm" onclick={copy} aria-label="Copy field app link"><Copy size={16} />{copied ? 'Copied' : 'Copy'}</button></div>
         <a class="btn btn-accent btn-lg btn-block" href={fieldUrl}>Open the field app <ArrowRight size={18} /></a>
         <div class="list in-card">

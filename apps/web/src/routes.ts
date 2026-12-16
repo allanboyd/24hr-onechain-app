@@ -145,7 +145,7 @@ export function bottomFor(u: User | null): BottomPlace[] {
 /** Home page: every web user starts on their own dashboards (docs/15, C-05). */
 export function homeOf(_u: User | null): string { return '/'; }
 
-/** Field-only accounts (drivers) work in the field app; the web app sends them there. */
+/** Field-only accounts (drivers): the web app shows them their trip only (V3-69, driver/DriverShell.svelte). */
 export const FIELD_ONLY: Role[] = ['driver'];
 export const isFieldOnly = (roles: Role[]) => roles.length > 0 && roles.every((r) => FIELD_ONLY.includes(r));
 
