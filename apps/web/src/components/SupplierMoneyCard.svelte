@@ -83,7 +83,7 @@
   }
 </script>
 
-{#snippet whatCell(x: SupplierEntry)}{KIND[x.kind]}{#if x.kind === 'bank-credit' && x.bank} · {x.bank}{/if}{#if x.poId && x.poId !== poId} · <span class="mono">{x.poRef}</span>{/if}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
+{#snippet whatCell(x: SupplierEntry)}{KIND[x.kind]}{#if x.kind === 'bank-credit' && x.bank}{` · ${x.bank}`}{/if}{#if x.poId && x.poId !== poId}{' · '}<span class="mono">{x.poRef}</span>{/if}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
 {#snippet amountCell(x: SupplierEntry)}{x.currency} {fmtNum(x.amount, 2)}{#if x.currency !== 'USD'}<div class="caption">USD {fmtNum(x.amountUsd, 2)}</div>{/if}{/snippet}
 {#snippet refCell(x: SupplierEntry)}{x.reference ?? '-'}{#if x.document?.url} <a href={x.document.url} target="_blank" rel="noopener" aria-label="Open {x.document.name}"><Paperclip size={14} /></a>{/if}{/snippet}
 {#snippet statusCell(x: SupplierEntry)}<Badge tone={tone(x.status)}>{x.status}</Badge>{/snippet}
