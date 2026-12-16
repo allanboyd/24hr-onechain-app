@@ -1,6 +1,6 @@
 // Business rules over HTTP, against docs/inspiration requirements and packages/api/src/rules.ts.
 import { payPo } from './pay';
-import { client, expectStatus, ok, section, type Env } from './harness';
+import { client, enterTripCosts, expectStatus, ok, section, type Env } from './harness';
 
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const BAD_SIG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -84,6 +84,7 @@ export async function rulesSuite(env: Env) {
   expectStatus(await c.req('POST', `/legs/${leg1.id}/split`, { token: T.tf, body: { checkpointId: 'cp-gisenyi-wh' } }), 200, 'the truck follow-up officer makes the Gisenyi warehouse the first destination');
   await c.req('POST', `/legs/${leg1.id}/dispatch`, { token: T.joel, body: {} });
   const lines1 = [{ productId: 'p-a300', expected: 1, received: 990, damaged: 4, reason: 'Breakage in transit', remarks: '10 short' }, { productId: 'p-b500', expected: 1, received: 880, damaged: 0 }];
+  await enterTripCosts(env, sh.id); // V3-67: receiving waits for the trip costs
   r = await c.req('POST', `/legs/${leg1.id}/acknowledgement`, { token: T.asie, body: { receiverName: 'QA Uwase', lines: lines1, signature: SIG } });
   ok(r.status === 201 && r.body.isFinal === false && r.body.lines[0].expected === 1000, 'acknowledgement short of the planned destination; expected taken from the loading (not the client)', r.body);
   const kglMid = await stockAt('w-kgl', 'p-a300');
@@ -104,6 +105,7 @@ export async function rulesSuite(env: Env) {
   ok((await stockAt('w-kgl', 'p-a300')).closing === kglMid.closing - 986, 'stock leaves Gisenyi at dispatch (transfer out 986)');
   await c.req('POST', `/legs/${leg2.id}/dispatch`, { token: T.asie, body: {} });
   await c.req('POST', `/legs/${leg2.id}/passes`, { token: T.tf, body: { checkpointId: 'cp-goma', kind: 'arrived' } });
+  await enterTripCosts(env, sh2.id);
   r = await c.req('POST', `/legs/${leg2.id}/acknowledgement`, { token: T.asie, body: { receiverName: 'QA Goma', lines: [{ productId: 'p-a300', expected: 0, received: 986, damaged: 1, reason: 'Poor stacking', remarks: '1 crushed' }, { productId: 'p-b500', expected: 0, received: 880, damaged: 0 }], signature: SIG } });
   ok(r.status === 201 && r.body.isFinal === true, 'final acknowledgement at Goma', r.body);
   const gomaAfter = await stockAt('w-goma', 'p-a300');

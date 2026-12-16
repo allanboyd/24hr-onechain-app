@@ -12,9 +12,10 @@ import { resolvePeriod, quarterOf } from './periods';
 /** The report builders load with the first report (keeps the demo entries in budget, V3-69). */
 const rp = () => import('./reports');
 import * as PO from './mock/po';
+import type { LandingLine } from './landed';
 import type {
   AckLine, AppConfig, AuditFilter, AuditPage, BulkInput, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
-  ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, TripPayManyInput, TripPayManyResult, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
+  ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, TripPayManyInput, TripPayManyResult, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, CommonSplit, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
 
@@ -440,6 +441,7 @@ const shipments0 = {
     if (leg.status === 'Acknowledged') throw httpErr('Already acknowledged', 409);
     const C = await checks();
     { const e = C.ackInputError(leg.lines, input ?? {}); if (e) throw httpErr(e, 422); } // V3-46/47: the same checks as the API
+    (await import('./money')).tripCostsGate(m.db.costs, sh.id, httpErr); // V3-67: trip costs first
     // V3-47 (QA-3): a product left off the receipt is short
     input = { ...input, lines: (C.withMissingLines(leg.lines, input.lines) as AckLine[]).map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
@@ -475,7 +477,7 @@ function tripLeg(legId: ID) { const x = m.findLeg(legId); if (!seesSh(x.sh)) thr
 const seesWh = (wh: ID) => !current || A.seesWarehouseStock(me(), wh);
 const stockOut = (r: import('./types').StockRow) => (A.seesPrices(me()) ? r : { ...r, landedCostPerCase: undefined as unknown as number });
 export const inventory = {
-  async stock() { ensure(); return wait(m.stock().filter((r) => inScope(r.entityId) && seesWh(r.warehouseId)).map(stockOut)); },
+  async stock() { ensure(); await m.landedReady; return wait(m.stock().filter((r) => inScope(r.entityId) && seesWh(r.warehouseId)).map(stockOut)); },
   async ledger(warehouseId: ID, productId: ID) { ensure(); if (!seesWh(warehouseId)) throw httpErr('Not available for your role', 403); return wait(m.db.stockMoves.filter((x) => inScope(x.entityId) && x.warehouseId === warehouseId && x.productId === productId).slice(-50).reverse()); },
 };
 /** V3-22: bank accounts (directors, administrator). */
@@ -766,6 +768,7 @@ export const finance = {
   async trips() {
     ensure(); if (!tripsAllowed()) throw roleError();
     const full = R.hasFeature(current!.roles, 'finance');
+    const tl = (await import('./money')).tripLanding(m.landingData());
     return wait(m.db.shipments.filter((s) => inScope(s.entityId) && seesSh(s)).map((s) => {
       const costs = m.db.costs.filter((c) => c.shipmentId === s.id).map((c) => ({ ...c, amountUsd: c.amountUsd ?? c.amount }));
       const pays = m.db.payments.filter((p) => p.shipmentId === s.id);
@@ -777,9 +780,11 @@ export const finance = {
       const expenses = costs.reduce((a, c) => a + c.amountUsd, 0);
       const agreedRecorded = costs.some((c) => c.kind === 'Transport');
       const row = { shipment: s, costs, payments: pays, transport, paid, balance: transport - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded };
-      return full ? row : { ...row, goods: undefined as unknown as number, landing: undefined as unknown as number, perCase: undefined as unknown as number };
+      return full ? { ...row, ...tl(s.id) } : { ...row, goods: undefined as unknown as number, landing: undefined as unknown as number, perCase: undefined as unknown as number } as typeof row & { landingLines?: LandingLine[]; commonSplit?: CommonSplit };
     }));
   },
+  /** V3-67: are the trip costs of the truck on this leg entered? (receiving waits for them) */
+  async costsEntered(legId: ID) { ensure(); const { sh } = tripLeg(legId); return wait({ shipmentId: sh.id, entered: (await import('./money')).tripCostsEntered(m.db.costs, sh.id) }); },
   /** docs/12 A-04: the agreed transport price of a loaded truck, recorded after loading (Testfie, directors). Creates the
    *  Transport cost line of the trip, or corrects it while nothing has been paid against it. */
   async setAgreedPrice(shipmentId: ID, input: { amount: number; currency?: import('./types').Currency; docRef?: string; confirmUnusual?: boolean }) { ensure(); feat('truck-expenses'); const sh = m.db.shipments.find((x) => x.id === shipmentId); if (!sh || !seesSh(sh)) throw httpErr('Shipment not found', 404); return (await admin()).setAgreedPrice(adminCtx(), sh, input); },
@@ -831,7 +836,7 @@ const analytics0 = {
   async flags() { ensure(); return wait(m.flags().filter((r) => inScope(r.entityId))); },
   thresholds: m.thresholds,
   async summary() {
-    ensure();
+    ensure(); await m.landedReady;
     const st = m.stock().filter((r) => inScope(r.entityId) && seesWh(r.warehouseId));
     const since = Date.now() - 30 * 864e5;
     const money = A.seesPrices(me()), seesSales = !!current && R.hasFeature(current.roles, 'sales');
@@ -1368,12 +1373,13 @@ export const settings = {
     if (!R.canChangeSettings(current?.roles ?? [])) throw Object.assign(new Error('Only directors and the system administrator change these settings'), { status: 403 });
     if (s.advanceApproval !== undefined && typeof s.advanceApproval !== 'boolean') throw Object.assign(new Error('Choose on or off'), { status: 422 });
     if (s.maxTruckCases !== undefined) { const e = R.maxTruckCasesError(s.maxTruckCases); if (e) throw Object.assign(new Error(e), { status: 422 }); }
+    const MO = await import('./money'); MO.landingSettingsError(s, true); // V3-67
     const before = { ...R.defaultMoneySettings, ...m.db.moneySettings };
-    const next = { ...before, ...(s.advanceApproval !== undefined ? { advanceApproval: s.advanceApproval } : {}), ...(s.maxTruckCases !== undefined ? { maxTruckCases: Number(s.maxTruckCases) } : {}), ...(s.minTruckCases !== undefined ? { minTruckCases: Number(s.minTruckCases) } : {}) };
+    const next = { ...before, ...MO.landingPatch(s), ...(s.advanceApproval !== undefined ? { advanceApproval: s.advanceApproval } : {}), ...(s.maxTruckCases !== undefined ? { maxTruckCases: Number(s.maxTruckCases) } : {}), ...(s.minTruckCases !== undefined ? { minTruckCases: Number(s.minTruckCases) } : {}) };
     // V3-46 (TF-1): the default minimum, never above the default maximum
     if (s.minTruckCases !== undefined || s.maxTruckCases !== undefined) { const e = R.truckLimitsError(s.minTruckCases ?? next.minTruckCases, next.maxTruckCases); if (e) throw Object.assign(new Error(e), { status: 422 }); }
     m.db.moneySettings = next;
-    log('PUT', '/settings/money', { recordType: 'settings', recordId: 'money', summary: R.moneySettingsSummary(s, next), before, after: next });
+    log('PUT', '/settings/money', { recordType: 'settings', recordId: 'money', summary: MO.landingSettingsSummary(s, next) ?? R.moneySettingsSummary(s, next), before, after: next });
     return commit(next);
   },
   /** V3-12: my email / SMS choices for money notifications (in-app is always on). */

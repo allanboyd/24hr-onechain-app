@@ -237,7 +237,12 @@ export interface MoneySettings {
   maxTruckCases: number;
   /** V3-46 (TF-1): the fewest cases a truck may carry, so the load does not move and the bottles do not break. 0 = none. */
   minTruckCases: number;
+  /** V3-67: how a truck's common costs reach each product's landing cost ('full' = each product carries all of them). */
+  commonSplit?: CommonSplit;
+  /** V3-67: target margin behind the suggested selling price (0.2 = 20 %; 0 = sell at the landing cost). */
+  targetMargin?: number;
 }
+export type CommonSplit = 'full' | 'cases' | 'value' | 'equal';
 /** V3-12: how a director hears about money records. In-app always; email and SMS when they turn them on. */
 export interface NotifyPrefs { email: boolean; sms: boolean }
 export interface PvThresholds { /** behind when ordered-to-date < behind × expected */ behind: number; /** over when ordered > over × planned */ over: number }
@@ -409,6 +414,7 @@ export interface Acknowledgement {
 export interface StockRow {
   entityId: ID; warehouseId: ID; productId: ID; opening: number; received: number; transfersIn: number; transfersOut: number;
   damaged: number; adjustments: number; sold: number; closing: number; inTransit: number; landedCostPerCase: number;
+  /** V3-67: landing cost ÷ (1 − target margin), shown next to the price on a sale */ suggestedPrice?: number | null;
 }
 export type PaymentStatus = 'Paid' | 'Part-paid' | 'Unpaid';
 export interface SaleLine { productId: ID; qty: number; price: number }
@@ -491,9 +497,9 @@ export type ClientInput = { entityId?: ID; name: string; phone?: string; warehou
 
 // ---- Trip financials & landing cost (FN-*, §17.6) -------------------------
 export type CostKind = 'Transport' | 'Taxes & duties' | 'Clearing & forwarding' | 'Loading & offloading' | 'Storage' | 'Other';
-export interface TripCost { id: ID; entityId: ID; shipmentId: ID; legId?: ID; kind: CostKind; amount: number; currency: Currency; docRef?: string; /** FX-4: a line of the cost sheet: what it was, quantity and price (amount = qty × unitPrice) */ item?: string | null; qty?: number | null; unitPrice?: number | null; /** units of `currency` per 1 USD (approved month average); amountUsd = amount ÷ fxRate */ fxRate?: number; amountUsd?: number }
+export interface TripCost { id: ID; entityId: ID; shipmentId: ID; legId?: ID; kind: CostKind; amount: number; currency: Currency; docRef?: string; /** FX-4: a line of the cost sheet: what it was, quantity and price (amount = qty × unitPrice) */ item?: string | null; qty?: number | null; unitPrice?: number | null; /** V3-67: the product this cost is for; empty = common to the truck */ productId?: ID | null; /** units of `currency` per 1 USD (approved month average); amountUsd = amount ÷ fxRate */ fxRate?: number; amountUsd?: number }
 /** FX-4: the cost sheet of one truck. `lines` without an id are new; `removed` are taken off (never one with a payment). */
-export interface CostSheetLine { id?: ID; item: string; qty: number; unitPrice: number }
+export interface CostSheetLine { id?: ID; item: string; qty: number; unitPrice: number; /** V3-67: empty = common to the truck */ productId?: ID | null }
 export interface CostSheetInput { currency: Currency; lines: CostSheetLine[]; removed?: ID[]; grn?: string | null; confirmUnusual?: boolean }
 /** V3-22: how a trip payment was made. Older payments have none of it. */
 export type TripPayKind = 'Deposit' | 'Payment';

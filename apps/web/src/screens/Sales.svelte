@@ -159,6 +159,8 @@
   const saleTotal = $derived(lines.reduce((a, l) => a + amount(l.qty || 0, l.price || 0), 0));
   const markup = 1.35; // fallback when no selling price is set yet: supplier price × 1.35
   const sellPrice = (pid: string) => (own ? sellingPriceAny(prices, [scopeEntity() ?? ''], wh, pid) ?? 0 : sellingPriceAny(prices, stock.filter((x) => x.warehouseId === wh && x.productId === pid).map((x) => x.entityId), wh, pid) ?? Math.round(lookup.price(pid) * markup * 100) / 100);
+  // V3-67: the price to suggest from the landing cost at this warehouse (landing ÷ (1 − target margin)); prices stay as set
+  const suggested = (pid: string) => stock.find((x) => x.warehouseId === wh && x.productId === pid && (!own || x.entityId === scopeEntity()) && x.suggestedPrice)?.suggestedPrice ?? null;
   function addLine() { const p = inStock.find((x) => !lines.some((l) => l.productId === x.productId)) ?? inStock[0]; if (p) lines.push({ productId: p.productId, qty: 0, price: sellPrice(p.productId) }); }
   function openNew() { wh = warehouses[0]?.id ?? ''; customer = 'Walk-in'; kind = 'Cash'; lines = []; paid = 0; payMethod = 'Cash'; override = false; error = ''; addLine(); dialog?.showModal(); }
   function changeWh() { lines = []; addLine(); }
@@ -265,7 +267,7 @@
 {#snippet lineProduct(l: Line)}<select class="select" style="min-width:180px" aria-label="Brand · Package" bind:value={l.productId} onchange={() => (l.price = sellPrice(l.productId))}>{#each inStock as x}<option value={x.productId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select>{/snippet}
 {#snippet lineAvail(l: Line)}<span class:muted={l.qty <= avail(l.productId)} class:accent-text={l.qty > avail(l.productId)}>{fmtNum(avail(l.productId))}</span>{/snippet}
 {#snippet lineQty(l: Line)}<input class="input num" type="number" min="0" step="1" bind:value={l.qty} style="width:80px" aria-label="Qty" aria-invalid={l.qty > avail(l.productId)} />{/snippet}
-{#snippet linePrice(l: Line)}<input class="input num" type="number" step="0.01" bind:value={l.price} style="width:84px" aria-label="Price" disabled={!fullAccess(user.roles)} />{/snippet}
+{#snippet linePrice(l: Line)}<div class="pr"><input class="input num" type="number" step="0.01" bind:value={l.price} style="width:84px" aria-label="Price" disabled={!fullAccess(user.roles)} />{#if suggested(l.productId)}<span class="caption sug">Suggested USD {fmtNum(suggested(l.productId)!, 2)}</span>{/if}</div>{/snippet}
 {#snippet lineRemove(l: Line)}<button type="button" class="btn btn-ghost btn-sm" onclick={() => lines.splice(lines.indexOf(l), 1)} aria-label="Remove"><Trash size={16} /></button>{/snippet}
 
 <dialog class="sheet" bind:this={payDialog} style="width:min(520px,calc(100vw - 32px))" aria-labelledby="pay-h">
@@ -321,6 +323,7 @@
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-4); align-items: start; }
   @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } }
   .cc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
+  .pr { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .sug { white-space: nowrap; }
   .list { list-style: none; margin: 0; padding: 0; }
   .list li { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); }
   .list li:last-child { border-bottom: 0; }

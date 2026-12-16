@@ -38,11 +38,11 @@ await api.auth.login('u-daniel', '');
 { const ld = (await api.shipments.list()).flatMap((s) => s.legs.map((l) => ({ s, l }))).find((x) => x.l.status !== 'Acknowledged' && x.l.status !== 'Cancelled' && x.l.lines.length >= 1 && x.l.lines[0].loadedQty > 5)!;
   const l = ld.l; const first = l.lines[0];
   const lines = l.lines.map((x, i) => ({ productId: x.productId, expected: x.loadedQty, received: i === 0 ? x.loadedQty - 2 : x.loadedQty, damaged: i === 0 ? 4 : 0, ...(i === 0 ? { reason: 'Breakage in transit', remarks: 'Crushed cases' } : {}) }));
+  await api.finance.saveCostSheet(ld.s.id, { currency: 'USD', lines: [{ item: 'Entry cards', qty: 1, unitPrice: 20 }] }); // V3-67: trip costs first
   const ack = await api.shipments.acknowledge(l.id, { receiverName: 'QA', lines });
   const exp = (await api.warehouse.expenses({ warehouseId: ack.warehouseId })).filter((e) => e.ackId === ack.id);
-  const { landedCostMap } = await import('../src/landed');
-  const mdb = (await import('../src/mock/db')).db; const seed = await import('../src/mock/seed');
-  const each = landedCostMap({ shipments: mdb.shipments, costs: mdb.costs, plans: mdb.plans, pos: mdb.pos, priceList: seed.priceList, products: seed.products }).get(first.productId)!;
+  // V3-67: that product's landing per case on this shipment
+  const each = M.landingPerCase((await import('../src/mock/db')).landingData(), ld.s.id)(first.productId);
   ok(exp.length === 1 && exp[0].category === 'Damaged goods' && exp[0].warehouseId === ack.warehouseId && exp[0].reference === ld.s.ref, 'DT-1 demo: one Damaged goods expense at the receiving warehouse, reference = shipment', exp);
   ok(exp.length === 1 && Math.abs(exp[0].amount - Math.round(6 * each * 100) / 100) < 0.02 && exp[0].amountUsd === exp[0].amount && exp[0].currency === 'USD', 'DT-1 demo: 6 cases × landing cost per case, USD', [exp[0]?.amount, each]);
   // DT-2: the receipt run again (retry, later edit) replaces the row

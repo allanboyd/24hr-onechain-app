@@ -1,0 +1,78 @@
+// V3-67: landing cost per product. The cost sheet has a Common section and Product costs per product on a truck with two
+// products or more, with the landing cost per case of each; receiving waits for the trip costs; the split is a setting;
+// the sale form suggests a price. Run: node tests/design-v3/landing-cost.mjs http://localhost:5333/ <outDir> (demo build)
+import { chromium } from 'playwright';
+const [base, out = '.'] = process.argv.slice(2); let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
+const b = await chromium.launch();
+const shot = async (p, name) => { await p.screenshot({ path: `${out}/${name}.png` }); await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/${name}-dark.png` }); await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; }); };
+const page = async (who) => { const p = await b.newPage({ viewport: { width: 1440, height: 950 } }); p.on('pageerror', (e) => ok(false, e.message)); p.on('dialog', (x) => x.accept()); await p.goto(base); await p.waitForTimeout(1200); await p.getByRole('button', { name: `Sign in to the web as ${who}` }).first().click(); await p.locator('aside nav a').first().waitFor(); return p; };
+const openShipment = async (p, ref) => { await p.goto(`${base}#/shipments?show=all`); await p.waitForTimeout(2500); const s = p.locator('main input[type=search]'); if (await s.count()) { await s.first().fill(ref); await p.waitForTimeout(600); } await p.locator('main').getByText(ref, { exact: true }).first().click(); await p.waitForTimeout(800); await p.locator('main a[href*="#/shipments/"]', { hasText: 'Open shipment' }).first().click(); await p.waitForTimeout(1500); };
+const REF = 'SHP-2026-0044'; // Gisenyi → Goma, on its way, no trip costs yet
+
+// ---- the receiver: no receipt before the trip costs --------------------------------------------------------------------
+{
+  const p = await page('Asie'); await openShipment(p, REF);
+  await p.getByRole('button', { name: 'Receive goods' }).click(); const d = p.locator('dialog.rcv[open]'); await d.waitFor(); await p.waitForTimeout(500);
+  const t = await d.innerText();
+  ok(/Trip costs are not entered yet\. Ask the truck follow-up officer to enter them\./.test(t), 'the receiver reads why and who to ask');
+  ok(await d.getByRole('button', { name: 'Everything arrived OK' }).isDisabled() && await d.getByRole('button', { name: 'Something is short or damaged' }).isDisabled(), 'receiving is off until the costs are entered');
+  ok(await d.getByRole('button', { name: 'Enter trip costs' }).count() === 0, 'the receiver has no button to enter them');
+  await shot(p, 'receive-gate'); await p.close();
+}
+// ---- a director: enter the costs from the receive dialog, then receive ---------------------------------------------------
+{
+  const p = await page('Michael'); await openShipment(p, REF);
+  await p.getByRole('button', { name: 'Receive goods' }).click(); const d = p.locator('dialog.rcv[open]'); await d.waitFor(); await p.waitForTimeout(500);
+  await d.getByRole('button', { name: 'Enter trip costs' }).click(); const cs0 = p.locator('dialog.cs[open]'); await cs0.waitFor(); await p.waitForTimeout(400);
+  const first = cs0.locator('.ln:not(.hd):not(.grp)').first(); await first.locator('input.it').fill('Entry cards'); await first.locator('input.num').nth(1).fill('25');
+  await shot(p, 'receive-enter-costs');
+  await cs0.getByRole('button', { name: 'Save costs' }).click(); await p.waitForTimeout(1500);
+  ok(await p.locator('dialog.cs[open]').count() === 0 && !/Trip costs are not entered/.test(await d.innerText()) && await d.getByRole('button', { name: 'Everything arrived OK' }).isEnabled(), 'after saving the costs the director can receive');
+  await d.getByRole('button', { name: 'Everything arrived OK' }).click(); await p.waitForTimeout(300); await d.getByRole('button', { name: 'Confirm receipt' }).click(); await p.waitForTimeout(1500);
+  ok(await p.locator('dialog.rcv[open]').count() === 0, 'received');
+
+  // ---- the cost sheet of a truck with two products: Common and Product costs, landing per case per product --------------
+  await p.goto(`${base}#/transport-costs?co=BTW&show=all`); await p.waitForTimeout(3000); await p.getByRole('button', { name: 'Record costs' }).first().click(); await p.waitForTimeout(600);
+  const mi = p.locator('button.opt').filter({ hasText: 'BTW Global' }); if (await mi.count()) await mi.first().click();
+  const cs = p.locator('dialog.cs[open]'); await cs.waitFor(); const sel = cs.getByLabel('Truck');
+  const opts = await sel.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
+  let found = false;
+  for (const v of opts) { await sel.selectOption(v); await p.waitForTimeout(250); if (await cs.locator('.ln.grp').count() >= 3 && await cs.locator('.sum .lc').count() >= 2) { found = true; break; } }
+  ok(found, 'a truck with two products shows Common and a section per product');
+  if (found) {
+    const groups = await cs.locator('.ln.grp').allInnerTexts(); ok(groups[0].trim() === 'Common' && groups.slice(1).every((g) => /cases/.test(g)), `sections: ${groups.map((g) => g.trim().replace(/\s+/g, ' ')).join(' | ')}`);
+    const lc0 = await cs.locator('.sum .lc').allInnerTexts();
+    // a cost for the first product only: its landing per case goes up, the other stays
+    await cs.getByRole('button', { name: /^Add a cost for / }).first().click(); await p.waitForTimeout(200);
+    const rows = cs.locator('.ln:not(.hd):not(.grp)'); const last = rows.nth(await rows.count() - 1);
+    // the new row is the last of the first product's section
+    const sec = cs.locator('.ln.grp').nth(1); const name = (await sec.innerText()).split('·')[0].trim();
+    const mine = cs.locator(`.ln.grp:has-text("${name}") ~ .ln`).first(); await mine.locator('input.it').fill('Tax on this product'); await mine.locator('input.num').nth(0).fill('1'); await mine.locator('input.num').nth(1).fill('5000');
+    await p.waitForTimeout(300); const lc1 = await cs.locator('.sum .lc').allInnerTexts();
+    const val = (s) => Number(s.replace(/.*USD\s*/s, '').replace(/,/g, ''));
+    const i = lc1.findIndex((x) => x.includes(name));
+    ok(i >= 0 && val(lc1[i]) > val(lc0[i]) && lc1.every((x, k) => k === i || val(x) === val(lc0[k])), `a product cost moves only that product's landing per case (${lc0.map(val)} → ${lc1.map(val)})`);
+    void last; await shot(p, 'cost-sheet-products');
+    await cs.getByRole('button', { name: 'Cancel' }).click();
+  }
+
+  // ---- Settings: how common costs are shared, and the target margin ---------------------------------------------------
+  await p.goto(`${base}#/system/approvals`); await p.waitForTimeout(1000);
+  const split = p.getByLabel('Common trip costs on each product'); await split.waitFor({ timeout: 10000 }); ok(await split.count() === 1 && await split.inputValue() === 'full', 'Settings: common trip costs, full on each product by default');
+  ok((await split.locator('option').allInnerTexts()).join() === 'Full on each product,By cases,By value,Equally', 'the four ways');
+  await split.selectOption('cases'); await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2000);
+  ok(await p.getByLabel('Common trip costs on each product').inputValue() === 'cases', 'the choice is kept');
+  await shot(p, 'settings-landing');
+  await p.getByLabel('Common trip costs on each product').selectOption('full'); await p.waitForTimeout(600);
+  await p.close();
+}
+// ---- the person selling sees a suggested price next to the price ----------------------------------------------------------
+{
+  const p = await page('Yonas'); await p.goto(`${base}#/sales`); await p.waitForTimeout(2500);
+  await p.getByRole('button', { name: /New sale|Record sale/ }).first().click(); await p.waitForTimeout(500); const menu = p.getByRole('menuitem'); if (await menu.count()) { await menu.first().click(); }
+  await p.waitForTimeout(1200); const d = p.locator('dialog[open]');
+  const sug = await d.locator('.sug').allInnerTexts();
+  ok(sug.length >= 1 && sug.every((x) => /^Suggested USD [\d,]+\.\d\d$/.test(x.trim())), `"Suggested USD x" next to the price (${sug.join(', ')})`);
+  await shot(p, 'sale-suggested'); await p.close();
+}
+console.log(fails ? `${fails} failed` : 'all passed'); await b.close(); process.exit(fails ? 1 : 0);

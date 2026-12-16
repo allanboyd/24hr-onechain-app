@@ -97,7 +97,7 @@ export function recordDamage(ack: Pick<import('../types').Acknowledgement, 'id' 
   const list = (m.db.expenses ??= []); const id = M.damageExpenseId(ack.id);
   const i = list.findIndex((e) => e.ackId === ack.id || e.id === id);
   const sh = m.db.shipments.find((s) => s.id === ack.shipmentId); const w = wh(ack.warehouseId);
-  const perCase = M.landingPerCase({ shipments: m.db.shipments, costs: m.db.costs, plans: m.db.plans, pos: m.db.pos, priceList: seed.priceList, products: seed.products }, ack.shipmentId);
+  const perCase = M.landingPerCase(m.landingData(), ack.shipmentId); // V3-67: per product, with the split of Settings
   const d = w ? M.damageExpenseOf(ack.lines, perCase, (pid) => seed.products.find((p) => p.id === pid)?.brand ?? pid) : null;
   if (!d || !(d.amount > 0)) { if (i >= 0) list.splice(i, 1); return null; }
   const x: WarehouseExpense = { id, warehouseId: w!.id, receivingCompanyId: w!.receivingCompanyId, date: ack.at.slice(0, 10), category: 'Damaged goods', amount: d.amount, currency: 'USD', fxRate: 1, amountUsd: d.amount,

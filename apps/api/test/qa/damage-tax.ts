@@ -1,7 +1,7 @@
 // V3-68: damaged or short cases on a receipt become a "Damaged goods" expense of the receiving warehouse (lost cases ×
 // landing cost per case, USD, reference = the shipment, one per receipt, directors change it); a tax rate (0 to 100) on every
 // warehouse expense, with the tax stored and USD = the total with tax.
-import { client, expectStatus, ok, section, type Env } from './harness';
+import { client, enterTripCosts, expectStatus, ok, section, type Env } from './harness';
 
 export async function damageTaxSuite(env: Env) {
   const c = client(env.base);
@@ -19,9 +19,11 @@ export async function damageTaxSuite(env: Env) {
   if (!cand) return;
   const wh = whOfCp.get(cand.l.toId);
   const first = cand.l.lines.find((y: any) => y.loadedQty > 10);
-  const stock = (await req('GET', '/stock', T.dir)).body as any[];
-  const each = stock.find((x) => x.productId === first.productId && x.landedCostPerCase != null)?.landedCostPerCase;
-  ok(typeof each === 'number' && each > 0, 'landing cost per case of the product (stock value figure)', each);
+  // V3-67: receiving waits for the trip costs; the loss is valued at that product's landing per case on this shipment
+  await enterTripCosts(env, cand.s.id);
+  const trip = ((await req('GET', '/finance/trips', T.dir)).body as any[]).find((x) => x.shipment.id === cand.s.id);
+  const each = trip?.landingLines?.find((x: any) => x.productId === first.productId)?.perCase;
+  ok(typeof each === 'number' && each > 0, 'landing cost per case of the product on this shipment', each);
   const lines = cand.l.lines.map((y: any) => (y === first ? { productId: y.productId, received: y.loadedQty - 2, damaged: 3, reason: 'Breakage in transit', remarks: '3 crushed, 2 missing' } : { productId: y.productId, received: y.loadedQty, damaged: 0 }));
   let r = await req('POST', `/legs/${cand.l.id}/acknowledgement`, T.dir, { receiverName: 'QA receiver', lines });
   ok(r.status === 201, 'the receipt is saved', [r.status, r.body]);
@@ -47,6 +49,7 @@ export async function damageTaxSuite(env: Env) {
   // a receipt with nothing lost records no expense
   const cand2 = ((await req('GET', '/shipments', T.dir)).body as any[]).flatMap((s) => s.legs.map((l: any) => ({ s, l }))).find((x) => !['Acknowledged', 'Cancelled', 'Planned'].includes(x.l.status) && whOfCp.has(x.l.toId) && x.l.id !== cand.l.id);
   if (cand2) {
+    await enterTripCosts(env, cand2.s.id);
     r = await req('POST', `/legs/${cand2.l.id}/acknowledgement`, T.dir, { receiverName: 'QA receiver', lines: cand2.l.lines.map((y: any) => ({ productId: y.productId, received: y.loadedQty, damaged: 0 })) });
     ok(r.status === 201 && (await env.sql`select count(*)::int n from warehouse_expenses where ack_id = ${r.body.id}`)[0].n === 0, 'received in full: no expense');
   }

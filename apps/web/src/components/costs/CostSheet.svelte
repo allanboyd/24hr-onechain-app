@@ -3,6 +3,7 @@
   // amount; the total, the agreed transport, and what it cost in all. Saved as one. Open with `openSheet(shipmentId?, truckId?)`.
   import { withUnusualConfirm } from '@btw/api/amounts';
   import { COST_ITEMS, CURRENCIES, costItemsFor, costSheetError, pairCostLines, sheetAmount, tripStatement } from '@btw/api/money';
+  import { landingPerProduct } from '@btw/api/landed';
   import { finance, lookup, type CostSheetLine, type Currency } from '@btw/api';
   import { fmtDate, fmtNum, say } from '@btw/ui';
   import { attempt } from '../../lib/load.svelte';
@@ -13,9 +14,10 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash-2';
   import { providerName, providerOfTruck, routeName, tripLoadedAt, truckReg, type Trip } from './costs';
-  let { trips }: { trips: Trip[] | null } = $props();
+  let { trips, onsaved }: { trips: Trip[] | null; /** after a save (the receive dialog checks the costs again) */ onsaved?: () => void } = $props();
 
-  type Row = { key: number; id?: string; item: string; qty: number | null; unitPrice: number | null; paid: boolean };
+  // V3-67: a line is common to the truck (productId null) or for one product; a truck with two products or more shows both
+  type Row = { key: number; id?: string; item: string; qty: number | null; unitPrice: number | null; paid: boolean; productId: string | null };
   let dlg = $state<HTMLDialogElement>(), pick = $state(''), forTruck = $state(''), rows = $state<Row[]>([]), removed = $state<string[]>([]), grn = $state(''), currency = $state<Currency>('USD'), err = $state(''), busy = $state(false);
   let n = 0;
   const at = (t: Trip) => Date.parse(tripLoadedAt(t) ?? '') || 0;
@@ -24,22 +26,26 @@
   const trip = $derived((trips ?? []).find((t) => t.shipment.id === pick) ?? null);
   const truckOf = (t: Trip) => t.shipment.legs[0]?.truckId;
   const st = $derived(trip ? tripStatement(trip.costs, trip.payments) : null);
-  const row = (x: Partial<Row> = {}): Row => ({ key: ++n, item: '', qty: 1, unitPrice: null, paid: false, ...x });
+  const row = (x: Partial<Row> = {}): Row => ({ key: ++n, item: '', qty: 1, unitPrice: null, paid: false, productId: null, ...x });
+  const casesOf = (t: Trip) => { const by = new Map<string, number>(); for (const l of t.shipment.legs[0]?.lines ?? []) if (l.loadedQty > 0) by.set(l.productId, (by.get(l.productId) ?? 0) + l.loadedQty); return by; };
+  const cases = $derived(trip ? casesOf(trip) : new Map<string, number>());
+  const multi = $derived(cases.size > 1);
+  const prodName = (pid: string) => { const p = lookup.product(pid); return p ? `${p.brand} ${p.pack}` : 'Goods'; };
   function load() {
     err = ''; removed = []; const t = trip; if (!t) { rows = []; grn = ''; return; }
     grn = t.shipment.grn ?? '';
     const own = t.costs.filter((c) => c.kind !== 'Transport' && c.item);
     currency = own[0]?.currency ?? 'USD';
-    rows = own.length ? own.map((c) => row({ id: c.id, item: c.item!, qty: c.qty ?? 1, unitPrice: c.unitPrice ?? c.amount, paid: t.payments.some((p) => p.costId === c.id) }))
+    rows = own.length ? own.map((c) => row({ id: c.id, item: c.item!, qty: c.qty ?? 1, unitPrice: c.unitPrice ?? c.amount, paid: t.payments.some((p) => p.costId === c.id), productId: c.productId ?? null }))
       : costItemsFor(lookup.warehouse(t.shipment.warehouseId)).flatMap((x) => (x.cases ? perProduct(t, x.item) : [row({ item: x.item, qty: 1 })]));
     if (!rows.length) rows = [row(), row(), row()];
   }
   // V3-41 (client, 5 Dec): a tax charged per case differs by item, so a mixed truck gets one line per product with its cases
+  // V3-67: as a cost of that product (its own section)
   function perProduct(t: Trip, item: string) {
-    const by = new Map<string, number>();
-    for (const l of t.shipment.legs[0]?.lines ?? []) if (l.loadedQty > 0) by.set(l.productId, (by.get(l.productId) ?? 0) + l.loadedQty);
-    if (by.size === 0) return [row({ item, qty: t.cases || 1 })];
-    return [...by].map(([pid, cases]) => { const p = lookup.product(pid); return row({ item: `${item} · ${p ? `${p.brand} ${p.pack}` : 'item'}`.slice(0, 80), qty: cases }); });
+    const by = casesOf(t);
+    if (by.size <= 1) return [row({ item, qty: [...by.values()][0] || t.cases || 1 })];
+    return [...by].map(([pid, n]) => row({ item, qty: n, productId: pid }));
   }
   export function openSheet(shipmentId = '', truckId = '') {
     forTruck = truckId;
@@ -53,15 +59,27 @@
   const sameCur = $derived(!!st && (currency === 'USD'));
   const other = $derived(st ? Math.round(st.other.reduce((a, o) => a + o.amountUsd, 0) * 100) / 100 : 0);
   const grand = $derived(st ? Math.round((total + other + st.agreedUsd) * 100) / 100 : 0);
+  // V3-67 (directors): landing cost per case per product, as typed: price per case + (common share + own costs) ÷ cases
+  const rate = $derived(currency === 'USD' ? 1 : trip?.costs.find((c) => c.currency === currency && c.fxRate)?.fxRate ?? null);
+  const landing = $derived.by(() => {
+    const t = trip; if (!t?.landingLines?.length) return [];
+    if (!rate) return t.landingLines;
+    let common = 0; const own = new Map<string, number>();
+    const add = (pid: string | null | undefined, usd: number) => { if (pid) own.set(pid, (own.get(pid) ?? 0) + usd); else common += usd; };
+    for (const c of t.costs) if (!(c.kind !== 'Transport' && c.item)) add(c.productId, c.amountUsd ?? c.amount);
+    for (const r of rows) add(r.productId, amountOf(r) / rate);
+    return landingPerProduct(t.landingLines.map((x) => ({ productId: x.productId, cases: x.cases, base: x.base })), common, own, t.commonSplit);
+  });
   // the last truck on the same route with a cost sheet: its prices can be copied
   const last = $derived.by(() => { const t = trip; if (!t) return null; const rt = t.shipment.legs[0]?.routeId;
     return (trips ?? []).filter((x) => x.shipment.id !== t.shipment.id && x.shipment.legs[0]?.routeId === rt && x.costs.some((c) => c.item)).sort((a, b) => at(b) - at(a))[0] ?? null; });
   function copyPrices() {
     if (!last) return; const from = last.costs.filter((c) => c.item); currency = locked ? currency : from[0].currency;
     // CN-1: the same cost can be on a truck twice (two parking money lines): each line of the last truck fills its own row
-    const pos = pairCostLines(rows.map((r) => r.item), from.map((c) => c.item!)), add: Row[] = [];
-    from.forEach((c, k) => { const r = pos[k] == null ? null : rows[pos[k]!];
-      if (r) { if (!r.paid && !r.unitPrice) r.unitPrice = c.unitPrice ?? c.amount; } else add.push(row({ item: c.item!, qty: COST_ITEMS.find((x) => x.item === c.item)?.cases ? trip?.cases || 1 : c.qty ?? 1, unitPrice: c.unitPrice ?? c.amount })); });
+    const pidOf = (c: { productId?: string | null }) => (c.productId && cases.has(c.productId) ? c.productId : null);
+    const pos = pairCostLines(rows.map((r) => `${r.productId ?? ''}|${r.item}`), from.map((c) => `${pidOf(c) ?? ''}|${c.item}`)), add: Row[] = [];
+    from.forEach((c, k) => { const r = pos[k] == null ? null : rows[pos[k]!], pid = pidOf(c);
+      if (r) { if (!r.paid && !r.unitPrice) r.unitPrice = c.unitPrice ?? c.amount; } else add.push(row({ item: c.item!, qty: COST_ITEMS.find((x) => x.item === c.item)?.cases ? (pid ? cases.get(pid) : trip?.cases) || 1 : c.qty ?? 1, unitPrice: c.unitPrice ?? c.amount, productId: pid })); });
     rows.push(...add);
     rows = rows.filter((r) => r.id || r.item.trim());
   }
@@ -72,16 +90,27 @@
     // a list line left without a price was not paid on this truck: it is not saved
     const kept = rows.filter((r) => r.id || (r.item.trim() && Number(r.unitPrice) > 0));
     const half = rows.find((r) => !r.id && !r.item.trim() && Number(r.unitPrice) > 0); if (half) { err = 'Say what each cost was'; return; }
-    const lines: CostSheetLine[] = kept.map((r) => ({ id: r.id, item: r.item.trim(), qty: Number(r.qty), unitPrice: Number(r.unitPrice) }));
+    const lines: CostSheetLine[] = kept.map((r) => ({ id: r.id, item: r.item.trim(), qty: Number(r.qty), unitPrice: Number(r.unitPrice), productId: r.productId }));
     const input = { currency, lines, removed: $state.snapshot(removed), grn: grn.trim() || null };
     const bad = costSheetError(input); if (bad) { err = bad; return; }
     if (!lines.length && !removed.length && (grn.trim() || null) === (t.shipment.grn ?? null)) { err = 'Enter the price of at least one cost'; return; }
     busy = true; let saved = true;
     err = await attempt(async () => { saved = !!(await withUnusualConfirm((confirmUnusual) => finance.saveCostSheet(t.shipment.id, { ...input, confirmUnusual }))); });
     busy = false; if (err || !saved) return;
-    say('Costs saved'); dlg?.close();
+    say('Costs saved'); dlg?.close(); onsaved?.();
   }
 </script>
+
+{#snippet line(r: Row)}
+  {@const i = rows.indexOf(r)}
+  <div class="ln" role="row">
+    <input class="input it" bind:value={r.item} list="cs-items" maxlength="80" aria-label="Cost {i + 1}" placeholder="Type the cost" disabled={r.paid} autocomplete="off" />
+    <input class="input num" type="number" min="0" step="any" inputmode="decimal" bind:value={r.qty} aria-label="Quantity, {r.item || `cost ${i + 1}`}" disabled={r.paid} />
+    <input class="input num" type="number" min="0" step="any" inputmode="decimal" bind:value={r.unitPrice} placeholder="0.00" aria-label="Price, {r.item || `cost ${i + 1}`}" disabled={r.paid} />
+    <span class="r amt">{amountOf(r) ? fmtNum(amountOf(r), 2) : '-'}</span>
+    {#if r.paid}<span class="lk" title="A payment was made" role="img" aria-label="A payment was made"><Lock size={16} aria-hidden="true" /></span>{:else}<button type="button" class="btn btn-ghost btn-sm" aria-label="Remove {r.item || `cost ${i + 1}`}" onclick={() => drop(r)}><Trash size={16} aria-hidden="true" /></button>{/if}
+  </div>
+{/snippet}
 
 <dialog class="sheet cs" bind:this={dlg} aria-labelledby="cs-title">
   <form class="body stack" onsubmit={save} novalidate>
@@ -94,18 +123,17 @@
     {#if trip}
       <div class="lines" role="table" aria-label="Costs">
         <div class="ln hd" role="row"><span role="columnheader">Cost</span><span role="columnheader" class="r">Quantity</span><span role="columnheader" class="r">Price</span><span role="columnheader" class="r">Amount</span><span></span></div>
-        {#each rows as r, i (r.key)}
-          <div class="ln" role="row">
-            <input class="input it" bind:value={r.item} list="cs-items" maxlength="80" aria-label="Cost {i + 1}" placeholder="Type the cost" disabled={r.paid} autocomplete="off" />
-            <input class="input num" type="number" min="0" step="any" inputmode="decimal" bind:value={r.qty} aria-label="Quantity, {r.item || `cost ${i + 1}`}" disabled={r.paid} />
-            <input class="input num" type="number" min="0" step="any" inputmode="decimal" bind:value={r.unitPrice} placeholder="0.00" aria-label="Price, {r.item || `cost ${i + 1}`}" disabled={r.paid} />
-            <span class="r amt">{amountOf(r) ? fmtNum(amountOf(r), 2) : '-'}</span>
-            {#if r.paid}<span class="lk" title="A payment was made" role="img" aria-label="A payment was made"><Lock size={16} aria-hidden="true" /></span>{:else}<button type="button" class="btn btn-ghost btn-sm" aria-label="Remove {r.item || `cost ${i + 1}`}" onclick={() => drop(r)}><Trash size={16} aria-hidden="true" /></button>{/if}
-          </div>
-        {/each}
+        {#if multi}<div class="ln grp" role="row"><span role="cell">Common</span></div>{/if}
+        {#each rows.filter((r) => !multi || !r.productId) as r (r.key)}{@render line(r)}{/each}
+        {#if multi}
+          {#each [...cases] as [pid, n] (pid)}
+            <div class="ln grp" role="row"><span role="cell">{prodName(pid)} · {fmtNum(n)} cases</span><button type="button" class="btn btn-ghost btn-sm" aria-label="Add a cost for {prodName(pid)}" onclick={() => rows.push(row({ productId: pid }))}><Plus size={16} aria-hidden="true" />Add</button></div>
+            {#each rows.filter((r) => r.productId === pid) as r (r.key)}{@render line(r)}{/each}
+          {/each}
+        {/if}
       </div>
       <datalist id="cs-items">{#each known as k}<option value={k}></option>{/each}</datalist>
-      <div class="row acts"><button type="button" class="btn btn-ghost btn-sm" onclick={() => rows.push(row())}><Plus size={16} aria-hidden="true" />Add a cost</button>
+      <div class="row acts"><button type="button" class="btn btn-ghost btn-sm" onclick={() => rows.push(row())}><Plus size={16} aria-hidden="true" />{multi ? 'Add a common cost' : 'Add a cost'}</button>
         {#if last}<button type="button" class="btn btn-ghost btn-sm" onclick={copyPrices}><Copy size={16} aria-hidden="true" />Copy prices from {truckReg(truckOf(last))}</button>{/if}</div>
       <dl class="sum">
         <div><dt>Costs on this sheet ({currency})</dt><dd>{fmtNum(total, 2)}</dd></div>
@@ -114,6 +142,7 @@
           <div class="mut"><dt>Transport, agreed</dt><dd>{st.recorded ? fmtNum(st.agreedUsd, 2) : 'Not recorded'}</dd></div>
           <div class="all"><dt>Total with transport (USD)</dt><dd>{fmtNum(grand, 2)}</dd></div>
         {/if}
+        {#each landing as x (x.productId)}<div class="lc"><dt>Landing cost per case{multi ? `, ${prodName(x.productId)}` : ''}</dt><dd>USD {fmtNum(x.perCase, 2)}</dd></div>{/each}
       </dl>
     {/if}
     {#if err}<p class="error" role="alert">{err}</p>{/if}
@@ -129,6 +158,8 @@
   .ln { display: grid; grid-template-columns: minmax(0, 1fr) 100px 110px 110px 40px; gap: var(--space-2); align-items: center; padding: 4px var(--space-3); border-top: 1px solid var(--border); }
   .ln.hd { position: sticky; top: 0; z-index: 1; border-top: 0; padding-block: var(--space-2); background: var(--surface-sunken); font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
   .ln .input { height: 36px; } .ln .num { appearance: textfield; -moz-appearance: textfield; padding-inline: var(--space-2); } .ln .num::-webkit-inner-spin-button { display: none; } .ln:not(.hd):not(:hover):not(:focus-within) .it { border-color: transparent; background: none; }
+  .ln.grp { display: flex; justify-content: space-between; padding-block: 6px; background: var(--surface-sunken); font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
+  .sum .lc { font-weight: 600; }
   .r { text-align: right; } .amt { font-variant-numeric: tabular-nums; font-weight: 600; } .lk { display: grid; place-items: center; color: var(--text-muted); }
   .acts { gap: var(--space-2); flex-wrap: wrap; }
   .sum { margin: 0; display: flex; flex-direction: column; gap: 6px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); }

@@ -1,7 +1,7 @@
 // V3-47: business rules the server enforces itself (audit 8 Dec: QA-2..QA-15, UI-A1, FA-2), with double submits sent
 // at the same time. Booted with approvals on (config-approvals.toml: ±5 %, no alternatives).
 import { payPo } from './pay';
-import { client, expectStatus, ok, section, type Env } from './harness';
+import { client, enterTripCosts, expectStatus, ok, section, type Env } from './harness';
 
 const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
@@ -197,6 +197,9 @@ export async function serverRulesSuite(env: Env) {
   r = await ack(full, { at: '2030-01-01T00:00:00Z' });
   ok(r.status === 422 && /future/.test(r.body.title), 'QA-6 a receipt date in the future → 422', r.body);
   const kgl0 = (await env.sql`select coalesce(sum(qty), 0)::int n from stock_moves where ref = ${sh.ref} and kind = 'received'`)[0].n;
+  r = await ack([full[0]]);
+  ok(r.status === 409 && r.body.code === 'costs-missing' && /Trip costs are not entered yet/.test(r.body.title), 'V3-67 no receipt before the trip costs are entered → 409', r.body);
+  await enterTripCosts(env, sh.id);
   r = await ack([full[0]]);
   ok(r.status === 201 && r.body.hasDiscrepancy === true && r.body.lines.length === 2 && r.body.lines.some((l: any) => l.productId === full[1].productId && l.received === 0 && l.remarks === 'Not on the receipt'), 'QA-3 a product left off is short (0 received) and flagged', r.body);
   const kgl1 = (await env.sql`select coalesce(sum(qty), 0)::int n from stock_moves where ref = ${sh.ref} and kind = 'received'`)[0].n;
