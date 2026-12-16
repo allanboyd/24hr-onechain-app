@@ -224,7 +224,7 @@ export const supplierEntries = pgTable('supplier_entries', {
   kind: text('kind').notNull(), amount: doublePrecision('amount').notNull(), currency: text('currency').notNull(), fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd').notNull(),
   date: text('date').notNull(), reference: text('reference'), note: text('note'), document: jsonb('document').$type<DocumentRef | null>(),
   status: text('status').notNull(), linkedId: text('linked_id'), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
-  decidedById: text('decided_by_id'), decidedAt: ts('decided_at'),
+  decidedById: text('decided_by_id'), decidedAt: ts('decided_at'), /** V3-64: the bank of a bank credit or its settlement */ bank: text('bank'),
 }, (t) => [index('supplier_entries_pair_idx').on(t.entityId, t.supplierId), index('supplier_entries_po_idx').on(t.poId)]);
 /** V3-12 step 2: money received from a client against a sale; `sales.paid` = the sum of its payments. */
 export const clientPayments = pgTable('client_payments', {
@@ -260,7 +260,9 @@ export const warehouseExpenses = pgTable('warehouse_expenses', {
   date: text('date').notNull(), category: text('category').notNull(), amount: doublePrecision('amount').notNull(), currency: text('currency').notNull(),
   fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd').notNull(),
   reference: text('reference'), note: text('note'), detail: text('detail'), receipt: jsonb('receipt').$type<DocumentRef | null>(), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
-}, (t) => [index('warehouse_expenses_wh_idx').on(t.warehouseId, t.date)]);
+  /** V3-68: amount is before tax; amount_usd is the total with tax. ack_id: the receipt behind a Damaged goods expense (one per receipt) */
+  taxRate: doublePrecision('tax_rate').notNull().default(0), taxAmount: doublePrecision('tax_amount').notNull().default(0), ackId: text('ack_id'),
+}, (t) => [index('warehouse_expenses_wh_idx').on(t.warehouseId, t.date), uniqueIndex('warehouse_expenses_ack_uq').on(t.ackId)]);
 /** B-05: selling price per product, per warehouse (null = company-wide default), effective from a date (history kept). */
 export const sellingPrices = pgTable('selling_prices', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), productId: text('product_id').notNull(), warehouseId: text('warehouse_id'),

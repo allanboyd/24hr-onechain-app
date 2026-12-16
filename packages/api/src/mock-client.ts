@@ -348,7 +348,7 @@ function blockedOf(l: { poId: ID; status: string; truckNo: number }): { blocked?
   if (l.status !== 'Pending') return {};
   const base = basePo(l.poId); if (!base?.steps) return {};
   const es = (m.db.supplierEntries ?? []).filter((e) => e.poId === base.id && e.status !== 'Rejected');
-  const s = (f: (k: string, st: string) => boolean) => es.filter((e) => f(e.kind, e.status)).reduce((a, e) => a + e.amount, 0), paid = (k: string) => k === 'advance' || k === 'use';
+  const s = (f: (k: string, st: string) => boolean) => es.filter((e) => f(e.kind, e.status)).reduce((a, e) => a + e.amount, 0), paid = (k: string) => k === 'advance' || k === 'use' || k === 'bank-credit';
   const chain = m.db.pos.filter((p) => p.id === base.id || p.revisionOf === base.id), ids = chain.map((p) => p.id), eff = chain.find((p) => !p.supersededById) ?? base;
   const trucks = m.db.loadings.filter((x) => ids.includes(x.poId)).map((x) => ({ truckNo: x.truckNo, loaded: x.status === 'Loaded' }));
   const why = truckBlocks(base, { proforma: s((k) => k === 'proforma'), advances: s((k, st) => paid(k) && st === 'Recorded'), pending: s((k, st) => paid(k) && st === 'Pending approval') }, (poPlan(eff).lines ?? []) as PlanLine[], trucks).get(l.truckNo);
@@ -440,6 +440,7 @@ const shipments0 = {
     input = { ...input, lines: (C.withMissingLines(leg.lines, input.lines) as AckLine[]).map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
     const ack = m.acknowledge(legId, { ...input, note: C.discrepancyText(input.lines, (pid) => lookup.product(pid)?.brand ?? pid), photos: (input.photos ?? []).map((n) => ({ id: m.uid('doc'), kind: 'photo' as const, name: n })) });
+    (await money()).recordDamage(ack, current!.id); // V3-68: damaged / short cases are an expense of the receiving warehouse
     log('POST', `/legs/${legId}/acknowledgement`, { recordType: 'ack', recordId: ack.id, entityId: sh.entityId, summary: `${sh.ref} received` });
     return commit(ack);
   },
@@ -566,24 +567,29 @@ export const supplierMoney = {
     const usd = (x: number) => Math.round((x / rate) * 100) / 100;
     const err = M.supplierEntryError(input, money.po, money.held.available, usd);
     if (err) throw Object.assign(new Error(err), { status: 422 });
-    const status = input.kind === 'advance' && money.approvalOn ? 'Pending approval' as const : 'Recorded' as const;
+    const status = (input.kind === 'advance' || input.kind === 'bank-settle') && money.approvalOn ? 'Pending approval' as const : 'Recorded' as const;
     const doc = input.documentFileId ? { id: input.documentFileId, kind: 'invoice' as const, name: input.documentName ?? 'Document', url: input.documentUrl ?? undefined } : null;
     const base = { entityId: po.entityId, supplierId: po.supplierId, poId: po.id, poRef: po.ref, currency: po.currency, fxRate: rate, date, reference: input.reference?.trim() || undefined, note: input.note?.trim() || undefined, document: doc, status, byUserId: current!.id, at: new Date().toISOString() };
     const out: SupplierEntry[] = [];
-    const amt = Number(input.amount ?? 0), use = Number(input.useHeld ?? 0);
-    if (input.kind !== 'advance' || amt > 0) out.push({ ...base, id: m.uid('se'), kind: input.kind, amount: amt, amountUsd: usd(amt) });
+    const amt = Number(input.amount ?? 0), use = Number(input.useHeld ?? 0), bankAmt = input.kind === 'advance' ? Number(input.bankCredit ?? 0) : 0;
+    // V3-64: the bank of a settlement is the one that gave the latest credit on this order
+    const bankName = input.kind === 'bank-settle' ? money.entries.find((e) => e.kind === 'bank-credit' && e.poId === po.id && e.status === 'Recorded')?.bank : input.bank?.trim() || undefined;
+    if (input.kind !== 'advance' || amt > 0) out.push({ ...base, id: m.uid('se'), kind: input.kind, amount: amt, amountUsd: usd(amt), ...(input.kind === 'bank-settle' ? { bank: bankName } : {}) });
     if (input.kind === 'advance' && use > 0) out.push({ ...base, id: m.uid('se'), kind: 'use', amount: use, amountUsd: usd(use), linkedId: out[0]?.id, document: null });
     if (out.length === 2) out[0].linkedId = out[1].id;
+    // V3-64: the part a bank paid on credit; approved or rejected with the payment it was recorded with
+    if (bankAmt > 0) out.push({ ...base, id: m.uid('se'), kind: 'bank-credit', amount: bankAmt, amountUsd: usd(bankAmt), bank: bankName, linkedId: out[0]?.id, document: out.length ? null : doc });
     // V3-60: a pro-forma already paid in full records its payment at once
     const paidNow = input.kind === 'proforma' && input.paidInFull === true && amt > 0;
     const payStatus = money.approvalOn ? 'Pending approval' as const : 'Recorded' as const;
     if (paidNow) out.push({ ...base, id: m.uid('se'), kind: 'advance', amount: amt, amountUsd: usd(amt), status: payStatus });
     (m.db.supplierEntries ??= []).push(...out);
-    const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Payment';
-    const total = out.filter((e) => e.kind === input.kind || e.kind === 'use').reduce((a, e) => a + e.amount, 0);
-    log('POST', `/pos/${po.id}/supplier-money`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from supplier credit)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: out });
+    const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : input.kind === 'bank-settle' ? 'Bank credit payment' : 'Payment';
+    const total = out.filter((e) => e.kind === input.kind || e.kind === 'use' || e.kind === 'bank-credit').reduce((a, e) => a + e.amount, 0);
+    const bankNote = bankAmt > 0 ? ` (${po.currency} ${bankAmt.toLocaleString('en-US')} bank credit from ${bankName})` : '';
+    log('POST', `/pos/${po.id}/supplier-money`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from supplier credit)` : ''}${bankNote}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: out });
     if (paidNow) m.notify(payStatus === 'Pending approval' ? 'Payment to approve' : 'Payment recorded', `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${amt.toLocaleString('en-US')} by ${current!.name}`, `#/pos/${po.id}`, ['director'], po.entityId);
-    if (input.kind !== 'proforma') m.notify(status === 'Pending approval' ? `${what} to approve` : `${what} recorded`, `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${total.toLocaleString('en-US')} by ${current!.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from supplier credit)` : ''}`, `#/pos/${po.id}`, ['director'], po.entityId);
+    if (input.kind !== 'proforma') m.notify(status === 'Pending approval' ? `${what} to approve` : `${what} recorded`, `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${total.toLocaleString('en-US')} by ${current!.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from supplier credit)` : ''}${bankNote}`, `#/pos/${po.id}`, ['director'], po.entityId);
     return commit(out);
   },
   async decide(entryId: ID, approve: boolean): Promise<SupplierEntry[]> {
@@ -592,7 +598,9 @@ export const supplierMoney = {
     const e = (m.db.supplierEntries ?? []).find((x) => x.id === entryId && inScope(x.entityId));
     if (!e) throw httpErr('Not found', 404);
     if (e.status !== 'Pending approval') throw Object.assign(new Error('Already decided'), { status: 409 });
-    const both = (m.db.supplierEntries ?? []).filter((x) => x.id === e.id || x.id === e.linkedId || x.linkedId === e.id);
+    // V3-64: and every row recorded with it (supplier credit used, bank credit), which link to the payment
+    const ids = [e.id, e.linkedId].filter(Boolean);
+    const both = (m.db.supplierEntries ?? []).filter((x) => x.status === 'Pending approval' && (ids.includes(x.id) || ids.includes(x.linkedId)));
     for (const x of both) { x.status = approve ? 'Recorded' : 'Rejected'; x.decidedById = current!.id; x.decidedAt = new Date().toISOString(); }
     log('POST', `/supplier-entries/${e.id}/decision`, { recordType: 'po', recordId: e.poId ?? e.id, entityId: e.entityId, summary: `${e.poRef ?? ''}: advance ${approve ? 'approved' : 'rejected'}` });
     return commit(both);
