@@ -101,6 +101,59 @@ export async function serverRulesSuite(env: Env) {
     r = await load(last, rs[0].status === 201 ? t4 : t3, 3);
     ok(r.status === 201, 'paid in full: the last truck loads', r.body); }
 
+  section('V3-64 · bank credit counts as paid; Pay bank credit settles it');
+  { const p0 = await newPo('QA bank credit', [line(1, 'p-a300', 1500, 'r-nbo-kgl')]);
+    expectStatus(await approve(p0.id), 200, 'approved');
+    const h = { token: T.dir, headers: { 'x-entity-id': 'e-btw' } };
+    const rec = (poId: string, body: object) => c.req('POST', `/pos/${poId}/supplier-money`, { ...h, body });
+    const get = async (poId: string) => (await c.req('GET', `/pos/${poId}/supplier-money`, h)).body;
+    await rec(p0.id, { kind: 'proforma', amount: 400000 });
+    let r = await rec(p0.id, { kind: 'advance', amount: 100000, bankCredit: 300000 });
+    ok(r.status === 422 && /bank that gave the credit/.test(r.body.title), 'bank credit without the bank is refused', r.body);
+    r = await rec(p0.id, { kind: 'advance', amount: 100000, bankCredit: 300000, bank: ' Equity Bank ', reference: 'LC-7' });
+    const bc = (r.body as any[]).find((e) => e.kind === 'bank-credit');
+    ok(r.status === 200 && r.body.length === 2 && bc?.bank === 'Equity Bank' && bc.amount === 300000 && bc.status === 'Recorded', 'paid now and bank credit: two rows, the bank kept', r.body);
+    let m = await get(p0.id);
+    ok(m.po.advances === 400000 && m.po.open === 0 && m.po.bankOwed === 300000 && m.po.bankOpen === 300000, 'bank credit counts as paid; 300,000 owed to the bank', m.po);
+    const [ld] = await pendingOf(p0.id);
+    ok(!!ld && !ld.blocked, 'the truck may load', ld);
+    const [t1] = await freeTrucks();
+    const drv = (ref.drivers as any[]).find((d) => d.active !== false).id;
+    r = await req('POST', `/loadings/${ld.id}/confirm`, T.joel, { truckId: t1.id, driverId: drv, loadedQty: {} });
+    ok(r.status === 201, 'confirmLoading accepts an order paid with bank credit', r.body);
+    r = await rec(p0.id, { kind: 'bank-settle', amount: 300001 });
+    ok(r.status === 422 && /Bank credit owed on this order is 300000.00/.test(r.body.title), 'cannot pay the bank more than owed', r.body);
+    r = await rec(p0.id, { kind: 'bank-settle', amount: 300000, reference: 'TT-77' });
+    ok(r.status === 200 && r.body[0].kind === 'bank-settle' && r.body[0].bank === 'Equity Bank', 'the bank is paid back, with its name', r.body);
+    m = await get(p0.id);
+    ok(m.po.bankOwed === 0 && m.po.advances === 400000, 'nothing owed to the bank; paid to the supplier unchanged', m.po);
+    ok((await env.sql`select count(*)::int n from notifications where title = 'Bank credit payment recorded'`)[0].n >= 1, 'the directors are told the bank was paid');
+    // approval on: bank credit and the payment it came with wait; deciding one decides both
+    const money0 = (await env.sql`select value from settings where key = 'money'`)[0]?.value ?? {};
+    await env.sql`insert into settings (key, value) values ('money', ${env.sql.json({ ...money0, advanceApproval: true })}) on conflict (key) do update set value = excluded.value`;
+    const p1 = await newPo('QA bank credit approval', [line(1, 'p-a300', 1500, 'r-nbo-kgl')]);
+    expectStatus(await approve(p1.id), 200, 'approved');
+    await rec(p1.id, { kind: 'proforma', amount: 1000 });
+    r = await rec(p1.id, { kind: 'advance', amount: 200, bankCredit: 800, bank: 'KCB' });
+    ok(r.status === 200 && (r.body as any[]).every((e) => e.status === 'Pending approval'), 'approval on: the payment and the bank credit wait', r.body);
+    m = await get(p1.id);
+    ok(m.po.advances === 0 && m.po.pending === 1000 && m.po.bankOwed === 0, 'waiting rows do not count', m.po);
+    const [ld1] = await pendingOf(p1.id);
+    ok(/waiting for a director/.test(ld1?.blocked ?? ''), 'the truck waits for a director', ld1);
+    const bcId = (r.body as any[]).find((e) => e.kind === 'bank-credit').id;
+    r = await req('POST', `/supplier-entries/${bcId}/decision`, T.dir, { approve: true });
+    ok(r.status === 200 && r.body.length === 2 && r.body.every((e: any) => e.status === 'Recorded'), 'approving the bank credit approves the payment recorded with it', r.body);
+    m = await get(p1.id);
+    ok(m.po.advances === 1000 && m.po.bankOwed === 800, 'approved: paid, 800 owed to the bank', m.po);
+    r = await rec(p1.id, { kind: 'bank-settle', amount: 800 });
+    ok(r.status === 200 && r.body[0].status === 'Pending approval', 'paying the bank back waits for a director too', r.body);
+    m = await get(p1.id);
+    ok(m.po.bankOwed === 800 && m.po.bankOpen === 0, 'still owed until approved; nothing more can be settled', m.po);
+    expectStatus(await rec(p1.id, { kind: 'bank-settle', amount: 1 }), 422, 'a second settlement while one waits is refused');
+    await req('POST', `/supplier-entries/${r.body[0].id}/decision`, T.dir, { approve: true });
+    ok((await get(p1.id)).po.bankOwed === 0, 'approved: the bank is paid');
+    await env.sql`update settings set value = ${env.sql.json(money0)} where key = 'money'`; }
+
   section('V3-47 · QA-9 / QA-6 / QA-14 loading');
   const po = await newPo('QA server rules load', [line(1, 'p-a300', 1500, 'r-nbo-kgl'), line(1, 'p-b500', 1500, 'r-nbo-kgl')]); // to Gisenyi, so it can be sent on
   expectStatus(await approve(po.id), 200, 'approved');

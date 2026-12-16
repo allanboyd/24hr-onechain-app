@@ -21,7 +21,7 @@
   /** Opens the payment form (the steps card's "Record payment"). */
   export function openPayment() { open('advance'); }
 
-  const KIND: Record<SupplierEntry['kind'], string> = { proforma: 'Pro-forma', advance: 'Payment', 'credit-note': 'Credit note', use: 'Paid with supplier credit' };
+  const KIND: Record<SupplierEntry['kind'], string> = { proforma: 'Pro-forma', advance: 'Payment', 'credit-note': 'Credit note', use: 'Paid with supplier credit', 'bank-credit': 'Paid with bank credit', 'bank-settle': 'Bank credit paid' };
   const money = (n: number) => `${m?.currency ?? ''} ${fmtNum(n, 2)}`;
   const usd = (n: number) => `USD ${fmtNum(n, 2)}`;
   const tone = (s: SupplierEntry['status']) => (s === 'Recorded' ? 'success' : s === 'Pending approval' ? 'warning' : 'neutral');
@@ -40,7 +40,7 @@
   let dialog = $state<HTMLDialogElement>();
   type Kind = SupplierEntryInput['kind'];
   let kind = $state<Kind>('proforma');
-  let form = $state({ amount: 0, useHeld: 0, date: '', reference: '', note: '' });
+  let form = $state({ amount: 0, useHeld: 0, bankCredit: 0, bank: '', date: '', reference: '', note: '' });
   let paidInFull = $state(false); // V3-60: pro-forma already paid: record the payment with it
   let doc = $state<{ id: string; name: string; url: string } | null>(null);
   let error = $state(''), busy = $state(false);
@@ -49,11 +49,15 @@
     kind = k; error = ''; doc = null; paidInFull = false;
     // V3-63: supplier credit is used only when the person chooses it ("Use credit"); the full open amount is "Paid now"
     const open = m?.po.open ?? 0;
-    form = { amount: k === 'advance' ? Math.round(open * 100) / 100 : 0, useHeld: 0, date: today(), reference: '', note: '' };
+    // V3-64: paying the bank back starts at what is still owed to it
+    const owed = m?.po.bankOpen ?? 0;
+    form = { amount: k === 'advance' ? Math.round(open * 100) / 100 : k === 'bank-settle' ? Math.round(owed * 100) / 100 : 0, useHeld: 0, bankCredit: 0, bank: '', date: today(), reference: '', note: '' };
     dialog?.showModal();
   }
   // V3-63: the credit that can go on this payment (kept in USD; only on orders in USD) and the button that uses it
   const credit = $derived(m && m.currency === 'USD' ? Math.max(0, Math.min(m.held.available, m.po.open)) : 0);
+  // V3-64: paid now + supplier credit + bank credit
+  const paying = $derived((Number(form.amount) || 0) + (Number(form.useHeld) || 0) + (Number(form.bankCredit) || 0));
   function useCredit() { const c = Math.round(credit * 100) / 100; form.useHeld = c; form.amount = Math.max(0, Math.round(((Number(form.amount) || 0) - c) * 100) / 100); }
   async function pick(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0]; if (!f) return;
@@ -62,10 +66,11 @@
   async function save(e: Event) {
     e.preventDefault(); error = ''; busy = true;
     try {
-      await supplierMoney.record(poId, { kind, amount: Number(form.amount) || 0, useHeld: kind === 'advance' ? Number(form.useHeld) || 0 : undefined, date: form.date || undefined,
+      await supplierMoney.record(poId, { kind, amount: Number(form.amount) || 0, useHeld: kind === 'advance' ? Number(form.useHeld) || 0 : undefined,
+        ...(kind === 'advance' && Number(form.bankCredit) > 0 ? { bankCredit: Number(form.bankCredit), bank: form.bank } : {}), date: form.date || undefined,
         reference: form.reference, note: form.note, ...(kind === 'proforma' && paidInFull ? { paidInFull: true } : {}), documentFileId: doc?.id ?? null, documentName: doc?.name ?? null, documentUrl: doc?.url ?? null });
       dialog?.close();
-      say(kind === 'proforma' ? (paidInFull ? (m?.approvalOn ? 'Pro-forma added · the payment waits for a director' : 'Pro-forma added and paid') : 'Pro-forma added') : kind === 'credit-note' ? 'Credit note recorded · the directors are told' : m?.approvalOn ? 'Payment recorded · waiting for a director' : 'Payment recorded · the directors are told');
+      say(kind === 'bank-settle' ? (m?.approvalOn ? 'Bank credit payment recorded · waiting for a director' : 'Bank credit paid') : kind === 'proforma' ? (paidInFull ? (m?.approvalOn ? 'Pro-forma added · the payment waits for a director' : 'Pro-forma added and paid') : 'Pro-forma added') : kind === 'credit-note' ? 'Credit note recorded · the directors are told' : m?.approvalOn ? 'Payment recorded · waiting for a director' : 'Payment recorded · the directors are told');
       w.retry(); onchange?.();
     } catch (err) { error = (err as Error).message; }
     busy = false;
@@ -78,11 +83,11 @@
   }
 </script>
 
-{#snippet whatCell(x: SupplierEntry)}{KIND[x.kind]}{#if x.poId && x.poId !== poId} · <span class="mono">{x.poRef}</span>{/if}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
+{#snippet whatCell(x: SupplierEntry)}{KIND[x.kind]}{#if x.kind === 'bank-credit' && x.bank}{` · ${x.bank}`}{/if}{#if x.poId && x.poId !== poId}{' · '}<span class="mono">{x.poRef}</span>{/if}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
 {#snippet amountCell(x: SupplierEntry)}{x.currency} {fmtNum(x.amount, 2)}{#if x.currency !== 'USD'}<div class="caption">USD {fmtNum(x.amountUsd, 2)}</div>{/if}{/snippet}
 {#snippet refCell(x: SupplierEntry)}{x.reference ?? '-'}{#if x.document?.url} <a href={x.document.url} target="_blank" rel="noopener" aria-label="Open {x.document.name}"><Paperclip size={14} /></a>{/if}{/snippet}
 {#snippet statusCell(x: SupplierEntry)}<Badge tone={tone(x.status)}>{x.status}</Badge>{/snippet}
-{#snippet actCell(x: SupplierEntry)}{#if m?.canDecide && x.status === 'Pending approval' && x.kind === 'advance'}<button class="btn btn-primary btn-sm" disabled={busy} onclick={() => decide(x, true)}>Approve</button> <button class="btn btn-ghost btn-sm" disabled={busy} onclick={() => decide(x, false)}>Reject</button>{/if}{/snippet}
+{#snippet actCell(x: SupplierEntry)}{#if m?.canDecide && x.status === 'Pending approval' && (x.kind === 'advance' || x.kind === 'bank-credit' || x.kind === 'bank-settle')}<button class="btn btn-primary btn-sm" disabled={busy} onclick={() => decide(x, true)}>Approve</button> <button class="btn btn-ghost btn-sm" disabled={busy} onclick={() => decide(x, false)}>Reject</button>{/if}{/snippet}
 
 <section class="card supplier-money no-print" aria-labelledby="sm-h">
   <header class="row between">
@@ -91,6 +96,7 @@
       <div class="row acts">
         <button class="btn btn-ghost btn-sm" onclick={() => open('proforma')}>Add pro-forma</button>
         <button class="btn btn-ghost btn-sm" onclick={() => open('credit-note')}>Record credit note</button>
+        {#if m.po.bankOpen > 0}<button class="btn btn-ghost btn-sm" onclick={() => open('bank-settle')}>Pay bank credit</button>{/if}
         <button class="btn btn-primary btn-sm" onclick={() => open('advance')} disabled={!m.po.proforma}>Record payment</button>
       </div>
     {/if}
@@ -102,6 +108,7 @@
       <div><dt>Paid</dt><dd>{money(m.po.advances)}</dd></div>
       {#if m.po.pending}<div><dt>Waiting for a director</dt><dd class="warn">{money(m.po.pending)}</dd></div>{/if}
       <div><dt>Still open</dt><dd>{money(m.po.open)}</dd></div>
+      {#if m.po.bankOwed > 0}<div><dt>Bank credit owed</dt><dd>{money(m.po.bankOwed)}</dd></div>{/if}
       <div class="held"><dt>Supplier credit for {company}</dt><dd>{usd(m.held.balance)}</dd>
         <span class="caption">short loads {usd(m.held.shortLoads)} · credit notes {usd(m.held.creditNotes)} · used {usd(m.held.used)}{#if m.held.pendingUse} · set aside {usd(m.held.pendingUse)}{/if}</span></div>
     </dl>
@@ -116,20 +123,23 @@
 <dialog class="sheet" bind:this={dialog} style="width:min(560px,calc(100vw - 32px))" aria-labelledby="smd-h">
   {#if m}
   <form class="body stack" onsubmit={save}>
-    <h3 id="smd-h">{kind === 'proforma' ? 'Add the supplier\'s pro-forma' : kind === 'credit-note' ? 'Record a credit note' : 'Record a payment'}</h3>
+    <h3 id="smd-h">{kind === 'proforma' ? 'Add the supplier\'s pro-forma' : kind === 'credit-note' ? 'Record a credit note' : kind === 'bank-settle' ? 'Pay bank credit' : 'Record a payment'}</h3>
+    {#if kind === 'bank-settle'}<p class="caption">Bank credit owed: <strong>{money(m.po.bankOpen)}</strong></p>{/if}
     {#if kind === 'advance'}<p class="caption">Open on the pro-forma: <strong>{money(m.po.open)}</strong>. Supplier credit for {company}: <strong>{usd(m.held.available)}</strong>.</p>{/if}
     <div class="form-grid">
-      <label class="field"><span>{kind === 'advance' ? `Paid now (${m.currency})` : `Amount (${m.currency})`}</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.amount} /></label>
-      {#if kind === 'advance'}<label class="field"><span>Use supplier credit ({m.currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.useHeld} />{#if credit > 0 && !(Number(form.useHeld) > 0)}<button type="button" class="btn btn-ghost btn-sm use-credit" onclick={useCredit}>Use credit ({usd(m.held.available)} available)</button>{/if}</label>{/if}
+      <label class="field"><span>{kind === 'advance' ? `Paid now (${m.currency})` : kind === 'bank-settle' ? `Paid to the bank (${m.currency})` : `Amount (${m.currency})`}</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.amount} /></label>
+      {#if kind === 'advance'}<label class="field"><span>Use supplier credit ({m.currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.useHeld} />{#if credit > 0 && !(Number(form.useHeld) > 0)}<button type="button" class="btn btn-ghost btn-sm use-credit" onclick={useCredit}>Use credit ({usd(m.held.available)} available)</button>{/if}</label>
+        <label class="field"><span>Bank credit ({m.currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.bankCredit} /></label>
+        <label class="field"><span>Bank</span><input class="input" bind:value={form.bank} autocomplete="off" required={Number(form.bankCredit) > 0} /></label>{/if}
       <label class="field"><span>Date</span><input class="input" type="date" bind:value={form.date} max={today()} /></label>
       <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} placeholder={kind === 'proforma' ? 'Pro-forma number' : kind === 'credit-note' ? 'Credit note number' : 'Transfer or slip number'} autocomplete="off" /></label>
     </div>
-    {#if kind === 'advance' && (Number(form.amount) || 0) + (Number(form.useHeld) || 0) > m.po.open + 0.005}<p class="note small">{money((Number(form.amount) || 0) + (Number(form.useHeld) || 0) - m.po.open)} above the open pro-forma: it stays with the supplier for {company} and can be used on a later order.</p>{/if}
+    {#if kind === 'advance' && paying > m.po.open + 0.005}<p class="note small">{money(paying - m.po.open)} above the open pro-forma: it stays with the supplier for {company} and can be used on a later order.</p>{/if}
     {#if kind === 'proforma'}<label class="check"><input type="checkbox" bind:checked={paidInFull} /> Paid in full</label>{/if}
     <label class="field"><span>Note</span><input class="input" bind:value={form.note} autocomplete="off" /></label>
     <div class="field"><span class="label">Document</span><FileDrop compact label="Document" names={doc ? [doc.name] : []} {busy} onchange={pick} onremove={() => (doc = null)} /></div>
     {#if error}<div class="error" role="alert">{error}</div>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{kind === 'proforma' ? 'Add pro-forma' : kind === 'credit-note' ? 'Record credit note' : 'Record payment'}</button></div>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{kind === 'proforma' ? 'Add pro-forma' : kind === 'credit-note' ? 'Record credit note' : kind === 'bank-settle' ? 'Pay bank credit' : 'Record payment'}</button></div>
   </form>
   {/if}
 </dialog>

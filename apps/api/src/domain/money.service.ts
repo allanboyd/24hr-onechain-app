@@ -4,7 +4,7 @@
 import { lowSnap, notifyLowStock } from './low-stock';
 import { fullAccess, sellsOwnOnly } from '@btw/api/rules';
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
 import * as M from '@btw/api/money';
 import { warehouseName } from '@btw/api/names';
@@ -345,7 +345,7 @@ export class MoneyService {
   private entryOut(r: typeof t.supplierEntries.$inferSelect): SupplierEntry {
     return { id: r.id, entityId: r.entityId, supplierId: r.supplierId, poId: r.poId ?? undefined, poRef: r.poRef ?? undefined, kind: r.kind as SupplierEntry['kind'],
       amount: r.amount, currency: r.currency as SupplierEntry['currency'], fxRate: r.fxRate, amountUsd: r.amountUsd, date: r.date, reference: r.reference ?? undefined, note: r.note ?? undefined,
-      document: r.document ?? null, status: r.status as SupplierEntry['status'], linkedId: r.linkedId ?? undefined, byUserId: r.byUserId, at: new Date(r.at).toISOString(), decidedById: r.decidedById ?? undefined, decidedAt: r.decidedAt ? new Date(r.decidedAt).toISOString() : undefined };
+      document: r.document ?? null, status: r.status as SupplierEntry['status'], linkedId: r.linkedId ?? undefined, byUserId: r.byUserId, at: new Date(r.at).toISOString(), decidedById: r.decidedById ?? undefined, decidedAt: r.decidedAt ? new Date(r.decidedAt).toISOString() : undefined, ...(r.bank ? { bank: r.bank } : {}) };
   }
   /** The base PO of the chain (revisions share one pro-forma), after the same access check as the PO page; prices only. */
   private async supplierPo(p: Principal, poId: string) {
@@ -394,22 +394,27 @@ export class MoneyService {
       const usd = (x: number) => Math.round((x / rate) * 100) / 100;
       const err = M.supplierEntryError(input ?? {}, money.po, money.held.available, usd);
       if (err) fail(err, 422);
-      const status = input.kind === 'advance' && money.approvalOn ? 'Pending approval' : 'Recorded';
+      const status = (input.kind === 'advance' || input.kind === 'bank-settle') && money.approvalOn ? 'Pending approval' : 'Recorded';
       const doc = input.documentFileId ? { id: input.documentFileId, kind: 'invoice' as const, name: input.documentName ?? 'Document', url: input.documentUrl ?? undefined } : null;
       const common = { entityId: po.entityId, supplierId: po.supplierId, poId: po.id, poRef: po.ref, currency: po.currency, fxRate: rate, date, reference: input.reference?.trim() || null, note: input.note?.trim() || null, status, byUserId: p.id };
-      const amt = Number(input.amount ?? 0), use = Number(input.useHeld ?? 0);
+      const amt = Number(input.amount ?? 0), use = Number(input.useHeld ?? 0), bankAmt = input.kind === 'advance' ? Number(input.bankCredit ?? 0) : 0;
       const ids = { main: uid('se'), use: uid('se') };
       const rows: (typeof t.supplierEntries.$inferInsert)[] = [];
-      if (input.kind !== 'advance' || amt > 0) rows.push({ ...common, id: ids.main, kind: input.kind, amount: amt, amountUsd: usd(amt), document: doc, linkedId: input.kind === 'advance' && use > 0 ? ids.use : null });
+      // V3-64: the bank of a settlement is the one that gave the latest credit on this order
+      const bankName = input.kind === 'bank-settle' ? money.entries.find((e) => e.kind === 'bank-credit' && e.poId === po.id && e.status === 'Recorded')?.bank ?? null : input.bank?.trim() || null;
+      if (input.kind !== 'advance' || amt > 0) rows.push({ ...common, id: ids.main, kind: input.kind, amount: amt, amountUsd: usd(amt), document: doc, linkedId: input.kind === 'advance' && use > 0 ? ids.use : null, bank: input.kind === 'bank-settle' ? bankName : null });
       if (input.kind === 'advance' && use > 0) rows.push({ ...common, id: ids.use, kind: 'use', amount: use, amountUsd: usd(use), document: null, linkedId: amt > 0 ? ids.main : null });
+      // V3-64: the part a bank paid on credit; approved or rejected with the payment it was recorded with
+      if (bankAmt > 0) rows.push({ ...common, id: uid('se'), kind: 'bank-credit', amount: bankAmt, amountUsd: usd(bankAmt), bank: bankName, document: rows.length ? null : doc, linkedId: rows[0]?.id ?? null });
       // V3-60: a pro-forma already paid in full records its payment at once (a director approves it when approvals are on)
       const paidNow = input.kind === 'proforma' && input.paidInFull === true && amt > 0;
       const payStatus = money.approvalOn ? 'Pending approval' : 'Recorded';
       if (paidNow) rows.push({ ...common, id: uid('se'), kind: 'advance', amount: amt, amountUsd: usd(amt), status: payStatus, document: doc, linkedId: null });
       const saved = (await tx.insert(t.supplierEntries).values(rows).returning()).map((r) => this.entryOut(r));
-      const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : 'Payment';
-      const total = amt + use;
-      auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from supplier credit)` : ''}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: saved });
+      const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : input.kind === 'bank-settle' ? 'Bank credit payment' : 'Payment';
+      const total = amt + use + bankAmt;
+      const bankNote = bankAmt > 0 ? ` (${po.currency} ${bankAmt.toLocaleString('en-US')} bank credit from ${bankName})` : '';
+      auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from supplier credit)` : ''}${bankNote}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: saved });
       if (paidNow) {
         auditNote({ recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: payment ${po.currency} ${amt} (pro-forma paid in full)${payStatus === 'Pending approval' ? ' · waiting for a director' : ''}` });
         const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)?.code ?? '';
@@ -418,7 +423,7 @@ export class MoneyService {
       if (input.kind !== 'proforma') {
         const sup = (await this.ref.get()).bundle.suppliers.find((x) => x.id === po.supplierId)?.code ?? '';
         await this.notify.notifyMoney(tx, status === 'Pending approval' ? `${what} to approve` : `${what} recorded`,
-          `${po.ref} · ${sup}: ${po.currency} ${total.toLocaleString('en-US')} by ${p.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from supplier credit)` : ''}`, `#/pos/${po.id}`, po.entityId);
+          `${po.ref} · ${sup}: ${po.currency} ${total.toLocaleString('en-US')} by ${p.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from supplier credit)` : ''}${bankNote}`, `#/pos/${po.id}`, po.entityId);
       }
       return saved;
     });
@@ -432,7 +437,9 @@ export class MoneyService {
       if (!e || !canSeeEntity(p, e.entityId)) notFound('Payment');
       if (e!.status !== 'Pending approval') fail('Already decided', 409, 'conflict');
       const ids = [e!.id, e!.linkedId].filter((x): x is string => !!x);
-      const rows = await tx.update(t.supplierEntries).set({ status: approve ? 'Recorded' : 'Rejected', decidedById: p.id, decidedAt: iso() }).where(inArray(t.supplierEntries.id, ids)).returning();
+      // V3-64: and every row recorded with it (supplier credit used, bank credit), which link to the payment
+      const rows = await tx.update(t.supplierEntries).set({ status: approve ? 'Recorded' : 'Rejected', decidedById: p.id, decidedAt: iso() })
+        .where(and(eq(t.supplierEntries.status, 'Pending approval'), or(inArray(t.supplierEntries.id, ids), inArray(t.supplierEntries.linkedId, ids)))).returning();
       auditNote({ recordType: 'po', recordId: e!.poId ?? e!.id, entityId: e!.entityId, summary: `${e!.poRef ?? ''}: advance ${approve ? 'approved' : 'rejected'}` });
       return rows.map((r) => this.entryOut(r));
     });
