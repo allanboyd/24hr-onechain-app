@@ -37,9 +37,11 @@ ok(!(await p.locator('aside.side').count()), 'driver: no sidebar, no office shel
 ok(!/Use the BTW field app/.test(await body()), 'driver: no "use the field app" card');
 ok(/My trip/.test(await body()), 'driver: My trip screen');
 ok(await overflow() <= 0, `390 px: no sideways scroll (${await overflow()} px)`);
+await shot('my-trip');
+// a trip with an open problem starts with "Fixed, moving again"
+if (/^Fixed/.test((await label()) ?? '')) { await actionBtn().click(); await wait(800); await shot('fixed'); }
 const first = await label();
 ok(!!first, `a big action is shown (${first})`);
-await shot('my-trip');
 
 // Undo once: nothing is recorded
 if (first) {

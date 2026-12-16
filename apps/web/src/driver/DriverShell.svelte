@@ -2,7 +2,7 @@
   // V3-69: drivers use the web app on their phone (PWA). One task on one screen: the trip, its stops, one big action.
   // No sidebar. Loaded on its own (App.svelte, dynamic import) so the office entry does not grow. Same rules as the field
   // app's driver screen; writes go through the outbox, so check-ins and problem reports are kept on the phone with no signal.
-  import { field, mode, demo, onChange, ref, type LegView, type User, type Driver } from '@btw/api';
+  import { field, mode, demo, onChange, ref, configure, type LegView, type User, type Driver } from '@btw/api';
   import { outbox, type OutboxState } from '@btw/api/outbox';
   import { Badge, fmtDateTime, fmtTime, hoursLabel, say, ago } from '@btw/ui';
   import { untrack } from 'svelte';
@@ -31,6 +31,10 @@
 
   let { user, onlogout }: { user: User; onlogout: () => void } = $props();
 
+  // A driver's trips can belong to any of the companies (the field app sends no company): no company scope here. The office
+  // shell picks the first company for a user who has none, which hid trips of the other companies (e2e run, 16 Dec).
+  (configure as (o: Record<string, unknown>) => void)({ entityId: null });
+
   const UNDO_SECONDS = 5;
   let driver = $state<Driver | null>(null);
   let trips = $state<LegView[] | null>(null);
@@ -43,6 +47,8 @@
   let problem = $state({ reason: '', note: '', due: '' });
   let pending = $state<{ kind: Kind; checkpointId: string; legId: string; done: string; left: number } | null>(null);
   let timer: ReturnType<typeof setInterval> | undefined;
+  /** A write is on its way: the action waits for the fresh trip, so a second tap never repeats the same check-in. */
+  let busy = $state(false);
 
   async function load() {
     try { const w = await field.driver(); driver = w.driver; trips = w.trips; failed = false; }
@@ -57,7 +63,9 @@
     load();
     return () => { clearInterval(t); clearInterval(c); removeEventListener('online', load); document.removeEventListener('visibilitychange', tick); off(); };
   });
-  $effect(() => outbox.subscribe((s) => (sync = s)));
+  // When check-ins kept on the phone have been sent, show the trip as the server has it.
+  let waiting = 0; // plain number: read inside the subscription without making the effect depend on it
+  $effect(() => outbox.subscribe((s) => { const sent = s.pending.length < waiting; waiting = s.pending.length; sync = s; if (sent) load(); }));
   // Leaving the page during the undo sends the check-in at once, never drops it (same as the field app).
   $effect(() => {
     const hide = () => { if (document.visibilityState === 'hidden') flush(); };
@@ -96,7 +104,7 @@
   const offline = $derived(!sync.online || (typeof navigator !== 'undefined' && !navigator.onLine));
 
   function start() {
-    if (!action || !leg) return;
+    if (!action || !leg || busy) return;
     pending = { kind: action.kind, checkpointId: action.checkpointId, legId: leg.id, done: action.done, left: UNDO_SECONDS };
     clearInterval(timer);
     timer = setInterval(() => { if (!pending) return clearInterval(timer); pending.left -= 1; if (pending.left <= 0) flush(); }, 1000);
@@ -107,29 +115,30 @@
     pending = null; send(p);
   }
   function undo() { clearInterval(timer); pending = null; say('Cancelled, nothing was recorded'); }
-  async function send(p: { kind: Kind; checkpointId: string; legId: string; done: string }) {
+  /** Sends one write through the outbox (kept on the phone with no signal), then reloads the trip at once. */
+  async function write(op: 'leg.pass' | 'leg.issue' | 'issue.fix', payload: unknown, sent: string, saved: string) {
+    busy = true;
     try {
-      const r = await outbox.send('leg.pass', { legId: p.legId, checkpointId: p.checkpointId, kind: p.kind, source: 'driver' });
-      say(r.queued ? 'Saved on the phone, sends when there is signal' : p.done);
-    } catch (e) { say((e as Error).message); }
+      const r = await outbox.send(op, payload);
+      if (!r.queued) await load();
+      say(r.queued ? saved : sent);
+      return true;
+    } catch (e) { say((e as Error).message); return false; }
+    finally { busy = false; }
+  }
+  function send(p: { kind: Kind; checkpointId: string; legId: string; done: string }) {
+    return write('leg.pass', { legId: p.legId, checkpointId: p.checkpointId, kind: p.kind, source: 'driver' }, p.done, 'Saved on the phone, sends when there is signal');
   }
   function openProblem() { problem = { reason: arrived ? 'Waiting to offload' : '', note: '', due: '' }; problemOpen = true; }
   async function sendProblem() {
     if (!leg || !problem.reason) return;
     const issue = { at: new Date().toISOString(), checkpointId: pass?.checkpointId, place: nameOf(pass?.checkpointId), reason: problem.note.trim() ? `${problem.reason}: ${problem.note.trim()}` : problem.reason, newDueDate: problem.due ? new Date(problem.due).toISOString() : undefined };
-    try {
-      const r = await outbox.send('leg.issue', { legId: leg.id, issue });
-      problemOpen = false;
-      say(r.queued ? 'Saved. The office gets it when there is signal' : 'Sent, the office has been told');
-    } catch (e) { say((e as Error).message); }
+    if (await write('leg.issue', { legId: leg.id, issue }, 'Sent, the office has been told', 'Saved. The office gets it when there is signal')) problemOpen = false;
   }
   async function moving() {
     if (!leg || !openIssue) return;
     if (openIssue.id.startsWith('queued-')) { say('Wait until the problem report is sent'); return; }
-    try {
-      const r = await outbox.send('issue.fix', { legId: leg.id, issueId: openIssue.id });
-      say(r.queued ? 'Saved. The office hears when there is signal' : 'Moving again, the office has been told');
-    } catch (e) { say((e as Error).message); }
+    await write('issue.fix', { legId: leg.id, issueId: openIssue.id }, 'Moving again, the office has been told', 'Saved. The office hears when there is signal');
   }
   const REASONS = [
     { reason: 'Breakdown', icon: Wrench },
@@ -225,7 +234,7 @@
   {#if leg}
     <footer class="act">
       {#if openIssue}
-        <button class="btn btn-primary btn-lg btn-block big" onclick={moving}>{arrived ? 'Sorted, the problem is fixed' : 'Fixed, moving again'}</button>
+        <button class="btn btn-primary btn-lg btn-block big" onclick={moving} disabled={busy}>{arrived ? 'Sorted, the problem is fixed' : 'Fixed, moving again'}</button>
       {:else if pending}
         <div class="undo" role="status" aria-live="polite">
           <div class="bar"><span style:width="{(pending.left / UNDO_SECONDS) * 100}%"></span></div>
@@ -233,7 +242,7 @@
           <button class="btn btn-secondary btn-lg btn-block big" onclick={undo}><Undo size={20} />Undo</button>
         </div>
       {:else if action}
-        <button class="btn btn-primary btn-lg btn-block big" onclick={start}>{action.label}</button>
+        <button class="btn btn-primary btn-lg btn-block big" onclick={start} disabled={busy}>{action.label}</button>
       {/if}
       {#if !openIssue && !pending}
         <button class="btn btn-ghost btn-block problem" onclick={openProblem}><Triangle size={18} />{arrived ? 'Waiting to offload' : 'Report a problem'}</button>
@@ -253,7 +262,7 @@
     </div>
     <label class="field"><span>Note (optional)</span><input class="input" bind:value={problem.note} placeholder="e.g. waiting for a mechanic" /></label>
     <label class="field"><span>New arrival time (optional)</span><input class="input" type="datetime-local" bind:value={problem.due} /></label>
-    <button class="btn btn-primary btn-lg btn-block big" disabled={!problem.reason} onclick={sendProblem}>Tell the office</button>
+    <button class="btn btn-primary btn-lg btn-block big" disabled={!problem.reason || busy} onclick={sendProblem}>Tell the office</button>
   </div>
 </Sheet>
 

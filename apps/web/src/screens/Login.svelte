@@ -88,7 +88,7 @@
     <form class="stack form" onsubmit={submit} novalidate>
       <label class="field"><span>Username or phone</span>
         <input class="input big" id="login-user" autocomplete="username" bind:value={username} placeholder="+254 7xx xxx xxx" aria-invalid={!!error} /></label>
-      <label class="field"><span>Password</span>
+      <label class="field"><span>Password or PIN</span>
         <span class="pw"><input class="input big" id="login-pass" type={showPass ? 'text' : 'password'} autocomplete="current-password" bind:value={password} aria-invalid={!!error} />
           <button type="button" class="eye" aria-label={showPass ? 'Hide the password' : 'Show the password'} aria-pressed={showPass} onclick={() => (showPass = !showPass)}>{#if showPass}<EyeOff size={18} />{:else}<Eye size={18} />{/if}</button></span></label>
       <button class="btn btn-primary btn-lg btn-block" disabled={!!busy}><LogIn size={18} />{busy === 'form' ? 'Signing in…' : 'Sign in'}</button>

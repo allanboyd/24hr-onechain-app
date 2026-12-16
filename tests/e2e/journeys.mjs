@@ -21,11 +21,10 @@ const legOf = async (token, legId) => { for (const s of await apiGet(token, '/sh
 export async function roleGuards(ctx) {
   startJourney('5 · Role guards (web + field)');
   const w = await person('web-driver');
-  await step('driver signs in on the web → “Use the BTW field app”, no office screens', w, async () => {
+  await step('driver signs in on the web → My trip (V3-69), no office screens', w, async () => {
     await w.page.fill('#login-user', PH.peter); await w.page.fill('#login-pass', PASS);
     await w.page.click('form button:has-text("Sign in")'); await sleep(2000);
-    must(/Use the BTW field app/.test(await text(w.page)), 'no field-app screen');
-    must(await w.page.locator('a:has-text("Open the field app")').getAttribute('href') === FIELD, 'field link wrong');
+    must(/My trip/.test(await text(w.page)) && !/Use the BTW field app/.test(await text(w.page)), 'no My trip screen');
     for (const hash of ['/plans', '/users', '/finance']) { await webGo(w, hash, 600); must(!(await w.page.locator('aside.side').count()), `office shell shown at ${hash}`); }
   });
   const lo = await person('web-loader');
@@ -819,4 +818,77 @@ export async function layoutSweep() {
       await f.ctx.close();
     }
   }
+}
+
+// ------------------------------------------------------------------------------------------------
+// 8. V3-69: a driver uses the web app on the phone (PWA) instead of the field app. Dawit G (ETS truck 18) gets a login
+// with a PIN, has a trip, and drives it on the web: start, check-ins, one offline, a problem and its fix, the destination.
+export async function driverWeb(ctx) {
+  startJourney('8 · Driver on the web app (PWA): Dawit drives a trip');
+  const DAWIT = { phone: '+254706513759', driverId: 'd-ets-18', truckId: 't-ets-18' };
+  const token = await apiToken({ username: 'daniel', password: PASS });
+  const admin = ctx.admin ?? (ctx.admin = await person('admin'));
+  if (!ctx.admin.signedIn) { await webSignIn(admin, PH.admin); ctx.admin.signedIn = true; }
+  let pin;
+  await step('admin gives Dawit G (driver) a login with a PIN', admin, async () => { pin = await createFieldUser(admin, { name: 'Dawit G', phone: DAWIT.phone }); return `PIN ${pin}`; });
+  // Dawit gets a trip on the road: the office would assign it on the Truck desk; here an unused trip of another driver moves to him.
+  let legId = '', shipmentId = '';
+  await step('a trip on the road is assigned to Dawit (KCK 755X)', null, async () => {
+    const busy = new Set(['d1', 'd3', 'd6']);
+    for (const s of await apiGet(token, '/shipments')) for (const l of s.legs) if (!legId && l.status === 'In transit' && !busy.has(l.driverId) && l.passes.length >= 4 && l.passes.filter((q) => q.departedAt).length < l.passes.length - 2 && !l.issues.some((i) => !i.fixedAt)) { legId = l.id; shipmentId = s.id; }
+    must(legId, 'no trip on the road to give to Dawit');
+    sql(`update legs set driver_id = '${DAWIT.driverId}', truck_id = '${DAWIT.truckId}' where id = '${legId}'`);
+    return `${shipmentId} / ${legId}`;
+  });
+  const d = await person('dawit-web-phone', { viewport: VIEW.phone });
+  await step('Dawit signs in on the web with his phone number and PIN → My trip, no sidebar', d, async () => {
+    await d.page.fill('#login-user', DAWIT.phone); await d.page.fill('#login-pass', pin);
+    await d.page.click('form button:has-text("Sign in")');
+    await d.page.locator('.drv').waitFor({ timeout: 15000 }); await sleep(1500);
+    const t = await text(d.page);
+    must(/My trip/.test(t) && /KCK 755X/.test(t), `no trip for Dawit: ${t.slice(0, 200)}`);
+    must(!(await d.page.locator('aside.side').count()), 'office sidebar shown to a driver');
+    const o = await overflow(d.page); must(!o.over, `sideways scroll at 390 px: ${o.culprits.join(', ')}`);
+  }, { allow: ['401'] }); // the password try before the PIN
+  const btn = () => d.page.locator('footer.act button.btn-primary');
+  const label = async () => ((await btn().count()) ? (await btn().innerText()).trim() : '');
+  const passes = async () => (await legOf(token, legId)).l.passes;
+  await step('Dawit checks in at the next stop (undo once first); the server has it, source driver', d, async () => {
+    const l = await label(); must(/^Check in at|^Leave|^Start trip/.test(l), `action: ${l}`);
+    await btn().click(); await d.page.getByRole('button', { name: 'Undo' }).click(); await sleep(400);
+    must(/Cancelled/.test(await toast(d.page)), 'no "Cancelled" message');
+    const filled = (ps) => ps.reduce((a, q) => a + (q.arrivedAt ? 1 : 0) + (q.departedAt ? 1 : 0), 0);
+    const before = filled(await passes());
+    await btn().click(); await sleep(5800);
+    const after = await passes();
+    must(filled(after) === before + 1 && after.some((q) => q.source === 'driver'), `server: ${filled(after) - before} new check-ins (expected 1)`);
+    const next = await label(); must(next && next !== l, `the action did not move on: ${l} → ${next}`);
+    return `${l} → ${next}`;
+  });
+  await step('offline: a check-in is kept on the phone, then sent when back online', d, async () => {
+    await d.ctx.setOffline(true); await sleep(300);
+    const l = await label(); await btn().click(); await sleep(5800);
+    must(/Offline · 1 saved/.test(await d.page.locator('.sync').innerText()), `pill: ${await d.page.locator('.sync').innerText()}`);
+    await d.ctx.setOffline(false); await d.page.evaluate(() => dispatchEvent(new Event('online')));
+    await until(async () => /Online/.test(await d.page.locator('.sync').innerText()), 'not sent after reconnect', 20000);
+    return `${l} sent after reconnect`;
+  }, { allow: ['ERR_INTERNET_DISCONNECTED', 'Failed to fetch', 'net::'] });
+  await step('Dawit reports a breakdown, the office has it; then “Fixed, moving again”', d, async () => {
+    await d.page.getByRole('button', { name: /Report a problem/ }).click();
+    await d.page.locator('button.reason', { hasText: 'Breakdown' }).click();
+    await d.page.fill('input[placeholder="e.g. waiting for a mechanic"]', 'Flat tyre');
+    await d.page.getByRole('button', { name: 'Tell the office' }).click();
+    await until(async () => (await legOf(token, legId)).l.issues.some((i) => /Breakdown: Flat tyre/.test(i.reason) && !i.fixedAt), 'issue not on the server');
+    await d.page.getByRole('button', { name: /Fixed, moving again/ }).click();
+    await until(async () => (await legOf(token, legId)).l.issues.every((i) => i.fixedAt), 'issue not fixed on the server');
+  });
+  await step('Dawit drives to the destination: “Waiting for the receiver to sign”', d, async () => {
+    const seen = [];
+    for (let i = 0; i < 30; i++) { const l = await label(); if (!l) break; must(l !== seen.at(-1), `the same action twice: ${l}`); seen.push(l); await btn().click(); await sleep(5800); }
+    must(/Waiting for the receiver to sign/.test(await text(d.page)), `not at the destination after ${seen.join(' → ')}`);
+    const ps = await passes(); const last = ps.at(-1);
+    must(last.arrivedAt && last.source === 'driver', `last stop on the server ${JSON.stringify(last)}`);
+    return seen.join(' → ');
+  });
+  await d.ctx.close();
 }
