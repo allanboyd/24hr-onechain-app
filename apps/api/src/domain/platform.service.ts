@@ -17,6 +17,8 @@ import { clearLoginLock } from '../auth/auth.service';
 import { normalizePhone } from '../auth/auth.service';
 import { RefService } from './ref.service';
 import { canEditWarehouses } from '@btw/api/rules'; // WH-1
+import { productDeleteError, registerSizeUnits, sizeUnitError, unitChoices, unitDeleteError, unitOffError } from '@btw/api/rules'; // V3-65
+import type { ProductUses, SizeUnitDef, SizeUnitInput } from '@btw/api/types';
 
 const ROLES: Role[] = ['director', 'planner', 'operations', 'loader', 'fleet', 'truck_planner', 'receiver', 'reexport', 'sales', 'accounts', 'driver', 'admin'];
 /** Changed fields only (audit before / after). */
@@ -428,8 +430,9 @@ export class PlatformService {
     const input = this.input<ProductInput>(body);
     const [all, sups] = await Promise.all([db.select().from(t.products), db.select({ id: t.suppliers.id }).from(t.suppliers)]);
     const cur = id ? all.find((x) => x.id === id) ?? notFound('Product') : null;
+    const units = await this.sizeUnitRows(); // V3-65 (UM-3): the active units and this good's own
     const { v, packConfirmed } = mergeProduct(cur, input);
-    const errs = validateProduct(v, { products: all, supplierIds: sups.map((x) => x.id) }, id); if (errs.length) conflictOr422(errs);
+    const errs = validateProduct(v, { products: all, supplierIds: sups.map((x) => x.id), units: unitChoices(units, cur?.sizeUnit) }, id); if (errs.length) conflictOr422(errs);
     const pid = cur?.id ?? uid('p');
     const row = productRow(v, packConfirmed);
     const before = cur ? { ...cur, price: (await db.select().from(t.priceList).where(eq(t.priceList.productId, cur.id)))[0]?.price } : null;
@@ -454,7 +457,7 @@ export class PlatformService {
       const [all, sups] = await Promise.all([tx.select({ id: t.products.id, sku: t.products.sku }).from(t.products), tx.select({ id: t.suppliers.id, code: t.suppliers.code }).from(t.suppliers)]);
       // V3-54: a row may name its own supplier (an import); SKUs are suggested with each row's supplier code
       const rows = Array.isArray(input.rows) ? fillBulkSkus(input.rows.map((r) => (r && typeof r === 'object' ? r : {}) as ProductRowInput), input.supplierId, sups, all.map((x) => x.sku)) : input.rows;
-      const { list } = validateProductRows({ supplierId: input.supplierId, rows }, { products: all, supplierIds: sups.map((x) => x.id) });
+      const { list } = validateProductRows({ supplierId: input.supplierId, rows }, { products: all, supplierIds: sups.map((x) => x.id), units: unitChoices(await this.sizeUnitRows(tx)) });
       if (list.length) conflictOr422(list);
       const out = (rows as (ProductRowInput & { sku: string })[]).map(({ supplierId: own, ...r }) => {
         const { v } = mergeProduct(null, { ...r, supplierId: own || input.supplierId! });
@@ -469,6 +472,93 @@ export class PlatformService {
     // one audit row per request: it names every item added (recordId = the first)
     auditNote({ recordType: 'product', recordId: saved[0].id, summary: bulkSummary(saved), before: null, after: { items: saved } });
     return saved.map(({ price: _price, ...x }) => x);
+  }
+  /** V3-65 (GD-1): where a good is used: purchase orders and plans (a revision copy counts as its order), period plans,
+   *  shipments (truck lines), stock records, sales and re-exports. */
+  async productUses(id: string, q: Tx | typeof db = db): Promise<ProductUses> {
+    const one = JSON.stringify([{ productId: id }]);
+    const [plans, period, legs, moves, sales, rx] = await Promise.all([
+      q.select({ id: t.plans.id, revisionOf: t.plans.revisionOf, poId: t.plans.poId }).from(t.plans).where(sql`${t.plans.lines} @> ${one}::jsonb`),
+      q.select({ n: sql<number>`count(*)::int` }).from(t.periodPlans).where(sql`${t.periodPlans.lines} @> ${one}::jsonb`),
+      q.select({ n: sql<number>`count(distinct ${t.legs.shipmentId})::int` }).from(t.legs).where(sql`${t.legs.lines} @> ${one}::jsonb`),
+      q.select({ n: sql<number>`count(*)::int` }).from(t.stockMoves).where(eq(t.stockMoves.productId, id)),
+      q.select({ n: sql<number>`count(*)::int` }).from(t.sales).where(sql`${t.sales.lines} @> ${one}::jsonb`),
+      q.select({ n: sql<number>`count(*)::int` }).from(t.reexportOrders).where(sql`${t.reexportOrders.lines} @> ${one}::jsonb`),
+    ]);
+    const po = new Set(plans.filter((x) => x.poId).map((x) => x.revisionOf ?? x.id));
+    const drafts = new Set(plans.filter((x) => !x.poId).map((x) => x.revisionOf ?? x.id).filter((x) => !po.has(x)));
+    return { purchaseOrders: po.size, plans: drafts.size + period[0].n, shipments: legs[0].n, stockMoves: moves[0].n, sales: sales[0].n, reexports: rx[0].n };
+  }
+  /** V3-65 (GD-1): delete goods not used anywhere (the people who deactivate them); its prices go with it. */
+  async deleteProduct(p: Principal, id: string) {
+    this.assertStatic(p);
+    const cur = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:products'}))`);
+      const [row] = await tx.select().from(t.products).where(eq(t.products.id, id));
+      if (!row) notFound('Product');
+      const err = productDeleteError(await this.productUses(id, tx)); if (err) fail(err, 409, 'in-use');
+      await tx.delete(t.priceList).where(eq(t.priceList.productId, id));
+      await tx.delete(t.sellingPrices).where(eq(t.sellingPrices.productId, id));
+      await tx.delete(t.products).where(eq(t.products.id, id));
+      return row!;
+    });
+    this.ref.invalidate();
+    auditNote({ recordType: 'product', recordId: id, summary: `${cur.brand} ${cur.pack}: deleted`, before: { sku: cur.sku, brand: cur.brand, pack: cur.pack }, after: null });
+    return { ok: true as const };
+  }
+  // ---- V3-65 (UM-1, UM-2): units of measure, the directors and the administrator ----
+  private assertUnits(p: Principal) { if (!fullAccess(p.roles)) forbidden('Only directors and the administrator change the units of measure'); }
+  private async sizeUnitRows(q: Tx | typeof db = db): Promise<SizeUnitDef[]> {
+    const rows = (await q.select().from(t.sizeUnits).orderBy(asc(t.sizeUnits.sort), asc(t.sizeUnits.code))).map(({ code, factor, active }) => ({ code, factor, active }));
+    registerSizeUnits(rows);
+    return rows;
+  }
+  async saveSizeUnit(p: Principal, body: unknown) {
+    this.assertUnits(p);
+    const input = this.input<SizeUnitInput>(body);
+    const x = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:units'}))`);
+      const all = await this.sizeUnitRows(tx);
+      const err = sizeUnitError(input, all); if (err) conflictOr422([err]);
+      const row = { code: text(input.code), factor: typeof input.factor === 'number' ? input.factor : 1, active: true };
+      const [{ n }] = await tx.select({ n: sql<number>`coalesce(max(${t.sizeUnits.sort}), 0)::int` }).from(t.sizeUnits);
+      await tx.insert(t.sizeUnits).values({ ...row, sort: n + 1 });
+      return row;
+    });
+    registerSizeUnits([x]); this.ref.invalidate();
+    auditNote({ recordType: 'unit', recordId: x.code, summary: `Unit ${x.code} added`, before: null, after: x });
+    return x;
+  }
+  async setSizeUnitActive(p: Principal, code: string, body: unknown) {
+    this.assertUnits(p);
+    const { active } = this.input<{ active: boolean }>(body);
+    if (typeof active !== 'boolean') fail('active must be true or false', 422);
+    const x = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:units'}))`);
+      const all = await this.sizeUnitRows(tx);
+      const cur = all.find((u) => u.code === code) ?? notFound('Unit');
+      if (!active) { const err = unitOffError(code, all); if (err) fail(err, 409, 'last-unit'); }
+      await tx.update(t.sizeUnits).set({ active: active! }).where(eq(t.sizeUnits.code, code));
+      return { before: cur.active, row: { ...cur, active: active! } };
+    });
+    this.ref.invalidate();
+    auditNote({ recordType: 'unit', recordId: code, summary: `Unit ${code} ${active ? 'turned on' : 'turned off'}`, before: { active: x.before }, after: { active } });
+    return x.row;
+  }
+  async deleteSizeUnit(p: Principal, code: string) {
+    this.assertUnits(p);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:units'}))`);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'masterdata:products'}))`);
+      const all = await this.sizeUnitRows(tx);
+      if (!all.some((u) => u.code === code)) notFound('Unit');
+      const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(t.products).where(eq(t.products.sizeUnit, code));
+      const err = unitDeleteError(code, n, all); if (err) fail(err, 409, 'in-use');
+      await tx.delete(t.sizeUnits).where(eq(t.sizeUnits.code, code));
+    });
+    this.ref.invalidate();
+    auditNote({ recordType: 'unit', recordId: code, summary: `Unit ${code} deleted`, before: { code }, after: null });
+    return { ok: true as const };
   }
   /** Add or edit a receiving company (e.g. Asie Company, Yonas Company). */
   async saveReceivingCompany(p: Principal, id: string | null, body: unknown) {

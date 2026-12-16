@@ -43,6 +43,7 @@ const read = <T>(k: string): T | null => { try { const v = ls()?.getItem(k); ret
 const write = (k: string, v: unknown) => { try { v == null ? ls()?.removeItem(k) : ls()?.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 let session: Session | null = read<Session>('btw-session');
 let bundle: RefBundle | null = read<RefBundle>('btw-ref-cache');
+R.registerSizeUnits(bundle?.sizeUnits);
 let demoList: User[] = [];
 const poRefs = new Map<string, string>();
 const thresholds: R.Thresholds = { ...(bundle?.settings?.thresholds ?? R.defaultThresholds) };
@@ -137,6 +138,7 @@ const mutate = async <T>(p: Promise<T>) => { const r = await p; emit(); return r
 async function loadRef() {
   const b = await get<RefBundle>('/ref');
   bundle = b; write('btw-ref-cache', b);
+  R.registerSizeUnits(b.sizeUnits); // V3-65: units from Settings
   Object.assign(thresholds, b.settings?.thresholds ?? R.defaultThresholds);
 }
 
@@ -401,6 +403,11 @@ export const masterdata = {
   saveSuppliers: (input: BulkInput<Partial<SupplierInput>>) => withRef(post<Supplier[]>('/masterdata/suppliers/bulk', input)),
   saveReceivingCompanies: (input: BulkInput<Partial<ReceivingCompanyInput>>) => withRef(post<ReceivingCompany[]>('/masterdata/receiving-companies/bulk', input)),
   saveReceivingCompany: (id: ID | null, input: Partial<ReceivingCompanyInput>) => withRef(id ? call<ReceivingCompany>('PATCH', `/masterdata/receiving-companies/${id}`, input) : post<ReceivingCompany>('/masterdata/receiving-companies', input)),
+  /** V3-65 (GD-1, UM-1, UM-2): delete goods not used anywhere; units of measure (add, on / off, delete). */
+  deleteProduct: (id: ID) => withRef(call<{ ok: true }>('DELETE', `/masterdata/products/${encodeURIComponent(id)}`)),
+  saveSizeUnit: (input: import('./types').SizeUnitInput) => withRef(post<import('./types').SizeUnitDef>('/masterdata/units', input)),
+  setSizeUnitActive: (code: string, active: boolean) => withRef(call<import('./types').SizeUnitDef>('PATCH', `/masterdata/units/${encodeURIComponent(code)}`, { active })),
+  deleteSizeUnit: (code: string) => withRef(call<{ ok: true }>('DELETE', `/masterdata/units/${encodeURIComponent(code)}`)),
 };
 /** docs/12 A-07: the audit log (directors). */
 export const audit = {

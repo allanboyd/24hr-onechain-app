@@ -7,7 +7,7 @@ import bcrypt from 'bcryptjs';
 import * as seed from '@btw/api/mock/seed';
 import { demoSnapshot } from '@btw/api/mock/db';
 import { buildMoneyHistory } from '@btw/api/mock/money-history';
-import { checkpointCodes, defaultPvThresholds, defaultThresholds } from '@btw/api/rules';
+import { checkpointCodes, defaultPvThresholds, defaultThresholds, DEFAULT_SIZE_UNITS } from '@btw/api/rules';
 import type { Db } from './client';
 import * as t from './schema';
 
@@ -18,7 +18,7 @@ const TABLES = [
   'users', 'entities', 'receiving_companies', 'warehouses', 'suppliers', 'products', 'price_list', 'providers', 'trucks', 'drivers',
   'checkpoints', 'routes', 'plans', 'plan_versions', 'period_plans', 'period_plan_versions', 'pos', 'po_versions', 'waiting_entries', 'loadings', 'shipments', 'legs', 'acks', 'positions',
   'stock_moves', 'sales', 'clients', 'client_payments', 'supplier_entries', 'cash_entries', 'bank_accounts', 'driver_papers', 'trip_costs', 'trip_payments', 'notifications', 'notification_reads', 'audit_log', 'idempotency_keys',
-  'devices', 'refresh_tokens', 'files', 'settings', 'fx_rates', 'warehouse_expenses', 'selling_prices', 'reexport_orders',
+  'devices', 'refresh_tokens', 'files', 'settings', 'fx_rates', 'warehouse_expenses', 'selling_prices', 'reexport_orders', 'size_units',
 ];
 
 export async function seedDemo(db: Db) {
@@ -90,6 +90,7 @@ export async function seedDemo(db: Db) {
     if (d.sellingPrices?.length) await tx.insert(t.sellingPrices).values(d.sellingPrices.map((x) => ({ ...x, warehouseId: x.warehouseId ?? null, note: x.note ?? null })));
     if (d.reexports?.length) await tx.insert(t.reexportOrders).values(d.reexports.map((o) => ({ ...o, truckId: o.truckId || null, driverId: o.driverId || null, shipmentId: o.shipmentId ?? null, note: o.note ?? null, loadedById: o.loadedById ?? null, loadedAt: o.loadedAt ?? null, deliveredAt: o.deliveredAt ?? null, followUpById: o.followUpById ?? null })));
     if (d.notifications.length) await tx.insert(t.notifications).values(d.notifications.map((n) => ({ id: n.id, at: n.at, title: n.title, body: n.body, link: n.link ?? null, forRoles: n.forRoles, entityId: n.entityId ?? null })));
+    await tx.insert(t.sizeUnits).values(DEFAULT_SIZE_UNITS.map((u, i) => ({ ...u, sort: i + 1 }))); // V3-65
     await tx.insert(t.settings).values([
       { key: 'thresholds', value: defaultThresholds },
       { key: 'paymentApprovalThreshold', value: 500 },

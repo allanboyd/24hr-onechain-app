@@ -64,7 +64,7 @@ export const fxRates = pgTable('fx_rates', {
 export const receivingCompanies = pgTable('receiving_companies', { id: text('id').primaryKey(), name: text('name').notNull(), countries: text('countries').array().notNull(), active: boolean('active').notNull().default(true) });
 export const warehouses = pgTable('warehouses', { id: text('id').primaryKey(), name: text('name').notNull(), receivingCompanyId: text('receiving_company_id').notNull(), checkpointId: text('checkpoint_id').notNull(), country: text('country').notNull().default(''), town: text('town').notNull().default(''), active: boolean('active').notNull().default(true) });
 export const suppliers = pgTable('suppliers', { id: text('id').primaryKey(), code: text('code').notNull(), name: text('name').notNull(), city: text('city').notNull(), country: text('country').notNull(), checkpointId: text('checkpoint_id').notNull(), email: text('email').notNull(), /** V3-51: every address, main first (email = the first) */ emails: text('emails').array().notNull().default(sql`'{}'`), active: boolean('active').notNull().default(true) });
-export const products = pgTable('products', { id: text('id').primaryKey(), sku: text('sku').notNull().unique(), brand: text('brand').notNull(), pack: text('pack').notNull(), unitsPerCase: integer('units_per_case').notNull(), sizeMl: integer('size_ml').notNull(), /** V3-52 (MD-5) ml | cl | L */ sizeUnit: text('size_unit').$type<'ml' | 'cl' | 'L'>().notNull().default('ml'), supplierId: text('supplier_id').notNull(),
+export const products = pgTable('products', { id: text('id').primaryKey(), sku: text('sku').notNull().unique(), brand: text('brand').notNull(), pack: text('pack').notNull(), unitsPerCase: integer('units_per_case').notNull(), sizeMl: integer('size_ml').notNull(), /** V3-52 (MD-5) ml | cl | L */ sizeUnit: text('size_unit').notNull().default('ml'), /* V3-65: a code from size_units */ supplierId: text('supplier_id').notNull(),
   category: text('category'), packConfirmed: boolean('pack_confirmed').notNull().default(true), sheetNo: integer('sheet_no'), active: boolean('active').notNull().default(true) });
 export const priceList = pgTable('price_list', {
   productId: text('product_id').notNull(), supplierId: text('supplier_id').notNull(), price: doublePrecision('price').notNull(), currency: text('currency').notNull(), from: text('from').notNull(), note: text('note'),
@@ -311,4 +311,7 @@ export const files = pgTable('files', {
   id: text('id').primaryKey(), name: text('name').notNull(), contentType: text('content_type').notNull(), size: integer('size').notNull(),
   url: text('url').notNull(), byUserId: text('by_user_id'), at: ts('at').notNull().default(now()),
 });
+/** V3-65 (UM-1): units of measure for goods sizes, kept by the admin in Settings (seeded ml, cl, L). `factor`: base
+ *  units in one (a size is stored in base units, products.size_ml); off units are not offered on new goods. */
+export const sizeUnits = pgTable('size_units', { code: text('code').primaryKey(), factor: doublePrecision('factor').notNull().default(1), active: boolean('active').notNull().default(true), sort: integer('sort').notNull().default(0) });
 export const settings = pgTable('settings', { key: text('key').primaryKey(), value: jsonb('value').notNull() });

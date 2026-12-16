@@ -97,6 +97,7 @@ export function ref() {
     entities: seed.entities, suppliers: seed.suppliers, products: seed.products, priceList: !current || A.seesPrices(current) ? seed.priceList : [],
     providers: m.db.providers, trucks: m.db.trucks, drivers: m.db.drivers, checkpoints: seed.checkpoints,
     routes: m.db.routes, warehouses: seed.warehouses, receivingCompanies: seed.receivingCompanies, users: allUsers(),
+    /** V3-65: units of measure from Settings */ sizeUnits: R.sizeUnitsOf(m.db.sizeUnits),
   };
 }
 export const lookup = {
@@ -1113,6 +1114,12 @@ export const masterdata = {
   async saveSuppliers(input: BulkInput<Partial<SupplierInput>>): Promise<Supplier[]> { return (await admin()).saveSuppliers(adminCtx(), input); },
   async saveReceivingCompanies(input: BulkInput<Partial<ReceivingCompanyInput>>): Promise<ReceivingCompany[]> { return (await admin()).saveReceivingCompanies(adminCtx(), input); },
   async saveReceivingCompany(id: ID | null, input: Partial<ReceivingCompanyInput>): Promise<ReceivingCompany> { return (await admin()).saveReceivingCompany(adminCtx(), id, input); },
+  /** V3-65 (GD-1): delete goods not used anywhere (refused with where they are used). */
+  async deleteProduct(id: ID): Promise<{ ok: true }> { return (await admin()).deleteProduct(adminCtx(), id); },
+  /** V3-65 (UM-1, UM-2): units of measure (directors, administrator): add, turn on / off, delete when no goods use it. */
+  async saveSizeUnit(input: import('./types').SizeUnitInput): Promise<import('./types').SizeUnitDef> { return (await admin()).saveSizeUnit(adminCtx(), input); },
+  async setSizeUnitActive(code: string, active: boolean): Promise<import('./types').SizeUnitDef> { return (await admin()).setSizeUnitActive(adminCtx(), code, active); },
+  async deleteSizeUnit(code: string): Promise<{ ok: true }> { return (await admin()).deleteSizeUnit(adminCtx(), code); },
 };
 
 const mockUsers: UserAdmin[] = seed.users.map((u) => ({ ...u, username: u.id.replace(/^u-/, ''), email: `${u.id.replace(/^u-/, '')}@btw.local`, active: true, hasPassword: true, hasPin: true, driverId: seed.drivers.find((d) => d.phone === u.phone)?.id ?? null }));

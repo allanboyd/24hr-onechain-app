@@ -2,7 +2,7 @@
 // and the NestJS server. No I/O, no globals: every input is a parameter, `now` included.
 import type {
   Acknowledgement, AppConfig, CheckpointPass, Currency, EtaInfo, FeatureKey, Flag, FxRate, ID, JourneyStep, Leg, LegStatus, Loading, LoadingAlternative, LoadingLine, PeriodKind, PeriodPlan, Plan, PlanLine, PlanLineContext, PoLineChange, PoLineSnap, PoRevisionChange, PoStage, Product, PurchaseOrder,
-  MoneySettings, NotifyPrefs, PvThresholds, Role, RouteStop, Sale, Shipment, SizeUnit, StockRow, VelocityClass, VelocityRow, WarehouseInput,
+  MoneySettings, NotifyPrefs, PvThresholds, Role, RouteStop, Sale, Shipment, SizeUnit, SizeUnitDef, ProductUses, StockRow, VelocityClass, VelocityRow, WarehouseInput,
 } from './types';
 
 export const H = 36e5;
@@ -1108,7 +1108,7 @@ export const truckOverride = (v: unknown, cur: number | null | undefined): numbe
 // ---- V3-52 (MD-4, MD-5): sizes with a unit of measure, the package label ------------------------------------------
 /** Units a size can be entered and shown in, with how many ml one of them is. */
 export const SIZE_UNITS: readonly SizeUnit[] = ['ml', 'cl', 'L'];
-const ML_PER: Record<SizeUnit, number> = { ml: 1, cl: 10, L: 1000 };
+const ML_PER: Record<SizeUnit, number> = { ml: 1, cl: 10, L: 1000 }; // V3-65: units the admin adds join through registerSizeUnits
 export const isSizeUnit = (u: unknown): u is SizeUnit => typeof u === 'string' && u in ML_PER;
 /** 33 cl → 330, 1.5 L → 1500 (whole ml; NaN for a value that is not a number). */
 export const sizeToMl = (value: number, unit: SizeUnit = 'ml') => Math.round(Number(value) * ML_PER[isSizeUnit(unit) ? unit : 'ml']);
@@ -1126,3 +1126,56 @@ export function fmtSize(p: { sizeMl?: number | null; sizeUnit?: SizeUnit | null 
 export const packLabel = (unitsPerCase: number, sizeMl: number, unit?: SizeUnit | null) => `${unitsPerCase} x ${fmtSize({ sizeMl, sizeUnit: unit })}`;
 /** V3-57: goods never say "to confirm" (migration 0030 does the same on the database). "1 L, case size to confirm" gives "1 L"; "to confirm" gives "". */
 export const cleanPack = (pack: string | null | undefined) => { const t = (pack ?? '').replace(/\s*[,\u2014\u2013-]?\s*case size to confirm\s*$/i, '').trim(); return /^to confirm$/i.test(t) ? '' : t; };
+
+// ---- V3-65 (UM-1..3, GD-1): units of measure kept by the admin, goods deleted only when unused ------------------------
+/** The list a new system starts with (migration and demo seed); sizes saved before stay as they are. */
+export const DEFAULT_SIZE_UNITS: SizeUnitDef[] = [{ code: 'ml', factor: 1, active: true }, { code: 'cl', factor: 10, active: true }, { code: 'L', factor: 1000, active: true }];
+export const MAX_SIZE_UNITS = 30;
+/** Makes units from Settings known to `fmtSize`, `sizeToMl` and `isSizeUnit` (called when the reference data loads).
+ *  A unit deleted later stays known, so an old label still reads right. */
+export function registerSizeUnits(list?: readonly { code: string; factor: number }[] | null) {
+  for (const u of list ?? []) if (u && typeof u.code === 'string' && u.code && Number(u.factor) > 0) ML_PER[u.code] = Number(u.factor);
+}
+/** The units list from the reference data, or the defaults (older server or cache). */
+export const sizeUnitsOf = (list?: readonly SizeUnitDef[] | null): SizeUnitDef[] => (list?.length ? [...list] : DEFAULT_SIZE_UNITS.map((u) => ({ ...u })));
+/** The units a goods form offers: the active ones, plus `keep` (the unit of the good being edited) even when it is off. */
+export function unitChoices(list: readonly SizeUnitDef[] | null | undefined, keep?: string | null): string[] {
+  const all = sizeUnitsOf(list);
+  const out = all.filter((u) => u.active).map((u) => u.code);
+  if (keep && !out.includes(keep)) out.push(keep);
+  return out.length ? out : ['ml'];
+}
+/** "ml, cl or L" */
+export const unitList = (codes: readonly string[]) => (codes.length < 2 ? codes.join('') : `${codes.slice(0, -1).join(', ')} or ${codes[codes.length - 1]}`);
+const sameCode = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Problems with a new unit: a short code (letters first), not in the list yet, base units above 0, room for 30. */
+export function sizeUnitError(input: { code?: unknown; factor?: unknown } | null | undefined, all: readonly SizeUnitDef[]): string | null {
+  const code = typeof input?.code === 'string' ? input.code.trim() : '';
+  if (!code) return 'Enter the unit';
+  if (!/^[A-Za-z][A-Za-z0-9.]{0,9}$/.test(code)) return 'Unit: letters and digits, at most 10 (e.g. kg)';
+  if (all.some((u) => sameCode(u.code, code))) return `${code} is already in the list`;
+  const f = input?.factor === undefined || input?.factor === null || input?.factor === '' ? 1 : input.factor;
+  if (!(typeof f === 'number' && Number.isFinite(f) && f > 0 && f <= 1e6)) return 'Base units must be a number above 0';
+  if (all.length >= MAX_SIZE_UNITS) return `There is room for ${MAX_SIZE_UNITS} units. Delete one first`;
+  return null;
+}
+/** Turning a unit off: at least one unit stays on (goods need one). */
+export function unitOffError(code: string, all: readonly SizeUnitDef[]): string | null {
+  return all.some((u) => u.active && u.code !== code) ? null : 'Keep at least one unit on';
+}
+/** Deleting a unit: refused while goods use it ("12 goods use cl. Disable it instead.") or when it is the last one on. */
+export function unitDeleteError(code: string, goodsUsing: number, all: readonly SizeUnitDef[]): string | null {
+  if (goodsUsing > 0) return `${goodsUsing.toLocaleString('en-US')} ${goodsUsing === 1 ? 'good uses' : 'goods use'} ${code}. Disable it instead.`;
+  const u = all.find((x) => x.code === code);
+  return u?.active ? unitOffError(code, all) : null;
+}
+const usesText = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+/** Deleting goods: refused when they are on a purchase order, a plan, a shipment, in stock records, sales or re-exports
+ *  ("Used in 3 purchase orders and 2 sales. Deactivate it instead."); null = it can go. */
+export function productDeleteError(u: ProductUses): string | null {
+  const parts = ([
+    [u.purchaseOrders, 'purchase order', 'purchase orders'], [u.plans, 'plan', 'plans'], [u.shipments, 'shipment', 'shipments'],
+    [u.stockMoves, 'stock record', 'stock records'], [u.sales, 'sale', 'sales'], [u.reexports, 're-export', 're-exports'],
+  ] as const).filter(([n]) => (n ?? 0) > 0).map(([n, one, many]) => usesText(n as number, one, many));
+  return parts.length ? `Used in ${unitList(parts).replace(/ or ([^,]*)$/, ' and $1')}. Deactivate it instead.` : null;
+}

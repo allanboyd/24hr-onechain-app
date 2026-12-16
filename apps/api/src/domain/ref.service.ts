@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { db, refDb, schema as t } from '../db/client';
 import { config } from '../config/config';
 import { appConfig } from '../config/app-config';
 import type { Checkpoint, ProviderKind, RouteStop } from '@btw/api/types';
-import { defaultThresholds, type Thresholds } from '@btw/api/rules';
+import { defaultThresholds, registerSizeUnits, type Thresholds } from '@btw/api/rules';
 import { toEntity } from './companies';
 import { seesPrices } from '@btw/api/access';
 import type { Principal } from '../auth/principal';
@@ -55,6 +55,9 @@ export class RefService {
       refDb.select({ id: t.users.id, name: t.users.name, phone: t.users.phone, roles: t.users.roles, entityIds: t.users.entityIds, loadingPointIds: t.users.loadingPointIds, warehouseIds: t.users.warehouseIds }).from(t.users),
     ]);
     const settings = await refDb.select().from(t.settings);
+    // V3-65 (UM-1): units of measure, in the admin's order; known to the size helpers (pack labels built here)
+    const sizeUnits = (await refDb.select().from(t.sizeUnits).orderBy(asc(t.sizeUnits.sort), asc(t.sizeUnits.code))).map(({ code, factor, active }) => ({ code, factor, active }));
+    registerSizeUnits(sizeUnits);
     const s = Object.fromEntries(settings.map((x) => [x.key, x.value]));
     return {
       entities: entities.map(toEntity).sort((a, b) => a.id.localeCompare(b.id)), receivingCompanies, warehouses, suppliers, products, priceList,
@@ -63,6 +66,7 @@ export class RefService {
       checkpoints: checkpoints as (Checkpoint & { code: string; aliases: string[] })[], routes, users,
       /** config.toml business settings (approvals, loading allowance, revision numbering). */
       config: appConfig,
+      sizeUnits,
       settings: { thresholds: (s.thresholds as Thresholds) ?? defaultThresholds, paymentApprovalThreshold: Number(s.paymentApprovalThreshold ?? 500), minAppVersion: String(s.minAppVersion ?? '0.0.0'), noCheckinGraceHours: Number(s.noCheckinGraceHours ?? 3) },
     };
   }

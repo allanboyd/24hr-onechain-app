@@ -1,7 +1,7 @@
 // Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — validation shared by the web forms,
 // the mock and the API. Its own module so it stays out of the apps' entry chunks (only admin screens load it).
 import type { ID, ProductInput, SizeUnit } from './types';
-import { defaultSizeUnit, isSizeUnit, packLabel } from './rules';
+import { defaultSizeUnit, isSizeUnit, packLabel, SIZE_UNITS, unitList } from './rules';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // ---- V3-51: several supplier addresses; a PO sent to several of them --------------------------------------------------
@@ -110,7 +110,7 @@ export function validateSupplier(s: Partial<import('./types').SupplierInput>, ot
 }
 /** Field → message for a goods (product) form: unique SKU, known supplier, case size, size unit (V3-52: no pack needed). */
 export type ProductField = 'sku' | 'brand' | 'pack' | 'supplierId' | 'unitsPerCase' | 'sizeMl' | 'sizeUnit' | 'category' | 'price' | 'active';
-export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }, id?: ID | null): Partial<Record<ProductField, string>> {
+export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[]; units?: string[] }, id?: ID | null): Partial<Record<ProductField, string>> {
   const out: Partial<Record<ProductField, string>> = {};
   const sku = txt(p.sku).toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9-]{1,23}$/.test(sku)) out.sku = 'SKU must be letters, digits or "-" (e.g. KBL-42)';
@@ -120,7 +120,8 @@ export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { 
   if (!ctx.supplierIds.includes(p.supplierId as ID)) out.supplierId = 'Pick the supplier';
   if (!(Number.isInteger(p.unitsPerCase) && (p.unitsPerCase as number) > 0 && (p.unitsPerCase as number) <= 200)) out.unitsPerCase = 'Units per case must be a whole number (1–200)';
   if (!(Number.isInteger(p.sizeMl) && (p.sizeMl as number) > 0 && (p.sizeMl as number) <= 20000)) out.sizeMl = 'Size must be 1 ml to 20 L';
-  if (p.sizeUnit !== undefined && !isSizeUnit(p.sizeUnit)) out.sizeUnit = 'Unit must be ml, cl or L';
+  // V3-65 (UM-3): `ctx.units` = the units this save may use (the active ones and the good's own); without it ml, cl or L
+  if (p.sizeUnit !== undefined && !(ctx.units ? ctx.units.includes(p.sizeUnit as string) : isSizeUnit(p.sizeUnit))) out.sizeUnit = `Unit must be ${unitList(ctx.units ?? SIZE_UNITS)}`;
   // V3-56 (GP-2): one of PRODUCT_CATEGORIES or a category added by hand ("Cider"), at most 40 characters
   if (p.category !== undefined && p.category !== null && p.category !== '' && !(typeof p.category === 'string' && p.category.trim() && p.category.trim().length <= 40)) out.category = 'Category: at most 40 characters';
   if (p.price !== undefined && p.price !== null && !(typeof p.price === 'number' && p.price >= 0 && p.price < 1e6)) out.price = 'Price must be a number ≥ 0';
@@ -128,7 +129,7 @@ export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { 
   return out;
 }
 /** Problems with a goods (product) form, as a list (the API's error message). */
-export function validateProduct(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }, id?: ID | null): string[] {
+export function validateProduct(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[]; units?: string[] }, id?: ID | null): string[] {
   return Object.values(productFieldErrors(p, ctx, id)) as string[];
 }
 type StoredProduct = { sku: string; brand: string; pack: string; unitsPerCase: number; sizeMl: number; sizeUnit?: SizeUnit | null; supplierId: ID; category?: string | null; active?: boolean; packConfirmed?: boolean };
@@ -165,7 +166,7 @@ export const suggestSku = (supplierCode: string, existing: string[]) => suggestS
 /** Problems with a bulk add: the supplier, 1 to 100 rows, each row as the goods form, SKUs unique in the batch and
  *  against the goods already there. `rows` maps a row to its field errors; `list` names them ("rows[2].brand: ...").
  *  Rows are checked as sent: fill missing SKUs first (`fillRowSkus`). */
-export function validateProductRows(input: { supplierId?: unknown; rows?: unknown }, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }): { rows: RowErrors; list: string[] } {
+export function validateProductRows(input: { supplierId?: unknown; rows?: unknown }, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[]; units?: string[] }): { rows: RowErrors; list: string[] } {
   const rows: RowErrors = {}, list: string[] = [];
   // V3-54 (IM-1): a row may name its own supplier (an import with a "Supplier code" column); the others take the top one
   const own = (r: unknown) => { const s = r && typeof r === 'object' ? (r as { supplierId?: unknown }).supplierId : undefined; return typeof s === 'string' && s ? s : undefined; };
