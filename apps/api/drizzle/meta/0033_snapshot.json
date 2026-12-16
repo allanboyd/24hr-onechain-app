@@ -1,5 +1,5 @@
 {
-  "id": "86252d44-25b9-42d4-bba2-dbef41a089c8",
+  "id": "e39b8343-32b2-4488-8c58-c481382df057",
   "prevId": "a001bc4e-07f1-4c18-a646-34f7cbc40125",
   "version": "7",
   "dialect": "postgresql",
@@ -3632,46 +3632,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.size_units": {
-      "name": "size_units",
-      "schema": "",
-      "columns": {
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "factor": {
-          "name": "factor",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "sort": {
-          "name": "sort",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.stock_moves": {
       "name": "stock_moves",
       "schema": "",
@@ -4730,6 +4690,26 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "tax_rate": {
+          "name": "tax_rate",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "tax_amount": {
+          "name": "tax_amount",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "ack_id": {
+          "name": "ack_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -4750,6 +4730,21 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "warehouse_expenses_ack_uq": {
+          "name": "warehouse_expenses_ack_uq",
+          "columns": [
+            {
+              "expression": "ack_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}

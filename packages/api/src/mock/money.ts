@@ -47,7 +47,7 @@ export async function expenses(c: Ctx, f: ExpenseFilter = {}): Promise<Warehouse
 /** audit words per input ("unusual amount confirmed …") */
 const notes = new WeakMap<object, string>();
 function expenseFrom(c: Ctx, input: Partial<WarehouseExpenseInput>, cur?: WarehouseExpense): WarehouseExpense {
-  const v = { ...(cur ? { warehouseId: cur.warehouseId, date: cur.date, category: cur.category, amount: cur.amount, currency: cur.currency, reference: cur.reference, note: cur.note, detail: cur.detail } : {}), ...input };
+  const v = { ...(cur ? { warehouseId: cur.warehouseId, date: cur.date, category: cur.category, amount: cur.amount, currency: cur.currency, reference: cur.reference, note: cur.note, detail: cur.detail, taxRate: cur.taxRate ?? 0 } : {}), ...input };
   const errs = M.validateExpense(v, { warehouseIds: seed.warehouses.map((w) => w.id) });
   if (errs.length) throw c.httpErr(errs.join('; '), 422);
   if (!M.canRecordWarehouse(u(c), v.warehouseId!)) throw c.httpErr('You record expenses for your own warehouses only', 403);
@@ -56,10 +56,12 @@ function expenseFrom(c: Ctx, input: Partial<WarehouseExpenseInput>, cur?: Wareho
   notes.set(input, sane?.note ?? '');
   const currency = v.currency!;
   const rate = R.fxFor(m.db.fxRates ?? seed.seedFxRates(), currency, v.date!);
+  const tax = M.expenseTax(v.amount!, v.taxRate);
   const receipt = input.receiptFileId ? { id: input.receiptFileId, kind: 'receipt' as const, name: input.receiptName || 'receipt.jpg', ...(input.receiptUrl ? { url: input.receiptUrl } : {}) } : input.receiptFileId === null ? null : cur?.receipt ?? null;
   return {
     id: cur?.id ?? m.uid('wx'), warehouseId: v.warehouseId!, receivingCompanyId: wh(v.warehouseId!)!.receivingCompanyId, date: v.date!, category: v.category!, amount: v.amount!, currency, fxRate: rate,
-    amountUsd: Math.round((v.amount! / rate) * 100) / 100, reference: v.reference?.trim() || null, note: v.note?.trim() || null, detail: v.category === 'Other' ? v.detail!.trim() : null, receipt, byUserId: cur?.byUserId ?? c.current!.id, at: cur?.at ?? new Date().toISOString(),
+    taxRate: tax.taxRate, taxAmount: tax.taxAmount, ackId: cur?.ackId ?? null, // V3-68: USD is the total with tax
+    amountUsd: Math.round((tax.total / rate) * 100) / 100, reference: v.reference?.trim() || null, note: v.note?.trim() || null, detail: v.category === 'Other' ? v.detail!.trim() : null, receipt, byUserId: cur?.byUserId ?? c.current!.id, at: cur?.at ?? new Date().toISOString(),
   };
 }
 export async function addExpense(c: Ctx, input: WarehouseExpenseInput): Promise<WarehouseExpense> {
@@ -87,6 +89,22 @@ export async function deleteExpense(c: Ctx, id: ID): Promise<boolean> {
   m.db.expenses = m.db.expenses!.filter((e) => e.id !== id);
   c.log('DELETE', `/warehouse/expenses/${id}`, { recordType: 'warehouse-expense', recordId: id, summary: `removed ${cur.category} ${cur.currency} ${cur.amount}`, before: { category: cur.category, amount: cur.amount, currency: cur.currency, date: cur.date } });
   return c.commit(true);
+}
+/** V3-68: the receipt's "Damaged goods" expense at the receiving warehouse (lost cases × landing cost per case, USD). One per
+ *  receipt: running it again replaces it, and a receipt with nothing lost removes it. Same rule as the API. */
+export function recordDamage(ack: Pick<import('../types').Acknowledgement, 'id' | 'warehouseId' | 'shipmentId' | 'at' | 'lines'>, byUserId: ID) {
+  fill();
+  const list = (m.db.expenses ??= []); const id = M.damageExpenseId(ack.id);
+  const i = list.findIndex((e) => e.ackId === ack.id || e.id === id);
+  const sh = m.db.shipments.find((s) => s.id === ack.shipmentId); const w = wh(ack.warehouseId);
+  const perCase = M.landingPerCase({ shipments: m.db.shipments, costs: m.db.costs, plans: m.db.plans, pos: m.db.pos, priceList: seed.priceList, products: seed.products }, ack.shipmentId);
+  const d = w ? M.damageExpenseOf(ack.lines, perCase, (pid) => seed.products.find((p) => p.id === pid)?.brand ?? pid) : null;
+  if (!d || !(d.amount > 0)) { if (i >= 0) list.splice(i, 1); return null; }
+  const x: WarehouseExpense = { id, warehouseId: w!.id, receivingCompanyId: w!.receivingCompanyId, date: ack.at.slice(0, 10), category: 'Damaged goods', amount: d.amount, currency: 'USD', fxRate: 1, amountUsd: d.amount,
+    taxRate: 0, taxAmount: 0, reference: sh?.ref ?? null, note: d.note, detail: null, receipt: null, byUserId: i >= 0 ? list[i].byUserId : byUserId, at: i >= 0 ? list[i].at : new Date().toISOString(), ackId: ack.id };
+  if (i >= 0) list[i] = x; else list.push(x);
+  m.save();
+  return x;
 }
 
 // ---- B-02 warehouse inventory (quantities only) --------------------------------------------------------------------------

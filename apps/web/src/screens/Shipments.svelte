@@ -19,10 +19,20 @@
   import X from '@lucide/svelte/icons/x';
   import Phone from '@lucide/svelte/icons/phone';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import Eye from '@lucide/svelte/icons/eye';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import MapPinCheck from '@lucide/svelte/icons/map-pin-check';
+  import Receipt from '@lucide/svelte/icons/receipt';
+  import PackageCheck from '@lucide/svelte/icons/package-check';
+  import { say } from '@btw/ui';
+  import { ask } from '../lib/ask.svelte';
+  import { describe } from '../lib/errors';
+  import { actionsFor, checkIn, myCheckpoints, shipmentLinks } from '../lib/shipment-actions';
+  import type EditShipmentDialogT from '../components/EditShipmentDialog.svelte';
   import ShipmentCard from '../components/live/ShipmentCard.svelte';
   import Journey from '../components/live/Journey.svelte';
   import { view as legView } from '../components/live/legs';
-    import { PageHeader, SummaryStrip, DataTable, queryFilters, readQuery, ts, tableQuery, processRows, type Column, type SummaryTile } from '../components/page';
+    import { PageHeader, SummaryStrip, Tabs, DataTable, queryFilters, readQuery, ts, tableQuery, processRows, type Column, type SummaryTile } from '../components/page';
   import { chainOf, fromLabel } from '../lib/journey';
   import { shipmentTiles, infoOf } from '../lib/tiles';
   import { can } from '../lib/features';
@@ -42,21 +52,35 @@
   const scoped = $derived((list ?? []).filter((sh) => !user.roles.includes('receiver') || fullAccess(user.roles) || user.warehouseIds.includes(sh.warehouseId)));
   // docs/18: the same figures as Home and the phone (metrics registry); each tile filters the list to its figure
   const fig = $derived(shipmentTiles(scoped, stopsOf));
-  const TEST: Record<string, (s: Shipment) => boolean> = { road: (s) => fig.is.road(s), delayed: (s) => fig.is.delayed(s), border: (s) => fig.is.border(s), noCheckin: (s) => fig.is.noCheckin(s), delivered: (s) => fig.is.delivered(s) };
+  const TEST: Record<string, (s: Shipment) => boolean> = { loading: (s) => s.status !== 'Acknowledged' && ['Planned', 'Loaded'].includes(activeLeg(s).status), arrived: (s) => s.status !== 'Acknowledged' && activeLeg(s).status === 'Arrived', road: (s) => fig.is.road(s), delayed: (s) => fig.is.delayed(s), border: (s) => fig.is.border(s), noCheckin: (s) => fig.is.noCheckin(s), delivered: (s) => fig.is.delivered(s) };
   const tiles = $derived<SummaryTile[]>([
     { key: 'road', label: 'On the road', value: list ? fig.onRoad : null, sub: `${fig.delivered} delivered`, info: infoOf('onRoad') },
     { key: 'delayed', label: 'Delayed', value: list ? fig.delayed : null, status: fig.delayed ? 'bad' : undefined, statusLabel: fig.delayed ? 'Needs action' : undefined, info: infoOf('delayed') },
     { key: 'border', label: 'At a border', value: list ? fig.atBorder : null, info: infoOf('atBorder') },
     { key: 'noCheckin', label: 'No check-in', value: list ? fig.noCheckin : null, status: fig.noCheckin ? 'warn' : undefined, statusLabel: fig.noCheckin ? 'Call the driver' : undefined, info: infoOf('noCheckin') },
   ]);
+  // V3-66 (SE-1): the states as tabs with their counts, like Purchase orders (the address keeps ?show=)
+  const TAB_LABELS = [['all', 'All'], ['loading', 'Loading'], ['road', 'On the road'], ['border', 'At a border'], ['delayed', 'Delayed'], ['noCheckin', 'No check-in'], ['arrived', 'Arrived'], ['delivered', 'Received']] as const;
+  const stateTabs = $derived(TAB_LABELS.map(([key, label]) => ({ key: key as string, label, n: list ? (key === 'all' ? scoped.length : scoped.filter((s) => TEST[key](s)).length) : null })));
+  // V3-66 (SE-2, SE-3): actions on each shipment; Edit opens its dialog (loaded on first use)
+  const cps = $derived(myCheckpoints(user));
+  let EditDlg = $state<typeof EditShipmentDialogT | null>(null), esd = $state<EditShipmentDialogT>();
+  async function edit(sh: Shipment) {
+    EditDlg ??= (await import('../components/EditShipmentDialog.svelte')).default;
+    await new Promise((res) => setTimeout(res, 0));
+    if (await esd!.open(sh)) w.retry();
+  }
+  async function checkin(sh: Shipment) {
+    const a = actionsFor(user, sh, cps); if (!a.checkin) return;
+    if (!(await ask({ title: `Check in ${lookup.truck(a.leg.truckId)?.reg ?? ''}`, message: `${a.checkin.label}, recorded by the office now.`, ok: 'Check in' }))) return;
+    try { say(await checkIn(a.leg, a.checkin)); w.retry(); } catch (e) { say(describe(e).message); }
+  }
   let defaulted = false;
-  let auto = $state(''); // the needs-action filter the page opened on (the strip says so)
   $effect(() => {
     if (defaulted || !list) return;
     defaulted = true;
     if (['show', 'q', 'route', 'company', 'status', 'entity'].some((k) => readQuery(k))) return;
     const pick = can(user, 'trucks') && fig.delayed ? 'delayed' : 'road';
-    if (pick === 'delayed') auto = pick; // "On the road" is the usual view, not an action list
     f.set('show', pick);
   });
   // Show (strip) and Route (any leg on the route) stay here; the table adds search + column filters
@@ -104,6 +128,7 @@
     { key: 'status', label: 'Status', value: (sh) => sh.status, cell: statusCell, filter: 'select' },
     { key: 'recv', label: 'Received by', value: (sh) => r.receivingCompanies.find((c) => c.id === sh.receivingCompanyId)?.name, hidden: true, filter: 'select', filterValue: (sh) => sh.receivingCompanyId ?? '', filterLabel: (id) => r.receivingCompanies.find((c) => c.id === id)?.name ?? id },
     { key: 'eta', label: 'ETA', sortValue: etaOf, csv: (sh) => (sh.status === 'Acknowledged' ? 'Delivered' : shipments.eta(activeLeg(sh)).eta), cell: etaCell },
+    { key: 'acts', label: '', sortable: false, csv: false, stickyEnd: true, cell: actsCell, mobile: 'actions', class: 'nowrap' }, // V3-66 (SE-2)
   ]);
   // the map shows the same rows as the table would (search + filters applied)
   const mapRows = $derived(map ? processRows({ rows, columns, rowKey: (sh) => sh.id, sort: null, search: f.values.q, filters: tq.filters.get(), searchExtra }).rows : []);
@@ -117,7 +142,9 @@
   {/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
-<SummaryStrip {tiles} bind:value={f.values.show} param="show" label="Shipments summary" allValue="all" noun="shipments" total={list ? scoped.length : null} shown={list ? (map ? mapRows.length : shown) : null} {auto} labels={{ delivered: 'Delivered' }} />
+{#if EditDlg}<EditDlg bind:this={esd} />{/if}
+<SummaryStrip tiles={tiles.map((t) => ({ ...t, filter: false }))} sync={false} label="Shipments summary" />
+<Tabs label="Shipments by state" tabs={stateTabs} value={f.values.show || 'all'} onselect={(k) => f.set('show', k)} />
 
 
 {#if map}
@@ -137,6 +164,7 @@
       {#if pickedSh && pv}
         {@const leg = pickedSh.legs.find((l) => l.status !== 'Acknowledged') ?? pickedSh.legs.at(-1)!}
         {@const drv = lookup.driver(leg.driverId)}
+        {@const pa = actionsFor(user, pickedSh, cps)}{@const pl = shipmentLinks(pickedSh)}
         <aside class="panel" aria-label="Journey of {lookup.truck(leg.truckId)?.reg}">
           <header>
             <div><strong class="reg">{lookup.truck(leg.truckId)?.reg}</strong> <Badge status={pickedSh.status} />
@@ -148,9 +176,15 @@
             <div><span class="caption">Driver</span><strong>{drv?.name ?? '-'}</strong>{#if drv?.phone}<a class="call" href="tel:{drv.phone}"><Phone size={13} />{drv.phone}</a>{/if}</div>
             <div><span class="caption">Cases</span><strong>{leg.lines.reduce((a, l) => a + l.loadedQty, 0).toLocaleString('en-US')}</strong></div>
           </div>
+          <div class="pacts" role="group" aria-label="Actions on {pickedSh.ref}">
+            <a class="btn btn-primary btn-sm" href={pl.open}>Open shipment <ArrowRight size={14} /></a>
+            {#if pa.receive}<a class="btn btn-accent btn-sm" href={pl.receive}><PackageCheck size={16} aria-hidden="true" />Receive</a>{/if}
+            {#if pa.checkin}<button class="btn btn-secondary btn-sm" title={pa.checkin.label} onclick={() => checkin(pickedSh)}><MapPinCheck size={16} aria-hidden="true" />Check in</button>{/if}
+            {#if pa.edit}<button class="btn btn-secondary btn-sm" onclick={() => edit(pickedSh)}><Pencil size={16} aria-hidden="true" />Edit</button>{/if}
+            {#if pa.costs}<a class="btn btn-ghost btn-sm" href={pl.costs}><Receipt size={16} aria-hidden="true" />Trip costs</a>{/if}
+          </div>
           {#if pv.problem}<p class="prob">{pv.problem}</p>{/if}
           <Journey v={pv} />
-          <a class="btn btn-primary btn-sm open" href="#/shipments/{pickedSh.id}">Open shipment <ArrowRight size={14} /></a>
         </aside>
       {/if}
     </section>
@@ -160,13 +194,21 @@
   initialSort={{ key: 'eta', dir: 'asc' }} filename="shipments" onclear={clearAll} card={phoneCard}
   searchable searchPlaceholder="Shipment, PO, truck or driver" {searchExtra} bind:search={tq.search.get, tq.search.set} bind:filters={tq.filters.get, tq.filters.set} bind:shown>
   {#snippet toolbar()}
-    <select class="select tsel" aria-label="Show" value={f.values.show || 'all'} onchange={(e) => f.set('show', e.currentTarget.value)}>
-      <option value="road">On the road</option><option value="delayed">Delayed</option><option value="border">At a border</option><option value="noCheckin">No check-in</option><option value="delivered">Delivered</option><option value="all">All shipments</option></select>
     <select class="select tsel" aria-label="Route" value={f.values.route} onchange={(e) => f.set('route', e.currentTarget.value)}><option value="">All routes</option>{#each r.routes as rt}<option value={rt.id}>{rt.name}</option>{/each}</select>
   {/snippet}
 </DataTable>
 {/if}
 
+{#snippet actsCell(sh: Shipment)}{@const a = actionsFor(user, sh, cps)}{@const L = shipmentLinks(sh)}
+  <div class="acts" role="group" aria-label="Actions on {sh.ref}">
+    {#if a.receive}<a class="btn btn-accent btn-sm" href={L.receive} onclick={(e) => e.stopPropagation()}><PackageCheck size={14} aria-hidden="true" />Receive</a>
+    {:else if a.checkin}<button class="btn btn-secondary btn-sm" title={a.checkin.label} onclick={(e) => { e.stopPropagation(); checkin(sh); }}><MapPinCheck size={14} aria-hidden="true" />Check in</button>{/if}
+    <a class="btn btn-ghost btn-sm icon" href={L.open} title="Open" aria-label="Open {sh.ref}" onclick={(e) => e.stopPropagation()}><Eye size={16} aria-hidden="true" /></a>
+    {#if a.edit}<button class="btn btn-ghost btn-sm icon" title="Edit truck, driver or route" aria-label="Edit {sh.ref}" onclick={(e) => { e.stopPropagation(); edit(sh); }}><Pencil size={16} aria-hidden="true" /></button>{/if}
+    <a class="btn btn-ghost btn-sm icon" href={L.map} title="Show on the map" aria-label="Show {sh.ref} on the map" onclick={(e) => e.stopPropagation()}><MapIcon size={16} aria-hidden="true" /></a>
+    {#if a.costs}<a class="btn btn-ghost btn-sm icon" href={L.costs} title="Trip costs" aria-label="Trip costs of {sh.ref}" onclick={(e) => e.stopPropagation()}><Receipt size={16} aria-hidden="true" /></a>{/if}
+  </div>
+{/snippet}
 {#snippet companyCell(sh: Shipment)}{@const id = (sh as { entityId?: string }).entityId}<span class="cc"><CompanyMark entityId={id ?? null} size={18} />{id ? companyLabel(id) : '-'}</span>{/snippet}
 {#snippet refCell(sh: Shipment)}
   {@const chain = chainOf(list ?? [], sh)}
@@ -221,7 +263,9 @@
   .facts div { display: flex; flex-direction: column; font-size: 13.5px; } .facts div:first-child { grid-column: 1 / -1; }
   .call { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
   .prob { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--danger-subtle); color: var(--danger); font-weight: 600; font-size: 13px; }
-  .open { align-self: flex-start; }
+  .pacts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .acts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+  .acts .icon { width: 32px; padding: 0; justify-content: center; }
   .empty { padding: var(--space-5); text-align: center; }
   @keyframes slidein { from { transform: translateX(16px); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .panel { animation: none; } }

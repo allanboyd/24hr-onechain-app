@@ -295,6 +295,8 @@ export const shipments = {
   ack: (id: ID) => orNull(get<Acknowledgement>(`/acks/${id}`)),
   undoPass: (legId: ID, checkpointId: ID, kind: 'arrived' | 'departed') => mutate(post<Leg>(`/legs/${legId}/passes/${checkpointId}/undo`, { kind }, key())),
   ackPdf: (ackId: ID) => call<Blob>('GET', `/acks/${ackId}/pdf`, undefined, { blob: true }),
+  /** V3-66: change the truck, driver or route (a route to another warehouse reroutes the shipment). */
+  edit: (id: ID, input: import('./shipment-edit').ShipmentEditInput) => mutate(call<Shipment>('PATCH', `/shipments/${id}`, input).then(remember)),
 };
 export const inventory = {
   stock: () => get<StockRow[]>('/stock'),
