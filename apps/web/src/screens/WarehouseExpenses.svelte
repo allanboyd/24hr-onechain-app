@@ -8,7 +8,7 @@
   import { withUnusualConfirm } from '@btw/api/amounts';
   import { auth, ref, lookup, warehouse, type Currency, type User, type WarehouseExpense, type WarehouseExpenseCategory } from '@btw/api';
   import { fmtDate, fmtNum, say } from '@btw/ui';
-  import { CURRENCIES, WAREHOUSE_EXPENSE_CATEGORIES, canEditExpense, validateExpense } from '@btw/api/money';
+  import { CURRENCIES, WAREHOUSE_EXPENSE_CATEGORIES, canEditExpense, expenseTax, expenseTotal, validateExpense } from '@btw/api/money';
   import { PageHeader, SummaryStrip, EmptyState, DataTable, Tabs, queryFilters, readQuery, tableQuery, processRows, ts, type Column, type SummaryTile } from '../components/page';
   import { expenseTiles, infoOf } from '../lib/tiles';
   import WarehouseCashTab from '../components/WarehouseCashTab.svelte';
@@ -67,11 +67,14 @@
   const active = $derived(['show', 'wh', 'cat', 'from', 'to', 'q', 'by', 'usd'].filter((k) => f.values[k as 'show'] && f.values[k as 'show'] !== 'all').length);
   const whName = (id: string) => lookup.warehouse(id)?.name ?? id;
   const byName = (id: string) => lookup.user(id)?.name ?? id;
+  const cash = (c: string, n: number) => `${c} ${fmtNum(n, c === 'USD' ? 2 : 0)}`;
+  const pct = (n?: number) => String(Math.round((n ?? 0) * 100) / 100);
   const columns: Column<WarehouseExpense>[] = [
     { key: 'date', label: 'Date', sortValue: (x) => ts(x.date), csv: (x) => x.date, cell: dateCell, class: 'nowrap small' },
     { key: 'wh', label: 'Warehouse', value: (x) => whName(x.warehouseId), filter: 'select', filterValue: (x) => x.warehouseId, filterLabel: whName },
     { key: 'cat', label: 'Category', value: (x) => x.category, cell: catCell, csv: (x) => (x.detail ? `${x.category}: ${x.detail}` : x.category), filter: 'select' },
-    { key: 'amount', label: 'Amount', align: 'right', sortValue: (x) => x.amount, value: (x) => `${x.currency} ${fmtNum(x.amount, x.currency === 'USD' ? 2 : 0)}`, class: 'nowrap' },
+    { key: 'amount', label: 'Amount', align: 'right', sortValue: (x) => expenseTotal(x), value: (x) => cash(x.currency, expenseTotal(x)), class: 'nowrap' },
+    { key: 'tax', label: 'Tax', align: 'right', sortValue: (x) => x.taxAmount ?? 0, value: (x) => (x.taxAmount ? `${cash(x.currency, x.taxAmount)} (${pct(x.taxRate)}%)` : null), cell: taxCell, class: 'nowrap small', hideBelow: 1000 },
     { key: 'usd', label: 'USD', align: 'right', filter: 'range', sortValue: (x) => x.amountUsd, value: (x) => fmtNum(x.amountUsd, 2), total: (l) => fmtNum(l.reduce((a, x) => a + x.amountUsd, 0), 2) },
     { key: 'ref', label: 'Reference · note', value: (x) => [x.reference, x.note].filter(Boolean).join(' · ') || null, cell: refCell, class: 'small', hideBelow: 900 },
     { key: 'receipt', label: 'Receipt', value: (x) => x.receipt?.name ?? null, cell: receiptCell, class: 'small', hideBelow: 1100 },
@@ -82,12 +85,14 @@
   const tableRows = $derived(processRows({ rows: shown, columns, rowKey: (x) => x.id, sort: null, search: f.values.q, filters: tq.filters.get() }).rows);
 
   // form (add / edit)
-  type Form = { id?: string; warehouseId: string; date: string; category: WarehouseExpenseCategory; amount: number | null; currency: Currency; reference: string; note: string; detail: string; receipt?: { id: string; url: string; name: string } | null };
-  const blank = (): Form => ({ warehouseId: mine[0]?.id ?? '', date: today, category: 'Offloading', amount: null, currency: 'USD', reference: '', note: '', detail: '', receipt: null });
+  type Form = { id?: string; warehouseId: string; date: string; category: WarehouseExpenseCategory; amount: number | null; taxRate: number | null; currency: Currency; reference: string; note: string; detail: string; receipt?: { id: string; url: string; name: string } | null };
+  const blank = (): Form => ({ warehouseId: mine[0]?.id ?? '', date: today, category: 'Offloading', amount: null, taxRate: 0, currency: 'USD', reference: '', note: '', detail: '', receipt: null });
   let form = $state<Form | null>(null);
   let err = $state(''); let busy = $state(false);
-  const problems = $derived(form ? validateExpense({ ...form, amount: form.amount ?? undefined }, { warehouseIds: mine.map((x) => x.id) }) : []);
-  function edit(x: WarehouseExpense) { form = { id: x.id, warehouseId: x.warehouseId, date: x.date, category: x.category, amount: x.amount, currency: x.currency, reference: x.reference ?? '', note: x.note ?? '', detail: x.detail ?? '', receipt: x.receipt ? { id: x.receipt.id, url: x.receipt.url ?? '', name: x.receipt.name } : null }; err = ''; }
+  const problems = $derived(form ? validateExpense({ ...form, amount: form.amount ?? undefined, taxRate: form.taxRate ?? 0 }, { warehouseIds: mine.map((x) => x.id) }) : []);
+  // V3-68: net as entered, tax at the rate, total with tax
+  const sums = $derived(form ? expenseTax(Number(form.amount) || 0, Number(form.taxRate) || 0) : null);
+  function edit(x: WarehouseExpense) { form = { id: x.id, warehouseId: x.warehouseId, date: x.date, category: x.category, amount: x.amount, taxRate: x.taxRate ?? 0, currency: x.currency, reference: x.reference ?? '', note: x.note ?? '', detail: x.detail ?? '', receipt: x.receipt ? { id: x.receipt.id, url: x.receipt.url ?? '', name: x.receipt.name } : null }; err = ''; }
   async function photo(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0]; if (!f || !form) return;
     busy = true; err = await attempt(async () => { form!.receipt = await uploadPhoto(f); }); busy = false;
@@ -95,7 +100,7 @@
   async function save() {
     if (!form || problems.length) { err = problems.join(' · '); return; }
     busy = true;
-    const input = { warehouseId: form.warehouseId, date: form.date, category: form.category, amount: Number(form.amount), currency: form.currency, reference: form.reference || null, note: form.note || null, detail: form.category === 'Other' ? form.detail.trim() : null,
+    const input = { warehouseId: form.warehouseId, date: form.date, category: form.category, amount: Number(form.amount), taxRate: Number(form.taxRate) || 0, currency: form.currency, reference: form.reference || null, note: form.note || null, detail: form.category === 'Other' ? form.detail.trim() : null,
       receiptFileId: form.receipt?.id ?? null, receiptName: form.receipt?.name ?? null, receiptUrl: form.receipt?.url || null };
     let saved = true;
     err = await attempt(async () => { saved = !!(await withUnusualConfirm((confirmUnusual) => (form!.id ? warehouse.updateExpense(form!.id, { ...input, confirmUnusual }) : warehouse.addExpense({ ...input, confirmUnusual })))); });
@@ -103,11 +108,11 @@
     if (!err && saved) { say(form.id ? 'Expense updated' : 'Expense recorded'); form = null; }
   }
   async function remove(x: WarehouseExpense) {
-    if (!(await ask({ title: 'Remove the expense', message: `${x.category} ${x.currency} ${fmtNum(x.amount)} of ${fmtDate(x.date)}.`, ok: 'Remove', danger: true }))) return;
+    if (!(await ask({ title: 'Remove the expense', message: `${x.category} ${x.currency} ${fmtNum(expenseTotal(x))} of ${fmtDate(x.date)}.`, ok: 'Remove', danger: true }))) return;
     const e = await attempt(() => warehouse.deleteExpense(x.id)); if (e) say(e); else say('Expense removed');
   }
   const me = $derived({ ...user, id: auth.me()?.id ?? user.id });
-  const listRows = () => [['Date', 'Warehouse', 'Category', 'What it was', 'Amount', 'Currency', 'USD', 'Reference', 'Note', 'Receipt', 'Recorded by'], ...tableRows.map((x) => [x.date, lookup.warehouse(x.warehouseId)?.name ?? '', x.category, x.detail ?? '', x.amount, x.currency, x.amountUsd, x.reference ?? '', x.note ?? '', x.receipt?.name ?? '', lookup.user(x.byUserId)?.name ?? x.byUserId])];
+  const listRows = () => [['Date', 'Warehouse', 'Category', 'What it was', 'Net', 'Tax %', 'Tax', 'Amount', 'Currency', 'USD', 'Reference', 'Note', 'Receipt', 'Recorded by'], ...tableRows.map((x) => [x.date, lookup.warehouse(x.warehouseId)?.name ?? '', x.category, x.detail ?? '', x.amount, x.taxRate ?? 0, x.taxAmount ?? 0, expenseTotal(x), x.currency, x.amountUsd, x.reference ?? '', x.note ?? '', x.receipt?.name ?? '', lookup.user(x.byUserId)?.name ?? x.byUserId])];
 </script>
 
 <PageHeader overline="Stock & sales" title="Warehouse expenses" analysis="warehouse">
@@ -136,6 +141,7 @@
     <div class="grid">
       <div class="field"><label class="label" for="wh-exp-amount">Amount</label>
         <div class="money"><input id="wh-exp-amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" bind:value={form.amount} /><select aria-label="Currency" bind:value={form.currency}>{#each CURRENCIES as c}<option value={c}>{c}</option>{/each}</select></div></div>
+      <label class="field"><span>Tax %</span><input class="input" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="0" bind:value={form.taxRate} /></label>
       <label class="field"><span>Warehouse</span><select class="select" bind:value={form.warehouseId}>{#each mine as x (x.id)}<option value={x.id}>{lookup.warehouse(x.id)?.name}</option>{/each}</select></label>
       <label class="field"><span>Date</span><input class="input" type="date" max={today} bind:value={form.date} /></label>
       <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} maxlength="200" placeholder="Invoice or receipt no." autocomplete="off" /></label>
@@ -143,6 +149,7 @@
       <div class="field"><span class="label">Receipt</span>
         <FileDrop compact label="Receipt" names={form.receipt ? [form.receipt.name] : []} {busy} onchange={photo} onremove={() => (form!.receipt = null)} /></div>
     </div>
+    {#if sums}<dl class="sums" aria-label="Total with tax"><div><dt>Net</dt><dd>{cash(form.currency, sums.net)}</dd></div><div><dt>Tax</dt><dd>{cash(form.currency, sums.taxAmount)}</dd></div><div class="tot"><dt>Total</dt><dd>{cash(form.currency, sums.total)}</dd></div></dl>{/if}
     {#if err}<p class="error small" role="alert">{err}</p>{/if}
     <footer class="ff"><button type="button" class="btn btn-ghost" onclick={() => (form = null)}>Cancel</button><button type="button" class="btn btn-primary" disabled={busy} onclick={save}>{form.id ? 'Save changes' : 'Record expense'}</button></footer>
   </section>
@@ -164,6 +171,7 @@
 {/if}
 
 {#snippet catCell(x: WarehouseExpense)}{#if x.detail}{x.detail}<div class="caption">{x.category}</div>{:else}{x.category}{/if}{/snippet}
+{#snippet taxCell(x: WarehouseExpense)}{#if x.taxAmount}{cash(x.currency, x.taxAmount)}<div class="caption">{pct(x.taxRate)}%</div>{:else}<span class="caption">-</span>{/if}{/snippet}
 {#snippet dateCell(x: WarehouseExpense)}{fmtDate(x.date)}{/snippet}
 {#snippet refCell(x: WarehouseExpense)}{x.reference ?? ''}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
 {#snippet receiptCell(x: WarehouseExpense)}{#if x.receipt}{#if x.receipt.url}<a href={x.receipt.url} target="_blank" rel="noopener">{x.receipt.name}</a>{:else}{x.receipt.name}{/if}{:else}<span class="caption">-</span>{/if}{/snippet}
@@ -185,7 +193,9 @@
   .typed { cursor: text; } .typed input { flex: 1; min-width: 0; height: 46px; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
   .typed input::placeholder { color: var(--text-muted); font-weight: 400; }
   .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
-  .wide { grid-column: span 3; }
+  .wide { grid-column: span 2; }
+  .sums { display: flex; flex-wrap: wrap; gap: var(--space-5); margin: 0; font-variant-numeric: tabular-nums; }
+  .sums div { display: flex; gap: var(--space-2); align-items: baseline; } .sums dt { color: var(--text-muted); } .sums dd { margin: 0; font-weight: 600; } .sums .tot dd { font-weight: 700; }
   .money { display: flex; height: var(--control-md); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
   .money:focus-within { outline: 2px solid var(--focus-ring); border-color: transparent; }
   .money input { flex: 1; min-width: 0; border: 0; padding: 0 var(--space-3); background: none; color: var(--text); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; outline: none; }

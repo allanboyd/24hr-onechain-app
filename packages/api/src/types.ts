@@ -506,11 +506,14 @@ export interface WarehouseExpense {
   id: ID; warehouseId: ID; receivingCompanyId: ID; /** YYYY-MM-DD */ date: string; category: WarehouseExpenseCategory;
   amount: number; currency: Currency; /** units of currency per USD (approved month average) */ fxRate: number; amountUsd: number;
   reference?: string | null; note?: string | null; /** what it was, when the category is Other */ detail?: string | null; receipt?: DocumentRef | null; byUserId: ID; at: ISODate;
+  /** V3-68: `amount` is before tax; tax rate (0 to 100) and tax in the same currency; `amountUsd` is the total with tax */ taxRate?: number; taxAmount?: number;
+  /** V3-68: set on the "Damaged goods" expense the platform records from a receipt (one per receipt) */ ackId?: ID | null;
 }
 export interface WarehouseExpenseInput {
   warehouseId: ID; date: string; category: WarehouseExpenseCategory; amount: number; currency?: Currency;
   reference?: string | null; note?: string | null; /** uploaded file id (files.upload) or a name */ receiptFileId?: string | null; receiptName?: string | null; /** what it was, when the category is Other (V3-22) */ detail?: string | null; /** the link files.upload returned */ receiptUrl?: string | null;
   /** docs/17 F4: the person confirmed an amount outside the usual range */ confirmUnusual?: boolean;
+  /** V3-68: tax in percent (0 to 100, default 0); `amount` is before tax */ taxRate?: number | null;
 }
 export interface ExpenseFilter { warehouseId?: ID; from?: string; to?: string; category?: string }
 /** B-02: count = physical count (difference posted), damaged = write-off, moved-out = left other than a sale or re-export, found. */
