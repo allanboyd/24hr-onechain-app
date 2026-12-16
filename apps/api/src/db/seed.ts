@@ -7,7 +7,8 @@ import bcrypt from 'bcryptjs';
 import * as seed from '@btw/api/mock/seed';
 import { demoSnapshot } from '@btw/api/mock/db';
 import { buildMoneyHistory } from '@btw/api/mock/money-history';
-import { checkpointCodes, defaultPvThresholds, defaultThresholds, DEFAULT_SIZE_UNITS } from '@btw/api/rules';
+import { checkpointCodes, defaultPvThresholds, defaultThresholds } from '@btw/api/rules';
+import { DEFAULT_SIZE_UNITS } from '@btw/api/static-data';
 import type { Db } from './client';
 import * as t from './schema';
 

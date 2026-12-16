@@ -3,7 +3,8 @@
   // ml (what is saved and what every calculation uses). Bind `ml` and `unit` (and `value` when the form wants it).
   // Picking another unit keeps the typed number ("1" then "L" = 1000 ml). In a grid pass `label` for screen readers
   // and `compact` (no visible label).
-  import { sizeFromMl, sizeToMl, unitChoices } from '@btw/api/rules';
+  import { sizeFromMl, sizeToMl } from '@btw/api/rules';
+  import { unitChoices } from '@btw/api/static-data';
   import { onChange, ref, type SizeUnit } from '@btw/api';
 
   let {

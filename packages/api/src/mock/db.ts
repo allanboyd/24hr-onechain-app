@@ -95,8 +95,8 @@ export function applyMasterEdits() {
   seed.priceList.splice(0, seed.priceList.length, ...SEED_PRICES.map((x) => ({ ...x })));
   for (const e of db.priceEdits ?? []) { const i = seed.priceList.findIndex((x) => x.productId === e.productId); if (i >= 0) seed.priceList[i] = { ...e }; else seed.priceList.push({ ...e }); }
   // V3-65: deleted goods and their prices go; the units from Settings are known to the size helpers
-  const gone = new Set(db.productDeletes ?? []);
-  if (gone.size) { seed.products.splice(0, seed.products.length, ...seed.products.filter((x) => !gone.has(x.id))); seed.priceList.splice(0, seed.priceList.length, ...seed.priceList.filter((x) => !gone.has(x.productId))); }
+  const gone = db.productDeletes;
+  if (gone) for (const [a, k] of [[seed.products, 'id'], [seed.priceList, 'productId']] as const) a.splice(0, a.length, ...(a as { id?: ID; productId?: ID }[]).filter((x) => !gone.includes(x[k]!)) as never[]);
   R.registerSizeUnits(db.sizeUnits);
 }
 /** docs/12 A-07: one audit row (mock). `path` mirrors the API route so the screen reads the same either way. */

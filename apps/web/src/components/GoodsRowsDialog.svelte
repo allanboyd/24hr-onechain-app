@@ -4,8 +4,8 @@
   // live. One save for all rows: all are added or none. Errors show in the cells, before sending (same rules as the API)
   // and after (the API's "rows[2].brand: ..." mapped back to the row). Loaded the first time "Add goods" is pressed.
   import { lookup, masterdata, onChange, ref, type SizeUnit } from '@btw/api';
-  import { validateProductRows } from '@btw/api/static-data';
-  import { packLabel, unitChoices } from '@btw/api/rules';
+  import { unitChoices, validateProductRows } from '@btw/api/static-data';
+  import { packLabel } from '@btw/api/rules';
   import { say } from '@btw/ui';
   import { tick, untrack } from 'svelte';
   import LineGrid from './LineGrid.svelte';

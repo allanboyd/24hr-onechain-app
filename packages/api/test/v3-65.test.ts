@@ -9,7 +9,7 @@ let failed = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { f
 const err = async (f: () => Promise<unknown>) => { try { await f(); return null; } catch (e) { return e as Error & { status?: number }; } };
 
 // ---- rules -------------------------------------------------------------------------------------------------------------
-const D = R.DEFAULT_SIZE_UNITS;
+const D = SD.DEFAULT_SIZE_UNITS;
 ok(D.map((u) => u.code).join() === 'ml,cl,L' && D.every((u) => u.active), 'UM-1 seeded ml, cl, L, all on');
 ok(SD.sizeUnitError({ code: 'kg', factor: 1000 }, D) === null && SD.sizeUnitError({ code: 'pcs' }, D) === null, 'UM-1 kg (1000) and pcs (1 by default) can be added');
 ok(SD.sizeUnitError({ code: '' }, D) === 'Enter the unit' && /letters and digits/.test(SD.sizeUnitError({ code: '1kg' }, D) ?? '') && /letters and digits/.test(SD.sizeUnitError({ code: 'a very long unit' }, D) ?? ''), 'UM-1 a unit needs a short code');
@@ -21,7 +21,7 @@ ok(SD.unitDeleteError('cl', 12, D) === '12 goods use cl. Disable it instead.' &&
 ok(SD.unitDeleteError('cl', 0, D) === null, 'UM-2 an unused unit can be deleted');
 const oneOn: SizeUnitDef[] = [{ code: 'ml', factor: 1, active: true }, { code: 'cl', factor: 10, active: false }];
 ok(SD.unitOffError('ml', oneOn) === 'Keep at least one unit on' && SD.unitDeleteError('ml', 0, oneOn) === 'Keep at least one unit on' && SD.unitDeleteError('cl', 0, oneOn) === null && SD.unitOffError('cl', D) === null, 'UM-2 the last unit on stays');
-ok(R.unitChoices(oneOn).join() === 'ml' && R.unitChoices(oneOn, 'cl').join() === 'ml,cl' && R.unitChoices(null).join() === 'ml,cl,L', 'UM-3 forms offer the active units, plus the unit of the good being edited');
+ok(SD.unitChoices(oneOn).join() === 'ml' && SD.unitChoices(oneOn, 'cl').join() === 'ml,cl' && SD.unitChoices(null).join() === 'ml,cl,L', 'UM-3 forms offer the active units, plus the unit of the good being edited');
 const ctx = { products: [], supplierIds: ['s-kbl'] };
 const good = { sku: 'KBL-1', brand: 'B', unitsPerCase: 24, sizeMl: 330, supplierId: 's-kbl' };
 ok(validateProduct({ ...good, sizeUnit: 'cl' }, { ...ctx, units: ['ml'] }).some((e) => e === 'Unit must be ml') && validateProduct({ ...good, sizeUnit: 'cl' }, { ...ctx, units: ['ml', 'cl'] }).length === 0, 'UM-3 a unit that is off is refused, the allowed list is named');
@@ -33,7 +33,7 @@ ok(SD.productDeleteError({ purchaseOrders: 1, sales: 2, stockMoves: 4 }) === 'Us
 
 // ---- the demo ----------------------------------------------------------------------------------------------------------
 api.demo.reset?.();
-ok(api.ref().sizeUnits.map((u) => u.code).join() === 'ml,cl,L', 'UM-1 demo: ref data has ml, cl, L', api.ref().sizeUnits);
+ok(SD.sizeUnitsOf(api.ref().sizeUnits).map((u) => u.code).join() === 'ml,cl,L', 'UM-1 demo: ref data has ml, cl, L', api.ref().sizeUnits);
 await api.auth.login('u-kabonge', '');
 ok((await err(() => api.masterdata.saveSizeUnit({ code: 'kg', factor: 1000 })))?.status === 403, 'UM-1 demo: Kabonge (goods, not admin) cannot change units');
 await api.auth.login('u-daniel', '');

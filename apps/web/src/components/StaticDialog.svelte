@@ -25,7 +25,8 @@
   import SearchSelect from './SearchSelect.svelte';
   import { brandOptions, categoryOptions } from '../lib/search-select';
   import { categoryValue } from '../lib/products';
-  import { defaultSizeUnit, packLabel, unitChoices } from '@btw/api/rules';
+  import { defaultSizeUnit, packLabel } from '@btw/api/rules';
+  import { unitChoices } from '@btw/api/static-data';
   import type { SizeUnit } from '@btw/api';
   const CATEGORY_NAMES: Record<string, string> = { spirits: 'Spirits', beer: 'Beer', wine: 'Wine', rtd: 'RTD & other' };
   let openCount = $state(0);

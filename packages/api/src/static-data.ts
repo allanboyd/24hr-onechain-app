@@ -1,7 +1,7 @@
 // Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — validation shared by the web forms,
 // the mock and the API. Its own module so it stays out of the apps' entry chunks (only admin screens load it).
 import type { ID, ProductInput, ProductUses, SizeUnit, SizeUnitDef } from './types';
-import { defaultSizeUnit, isSizeUnit, packLabel, SIZE_UNITS } from './rules';
+import { defaultSizeUnit, isSizeUnit, packLabel } from './rules';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // ---- V3-51: several supplier addresses; a PO sent to several of them --------------------------------------------------
@@ -121,7 +121,7 @@ export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { 
   if (!(Number.isInteger(p.unitsPerCase) && (p.unitsPerCase as number) > 0 && (p.unitsPerCase as number) <= 200)) out.unitsPerCase = 'Units per case must be a whole number (1–200)';
   if (!(Number.isInteger(p.sizeMl) && (p.sizeMl as number) > 0 && (p.sizeMl as number) <= 20000)) out.sizeMl = 'Size must be 1 ml to 20 L';
   // V3-65 (UM-3): `ctx.units` = the units this save may use (the active ones and the good's own); without it ml, cl or L
-  if (p.sizeUnit !== undefined && !(ctx.units ? ctx.units.includes(p.sizeUnit as string) : isSizeUnit(p.sizeUnit))) out.sizeUnit = `Unit must be ${unitList(ctx.units ?? SIZE_UNITS)}`;
+  if (p.sizeUnit !== undefined && !(ctx.units ? ctx.units.includes(p.sizeUnit as string) : isSizeUnit(p.sizeUnit))) out.sizeUnit = `Unit must be ${unitList(ctx.units ?? ['ml', 'cl', 'L'])}`;
   // V3-56 (GP-2): one of PRODUCT_CATEGORIES or a category added by hand ("Cider"), at most 40 characters
   if (p.category !== undefined && p.category !== null && p.category !== '' && !(typeof p.category === 'string' && p.category.trim() && p.category.trim().length <= 40)) out.category = 'Category: at most 40 characters';
   if (p.price !== undefined && p.price !== null && !(typeof p.price === 'number' && p.price >= 0 && p.price < 1e6)) out.price = 'Price must be a number ≥ 0';
@@ -271,6 +271,19 @@ export function validateReceivingCompanyRows(input: { rows?: unknown }, others: 
 // ---- V3-65 (UM-1, UM-2, GD-1): units of measure kept by the admin, goods deleted only when unused ------------------
 // (here, not in rules.ts: only the admin screens, the demo's admin chunk and the server use them; the app entries stay small)
 export const MAX_SIZE_UNITS = 30;
+/** The list a new system starts with (migration and demo seed); sizes saved before stay as they are. */
+export const DEFAULT_SIZE_UNITS: SizeUnitDef[] = [{ code: 'ml', factor: 1, active: true }, { code: 'cl', factor: 10, active: true }, { code: 'L', factor: 1000, active: true }];
+/** The units list from the reference data, or the defaults (older server or cache). */
+export const sizeUnitsOf = (list?: readonly SizeUnitDef[] | null): SizeUnitDef[] => (list?.length ? [...list] : DEFAULT_SIZE_UNITS.map((u) => ({ ...u })));
+/** The units a goods form offers: the active ones, plus `keep` (the unit of the good being edited) even when it is off. */
+export function unitChoices(list: readonly SizeUnitDef[] | null | undefined, keep?: string | null): string[] {
+  const all = sizeUnitsOf(list);
+  const out = all.filter((u) => u.active).map((u) => u.code);
+  if (keep && !out.includes(keep)) out.push(keep);
+  return out.length ? out : ['ml'];
+}
+/** A typed or pasted unit word to a unit of the list, any case ("KG" → "kg"); undefined when unknown. */
+export const findSizeUnit = (w: string, list?: readonly SizeUnitDef[] | null): SizeUnit | undefined => sizeUnitsOf(list).find((u) => u.code.toLowerCase() === w.trim().toLowerCase())?.code;
 /** "ml, cl or L" */
 export const unitList = (codes: readonly string[]) => (codes.length < 2 ? codes.join('') : `${codes.slice(0, -1).join(', ')} or ${codes[codes.length - 1]}`);
 const sameCode = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

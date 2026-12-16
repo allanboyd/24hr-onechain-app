@@ -17,8 +17,8 @@ import { clearLoginLock } from '../auth/auth.service';
 import { normalizePhone } from '../auth/auth.service';
 import { RefService } from './ref.service';
 import { canEditWarehouses } from '@btw/api/rules'; // WH-1
-import { registerSizeUnits, unitChoices } from '@btw/api/rules'; // V3-65
-import { productDeleteError, sizeUnitError, unitDeleteError, unitOffError } from '@btw/api/static-data'; // V3-65
+import { registerSizeUnits } from '@btw/api/rules'; // V3-65
+import { productDeleteError, sizeUnitError, unitChoices, unitDeleteError, unitOffError } from '@btw/api/static-data'; // V3-65
 import type { ProductUses, SizeUnitDef, SizeUnitInput } from '@btw/api/types';
 
 const ROLES: Role[] = ['director', 'planner', 'operations', 'loader', 'fleet', 'truck_planner', 'receiver', 'reexport', 'sales', 'accounts', 'driver', 'admin'];

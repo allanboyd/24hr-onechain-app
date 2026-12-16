@@ -78,7 +78,7 @@ export async function saveProduct(c: Ctx, id: ID | null, input: Partial<ProductI
     const cur = id ? seed.products.find((x) => x.id === id) : null;
     if (id && !cur) throw c.httpErr('Product not found', 404);
     const { v, packConfirmed } = SD.mergeProduct(cur, input);
-    const errs = SD.validateProduct(v, { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id), units: R.unitChoices(m.db.sizeUnits, cur?.sizeUnit) }, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
+    const errs = SD.validateProduct(v, { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id), units: SD.unitChoices(m.db.sizeUnits, cur?.sizeUnit) }, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
     const x = productRecord(cur, v, packConfirmed);
     m.db.productEdits = upsert(m.db.productEdits, x);
     if (typeof input.price === 'number') setPrice(x, input.price);
@@ -96,7 +96,7 @@ export async function saveProducts(c: Ctx, input: ProductBulkInput): Promise<Pro
     c.ensure(); canStatic(c);
     // V3-54: a row may name its own supplier (an import); SKUs follow each row's supplier code
     const rows = Array.isArray(input?.rows) ? SD.fillBulkSkus(input.rows.map((r) => (r && typeof r === 'object' ? r : {}) as ProductRowInput), input.supplierId, seed.suppliers, seed.products.map((p) => p.sku)) : input?.rows;
-    const ctx = { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id), units: R.unitChoices(m.db.sizeUnits) };
+    const ctx = { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id), units: SD.unitChoices(m.db.sizeUnits) };
     const { list } = SD.validateProductRows({ supplierId: input?.supplierId, rows }, ctx);
     if (list.length) throw c.httpErr(list.join('; '), list.some((e) => /already used/.test(e)) ? 409 : 422);
     const out = (rows as (ProductRowInput & { sku: string })[]).map(({ supplierId: own, ...r }) => { const { v } = SD.mergeProduct(null, { ...r, supplierId: own || input.supplierId! }); return { x: productRecord(null, v, true), price: r.price }; });
@@ -132,7 +132,7 @@ export async function deleteProduct(c: Ctx, id: ID): Promise<{ ok: true }> {
 }
 // ---- V3-65 (UM-1, UM-2): units of measure, the directors and the administrator ----
 const canUnits = (c: Ctx) => { if (!c.current || !R.fullAccess(c.current.roles)) throw c.httpErr('Only directors and the administrator change the units of measure', 403); };
-const units = () => R.sizeUnitsOf(m.db.sizeUnits);
+const units = () => SD.sizeUnitsOf(m.db.sizeUnits);
 const unitOf = (c: Ctx, code: string) => { const u = units().find((x) => x.code === code); if (!u) throw c.httpErr('Unit not found', 404); return u; };
 export async function saveSizeUnit(c: Ctx, input: SizeUnitInput): Promise<SizeUnitDef> {
     c.ensure(); canUnits(c);

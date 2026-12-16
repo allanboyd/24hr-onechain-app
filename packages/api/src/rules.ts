@@ -2,7 +2,7 @@
 // and the NestJS server. No I/O, no globals: every input is a parameter, `now` included.
 import type {
   Acknowledgement, AppConfig, CheckpointPass, Currency, EtaInfo, FeatureKey, Flag, FxRate, ID, JourneyStep, Leg, LegStatus, Loading, LoadingAlternative, LoadingLine, PeriodKind, PeriodPlan, Plan, PlanLine, PlanLineContext, PoLineChange, PoLineSnap, PoRevisionChange, PoStage, Product, PurchaseOrder,
-  MoneySettings, NotifyPrefs, PvThresholds, Role, RouteStop, Sale, Shipment, SizeUnit, SizeUnitDef, StockRow, VelocityClass, VelocityRow, WarehouseInput,
+  MoneySettings, NotifyPrefs, PvThresholds, Role, RouteStop, Sale, Shipment, SizeUnit, StockRow, VelocityClass, VelocityRow, WarehouseInput,
 } from './types';
 
 export const H = 36e5;
@@ -1128,21 +1128,8 @@ export const packLabel = (unitsPerCase: number, sizeMl: number, unit?: SizeUnit 
 export const cleanPack = (pack: string | null | undefined) => { const t = (pack ?? '').replace(/\s*[,\u2014\u2013-]?\s*case size to confirm\s*$/i, '').trim(); return /^to confirm$/i.test(t) ? '' : t; };
 
 // ---- V3-65 (UM-1..3, GD-1): units of measure kept by the admin, goods deleted only when unused ------------------------
-/** The list a new system starts with (migration and demo seed); sizes saved before stay as they are. */
-export const DEFAULT_SIZE_UNITS: SizeUnitDef[] = [{ code: 'ml', factor: 1, active: true }, { code: 'cl', factor: 10, active: true }, { code: 'L', factor: 1000, active: true }];
 /** Makes units from Settings known to `fmtSize`, `sizeToMl` and `isSizeUnit` (called when the reference data loads).
  *  A unit deleted later stays known, so an old label still reads right. */
 export function registerSizeUnits(list?: readonly { code: string; factor: number }[] | null) {
-  for (const u of list ?? []) if (u && typeof u.code === 'string' && u.code && Number(u.factor) > 0) ML_PER[u.code] = Number(u.factor);
-}
-/** A typed or pasted unit word to a known unit, any case ("KG" → "kg"); undefined when unknown. */
-export const findSizeUnit = (w: string): SizeUnit | undefined => Object.keys(ML_PER).find((k) => k.toLowerCase() === w.trim().toLowerCase());
-/** The units list from the reference data, or the defaults (older server or cache). */
-export const sizeUnitsOf = (list?: readonly SizeUnitDef[] | null): SizeUnitDef[] => (list?.length ? [...list] : DEFAULT_SIZE_UNITS.map((u) => ({ ...u })));
-/** The units a goods form offers: the active ones, plus `keep` (the unit of the good being edited) even when it is off. */
-export function unitChoices(list: readonly SizeUnitDef[] | null | undefined, keep?: string | null): string[] {
-  const all = sizeUnitsOf(list);
-  const out = all.filter((u) => u.active).map((u) => u.code);
-  if (keep && !out.includes(keep)) out.push(keep);
-  return out.length ? out : ['ml'];
+  for (const u of list ?? []) if (u?.code && u.factor > 0) ML_PER[u.code] = +u.factor;
 }
