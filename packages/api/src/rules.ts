@@ -184,8 +184,8 @@ export function journeyOf(all: Shipment[], acks: Pick<Acknowledgement, 'id' | 'a
   });
 }
 
-/** `landedOf`: landed cost per case of a product (landed.ts landedCostMap — docs/18 stock value); else list price × 1.21. */
-export function computeStock(moves: StockMove[], shipments: (Shipment & { entityId: ID })[], priceOf: (productId: ID) => number, now = Date.now(), landedOf?: (productId: ID) => number | undefined): StockRow[] {
+/** `landedOf`: landed cost per case of a product at a warehouse (landed.ts — docs/18 stock value); else list price × 1.21. */
+export function computeStock(moves: StockMove[], shipments: (Shipment & { entityId: ID })[], priceOf: (productId: ID) => number, now = Date.now(), landedOf?: (productId: ID, warehouseId: ID) => number | undefined): StockRow[] {
   const rows = new Map<string, StockRow>();
   const since = now - 30 * DAY;
   const get = (e: ID, w: ID, p: ID) => {
@@ -209,7 +209,7 @@ export function computeStock(moves: StockMove[], shipments: (Shipment & { entity
   }
   for (const r of rows.values()) {
     r.closing = r.opening + r.received + r.transfersIn - r.transfersOut - r.damaged + r.adjustments - r.sold;
-    r.landedCostPerCase = landedOf?.(r.productId) ?? Math.round(priceOf(r.productId) * 1.21 * 100) / 100;
+    r.landedCostPerCase = landedOf?.(r.productId, r.warehouseId) ?? Math.round(priceOf(r.productId) * 1.21 * 100) / 100;
   }
   return [...rows.values()];
 }
@@ -812,7 +812,7 @@ export const canSetCreditDays = (roles: Role[]) => roles.includes('director') ||
 // ---- V3-12 step 0: Management settings and money notifications -------------------------------------------------------
 // V3-42 (the human, 5 Dec): 5,000 cases per truck until a director or the administrator changes it
 // V3-46 (TF-1): no default minimum (0) until a director or the administrator sets one, so orders made before keep loading
-export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 5000, minTruckCases: 0 };
+export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 5000, minTruckCases: 0, commonSplit: 'full', targetMargin: 0.2 };
 /** V3-41: the maximum cases per truck (Settings & alerts → Thresholds): a whole number, 0 = no limit. */
 export function maxTruckCasesError(v: unknown): string | undefined {
   const n = Number(v);
@@ -1088,6 +1088,8 @@ export function ackProblems(lines: { productId: ID; expected: number; received: 
 export const goodCases = (lines: { received: number; damaged: number }[]) => lines.reduce((a, l) => a + l.received - l.damaged, 0);
 /** The audit line of a Settings change (server and mock). */
 export function moneySettingsSummary(b: Partial<MoneySettings>, v: MoneySettings): string {
+  if (b.commonSplit !== undefined) return `Common trip costs per product: ${({ full: 'full on each product', cases: 'by cases', value: 'by value', equal: 'equally' } as const)[v.commonSplit ?? 'full']}`;
+  if (b.targetMargin !== undefined) return `Target margin: ${Math.round((v.targetMargin ?? 0) * 1000) / 10}%`;
   if (b.maxTruckCases !== undefined || b.minTruckCases !== undefined) return `Cases per truck: at least ${v.minTruckCases ? fmtN(v.minTruckCases) : 'no minimum'}, at most ${v.maxTruckCases ? fmtN(v.maxTruckCases) : 'no limit'}`;
   return `Advance payments need director approval: ${v.advanceApproval ? 'on' : 'off'}`;
 }
