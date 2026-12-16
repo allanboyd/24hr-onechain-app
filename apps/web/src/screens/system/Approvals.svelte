@@ -52,13 +52,13 @@
     <header><h3 id="ap-lc">Landing cost</h3></header>
     <div class="row-set">
       <label class="grow lbl" for="ap-split">Common trip costs on each product</label>
-      <select id="ap-split" class="select" value={money.commonSplit ?? 'full'} disabled={busy} onchange={(e) => saveLanding({ commonSplit: (e.currentTarget as HTMLSelectElement).value as MoneySettings['commonSplit'] }, 'Common trip costs saved')}>
+      <select id="ap-split" class="select" style="width:220px;flex:none" value={money.commonSplit ?? 'full'} disabled={busy} onchange={(e) => saveLanding({ commonSplit: (e.currentTarget as HTMLSelectElement).value as MoneySettings['commonSplit'] }, 'Common trip costs saved')}>
         {#each COMMON_SPLITS as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
       </select>
     </div>
     <div class="row-set">
       <label class="grow lbl" for="ap-margin">Target margin for suggested prices (%)</label>
-      <input id="ap-margin" class="input num" type="number" min="0" max="90" step="0.5" style="width:96px" bind:value={margin} disabled={busy} onchange={saveMargin} />
+      <input id="ap-margin" class="input num" type="number" min="0" max="90" step="0.5" style="width:96px;flex:none" bind:value={margin} disabled={busy} onchange={saveMargin} />
     </div>
   </section>
 {/if}

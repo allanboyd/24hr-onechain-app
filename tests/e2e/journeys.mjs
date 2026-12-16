@@ -158,15 +158,24 @@ async function checkIn(p, re, { undoFirst = false } = {}) {
   must((await knobLabel(page)) !== label || /Arrived at/.test(await text(page)), `still “${label}” after sending`);
   return label;
 }
+/** V3-67: receiving waits for the trip costs: the truck follow-up officer enters a line for every truck on its way that has none. */
+async function enterTripCosts() {
+  const tok = await apiLogin({ username: 'testfie', password: PASS });
+  for (const t of await apiGet(tok, '/finance/trips')) {
+    if (t.shipment.status === 'Acknowledged' || t.costs.some((c) => c.item || c.kind !== 'Transport')) continue;
+    await fetch(`${API}/finance/trips/${t.shipment.id}/cost-sheet`, { method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}`, 'x-entity-id': t.shipment.entityId }, body: JSON.stringify({ currency: 'USD', lines: [{ item: 'Entry cards', qty: 1, unitPrice: 20 }] }) });
+  }
+}
 /** Receiver: open “Receive & sign” for truck `reg` (the focus card, or its row under the focus card). */
 async function openReceipt(page, reg) {
+  await enterTripCosts();
   if ((await text(page)).includes(`${reg} is here`)) return page.click('button:has-text("Receive & sign")');
   await page.locator('ul.others button', { hasText: reg }).click();
 }
 /** Receiver: sign “Everything arrived OK” for every truck already waiting (the seed leaves SSD 410K at Goma), so the
  *  focus card shows the next arrival / send-on. */
 async function clearArrivals(page, keep = []) {
-  const done = [];
+  const done = []; await enterTripCosts();
   for (let i = 0; i < 4; i++) {
     const reg = (await text(page)).match(/([A-Z]{1,3} ?\d{3}[A-Z]{0,3}) is here/)?.[1];
     if (!reg || keep.includes(reg)) return done;
