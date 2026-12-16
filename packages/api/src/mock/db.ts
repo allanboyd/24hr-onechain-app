@@ -520,14 +520,13 @@ const priceOf = (pid: ID) => seed.priceList.find((x) => x.productId === pid)?.pr
 let LD: typeof import('../landed') | null = null;
 export const landedReady = import('../landed').then((x) => { LD = x; });
 export function stock(): StockRow[] {
-  const ld = landingData(), byWh = new Map<string, number>(), landed = LD?.landedCostMap(ld, byWh);
-  return R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), (pid, wid) => byWh.get(`${wid}|${pid}`) ?? landed?.get(pid))
-    .map((r) => ({ ...r, suggestedPrice: LD?.suggestedPrice(r.landedCostPerCase, ld.targetMargin) ?? null }));
+  const ld = LD?.stockLanding(landingData()), rows = R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), ld?.of);
+  return ld ? rows.map(ld.suggest) : rows;
 }
 /** V3-67: what the landing cost needs, with the common cost split and target margin of Settings. */
 export function landingData() {
-  const ms = { ...R.defaultMoneySettings, ...db.moneySettings };
-  return { shipments: db.shipments, costs: db.costs, plans: db.plans, pos: db.pos, priceList: seed.priceList, products: seed.products, split: ms.commonSplit ?? 'full', targetMargin: ms.targetMargin ?? 0 };
+  const ms = db.moneySettings;
+  return { shipments: db.shipments, costs: db.costs, plans: db.plans, pos: db.pos, priceList: seed.priceList, products: seed.products, split: ms?.commonSplit, targetMargin: ms?.targetMargin };
 }
 export const thresholds = { ...R.defaultThresholds };
 /** `scope`: the companies in view; sales between them are moves, not customer demand (as in the reports). */

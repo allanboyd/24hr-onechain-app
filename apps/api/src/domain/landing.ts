@@ -18,6 +18,6 @@ export async function landingData(ref: RefService, shipments?: Awaited<ReturnTyp
   const [shs, costs, plans, pos, money] = await Promise.all([shipments ?? loadShipments(db), db.select().from(t.tripCosts), db.select().from(t.plans), db.select().from(t.pos), moneySettingsNow()]);
   return {
     shipments: shs, costs: costs.map(map.cost), plans: plans.map(map.plan), pos: pos.map(map.po), priceList: bundle.priceList as never, products: bundle.products as never,
-    split: money.commonSplit ?? DEFAULT_SPLIT, targetMargin: money.targetMargin ?? 0,
+    split: money.commonSplit ?? DEFAULT_SPLIT, targetMargin: money.targetMargin ?? 0.2,
   };
 }

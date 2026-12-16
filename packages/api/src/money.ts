@@ -564,9 +564,11 @@ export const COMMON_SPLITS: { id: import('./types').CommonSplit; label: string }
 ];
 export const isCommonSplit = (x: unknown): x is import('./types').CommonSplit => COMMON_SPLITS.some((s) => s.id === x);
 /** Settings checks (server and demo): the split from the list, a target margin from 0 to 90 %. */
-export function landingSettingsError(b: { commonSplit?: unknown; targetMargin?: unknown }): string | undefined {
-  if (b.commonSplit !== undefined && !isCommonSplit(b.commonSplit)) return 'Choose how common costs are shared';
-  if (b.targetMargin !== undefined && !(typeof b.targetMargin === 'number' && b.targetMargin >= 0 && b.targetMargin <= 0.9)) return 'Target margin: 0 to 90%';
+export function landingSettingsError(b: { commonSplit?: unknown; targetMargin?: unknown }, toThrow = false): string | undefined {
+  const e = b.commonSplit !== undefined && !isCommonSplit(b.commonSplit) ? 'Choose how common costs are shared'
+    : b.targetMargin !== undefined && !(typeof b.targetMargin === 'number' && b.targetMargin >= 0 && b.targetMargin <= 0.9) ? 'Target margin: 0 to 90%' : undefined;
+  if (e && toThrow) throw Object.assign(new Error(e), { status: 422 }); // the demo
+  return e;
 }
 /** The landing settings of a change (checked with landingSettingsError first). */
 export const landingPatch = (b: { commonSplit?: unknown; targetMargin?: unknown }) => ({ ...(b.commonSplit !== undefined ? { commonSplit: b.commonSplit as import('./types').CommonSplit } : {}), ...(b.targetMargin !== undefined ? { targetMargin: Number(b.targetMargin) } : {}) });
@@ -579,6 +581,8 @@ export function landingSettingsSummary(b: { commonSplit?: unknown; targetMargin?
 export const tripCostsEntered = (costs: { shipmentId: ID; kind: string; item?: string | null }[], shipmentId: ID) =>
   costs.some((c) => c.shipmentId === shipmentId && (!!c.item || c.kind !== 'Transport'));
 export const TRIP_COSTS_MISSING = 'Trip costs are not entered yet. Ask the truck follow-up officer to enter them.';
+/** The demo's receipt check: throws 409 while the trip costs are not entered. */
+export function tripCostsGate(costs: Parameters<typeof tripCostsEntered>[0], shipmentId: ID, err: (m: string, code: number) => Error) { if (!tripCostsEntered(costs, shipmentId)) throw err(TRIP_COSTS_MISSING, 409); }
 /** The landing cost per case of each product on one shipment (rounded to cents). */
 export function shipmentLanding(dt: LandingData, shipmentId: ID): Record<ID, number> {
   return Object.fromEntries(shipmentLandingLines(dt, shipmentId).map((x) => [x.productId, x.perCase]));
@@ -621,3 +625,5 @@ export function damageExpenseOf(lines: Acknowledgement['lines'], perCase: (produ
 }
 /** Fixed id of the receipt's damage expense, so running the receipt again replaces it. */
 export const damageExpenseId = (ackId: ID) => `wx-dmg-${ackId}`;
+/** A trip row's landing per product and the split behind it (the demo's trips list, directors). */
+export const tripLanding = (dt: LandingData) => (shipmentId: ID): { landingLines?: LandingLine[]; commonSplit?: import('./types').CommonSplit } => ({ landingLines: shipmentLandingLines(dt, shipmentId), commonSplit: dt.split ?? 'full' });

@@ -438,7 +438,7 @@ const shipments0 = {
     if (leg.status === 'Acknowledged') throw httpErr('Already acknowledged', 409);
     const C = await checks();
     { const e = C.ackInputError(leg.lines, input ?? {}); if (e) throw httpErr(e, 422); } // V3-46/47: the same checks as the API
-    { const MO = await import('./money'); if (!MO.tripCostsEntered(m.db.costs, sh.id)) throw httpErr(MO.TRIP_COSTS_MISSING, 409); } // V3-67: trip costs first
+    (await import('./money')).tripCostsGate(m.db.costs, sh.id, httpErr); // V3-67: trip costs first
     // V3-47 (QA-3): a product left off the receipt is short
     input = { ...input, lines: (C.withMissingLines(leg.lines, input.lines) as AckLine[]).map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
@@ -765,7 +765,7 @@ export const finance = {
   async trips() {
     ensure(); if (!tripsAllowed()) throw roleError();
     const full = R.hasFeature(current!.roles, 'finance');
-    const ld = m.landingData(), MO = await import('./money');
+    const tl = (await import('./money')).tripLanding(m.landingData());
     return wait(m.db.shipments.filter((s) => inScope(s.entityId) && seesSh(s)).map((s) => {
       const costs = m.db.costs.filter((c) => c.shipmentId === s.id).map((c) => ({ ...c, amountUsd: c.amountUsd ?? c.amount }));
       const pays = m.db.payments.filter((p) => p.shipmentId === s.id);
@@ -777,11 +777,11 @@ export const finance = {
       const expenses = costs.reduce((a, c) => a + c.amountUsd, 0);
       const agreedRecorded = costs.some((c) => c.kind === 'Transport');
       const row = { shipment: s, costs, payments: pays, transport, paid, balance: transport - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded };
-      return full ? { ...row, landingLines: MO.shipmentLandingLines(ld, s.id) as LandingLine[] | undefined, commonSplit: ld.split as CommonSplit | undefined } : { ...row, goods: undefined as unknown as number, landing: undefined as unknown as number, perCase: undefined as unknown as number, landingLines: undefined, commonSplit: undefined };
+      return full ? { ...row, ...tl(s.id) } : { ...row, goods: undefined as unknown as number, landing: undefined as unknown as number, perCase: undefined as unknown as number } as typeof row & { landingLines?: LandingLine[]; commonSplit?: CommonSplit };
     }));
   },
   /** V3-67: are the trip costs of the truck on this leg entered? (receiving waits for them) */
-  async costsEntered(legId: ID) { ensure(); const { sh } = m.findLeg(legId); if (!seesSh(sh)) throw forbid('Not your trip'); return wait({ shipmentId: sh.id, entered: (await import('./money')).tripCostsEntered(m.db.costs, sh.id) }); },
+  async costsEntered(legId: ID) { ensure(); const { sh } = tripLeg(legId); return wait({ shipmentId: sh.id, entered: (await import('./money')).tripCostsEntered(m.db.costs, sh.id) }); },
   /** docs/12 A-04: the agreed transport price of a loaded truck, recorded after loading (Testfie, directors). Creates the
    *  Transport cost line of the trip, or corrects it while nothing has been paid against it. */
   async setAgreedPrice(shipmentId: ID, input: { amount: number; currency?: import('./types').Currency; docRef?: string; confirmUnusual?: boolean }) { ensure(); feat('truck-expenses'); const sh = m.db.shipments.find((x) => x.id === shipmentId); if (!sh || !seesSh(sh)) throw httpErr('Shipment not found', 404); return (await admin()).setAgreedPrice(adminCtx(), sh, input); },
@@ -1370,7 +1370,7 @@ export const settings = {
     if (!R.canChangeSettings(current?.roles ?? [])) throw Object.assign(new Error('Only directors and the system administrator change these settings'), { status: 403 });
     if (s.advanceApproval !== undefined && typeof s.advanceApproval !== 'boolean') throw Object.assign(new Error('Choose on or off'), { status: 422 });
     if (s.maxTruckCases !== undefined) { const e = R.maxTruckCasesError(s.maxTruckCases); if (e) throw Object.assign(new Error(e), { status: 422 }); }
-    const MO = await import('./money'); { const e = MO.landingSettingsError(s); if (e) throw Object.assign(new Error(e), { status: 422 }); } // V3-67
+    const MO = await import('./money'); MO.landingSettingsError(s, true); // V3-67
     const before = { ...R.defaultMoneySettings, ...m.db.moneySettings };
     const next = { ...before, ...MO.landingPatch(s), ...(s.advanceApproval !== undefined ? { advanceApproval: s.advanceApproval } : {}), ...(s.maxTruckCases !== undefined ? { maxTruckCases: Number(s.maxTruckCases) } : {}), ...(s.minTruckCases !== undefined ? { minTruckCases: Number(s.minTruckCases) } : {}) };
     // V3-46 (TF-1): the default minimum, never above the default maximum

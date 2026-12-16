@@ -70,5 +70,10 @@ export function landedCostMap(dt: LandingData, byWarehouse?: Map<string, number>
 export function landedByWarehouse(dt: LandingData): Map<string, number> { const m = new Map<string, number>(); landedCostMap(dt, m); return m; }
 
 /** V3-67: the price to suggest on a sale: landing cost ÷ (1 − target margin), or the landing cost with no target. */
-export const suggestedPrice = (landedPerCase: number, targetMargin = 0) =>
+export const suggestedPrice = (landedPerCase: number, targetMargin = 0.2) =>
   landedPerCase > 0 ? r2(targetMargin > 0 && targetMargin < 1 ? landedPerCase / (1 - targetMargin) : landedPerCase) : null;
+/** V3-67 (stock rows): landing per case at a warehouse, else the product's average; and the suggested price. */
+export function stockLanding(dt: LandingData & { targetMargin?: number }) {
+  const byWh = new Map<string, number>(), all = landedCostMap(dt, byWh);
+  return { of: (pid: ID, wid: ID) => byWh.get(`${wid}|${pid}`) ?? all.get(pid), suggest: <R extends { landedCostPerCase: number }>(r: R) => ({ ...r, suggestedPrice: suggestedPrice(r.landedCostPerCase, dt.targetMargin) }) };
+}
