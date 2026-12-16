@@ -444,25 +444,27 @@ export interface CashOverview {
 /** V3-12 step 3: supplier money, recorded on the purchase order. A pro-forma is the supplier's bill for the PO; an advance is
  *  paid against it (part of it may come from money the supplier already holds: a `use`); a credit note (promotion) adds to
  *  what the supplier holds. Short loads are not stored: they come from the loadings (`money.shortLoadRows`). */
-export type SupplierEntryKind = 'proforma' | 'advance' | 'credit-note' | 'use';
+export type SupplierEntryKind = 'proforma' | 'advance' | 'credit-note' | 'use' | 'bank-credit' | 'bank-settle';
 export type SupplierEntryStatus = 'Recorded' | 'Pending approval' | 'Rejected';
 export interface SupplierEntry {
   id: ID; entityId: ID; supplierId: ID; poId?: ID; poRef?: string; kind: SupplierEntryKind;
   amount: number; currency: Currency; fxRate: number; amountUsd: number; date: string;
   reference?: string; note?: string; document?: DocumentRef | null; status: SupplierEntryStatus;
   /** the advance a `use` belongs to (they are approved or rejected together) */ linkedId?: ID;
+  /** V3-64: bank-credit / bank-settle: the bank that gave the credit */ bank?: string;
   byUserId: ID; at: ISODate; decidedById?: ID; decidedAt?: ISODate;
 }
 export interface SupplierEntryInput {
-  kind: 'proforma' | 'advance' | 'credit-note'; amount: number; date?: string; reference?: string; note?: string;
+  kind: 'proforma' | 'advance' | 'credit-note' | 'bank-settle'; amount: number; date?: string; reference?: string; note?: string;
   /** advance only: the part paid from money the supplier already holds (PO currency) */ useHeld?: number;
+  /** V3-64: advance only: the part a bank paid on credit (PO currency), and that bank */ bankCredit?: number; bank?: string;
   documentFileId?: ID | null; documentName?: string | null; documentUrl?: string | null;
   /** V3-60: pro-forma only: it is already paid in full; a payment of the same amount and date is recorded with it */ paidInFull?: boolean;
 }
 /** Supplier money for one PO: its pro-formas and advances, and what the supplier holds for the company (USD). */
 export interface SupplierMoney {
   entityId: ID; supplierId: ID; currency: Currency;
-  po: { proforma: number; advances: number; pending: number; open: number };
+  po: { proforma: number; advances: number; pending: number; open: number; /** V3-64: bank credit still owed (approved), and what can still be settled */ bankOwed: number; bankOpen: number };
   held: { shortLoads: number; creditNotes: number; used: number; pendingUse: number; balance: number; available: number };
   entries: SupplierEntry[]; canRecord: boolean; canDecide: boolean; approvalOn: boolean;
 }

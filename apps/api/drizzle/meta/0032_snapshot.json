@@ -1,5 +1,5 @@
 {
-  "id": "f7da8160-1937-4bf1-b99d-4c3912210d24",
+  "id": "a001bc4e-07f1-4c18-a646-34f7cbc40125",
   "prevId": "f23d87db-c754-4ce7-8577-69a3cd46e227",
   "version": "7",
   "dialect": "postgresql",
@@ -3889,6 +3889,12 @@
         "decided_at": {
           "name": "decided_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bank": {
+          "name": "bank",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         }
