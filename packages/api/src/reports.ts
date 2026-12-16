@@ -9,6 +9,7 @@
 //   (landed cost v2 — goods + truck + warehouse-expense share ÷ good cases received — and the combined performance
 //   report, docs/14 B-06/B-07, live in ./performance.ts and use the same scoping via scopeReportData)
 import { warehouseName } from './names';
+import { quarterOf, resolvePeriod } from './periods';
 import { DAY, H, ORDER_COUNTS, TRUCK_CASES, coveringPlans, defaultPvThresholds, etaOf, fxFor, monthsIn, overdue, toUsdSoft, type StockMove } from './rules';
 import type {
   Acknowledgement, Checkpoint, Driver, Entity, FxRate, ID, Plan, PriceListItem, Product, Provider, PurchaseOrder, Route, Sale, Shipment,
@@ -123,7 +124,7 @@ export function quantile(xs: number[], q: number) {
 const median = (xs: number[]) => quantile(xs, 0.5);
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 
-export function quarterOf(ms: number) { const d = new Date(ms); return `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`; }
+export { quarterOf, resolvePeriod }; // V3-69: in ./periods (small), so the mock client loads this file on demand
 export function quarterRange(q: string) {
   const [y, n] = q.split('-Q').map(Number);
   return { from: Date.UTC(y, (n - 1) * 3, 1), to: Date.UTC(y, n * 3, 1) };
@@ -131,28 +132,6 @@ export function quarterRange(q: string) {
 const shiftQuarter = (q: string, by: number) => { const [y, n] = q.split('-Q').map(Number); const i = y * 4 + (n - 1) + by; return `${Math.floor(i / 4)}-Q${(i % 4) + 1}`; };
 export const quarterLabel = (q: string) => { const [y, n] = q.split('-Q'); return `Q${n} ${y}`; };
 
-/** Resolve a preset to an ISO range [from, to). Future presets start today. */
-export function resolvePeriod(p: PeriodPreset, now: number): { from: string; to: string; label: string } {
-  const d0 = dayStart(now), d = new Date(now);
-  const y = d.getUTCFullYear(), m = d.getUTCMonth(), q = Math.floor(m / 3);
-  const R = (f: number, to: number, label: string) => ({ from: new Date(f).toISOString(), to: new Date(to).toISOString(), label });
-  switch (p) {
-    case 'today': return R(d0, d0 + DAY, 'Today');
-    case 'last-7': return R(d0 - 6 * DAY, d0 + DAY, 'Last 7 days');
-    case 'last-30': return R(d0 - 29 * DAY, d0 + DAY, 'Last 30 days');
-    case 'last-90': return R(d0 - 89 * DAY, d0 + DAY, 'Last 90 days');
-    case 'this-month': return R(Date.UTC(y, m, 1), d0 + DAY, 'This month');
-    case 'last-month': return R(Date.UTC(y, m - 1, 1), Date.UTC(y, m, 1), 'Last month');
-    case 'this-quarter': return R(Date.UTC(y, q * 3, 1), d0 + DAY, 'This quarter');
-    case 'last-quarter': return R(Date.UTC(y, q * 3 - 3, 1), Date.UTC(y, q * 3, 1), 'Last quarter');
-    case 'ytd': return R(Date.UTC(y, 0, 1), d0 + DAY, 'Year to date');
-    case 'last-12m': return R(Date.UTC(y - 1, m + 1, 1), d0 + DAY, 'Last 12 months');
-    case 'next-30': return R(d0 + DAY, d0 + 31 * DAY, 'Next 30 days');
-    case 'next-60': return R(d0 + DAY, d0 + 61 * DAY, 'Next 60 days');
-    case 'next-90': return R(d0 + DAY, d0 + 91 * DAY, 'Next 90 days');
-    case 'next-quarter': return R(Date.UTC(y, q * 3 + 3, 1), Date.UTC(y, q * 3 + 6, 1), 'Next quarter');
-  }
-}
 function rangeOf(f: ReportFilter, now: number, fallback: PeriodPreset = 'last-90') {
   const def = resolvePeriod(fallback, now);
   const from = f.from ? t(f.from) : t(def.from); const to = f.to ? t(f.to) : t(def.to);

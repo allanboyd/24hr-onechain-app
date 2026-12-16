@@ -5,7 +5,8 @@
   import { Toast, say } from '@btw/ui';
   import { APP_VERSION, fieldRole } from './lib';
   import { shouldHint } from './pwa';
-  import Login from './screens/Login.svelte';
+  // The sign-in screen loads on its own, like the web's (V3-69, demo entry budget): a signed-in phone never needs it.
+  const loadLogin = () => import('./screens/Login.svelte');
   // Each role's screen is its own chunk: a phone downloads only the screen its user needs (keeps the entry small).
   const screens = {
     driver: () => import('./shell/FieldShell.svelte'),
@@ -31,7 +32,13 @@
 {#if !loaded}
   <div class="boot" aria-busy="true"></div>
 {:else if !user}
-  <Login onlogin={(u) => (user = u)} />
+  {#await loadLogin()}
+    <div class="boot" aria-busy="true"></div>
+  {:then m}
+    <m.default onlogin={(u: User) => (user = u)} />
+  {:catch}
+    <p class="boot-err">Couldn't load this screen. Check your connection and reopen the app.</p>
+  {/await}
 {:else if role}
   {#await screens[role]()}
     <div class="boot" aria-busy="true"></div>

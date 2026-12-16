@@ -7,7 +7,10 @@ import * as seed from './mock/seed';
 import * as R from './rules';
 import { truckBlocks } from './po-steps';
 import * as A from './access';
-import * as RP from './reports';
+import type * as RP from './reports';
+import { resolvePeriod, quarterOf } from './periods';
+/** The report builders load with the first report (keeps the demo entries in budget, V3-69). */
+const rp = () => import('./reports');
 import * as PO from './mock/po';
 import type {
   AckLine, AppConfig, AuditFilter, AuditPage, BulkInput, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
@@ -1286,21 +1289,21 @@ const assertFilter = (f: { entityId?: ID }, report = 'reports') => {
   if (f.entityId) assertScope(f.entityId);
 };
 export const reports = {
-  resolvePeriod: RP.resolvePeriod,
-  quarterOf: RP.quarterOf,
-  dashboard: (f: { entityId?: ID } = {}) => { assertFilter(f, 'dashboard'); return wait(RP.dashboardReport(reportData(), f)); },
-  sales: (f: RP.ReportFilter & { groupBy?: RP.GroupBy } = {}) => { assertFilter(f, 'sales'); return wait(RP.salesReport(reportData(), f)); },
-  quarterly: (quarter?: string, f: RP.ReportFilter = {}) => { assertFilter(f, 'quarterly'); return wait(RP.quarterlyReport(reportData(), quarter, f)); },
-  logistics: (f: RP.ReportFilter = {}) => { assertFilter(f, 'logistics'); return wait(RP.logisticsReport(reportData(), f)); },
-  inventory: (f: RP.ReportFilter = {}) => { assertFilter(f, 'inventory'); return wait(RP.inventoryReport(reportData(), f)); },
-  planning: (f: RP.ReportFilter & { horizonDays?: number } = {}) => { assertFilter(f, 'planning'); return wait(RP.planningReport(reportData(), f)); },
-  finance: (f: RP.ReportFilter = {}) => { assertFilter(f, 'finance'); return wait(RP.financeReport(reportData(), f)); },
-  periodPlan: (f: RP.ReportFilter = {}) => { assertFilter(f, 'period-plan'); return wait(RP.periodPlan(reportData(), f)); },
-  captureCheck: (f: RP.ReportFilter = {}) => { assertFilter(f, 'capture-check'); return wait(RP.captureCheck(reportData(), f)); },
+  resolvePeriod,
+  quarterOf,
+  dashboard: async (f: { entityId?: ID } = {}) => { assertFilter(f, 'dashboard'); return wait((await rp()).dashboardReport(reportData(), f)); },
+  sales: async (f: RP.ReportFilter & { groupBy?: RP.GroupBy } = {}) => { assertFilter(f, 'sales'); return wait((await rp()).salesReport(reportData(), f)); },
+  quarterly: async (quarter?: string, f: RP.ReportFilter = {}) => { assertFilter(f, 'quarterly'); return wait((await rp()).quarterlyReport(reportData(), quarter, f)); },
+  logistics: async (f: RP.ReportFilter = {}) => { assertFilter(f, 'logistics'); return wait((await rp()).logisticsReport(reportData(), f)); },
+  inventory: async (f: RP.ReportFilter = {}) => { assertFilter(f, 'inventory'); return wait((await rp()).inventoryReport(reportData(), f)); },
+  planning: async (f: RP.ReportFilter & { horizonDays?: number } = {}) => { assertFilter(f, 'planning'); return wait((await rp()).planningReport(reportData(), f)); },
+  finance: async (f: RP.ReportFilter = {}) => { assertFilter(f, 'finance'); return wait((await rp()).financeReport(reportData(), f)); },
+  periodPlan: async (f: RP.ReportFilter = {}) => { assertFilter(f, 'period-plan'); return wait((await rp()).periodPlan(reportData(), f)); },
+  captureCheck: async (f: RP.ReportFilter = {}) => { assertFilter(f, 'capture-check'); return wait((await rp()).captureCheck(reportData(), f)); },
   /** Directors: companies side by side + consolidated total (Σ companies − intercompany). Uses all allowed companies. */
   /** §8.14 PV-01..07: planned vs ordered for approved period plans (Group: + byEntity). */
-  plannedVsActual: (f: RP.PvFilter = {}) => { assertFilter(f, 'planned-vs-actual'); return wait(RP.plannedVsActual(reportData(), f)); },
-  group: (f: RP.ReportFilter = {}) => { assertGroup(); return wait(RP.groupReport({ ...reportData(), entityScope: current!.allowedEntityIds }, f)); },
+  plannedVsActual: async (f: RP.PvFilter = {}) => { assertFilter(f, 'planned-vs-actual'); return wait((await rp()).plannedVsActual(reportData(), f)); },
+  group: async (f: RP.ReportFilter = {}) => { assertGroup(); return wait((await rp()).groupReport({ ...reportData(), entityScope: current!.allowedEntityIds }, f)); },
   /** docs/14 B-07: combined performance + margins at product / warehouse / company / receiving company / business level (directors). */
   performance: mo('performance'),
 };
