@@ -567,9 +567,10 @@ export function damageExpenseOf(lines: Acknowledgement['lines'], perCase: (produ
   const parts = lines.map((l) => ({ l, lost: lostCases(l), each: perCase(l.productId) })).filter((x) => x.lost > 0);
   if (!parts.length) return null;
   const amount = r2(parts.reduce((a, x) => a + x.lost * x.each, 0));
-  const note = parts.map(({ l, lost, each }) => {
+  // no price per case in the words: receivers see the expense, not the landing cost (A-04)
+  const note = parts.map(({ l, lost }) => {
     const short = Math.max(0, l.expected - l.received), why = [l.damaged > 0 ? `${l.damaged} damaged` : '', short > 0 ? `${short} short` : ''].filter(Boolean).join(', ');
-    return `${name(l.productId)}: ${lost} cases (${why}) at USD ${each.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return `${name(l.productId)}: ${lost} cases (${why})`;
   }).join('; ');
   return { cases: parts.reduce((a, x) => a + x.lost, 0), amount, note: note.slice(0, 1000) };
 }

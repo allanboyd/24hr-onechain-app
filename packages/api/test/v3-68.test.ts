@@ -20,7 +20,7 @@ const per = (pid: string) => (pid === 'a' ? 12.5 : 20);
 const name = (pid: string) => (pid === 'a' ? 'Primus' : 'Mutzig');
 { const d = M.damageExpenseOf([{ productId: 'a', expected: 100, received: 98, damaged: 3 }, { productId: 'b', expected: 50, received: 50, damaged: 0 }], per, name);
   ok(d?.cases === 5 && d.amount === 62.5, 'DT-1 3 damaged + 2 short of Primus at USD 12.50 = USD 62.50', d);
-  ok(!!d && /Primus: 5 cases \(3 damaged, 2 short\) at USD 12\.50/.test(d.note) && !/Mutzig/.test(d.note), 'DT-1 the note names the product and the cases', d?.note); }
+  ok(!!d && /^Primus: 5 cases \(3 damaged, 2 short\)$/.test(d.note) && !/Mutzig|USD/.test(d.note), 'DT-1 the note names the product and the cases, not the price per case', d?.note); }
 ok(M.damageExpenseOf([{ productId: 'a', expected: 10, received: 10, damaged: 0 }], per, name) === null, 'DT-1 nothing lost = no expense');
 ok(M.lostCases({ expected: 10, received: 12, damaged: 0 }) === 0, 'DT-1 more received than expected is not a loss');
 { const lp = M.landingPerCase({ shipments: [], costs: [], plans: [], pos: [], priceList: [{ productId: 'a', price: 10 }] as never, products: [{ id: 'a' }] as never }, 'sh1');
