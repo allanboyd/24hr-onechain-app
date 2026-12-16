@@ -122,7 +122,7 @@ export async function deleteProduct(c: Ctx, id: ID): Promise<{ ok: true }> {
     c.ensure(); canStatic(c);
     const cur = seed.products.find((x) => x.id === id);
     if (!cur) throw c.httpErr('Product not found', 404);
-    const err = R.productDeleteError(productUses(id)); if (err) throw c.httpErr(err, 409);
+    const err = SD.productDeleteError(productUses(id)); if (err) throw c.httpErr(err, 409);
     m.db.productDeletes = [...new Set([...(m.db.productDeletes ?? []), id])];
     m.db.productEdits = (m.db.productEdits ?? []).filter((x) => x.id !== id); m.db.priceEdits = (m.db.priceEdits ?? []).filter((x) => x.productId !== id);
     m.db.sellingPrices = (m.db.sellingPrices ?? []).filter((x) => x.productId !== id);
@@ -136,7 +136,7 @@ const units = () => R.sizeUnitsOf(m.db.sizeUnits);
 const unitOf = (c: Ctx, code: string) => { const u = units().find((x) => x.code === code); if (!u) throw c.httpErr('Unit not found', 404); return u; };
 export async function saveSizeUnit(c: Ctx, input: SizeUnitInput): Promise<SizeUnitDef> {
     c.ensure(); canUnits(c);
-    const all = units(); const err = R.sizeUnitError(input, all); if (err) throw c.httpErr(err, /already/.test(err) ? 409 : 422);
+    const all = units(); const err = SD.sizeUnitError(input, all); if (err) throw c.httpErr(err, /already/.test(err) ? 409 : 422);
     const x: SizeUnitDef = { code: input.code.trim(), factor: typeof input.factor === 'number' ? input.factor : 1, active: true };
     m.db.sizeUnits = [...all, x]; m.applyMasterEdits();
     c.log('POST', '/masterdata/units', { recordType: 'unit', recordId: x.code, summary: `Unit ${x.code} added`, before: null, after: x });
@@ -146,7 +146,7 @@ export async function setSizeUnitActive(c: Ctx, code: string, active: boolean): 
     c.ensure(); canUnits(c);
     const all = units(); const cur = unitOf(c, code);
     if (typeof active !== 'boolean') throw c.httpErr('active must be true or false', 422);
-    if (!active) { const err = R.unitOffError(code, all); if (err) throw c.httpErr(err, 409); }
+    if (!active) { const err = SD.unitOffError(code, all); if (err) throw c.httpErr(err, 409); }
     const x = { ...cur, active };
     m.db.sizeUnits = all.map((u) => (u.code === code ? x : u)); m.applyMasterEdits();
     c.log('PATCH', `/masterdata/units/${code}`, { recordType: 'unit', recordId: code, summary: `Unit ${code} ${active ? 'turned on' : 'turned off'}`, before: { active: cur.active }, after: { active } });
@@ -155,7 +155,7 @@ export async function setSizeUnitActive(c: Ctx, code: string, active: boolean): 
 export async function deleteSizeUnit(c: Ctx, code: string): Promise<{ ok: true }> {
     c.ensure(); canUnits(c);
     const all = units(); unitOf(c, code);
-    const err = R.unitDeleteError(code, seed.products.filter((p) => p.sizeUnit === code).length, all); if (err) throw c.httpErr(err, 409);
+    const err = SD.unitDeleteError(code, seed.products.filter((p) => p.sizeUnit === code).length, all); if (err) throw c.httpErr(err, 409);
     m.db.sizeUnits = all.filter((u) => u.code !== code); m.applyMasterEdits();
     c.log('DELETE', `/masterdata/units/${code}`, { recordType: 'unit', recordId: code, summary: `Unit ${code} deleted`, before: { code }, after: null });
     return c.commit({ ok: true });

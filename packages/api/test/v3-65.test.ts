@@ -2,6 +2,7 @@
 // use it, UM-3 goods forms offer the active units) and Delete next to Deactivate on goods (GD-1). Rules + the demo.
 import * as api from '../src/index';
 import * as R from '../src/rules';
+import * as SD from '../src/static-data';
 import { validateProduct } from '../src/static-data';
 import type { SizeUnitDef } from '../src/types';
 let failed = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { failed++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d)); } else console.log('ok  ', m); };
@@ -10,25 +11,25 @@ const err = async (f: () => Promise<unknown>) => { try { await f(); return null;
 // ---- rules -------------------------------------------------------------------------------------------------------------
 const D = R.DEFAULT_SIZE_UNITS;
 ok(D.map((u) => u.code).join() === 'ml,cl,L' && D.every((u) => u.active), 'UM-1 seeded ml, cl, L, all on');
-ok(R.sizeUnitError({ code: 'kg', factor: 1000 }, D) === null && R.sizeUnitError({ code: 'pcs' }, D) === null, 'UM-1 kg (1000) and pcs (1 by default) can be added');
-ok(R.sizeUnitError({ code: '' }, D) === 'Enter the unit' && /letters and digits/.test(R.sizeUnitError({ code: '1kg' }, D) ?? '') && /letters and digits/.test(R.sizeUnitError({ code: 'a very long unit' }, D) ?? ''), 'UM-1 a unit needs a short code');
-ok(R.sizeUnitError({ code: 'CL' }, D) === 'CL is already in the list' && R.sizeUnitError({ code: 'l' }, D) === 'l is already in the list', 'UM-1 the same code in another case is refused');
-ok(/above 0/.test(R.sizeUnitError({ code: 'kg', factor: 0 }, D) ?? '') && /above 0/.test(R.sizeUnitError({ code: 'kg', factor: 'x' }, D) ?? ''), 'UM-1 base units must be above 0');
-const full: SizeUnitDef[] = Array.from({ length: R.MAX_SIZE_UNITS }, (_, i) => ({ code: `u${i}`, factor: 1, active: true }));
-ok(/room for 30/.test(R.sizeUnitError({ code: 'kg' }, full) ?? ''), 'UM-1 room for 30 units');
-ok(R.unitDeleteError('cl', 12, D) === '12 goods use cl. Disable it instead.' && R.unitDeleteError('cl', 1, D) === '1 good uses cl. Disable it instead.', 'UM-2 delete refused while goods use the unit (plain message)');
-ok(R.unitDeleteError('cl', 0, D) === null, 'UM-2 an unused unit can be deleted');
+ok(SD.sizeUnitError({ code: 'kg', factor: 1000 }, D) === null && SD.sizeUnitError({ code: 'pcs' }, D) === null, 'UM-1 kg (1000) and pcs (1 by default) can be added');
+ok(SD.sizeUnitError({ code: '' }, D) === 'Enter the unit' && /letters and digits/.test(SD.sizeUnitError({ code: '1kg' }, D) ?? '') && /letters and digits/.test(SD.sizeUnitError({ code: 'a very long unit' }, D) ?? ''), 'UM-1 a unit needs a short code');
+ok(SD.sizeUnitError({ code: 'CL' }, D) === 'CL is already in the list' && SD.sizeUnitError({ code: 'l' }, D) === 'l is already in the list', 'UM-1 the same code in another case is refused');
+ok(/above 0/.test(SD.sizeUnitError({ code: 'kg', factor: 0 }, D) ?? '') && /above 0/.test(SD.sizeUnitError({ code: 'kg', factor: 'x' }, D) ?? ''), 'UM-1 base units must be above 0');
+const full: SizeUnitDef[] = Array.from({ length: SD.MAX_SIZE_UNITS }, (_, i) => ({ code: `u${i}`, factor: 1, active: true }));
+ok(/room for 30/.test(SD.sizeUnitError({ code: 'kg' }, full) ?? ''), 'UM-1 room for 30 units');
+ok(SD.unitDeleteError('cl', 12, D) === '12 goods use cl. Disable it instead.' && SD.unitDeleteError('cl', 1, D) === '1 good uses cl. Disable it instead.', 'UM-2 delete refused while goods use the unit (plain message)');
+ok(SD.unitDeleteError('cl', 0, D) === null, 'UM-2 an unused unit can be deleted');
 const oneOn: SizeUnitDef[] = [{ code: 'ml', factor: 1, active: true }, { code: 'cl', factor: 10, active: false }];
-ok(R.unitOffError('ml', oneOn) === 'Keep at least one unit on' && R.unitDeleteError('ml', 0, oneOn) === 'Keep at least one unit on' && R.unitDeleteError('cl', 0, oneOn) === null && R.unitOffError('cl', D) === null, 'UM-2 the last unit on stays');
+ok(SD.unitOffError('ml', oneOn) === 'Keep at least one unit on' && SD.unitDeleteError('ml', 0, oneOn) === 'Keep at least one unit on' && SD.unitDeleteError('cl', 0, oneOn) === null && SD.unitOffError('cl', D) === null, 'UM-2 the last unit on stays');
 ok(R.unitChoices(oneOn).join() === 'ml' && R.unitChoices(oneOn, 'cl').join() === 'ml,cl' && R.unitChoices(null).join() === 'ml,cl,L', 'UM-3 forms offer the active units, plus the unit of the good being edited');
 const ctx = { products: [], supplierIds: ['s-kbl'] };
 const good = { sku: 'KBL-1', brand: 'B', unitsPerCase: 24, sizeMl: 330, supplierId: 's-kbl' };
 ok(validateProduct({ ...good, sizeUnit: 'cl' }, { ...ctx, units: ['ml'] }).some((e) => e === 'Unit must be ml') && validateProduct({ ...good, sizeUnit: 'cl' }, { ...ctx, units: ['ml', 'cl'] }).length === 0, 'UM-3 a unit that is off is refused, the allowed list is named');
 R.registerSizeUnits([{ code: 'kg', factor: 1000 }, { code: 'pcs', factor: 1 }]);
 ok(R.isSizeUnit('kg') && R.sizeToMl(2, 'kg') === 2000 && R.fmtSize({ sizeMl: 2000, sizeUnit: 'kg' }) === '2 kg' && R.packLabel(6, 12, 'pcs') === '6 x 12 pcs', 'UM-1 an added unit sizes and labels goods (2 kg, 6 x 12 pcs)');
-ok(R.productDeleteError({}) === null && R.productDeleteError({ purchaseOrders: 0, sales: 0 }) === null, 'GD-1 an unused good can be deleted');
-ok(R.productDeleteError({ purchaseOrders: 3 }) === 'Used in 3 purchase orders. Deactivate it instead.', 'GD-1 used in 3 purchase orders', R.productDeleteError({ purchaseOrders: 3 }));
-ok(R.productDeleteError({ purchaseOrders: 1, sales: 2, stockMoves: 4 }) === 'Used in 1 purchase order, 4 stock records and 2 sales. Deactivate it instead.', 'GD-1 several uses in one sentence', R.productDeleteError({ purchaseOrders: 1, sales: 2, stockMoves: 4 }));
+ok(SD.productDeleteError({}) === null && SD.productDeleteError({ purchaseOrders: 0, sales: 0 }) === null, 'GD-1 an unused good can be deleted');
+ok(SD.productDeleteError({ purchaseOrders: 3 }) === 'Used in 3 purchase orders. Deactivate it instead.', 'GD-1 used in 3 purchase orders', SD.productDeleteError({ purchaseOrders: 3 }));
+ok(SD.productDeleteError({ purchaseOrders: 1, sales: 2, stockMoves: 4 }) === 'Used in 1 purchase order, 4 stock records and 2 sales. Deactivate it instead.', 'GD-1 several uses in one sentence', SD.productDeleteError({ purchaseOrders: 1, sales: 2, stockMoves: 4 }));
 
 // ---- the demo ----------------------------------------------------------------------------------------------------------
 api.demo.reset?.();

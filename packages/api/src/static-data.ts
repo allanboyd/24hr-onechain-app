@@ -1,7 +1,7 @@
 // Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — validation shared by the web forms,
 // the mock and the API. Its own module so it stays out of the apps' entry chunks (only admin screens load it).
-import type { ID, ProductInput, SizeUnit } from './types';
-import { defaultSizeUnit, isSizeUnit, packLabel, SIZE_UNITS, unitList } from './rules';
+import type { ID, ProductInput, ProductUses, SizeUnit, SizeUnitDef } from './types';
+import { defaultSizeUnit, isSizeUnit, packLabel, SIZE_UNITS } from './rules';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // ---- V3-51: several supplier addresses; a PO sent to several of them --------------------------------------------------
@@ -266,4 +266,42 @@ export function validateReceivingCompanyRows(input: { rows?: unknown }, others: 
   return bulkCheck<import('./types').ReceivingCompanyInput>(input?.rows, (r, i) => validateReceivingCompany(r, others, `import-${i}`),
     fieldBy([[/company name|already registered/, 'name'], [/country/, 'countries'], [/^active/, 'active']]),
     [{ field: 'name', of: (r) => txt(r.name), label: (v) => v }]);
+}
+
+// ---- V3-65 (UM-1, UM-2, GD-1): units of measure kept by the admin, goods deleted only when unused ------------------
+// (here, not in rules.ts: only the admin screens, the demo's admin chunk and the server use them; the app entries stay small)
+export const MAX_SIZE_UNITS = 30;
+/** "ml, cl or L" */
+export const unitList = (codes: readonly string[]) => (codes.length < 2 ? codes.join('') : `${codes.slice(0, -1).join(', ')} or ${codes[codes.length - 1]}`);
+const sameCode = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Problems with a new unit: a short code (letters first), not in the list yet, base units above 0, room for 30. */
+export function sizeUnitError(input: { code?: unknown; factor?: unknown } | null | undefined, all: readonly SizeUnitDef[]): string | null {
+  const code = typeof input?.code === 'string' ? input.code.trim() : '';
+  if (!code) return 'Enter the unit';
+  if (!/^[A-Za-z][A-Za-z0-9.]{0,9}$/.test(code)) return 'Unit: letters and digits, at most 10 (e.g. kg)';
+  if (all.some((u) => sameCode(u.code, code))) return `${code} is already in the list`;
+  const f = input?.factor === undefined || input?.factor === null || input?.factor === '' ? 1 : input.factor;
+  if (!(typeof f === 'number' && Number.isFinite(f) && f > 0 && f <= 1e6)) return 'Base units must be a number above 0';
+  if (all.length >= MAX_SIZE_UNITS) return `There is room for ${MAX_SIZE_UNITS} units. Delete one first`;
+  return null;
+}
+/** Turning a unit off: at least one unit stays on (goods need one). */
+export function unitOffError(code: string, all: readonly SizeUnitDef[]): string | null {
+  return all.some((u) => u.active && u.code !== code) ? null : 'Keep at least one unit on';
+}
+/** Deleting a unit: refused while goods use it ("12 goods use cl. Disable it instead.") or when it is the last one on. */
+export function unitDeleteError(code: string, goodsUsing: number, all: readonly SizeUnitDef[]): string | null {
+  if (goodsUsing > 0) return `${goodsUsing.toLocaleString('en-US')} ${goodsUsing === 1 ? 'good uses' : 'goods use'} ${code}. Disable it instead.`;
+  const u = all.find((x) => x.code === code);
+  return u?.active ? unitOffError(code, all) : null;
+}
+const usesText = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+/** Deleting goods: refused when they are on a purchase order, a plan, a shipment, in stock records, sales or re-exports
+ *  ("Used in 3 purchase orders and 2 sales. Deactivate it instead."); null = it can go. */
+export function productDeleteError(u: ProductUses): string | null {
+  const parts = ([
+    [u.purchaseOrders, 'purchase order', 'purchase orders'], [u.plans, 'plan', 'plans'], [u.shipments, 'shipment', 'shipments'],
+    [u.stockMoves, 'stock record', 'stock records'], [u.sales, 'sale', 'sales'], [u.reexports, 're-export', 're-exports'],
+  ] as const).filter(([n]) => (n ?? 0) > 0).map(([n, one, many]) => usesText(n as number, one, many));
+  return parts.length ? `Used in ${unitList(parts).replace(/ or ([^,]*)$/, ' and $1')}. Deactivate it instead.` : null;
 }

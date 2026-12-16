@@ -2,7 +2,8 @@
   // V3-65 (UM-1, UM-2) Settings → Units of measure: the units goods sizes are entered in. The directors and the
   // administrator add, disable, enable and delete them; a unit goods use is disabled, not deleted.
   import { masterdata, onChange, ref, type SizeUnitDef, type User } from '@btw/api';
-  import { sizeUnitError, sizeUnitsOf } from '@btw/api/rules';
+  import { sizeUnitsOf } from '@btw/api/rules';
+  import { sizeUnitError } from '@btw/api/static-data';
   import { Badge, say } from '@btw/ui';
   import { DataTable, type Column } from '../../components/page';
   import { ask, tell } from '../../lib/ask.svelte';
