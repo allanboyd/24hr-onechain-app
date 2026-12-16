@@ -11,7 +11,7 @@ export async function unitsSuite(env: Env) {
 
   section('V3-65 · UM-1 units of measure in Settings');
   const [{ n: tables }] = await env.sql`select count(*)::int as n from size_units`;
-  ok(tables === 3, 'migration 0032: size_units seeded with three units', tables);
+  ok(tables === 3, 'migration 0033: size_units seeded with three units', tables);
   ok((await ref()).sizeUnits.map((u: any) => u.code).join() === 'ml,cl,L', 'the ref data has ml, cl, L in order', (await ref()).sizeUnits);
   expectStatus(await req('POST', '/masterdata/units', T.kab, { code: 'kg', factor: 1000 }), 403, 'Kabonge (goods, not admin) cannot add a unit');
   expectStatus(await req('POST', '/masterdata/units', T.joel, { code: 'kg', factor: 1000 }), 403, 'a loader cannot add a unit');
