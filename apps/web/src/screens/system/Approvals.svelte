@@ -16,7 +16,7 @@
     { label: 'Substitute products at loading', value: cfg.loading.allowAlternatives ? 'Allowed (same supplier)' : 'Not allowed' },
     { label: 'Revised order number', value: `PO-001 → PO-001${cfg.loading.revisionSuffix}001` },
     ...(cfg.fees ? [{ label: 'Unpaid transport fees', value: `amber after ${cfg.fees.amberDays} days, red after ${cfg.fees.redDays} days` }] : []),
-    ...(cfg.costs ? [{ label: 'Shared truck and warehouse costs', value: cfg.costs.allocation === 'value' ? 'split by goods value' : 'split by cases' }] : []),
+    ...(cfg.costs ? [{ label: 'Shared warehouse costs', value: cfg.costs.allocation === 'value' ? 'split by goods value' : 'split by cases' }] : []),
   ]);
   let busy = $state(false), error = $state('');
   // V3-67: how a truck's common costs reach each product's landing cost, and the margin behind the suggested sale price

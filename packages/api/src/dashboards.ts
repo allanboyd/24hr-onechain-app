@@ -182,6 +182,7 @@ export interface DashSource extends ReportData {
   /** user admin rows (directors) */ users?: UserAdmin[] | null;
   /** names and roles of the roster, for owners ("who acts") */ people?: { id: ID; name: string; roles: Role[]; warehouseIds?: ID[]; loadingPointIds?: ID[]; pairs?: { entityId: ID; supplierId: ID }[] }[];
   waiting?: WaitingEntry[]; config?: Pick<AppConfig, 'fees' | 'costs'> & Partial<Pick<AppConfig, 'approvals'>>;
+  /** V3-70: Settings → Landing cost split (the performance report shares trip costs the same way) */ commonSplit?: import('./types').CommonSplit;
 }
 export interface Viewer extends A.Subject { id: ID; name?: string }
 export interface DashPeriod { from: string; to: string; label: string }
@@ -380,7 +381,7 @@ const out = (data: unknown, o: { definition: string; freshness: string | null; e
 /** Performance report (landed cost v2) for a period — directors only (money). */
 function perf(c: Ctx, from: number, to: number, level: 'product' | 'company' | 'warehouse' = 'product'): PerformanceReport | null {
   if (c.src.pricesHidden || !c.src.sales.length && !c.src.costs.length) return null;
-  return memo(c, `perf|${from}|${to}|${level}`, () => performanceReport({ ...c.src, expenses: c.src.expenses ?? [], sellingPrices: c.src.sellingPrices ?? [], allocation: c.raw.config?.costs?.allocation ?? 'quantity' },
+  return memo(c, `perf|${from}|${to}|${level}`, () => performanceReport({ ...c.src, expenses: c.src.expenses ?? [], sellingPrices: c.src.sellingPrices ?? [], allocation: c.raw.config?.costs?.allocation ?? 'quantity', split: c.raw.commonSplit ?? 'full' },
     { from: iso(from), to: iso(to), entityId: c.f.entityId, warehouseId: c.f.warehouseId, productId: c.f.productId, level }));
 }
 const months = (now: number, n: number) => {

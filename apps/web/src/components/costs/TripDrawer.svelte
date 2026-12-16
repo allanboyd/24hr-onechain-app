@@ -24,6 +24,8 @@
   const costs = $derived(trip?.costs ?? fee?.costs ?? []);
   const loaded = $derived(fee?.loadedAt ?? (trip ? tripLoadedAt(trip) : null));
   const full = $derived(!!trip && trip.goods !== undefined && trip.goods !== null);
+  // V3-70: short cases charged to the transport provider (taken off the balance)
+  const missing = $derived(trip?.deductions?.length ? { usd: trip.deductedUsd ?? 0, cases: trip.deductions.reduce((a, d) => a + d.cases, 0) } : fee?.deductedUsd ? { usd: fee.deductedUsd, cases: 0 } : null);
   const byKind = (k: CostKind) => (trip?.costs ?? []).filter((c) => c.kind === k).reduce((a, c) => a + (c.amountUsd ?? c.amount), 0);
   // V3-43: the cost lines on the shared table (plain)
   type CostLine = (typeof costs)[number];
@@ -53,6 +55,7 @@
       {:else if trip}
         <dt>Paid</dt><dd>USD {fmtNum(trip.paid, 2)}</dd>
       {/if}
+      {#if missing}<dt>Missing cases</dt><dd>USD {fmtNum(missing.usd, 2)} {#if missing.cases}<span class="caption">{fmtNum(missing.cases)} cases</span>{/if}</dd>{/if}
       <dt>Balance</dt><dd>{r.balanceUsd === null ? '-' : `USD ${fmtNum(r.balanceUsd, 2)}`}</dd>
       {#if fee}<dt>References</dt><dd>{fee.references.join(' · ') || '-'}</dd>{/if}
     </dl>

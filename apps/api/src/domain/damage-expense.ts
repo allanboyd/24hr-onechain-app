@@ -1,5 +1,6 @@
-// V3-68: cases damaged or short on a receipt are an expense of the receiving warehouse ("Damaged goods", USD): lost cases ×
-// landing cost per case of each product (money.ts landingPerCase). One row per receipt (ack_id unique): running it again
+// V3-68: cases damaged on a receipt are an expense of the receiving warehouse ("Damaged goods", USD): damaged cases ×
+// landing cost per case of each product (money.ts landingPerCase). V3-70: short cases are charged to the transporter
+// (transport-deduction.ts), not to the warehouse. One row per receipt (ack_id unique): running it again
 // replaces the row, and a receipt with nothing lost removes it. Same rule as the demo (mock/money.ts recordDamage).
 import { eq } from 'drizzle-orm';
 import * as M from '@btw/api/money';
@@ -15,7 +16,7 @@ type Bundle = { warehouses: Warehouse[]; products: Product[]; priceList: PriceLi
 export async function recordDamageExpense(tx: Tx, ack: Ack, shipmentRef: string, byUserId: ID, bundle: Bundle) {
   const w = bundle.warehouses.find((x) => x.id === ack.warehouseId);
   const [cur] = await tx.select().from(t.warehouseExpenses).where(eq(t.warehouseExpenses.ackId, ack.id));
-  const lost = ack.lines.some((l) => M.lostCases(l) > 0);
+  const lost = ack.lines.some((l) => M.damagedCases(l) > 0);
   let d: ReturnType<typeof M.damageExpenseOf> = null;
   if (w && lost) {
     const [shipments, costs, plans, pos] = await Promise.all([loadShipments(tx), tx.select().from(t.tripCosts), tx.select().from(t.plans), tx.select().from(t.pos)]);

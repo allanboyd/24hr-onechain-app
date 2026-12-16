@@ -2,13 +2,14 @@
   // FX-4: the associated transport costs of one truck, laid out like the client's paper: what it was, quantity, price,
   // amount; the total, the agreed transport, and what it cost in all. Saved as one. Open with `openSheet(shipmentId?, truckId?)`.
   import { withUnusualConfirm } from '@btw/api/amounts';
-  import { COST_ITEMS, CURRENCIES, costItemsFor, costSheetError, pairCostLines, sheetAmount, tripStatement } from '@btw/api/money';
+  import { COST_ITEMS, CURRENCIES, costItemsFor, costSheetError, hasCostLines, pairCostLines, sheetAmount, tripStatement } from '@btw/api/money';
   import { landingPerProduct } from '@btw/api/landed';
   import { finance, lookup, type CostSheetLine, type Currency } from '@btw/api';
   import { fmtDate, fmtNum, say } from '@btw/ui';
   import { attempt } from '../../lib/load.svelte';
   import { companyLabel } from '../../lib/companies';
   import { inScope } from '../../lib/company.svelte';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Copy from '@lucide/svelte/icons/copy';
   import Lock from '@lucide/svelte/icons/lock';
   import Plus from '@lucide/svelte/icons/plus';
@@ -83,6 +84,14 @@
     rows.push(...add);
     rows = rows.filter((r) => r.id || r.item.trim());
   }
+  // V3-70: a truck with no extra trip costs is marked so (it can be received); a cost line saved later undoes it
+  const marked = $derived(!!trip?.shipment.legs.some((l) => l.noExtraCosts));
+  const saved = $derived(!!trip && hasCostLines(trip.costs, trip.shipment.id));
+  async function noExtra(on: boolean) {
+    const t = trip; if (!t) return;
+    busy = true; err = await attempt(() => finance.setNoExtraCosts(t.shipment.id, on)); busy = false; if (err) return;
+    say(on ? 'Marked: no extra costs' : 'No extra costs undone'); dlg?.close(); onsaved?.();
+  }
   function drop(r: Row) { if (r.id) removed = [...removed, r.id]; rows = rows.filter((x) => x.key !== r.key); }
   const known = $derived([...new Set([...COST_ITEMS.map((x) => x.item), ...(trips ?? []).flatMap((t) => t.costs.map((c) => c.item ?? '')).filter(Boolean)])]);
   async function save(e: Event) {
@@ -134,7 +143,9 @@
       </div>
       <datalist id="cs-items">{#each known as k}<option value={k}></option>{/each}</datalist>
       <div class="row acts"><button type="button" class="btn btn-ghost btn-sm" onclick={() => rows.push(row())}><Plus size={16} aria-hidden="true" />{multi ? 'Add a common cost' : 'Add a cost'}</button>
-        {#if last}<button type="button" class="btn btn-ghost btn-sm" onclick={copyPrices}><Copy size={16} aria-hidden="true" />Copy prices from {truckReg(truckOf(last))}</button>{/if}</div>
+        {#if last}<button type="button" class="btn btn-ghost btn-sm" onclick={copyPrices}><Copy size={16} aria-hidden="true" />Copy prices from {truckReg(truckOf(last))}</button>{/if}
+        {#if !marked && !saved}<button type="button" class="btn btn-secondary btn-sm nx-btn" disabled={busy} onclick={() => noExtra(true)}><CircleCheck size={16} aria-hidden="true" />No extra costs</button>{/if}</div>
+      {#if marked}<div class="nx" role="status"><CircleCheck size={18} aria-hidden="true" /><span><strong>No extra costs</strong> on this truck</span><button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={() => noExtra(false)}>Undo</button></div>{/if}
       <dl class="sum">
         <div><dt>Costs on this sheet ({currency})</dt><dd>{fmtNum(total, 2)}</dd></div>
         {#if st && sameCur}
@@ -161,7 +172,9 @@
   .ln.grp { display: flex; justify-content: space-between; padding-block: 6px; background: var(--surface-sunken); font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
   .sum .lc { font-weight: 600; }
   .r { text-align: right; } .amt { font-variant-numeric: tabular-nums; font-weight: 600; } .lk { display: grid; place-items: center; color: var(--text-muted); }
-  .acts { gap: var(--space-2); flex-wrap: wrap; }
+  .acts { gap: var(--space-2); flex-wrap: wrap; } .nx-btn { margin-left: auto; }
+  .nx { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--success-subtle); }
+  .nx :global(svg) { color: var(--success); flex: none; } .nx span { flex: 1; }
   .sum { margin: 0; display: flex; flex-direction: column; gap: 6px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .sum div { display: flex; justify-content: space-between; gap: var(--space-4); } .sum dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; } .sum .mut { color: var(--text-muted); } .sum .mut dd { font-weight: 500; }
   .sum .all { padding-top: 6px; border-top: 1px solid var(--border-strong); font-weight: 700; font-size: 17px; } .sum .all dd { font-weight: 800; }

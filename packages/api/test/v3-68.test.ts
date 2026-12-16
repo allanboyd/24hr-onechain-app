@@ -19,8 +19,9 @@ ok([-1, 100.5, 101, NaN, '16'].every((r) => v(r).includes('Tax must be between 0
 const per = (pid: string) => (pid === 'a' ? 12.5 : 20);
 const name = (pid: string) => (pid === 'a' ? 'Primus' : 'Mutzig');
 { const d = M.damageExpenseOf([{ productId: 'a', expected: 100, received: 98, damaged: 3 }, { productId: 'b', expected: 50, received: 50, damaged: 0 }], per, name);
-  ok(d?.cases === 5 && d.amount === 62.5, 'DT-1 3 damaged + 2 short of Primus at USD 12.50 = USD 62.50', d);
-  ok(!!d && /^Primus: 5 cases \(3 damaged, 2 short\)$/.test(d.note) && !/Mutzig|USD/.test(d.note), 'DT-1 the note names the product and the cases, not the price per case', d?.note); }
+  // V3-70: the 2 short cases are the transporter's, not the warehouse's
+  ok(d?.cases === 3 && d.amount === 37.5, 'DT-1 3 damaged of Primus at USD 12.50 = USD 37.50 (V3-70: short cases not here)', d);
+  ok(!!d && /^Primus: 3 damaged$/.test(d.note) && !/Mutzig|USD|short/.test(d.note), 'DT-1 the note names the product and the damaged cases, not the price per case', d?.note); }
 ok(M.damageExpenseOf([{ productId: 'a', expected: 10, received: 10, damaged: 0 }], per, name) === null, 'DT-1 nothing lost = no expense');
 ok(M.lostCases({ expected: 10, received: 12, damaged: 0 }) === 0, 'DT-1 more received than expected is not a loss');
 { const lp = M.landingPerCase({ shipments: [], costs: [], plans: [], pos: [], priceList: [{ productId: 'a', price: 10 }] as never, products: [{ id: 'a' }] as never }, 'sh1');
@@ -44,7 +45,7 @@ await api.auth.login('u-daniel', '');
   // V3-67: that product's landing per case on this shipment
   const each = M.landingPerCase((await import('../src/mock/db')).landingData(), ld.s.id)(first.productId);
   ok(exp.length === 1 && exp[0].category === 'Damaged goods' && exp[0].warehouseId === ack.warehouseId && exp[0].reference === ld.s.ref, 'DT-1 demo: one Damaged goods expense at the receiving warehouse, reference = shipment', exp);
-  ok(exp.length === 1 && Math.abs(exp[0].amount - Math.round(6 * each * 100) / 100) < 0.02 && exp[0].amountUsd === exp[0].amount && exp[0].currency === 'USD', 'DT-1 demo: 6 cases × landing cost per case, USD', [exp[0]?.amount, each]);
+  ok(exp.length === 1 && Math.abs(exp[0].amount - Math.round(4 * each * 100) / 100) < 0.02 && exp[0].amountUsd === exp[0].amount && exp[0].currency === 'USD', 'DT-1 demo: 4 damaged cases × landing cost per case, USD (V3-70: the 2 short are the transporter\'s)', [exp[0]?.amount, each]);
   // DT-2: the receipt run again (retry, later edit) replaces the row
   const mm = await import('../src/mock/money');
   mm.recordDamage({ ...ack, lines: ack.lines.map((x, i) => (i === 0 ? { ...x, damaged: 1, received: x.expected } : x)) }, 'u-daniel');

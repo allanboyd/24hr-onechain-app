@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { costKindOf, costSheetError, shipmentLandingLines, tripCostsEntered, moneyByCurrency, paidDay, payInfoError, payManyError, sheetAmount } from '@btw/api/money';
+import { costKindOf, costSheetError, deductedOn, deductionIn, hasCostLines, noExtraCosts, shipmentLandingLines, tripCostsEntered, moneyByCurrency, paidDay, payInfoError, payManyError, sheetAmount } from '@btw/api/money';
 import type { CostSheetInput, Currency, TripCost, TripPayInfo, TripPayManyInput, TripPayManyResult } from '@btw/api/types';
 import { canRecordPayment, seesShipment } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
@@ -15,6 +15,7 @@ import { NotifyService } from './notify.service';
 import { RefService } from './ref.service';
 import { loadShipments, map, publicShipment } from './store';
 import { landingData } from './landing';
+import { deductionsOf } from './transport-deduction';
 
 /** FN-01..04 + §17.6 landing cost per truck. */
 @Injectable()
@@ -32,9 +33,9 @@ export class FinanceService {
     const shs = (await loadShipments(db)).filter((s) => canSeeEntity(p, s.entityId) && seesShipment(p, s, { loadingPointId: s.loadingPointId, myWarehouseCps: cps }));
     if (!shs.length) return [];
     const ids = shs.map((s) => s.id);
-    const [costs, pays, plans, pos] = await Promise.all([
+    const [costs, pays, plans, pos, deds] = await Promise.all([
       db.select().from(t.tripCosts).where(inArray(t.tripCosts.shipmentId, ids)), db.select().from(t.tripPayments).where(inArray(t.tripPayments.shipmentId, ids)),
-      db.select().from(t.plans), db.select().from(t.pos),
+      db.select().from(t.plans), db.select().from(t.pos), deductionsOf(db, ids),
     ]);
     // V3-67: landing cost per case per product of each truck (directors), with the common cost split of Settings
     const ld = full ? await landingData(this.ref) : null;
@@ -49,7 +50,9 @@ export class FinanceService {
       const cases = s.legs[0].lines.reduce((a, l) => a + l.loadedQty, 0);
       const expenses = c.reduce((a, x) => a + x.amountUsd, 0);
       // A-04: no agreed price yet → `agreedRecorded: false` (shown as "not recorded", never as a zero price)
-      const row = { shipment: publicShipment(s), costs: c, payments: py, transport, paid, balance: transport - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded: c.some((x) => x.kind === 'Transport') };
+      // V3-70: missing cases charged to the provider come off what is owed
+      const deductions = deds.filter((x) => x.shipmentId === s.id), deductedUsd = deductedOn(deductions, s.id);
+      const row = { shipment: publicShipment(s), costs: c, payments: py, deductions, deductedUsd, transport, paid, balance: transport - deductedUsd - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded: c.some((x) => x.kind === 'Transport') };
       if (full) return { ...row, landingLines: shipmentLandingLines(ld!, s.id), commonSplit: ld!.split };
       const { goods: _g, landing: _l, perCase: _pc, ...transportSide } = row;
       return transportSide;
@@ -94,7 +97,8 @@ export class FinanceService {
     const currency = check.currency as Currency;
     const x = { id: uid('cost'), entityId: s.entityId, shipmentId: c.shipmentId, legId: c.legId ?? null, kind: c.kind, amount: c.amount, currency, docRef: c.docRef ?? null, ...(await usdOf(db, c.amount, currency)) };
     await db.insert(t.tripCosts).values(x);
-    auditNote({ recordType: 'cost', recordId: x.id, entityId: s.entityId, summary: `${s.ref}: ${x.kind} ${currency} ${x.amount}${unusualNote(check)}`, after: { kind: x.kind, amount: x.amount, currency, ...(check.level === 'unusual' ? { confirmUnusual: true } : {}) } });
+    const undone = x.kind !== 'Transport' ? await this.undoNoExtra(db, s) : ''; // V3-70
+    auditNote({ recordType: 'cost', recordId: x.id, entityId: s.entityId, summary: `${s.ref}: ${x.kind} ${currency} ${x.amount}${unusualNote(check)}${undone}`, after: { kind: x.kind, amount: x.amount, currency, ...(check.level === 'unusual' ? { confirmUnusual: true } : {}) } });
     return map.cost(x as typeof t.tripCosts.$inferSelect);
   }
   /** V3-67: are the trip costs of the truck on this leg entered (receiving waits for them)? No amounts. */
@@ -103,7 +107,30 @@ export class FinanceService {
     if (!leg) return notFound('Trip');
     const s = await this.shipmentScope(p, leg!.shipmentId);
     const costs = await db.select({ shipmentId: t.tripCosts.shipmentId, kind: t.tripCosts.kind, item: t.tripCosts.item }).from(t.tripCosts).where(eq(t.tripCosts.shipmentId, s.id));
-    return { shipmentId: s.id, entered: tripCostsEntered(costs, s.id) };
+    const marked = (await db.select({ x: t.legs.noExtraCosts }).from(t.legs).where(eq(t.legs.shipmentId, s.id))).some((l) => l.x);
+    return { shipmentId: s.id, entered: tripCostsEntered(costs, s.id, marked), noExtraCosts: marked };
+  }
+  /** V3-70: mark a truck "No extra costs" (it counts as trip costs entered, the goods can be received), or unmark it. By
+   *  whoever records trip costs; refused while it has cost lines (they are its costs). Stored on its legs, audited. */
+  async setNoExtraCosts(p: Principal, shipmentId: string, on: unknown) {
+    this.assertExpenses(p);
+    if (typeof on !== 'boolean') fail('Say if the truck has no extra costs', 422);
+    const s = await this.shipmentScope(p, shipmentId);
+    return db.transaction(async (tx) => {
+      const legs = await tx.select({ id: t.legs.id, x: t.legs.noExtraCosts }).from(t.legs).where(eq(t.legs.shipmentId, s.id)).for('update');
+      const was = legs.some((l) => l.x);
+      if (on && hasCostLines(await tx.select({ shipmentId: t.tripCosts.shipmentId, kind: t.tripCosts.kind, item: t.tripCosts.item }).from(t.tripCosts).where(eq(t.tripCosts.shipmentId, s.id)), s.id)) fail('This truck has trip costs. Remove them first', 409, 'state');
+      if (was !== on) {
+        await tx.update(t.legs).set({ noExtraCosts: on as boolean }).where(eq(t.legs.shipmentId, s.id));
+        auditNote({ recordType: 'shipment', recordId: s.id, entityId: s.entityId, summary: `${s.ref}: ${on ? 'no extra costs' : 'no extra costs undone'}`, before: { noExtraCosts: was }, after: { noExtraCosts: on } });
+      }
+      return { shipmentId: s.id, noExtraCosts: on as boolean };
+    });
+  }
+  /** V3-70: a cost line was added: the truck is no longer "No extra costs". Returns the words for the request's audit row. */
+  private async undoNoExtra(tx: Tx | typeof db, s: { id: string }) {
+    const done = await tx.update(t.legs).set({ noExtraCosts: false }).where(and(eq(t.legs.shipmentId, s.id), eq(t.legs.noExtraCosts, true))).returning({ id: t.legs.id });
+    return done.length ? ' · no extra costs undone, a cost was added' : '';
   }
   /** FX-4: the cost sheet of a truck, saved as one: new lines, changed lines, removed lines and the GRN number. A line with
    *  a payment stays as it is. Lines recorded by someone else meanwhile are not touched. */
@@ -138,8 +165,9 @@ export class FinanceService {
       }
       if (grn !== undefined) await tx.update(t.shipments).set({ grn }).where(eq(t.shipments.id, s.id));
       const now = await tx.select().from(t.tripCosts).where(eq(t.tripCosts.shipmentId, s.id));
+      const undone = hasCostLines(now, s.id) ? await this.undoNoExtra(tx, s) : ''; // V3-70: the truck has costs now
       const brief = (xs: typeof cur) => xs.filter((x) => x.item).map((x) => ({ item: x.item, qty: x.qty, price: x.unitPrice, currency: x.currency, ...(x.productId ? { productId: x.productId } : {}) }));
-      auditNote({ recordType: 'shipment', recordId: s.id, entityId: s.entityId, summary: `${s.ref}: cost sheet, ${added} added, ${changed} changed, ${input.removed?.length ?? 0} removed${notes.length ? ` · ${notes.join(' · ')}` : ''}`, before: { grn: s.grn ?? null, lines: brief(cur) }, after: { grn: grn === undefined ? s.grn ?? null : grn, lines: brief(now) } });
+      auditNote({ recordType: 'shipment', recordId: s.id, entityId: s.entityId, summary: `${s.ref}: cost sheet, ${added} added, ${changed} changed, ${input.removed?.length ?? 0} removed${notes.length ? ` · ${notes.join(' · ')}` : ''}${undone}`, before: { grn: s.grn ?? null, lines: brief(cur) }, after: { grn: grn === undefined ? s.grn ?? null : grn, lines: brief(now) } });
       return { grn: grn === undefined ? s.grn ?? null : grn, costs: now.map(map.cost) };
     });
   }
@@ -154,9 +182,11 @@ export class FinanceService {
     const s = await this.shipmentScope(p, input.shipmentId);
     const [cost] = await db.select().from(t.tripCosts).where(eq(t.tripCosts.id, input.costId ?? ''));
     if (!cost || cost.shipmentId !== input.shipmentId || cost.entityId !== s.entityId) fail('Pick a cost line of this trip');
+    // V3-70: on the agreed transport, missing cases charged to the provider come off the balance
+    const less = cost!.kind === 'Transport' ? deductionIn({ currency: cost!.currency as Currency, fxRate: cost!.fxRate }, deductedOn(await deductionsOf(db, [s.id]), s.id)) : 0;
     const overBalance = async (q: typeof db | Tx, amt: number) => {
       const paidSoFar = (await q.select().from(t.tripPayments).where(eq(t.tripPayments.costId, cost!.id))).reduce((a, x) => a + x.amount, 0);
-      if (input.amount > amt - paidSoFar + 0.005) fail(`That is more than the balance of ${cost!.currency} ${(amt - paidSoFar).toFixed(2)} on this cost`);
+      if (input.amount > amt - less - paidSoFar + 0.005) fail(`That is more than the balance of ${cost!.currency} ${(amt - less - paidSoFar).toFixed(2)} on this cost`);
     };
     await overBalance(db, cost!.amount);
     const check = await saneAmount(db, 'payment', input.amount, cost!.currency, Date.now(), input.confirmUnusual);
@@ -209,6 +239,7 @@ export class FinanceService {
       const c = await saneAmount(db, 'payment', x.amount, cost!.currency as Currency, Date.now(), input.confirmUnusual); const n = unusualNote(c); if (n) checks.push(`${x.s.ref}${n}`);
     }
     const threshold = (await this.ref.get()).bundle.settings.paymentApprovalThreshold;
+    const deds = await deductionsOf(db, ids); // V3-70: missing cases charged to the provider
     return db.transaction(async (tx) => {
       const rows: (typeof t.tripPayments.$inferInsert)[] = [];
       const done: { provider: string; currency: Currency; amount: number }[] = [];
@@ -217,7 +248,7 @@ export class FinanceService {
         const [cost] = await tx.select().from(t.tripCosts).where(and(eq(t.tripCosts.shipmentId, x.s.id), eq(t.tripCosts.kind, 'Transport'))).orderBy(t.tripCosts.id).limit(1).for('update');
         if (!cost) return rowFail(x.s.id, `${x.s.ref}: record the agreed price first`);
         const paidSoFar = (await tx.select().from(t.tripPayments).where(eq(t.tripPayments.costId, cost.id))).reduce((a, y) => a + y.amount, 0);
-        const balance = Math.round((cost.amount - paidSoFar) * 100) / 100;
+        const balance = Math.round((cost.amount - deductionIn({ currency: cost.currency as Currency, fxRate: cost.fxRate }, deductedOn(deds, x.s.id)) - paidSoFar) * 100) / 100;
         if (balance <= 0.005) rowFail(x.s.id, `${x.s.ref}: already paid`, 409, 'state');
         if (x.amount > balance + 0.005) rowFail(x.s.id, `${x.s.ref}: that is more than the balance of ${cost.currency} ${balance.toFixed(2)}`);
         const fxRate = cost.fxRate || 1, amountUsd = Math.round((x.amount / fxRate) * 100) / 100;

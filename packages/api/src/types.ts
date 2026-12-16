@@ -380,6 +380,7 @@ export interface Leg {
   passes: CheckpointPass[]; lastPing?: { lat: number; lng: number; at: ISODate };
   lines: { productId: ID; loadedQty: number }[];
   ackId?: ID; issues: TruckIssue[];
+  /** V3-70: marked "No extra costs" by whoever records trip costs: counts as trip costs entered (undone by a cost line) */ noExtraCosts?: boolean;
 }
 /** One shipment in a journey (GET /shipments/:id/journey), origin first: loaded vs received per shipment. */
 export interface JourneyStep { shipmentId: ID; ref: string; status: LegStatus; fromWarehouseId: ID | null; warehouseId: ID; parentShipmentId: ID | null; loaded: number; received: number; damaged: number; ackedAt: string | null }
@@ -509,6 +510,9 @@ export interface TripPayInfo { kind?: TripPayKind; method?: TripPayMethod; /** d
  *  trucks and what each gets (in its Transport line's currency). */
 export interface TripPayManyInput extends TripPayInfo { reference: string; note?: string; confirmUnusual?: boolean; groups: { providerId: ID; lines: { shipmentId: ID; amount: number }[] }[] }
 export interface TripPayManyResult { payments: TripPayment[]; /** how many wait for a director's approval */ pending: number }
+/** V3-70: cases missing on a receipt (expected − received) charged to the transport provider of the trip: lowers what is
+ *  owed for the trip (not a trip cost, the landing cost is unchanged). One per receipt; USD at the landing cost per case. */
+export interface TransportDeduction { id: ID; entityId: ID; shipmentId: ID; ackId: ID; providerId: ID | null; cases: number; amountUsd: number; note: string; byUserId: ID; at: ISODate }
 export interface TripPayment extends TripPayInfo { id: ID; entityId: ID; shipmentId: ID; costId: ID; amount: number; at: ISODate; reference: string; approvedById?: ID; status: 'Pending approval' | 'Approved' | 'Paid'; fxRate?: number; amountUsd?: number }
 
 // ---- Warehouse money and data (docs/14, workstream B) ------------------------------------------------------
@@ -563,6 +567,7 @@ export type FeeFlag = 'ok' | 'amber' | 'red' | 'none';
 export interface TransportFeeRow {
   shipmentId: ID; ref: string; entityId: ID; truckId: ID; providerId: ID | null; routeId: ID; warehouseId: ID; loadedAt: ISODate | null; ageDays: number;
   agreed: { amount: number; currency: Currency } | null; agreedUsd: number | null; paidUsd: number; pendingUsd: number; balanceUsd: number | null;
+  /** V3-70: missing cases charged to the provider (USD), taken off the balance */ deductedUsd?: number;
   status: FeeStatus; flag: FeeFlag; references: string[]; reexport?: boolean;
   costs: { id: ID; legId?: ID; kind: CostKind; amount: number; currency: Currency; amountUsd: number; docRef?: string }[];
   legs: { id: ID; seq: number; routeId: ID; status: LegStatus }[];

@@ -5,7 +5,7 @@ import { landedCostMap, landingOf, type LandingData, type LandingLine } from './
 import { warehouseName } from './names';
 import type {
   AckLine, Acknowledgement, AppConfig, Currency, FeeFlag, FeeStatus, ID, ReexportOrder, Role, SellingPrice, Shipment, StockAdjustKind,
-  StockAdjustment, CostSheetInput, TransportFeeRow, TripPayManyInput, TripCost, TripPayment, WarehouseExpense, WarehouseExpenseCategory, WarehouseExpenseInput, WarehouseStockRow,
+  StockAdjustment, CostSheetInput, TransportDeduction, TransportFeeRow, TripPayManyInput, TripCost, TripPayment, WarehouseExpense, WarehouseExpenseCategory, WarehouseExpenseInput, WarehouseStockRow,
 } from './types';
 import type { StockMove } from './rules';
 import { fxFor } from './rules';
@@ -195,6 +195,7 @@ export function feeFlag(status: FeeStatus, ageDays: number, cfg: { amberDays: nu
 export function feeRows(input: {
   shipments: (Pick<Shipment, 'id' | 'ref' | 'entityId' | 'legs' | 'warehouseId' | 'status'> & { fromWarehouseId?: ID | null; poId?: ID })[];
   costs: TripCost[]; payments: TripPayment[]; loadedAt: (shipmentId: ID) => string | null; providerOf: (truckId: ID) => ID | null; now: number; cfg?: Pick<AppConfig, 'fees'> | null; reexportIds?: Set<ID>;
+  /** V3-70: missing cases charged to the providers */ deductions?: Pick<TransportDeduction, 'shipmentId' | 'amountUsd'>[];
 }): TransportFeeRow[] {
   const cfg = feesConfig(input.cfg);
   return input.shipments.map((s) => {
@@ -207,12 +208,13 @@ export function feeRows(input: {
     const pendingUsd = r2(pays.filter((p) => p.status === 'Pending approval').reduce((a, p) => a + (p.amountUsd ?? p.amount), 0));
     const loadedAt = input.loadedAt(s.id);
     const ageDays = loadedAt ? Math.max(0, Math.floor((input.now - Date.parse(loadedAt)) / DAY)) : 0;
-    const status = feeStatus(agreedUsd, paidUsd);
+    const deductedUsd = deductedOn(input.deductions, s.id);
+    const status = feeStatus(agreedUsd === null ? null : r2(agreedUsd - deductedUsd), paidUsd);
     const leg0 = s.legs[0];
     return {
       shipmentId: s.id, ref: s.ref, entityId: s.entityId, truckId: leg0?.truckId ?? '', providerId: leg0 ? input.providerOf(leg0.truckId) : null, routeId: leg0?.routeId ?? '', warehouseId: s.warehouseId,
       loadedAt, ageDays, agreed: transport.length ? { amount: transport.reduce((a, c) => a + c.amount, 0), currency: transport[0].currency } : null,
-      agreedUsd, paidUsd, pendingUsd, balanceUsd: agreedUsd === null ? null : r2(agreedUsd - paidUsd), status, flag: feeFlag(status, ageDays, cfg),
+      agreedUsd, paidUsd, pendingUsd, balanceUsd: agreedUsd === null ? null : r2(agreedUsd - deductedUsd - paidUsd), ...(deductedUsd ? { deductedUsd } : {}), status, flag: feeFlag(status, ageDays, cfg),
       references: [...new Set([...pays.map((p) => p.reference), ...transport.map((c) => c.docRef ?? '')].filter(Boolean))],
       ...(input.reexportIds?.has(s.id) ? { reexport: true } : {}),
       costs, legs: s.legs.map((l) => ({ id: l.id, seq: l.seq, routeId: l.routeId, status: l.status })),
@@ -420,14 +422,18 @@ export function payInfoError(x: TripPayInfo, today: string): string | null {
 export const paidDay = (p: Pick<TripPayment, 'at' | 'paidOn'>) => p.paidOn ?? p.at.slice(0, 10);
 /** A trip like a bank statement: agreed price, then each payment with the balance after it. Payments waiting for approval
  *  are listed and do not move the balance, so the last balance equals the fee report. Other costs by type, then the total. */
-export function tripStatement(costs: TripCost[], payments: TripPayment[]) {
+export function tripStatement(costs: TripCost[], payments: TripPayment[], deductions?: Pick<TransportDeduction, 'amountUsd' | 'cases'>[]) {
   const usdOfCost = (c: TripCost) => c.amountUsd ?? c.amount, usdOfPay = (p: TripPayment) => p.amountUsd ?? p.amount;
   const transport = costs.filter((c) => c.kind === 'Transport');
   const ids = new Set(transport.map((c) => c.id));
   const currency: Currency = transport.length && transport.every((c) => c.currency === transport[0].currency) ? transport[0].currency : 'USD';
   const own = currency !== 'USD' || transport.every((c) => c.currency === 'USD');
   const agreed = r2(transport.reduce((a, c) => a + (own ? c.amount : usdOfCost(c)), 0)), agreedUsd = r2(transport.reduce((a, c) => a + usdOfCost(c), 0));
-  let balance = agreed, balanceUsd = agreedUsd;
+  // V3-70: missing cases charged to the provider come off the agreed price before the payments
+  //         (`deductions`: this trip's)
+  const deductedUsd = r2((deductions ?? []).reduce((a, d) => a + d.amountUsd, 0)), missingCases = (deductions ?? []).reduce((a, d) => a + d.cases, 0);
+  const deducted = transport.length && currency !== 'USD' ? deductionIn(transport[0], deductedUsd) : deductedUsd;
+  let balance = r2(agreed - deducted), balanceUsd = r2(agreedUsd - deductedUsd);
   const lines = payments.filter((p) => ids.has(p.costId)).sort((a, b) => (paidDay(a) === paidDay(b) ? Date.parse(a.at) - Date.parse(b.at) : paidDay(a) < paidDay(b) ? -1 : 1)).map((p) => {
     const waiting = p.status === 'Pending approval', amount = r2(own ? p.amount : usdOfPay(p));
     if (!waiting) { balance = r2(balance - amount); balanceUsd = r2(balanceUsd - usdOfPay(p)); }
@@ -442,7 +448,7 @@ export function tripStatement(costs: TripCost[], payments: TripPayment[]) {
     return { kind, amountUsd: r2(cs.reduce((a, c) => a + usdOfCost(c), 0)), paidUsd: r2(payments.filter((p) => set.has(p.costId) && p.status !== 'Pending approval').reduce((a, p) => a + usdOfPay(p), 0)) };
   }).sort((a, b) => b.amountUsd - a.amountUsd);
   const paid = lines.filter((l) => !l.waiting);
-  return { recorded: transport.length > 0, currency, agreed, agreedUsd, lines, balance, balanceUsd, items, other, otherUsd: r2(other.reduce((a, x) => a + x.amountUsd, 0) + items.reduce((a, x) => a + x.amountUsd, 0)),
+  return { recorded: transport.length > 0, currency, agreed, agreedUsd, deducted, deductedUsd, missingCases, lines, balance, balanceUsd, items, other, otherUsd: r2(other.reduce((a, x) => a + x.amountUsd, 0) + items.reduce((a, x) => a + x.amountUsd, 0)),
     totalUsd: r2(costs.reduce((a, c) => a + usdOfCost(c), 0)), deposit: r2(paid.filter((l) => l.payment.kind === 'Deposit').reduce((a, l) => a + l.amount, 0)),
     /** paid but the bank has not cleared it (cheques and transfers) */ notCleared: r2(paid.filter((l) => (l.payment.method === 'Cheque' || l.payment.method === 'Bank transfer') && !l.payment.clearedOn).reduce((a, l) => a + l.amount, 0)) };
 }
@@ -497,13 +503,13 @@ export function costSheetError(x: Partial<CostSheetInput> | null | undefined): s
 // ---- PM-1 PM-2: several transport payments at once, oldest first ---------------------------------------------------------
 /** A trip that still has transport to pay: its Transport cost line, in that line's currency. `paid` counts every payment on
  *  the line, also those waiting for approval (the same balance a single payment is checked against). */
-export interface PayableTrip { shipmentId: ID; ref: string; entityId: ID; truckId: ID; providerId: ID | null; routeId: ID; loadedAt: string | null; costId: ID; currency: Currency; fee: number; paid: number; balance: number }
+export interface PayableTrip { shipmentId: ID; ref: string; entityId: ID; truckId: ID; providerId: ID | null; routeId: ID; loadedAt: string | null; costId: ID; currency: Currency; fee: number; paid: number; balance: number; /** V3-70: missing cases charged to the provider, in the line's currency */ deducted?: number }
 /** The trips with a balance to pay (unpaid and part paid), oldest loading first (no loading date last, then by reference). */
-export function payableTrips(trips: (Omit<PayableTrip, 'costId' | 'currency' | 'fee' | 'paid' | 'balance'> & { costs: Pick<TripCost, 'id' | 'kind' | 'amount' | 'currency'>[]; paidOf: (costId: ID) => number })[]): PayableTrip[] {
-  return oldestFirst(trips.flatMap(({ costs, paidOf, ...t }) => {
+export function payableTrips(trips: (Omit<PayableTrip, 'costId' | 'currency' | 'fee' | 'paid' | 'balance' | 'deducted'> & { costs: Pick<TripCost, 'id' | 'kind' | 'amount' | 'currency' | 'fxRate'>[]; paidOf: (costId: ID) => number; /** V3-70: USD */ deductedUsd?: number })[]): PayableTrip[] {
+  return oldestFirst(trips.flatMap(({ costs, paidOf, deductedUsd, ...t }) => {
     const c = costs.find((x) => x.kind === 'Transport'); if (!c) return [];
-    const paid = r2(paidOf(c.id)), balance = r2(c.amount - paid);
-    return balance > 0.005 ? [{ ...t, costId: c.id, currency: c.currency, fee: c.amount, paid, balance }] : [];
+    const deducted = deductionIn(c, deductedUsd ?? 0), paid = r2(paidOf(c.id)), balance = r2(c.amount - deducted - paid);
+    return balance > 0.005 ? [{ ...t, costId: c.id, currency: c.currency, fee: c.amount, paid, balance, ...(deducted ? { deducted } : {}) }] : [];
   }));
 }
 export const oldestFirst = <T extends { loadedAt: string | null; ref: string }>(xs: T[]) => [...xs].sort((a, b) => (a.loadedAt && b.loadedAt ? a.loadedAt.localeCompare(b.loadedAt) : a.loadedAt ? -1 : b.loadedAt ? 1 : 0) || a.ref.localeCompare(b.ref));
@@ -577,12 +583,17 @@ export function landingSettingsSummary(b: { commonSplit?: unknown; targetMargin?
   if (b.commonSplit !== undefined) return `Common trip costs on each product: ${(COMMON_SPLITS.find((x) => x.id === v.commonSplit)?.label ?? 'Full on each product').toLowerCase()}`;
   if (b.targetMargin !== undefined) return `Target margin: ${Math.round((v.targetMargin ?? 0) * 1000) / 10}%`;
 }
-/** A truck's trip costs are entered once it has a line of the cost sheet (the agreed transport alone is not enough). */
-export const tripCostsEntered = (costs: { shipmentId: ID; kind: string; item?: string | null }[], shipmentId: ID) =>
-  costs.some((c) => c.shipmentId === shipmentId && (!!c.item || c.kind !== 'Transport'));
+/** A truck's trip costs are entered once it has a line of the cost sheet (the agreed transport alone is not enough), or
+ *  V3-70: once it is marked "No extra costs" (`noExtra`). */
+export const tripCostsEntered = (costs: { shipmentId: ID; kind: string; item?: string | null }[], shipmentId: ID, noExtra = false) =>
+  noExtra || costs.some((c) => c.shipmentId === shipmentId && (!!c.item || c.kind !== 'Transport'));
+/** V3-70: a cost line other than the agreed transport (adding one undoes "No extra costs"). */
+export const hasCostLines = (costs: Parameters<typeof tripCostsEntered>[0], shipmentId: ID) => tripCostsEntered(costs, shipmentId);
+/** V3-70: is the truck marked "No extra costs" (on any of its legs)? */
+export const noExtraCosts = (sh: { legs: { noExtraCosts?: boolean | null }[] } | null | undefined) => !!sh?.legs.some((l) => l.noExtraCosts);
 export const TRIP_COSTS_MISSING = 'Trip costs are not entered yet. Ask the truck follow-up officer to enter them.';
 /** The demo's receipt check: throws 409 while the trip costs are not entered. */
-export function tripCostsGate(costs: Parameters<typeof tripCostsEntered>[0], shipmentId: ID, err: (m: string, code: number) => Error) { if (!tripCostsEntered(costs, shipmentId)) throw err(TRIP_COSTS_MISSING, 409); }
+export function tripCostsGate(costs: Parameters<typeof tripCostsEntered>[0], shipmentId: ID, err: (m: string, code: number) => Error, noExtra = false) { if (!tripCostsEntered(costs, shipmentId, noExtra)) throw err(TRIP_COSTS_MISSING, 409); }
 /** The landing cost per case of each product on one shipment (rounded to cents). */
 export function shipmentLanding(dt: LandingData, shipmentId: ID): Record<ID, number> {
   return Object.fromEntries(shipmentLandingLines(dt, shipmentId).map((x) => [x.productId, x.perCase]));
@@ -609,20 +620,36 @@ export function landingPerCase(dt: LandedData, shipmentId: ID): (productId: ID) 
   const own = shipmentLanding(dt, shipmentId); let avg: Map<ID, number> | null = null;
   return (pid) => own[pid] ?? (avg ??= landedCostMap(dt)).get(pid) ?? 0;
 }
+type AckL = Pick<Acknowledgement['lines'][number], 'expected' | 'received' | 'damaged'>;
 /** Cases lost on a receipt line: damaged, plus short (expected but not received). */
-export const lostCases = (l: Pick<Acknowledgement['lines'][number], 'expected' | 'received' | 'damaged'>) => Math.max(0, l.damaged || 0) + Math.max(0, (l.expected || 0) - (l.received || 0));
-/** The "Damaged goods" expense of a receipt: lost cases × landing cost per case, USD. Null when nothing was lost. */
+export const lostCases = (l: AckL) => damagedCases(l) + shortCases(l);
+/** V3-70: damaged cases (the warehouse's expense) and short cases (expected but not received: the transporter's). */
+export const damagedCases = (l: AckL) => Math.max(0, l.damaged || 0);
+export const shortCases = (l: AckL) => Math.max(0, (l.expected || 0) - (l.received || 0));
+/** The "Damaged goods" expense of a receipt: damaged cases × landing cost per case, USD. Null when nothing was damaged.
+ *  V3-70: short cases are charged to the transporter (transportDeductionOf), not to the warehouse. */
 export function damageExpenseOf(lines: Acknowledgement['lines'], perCase: (productId: ID) => number, name: (productId: ID) => string) {
-  const parts = lines.map((l) => ({ l, lost: lostCases(l), each: perCase(l.productId) })).filter((x) => x.lost > 0);
+  const parts = lines.map((l) => ({ l, lost: damagedCases(l), each: perCase(l.productId) })).filter((x) => x.lost > 0);
   if (!parts.length) return null;
   const amount = r2(parts.reduce((a, x) => a + x.lost * x.each, 0));
   // no price per case in the words: receivers see the expense, not the landing cost (A-04)
-  const note = parts.map(({ l, lost }) => {
-    const short = Math.max(0, l.expected - l.received), why = [l.damaged > 0 ? `${l.damaged} damaged` : '', short > 0 ? `${short} short` : ''].filter(Boolean).join(', ');
-    return `${name(l.productId)}: ${lost} cases (${why})`;
-  }).join('; ');
+  const note = parts.map(({ l, lost }) => `${name(l.productId)}: ${lost} damaged`).join('; ');
   return { cases: parts.reduce((a, x) => a + x.lost, 0), amount, note: note.slice(0, 1000) };
 }
+/** V3-70: the "Missing cases" charge of a receipt to the transport provider: short cases × landing cost per case, USD.
+ *  Null when nothing is short. */
+export function transportDeductionOf(lines: Acknowledgement['lines'], perCase: (productId: ID) => number, name: (productId: ID) => string) {
+  const parts = lines.map((l) => ({ l, n: shortCases(l), each: perCase(l.productId) })).filter((x) => x.n > 0);
+  if (!parts.length) return null;
+  const amount = r2(parts.reduce((a, x) => a + x.n * x.each, 0));
+  return { cases: parts.reduce((a, x) => a + x.n, 0), amountUsd: amount, note: `Missing cases: ${parts.map(({ l, n }) => `${name(l.productId)} ${n}`).join('; ')}`.slice(0, 1000) };
+}
+/** Fixed id of the receipt's missing cases charge, so running the receipt again replaces it. */
+export const transportDeductionId = (ackId: ID) => `td-${ackId}`;
+/** V3-70: USD of the charges on one trip. */
+export const deductedOn = (ds: Pick<TransportDeduction, 'shipmentId' | 'amountUsd'>[] | null | undefined, shipmentId: ID) => r2((ds ?? []).filter((d) => d.shipmentId === shipmentId).reduce((a, d) => a + d.amountUsd, 0));
+/** V3-70: a USD charge in the currency of the Transport line (at that line's rate). */
+export const deductionIn = (c: { currency: Currency; fxRate?: number | null }, usd: number) => (usd ? r2(c.currency === 'USD' ? usd : usd * (c.fxRate || 1)) : 0);
 /** Fixed id of the receipt's damage expense, so running the receipt again replaces it. */
 export const damageExpenseId = (ackId: ID) => `wx-dmg-${ackId}`;
 /** A trip row's landing per product and the split behind it (the demo's trips list, directors). */

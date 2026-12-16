@@ -90,8 +90,9 @@ export async function deleteExpense(c: Ctx, id: ID): Promise<boolean> {
   c.log('DELETE', `/warehouse/expenses/${id}`, { recordType: 'warehouse-expense', recordId: id, summary: `removed ${cur.category} ${cur.currency} ${cur.amount}`, before: { category: cur.category, amount: cur.amount, currency: cur.currency, date: cur.date } });
   return c.commit(true);
 }
-/** V3-68: the receipt's "Damaged goods" expense at the receiving warehouse (lost cases × landing cost per case, USD). One per
- *  receipt: running it again replaces it, and a receipt with nothing lost removes it. Same rule as the API. */
+/** V3-68: the receipt's "Damaged goods" expense at the receiving warehouse (damaged cases × landing cost per case, USD; V3-70:
+ *  short cases go to the transporter, recordShort). One per receipt: running it again replaces it, and a receipt with nothing
+ *  damaged removes it. Same rule as the API. */
 export function recordDamage(ack: Pick<import('../types').Acknowledgement, 'id' | 'warehouseId' | 'shipmentId' | 'at' | 'lines'>, byUserId: ID) {
   fill();
   const list = (m.db.expenses ??= []); const id = M.damageExpenseId(ack.id);
@@ -102,6 +103,21 @@ export function recordDamage(ack: Pick<import('../types').Acknowledgement, 'id' 
   if (!d || !(d.amount > 0)) { if (i >= 0) list.splice(i, 1); return null; }
   const x: WarehouseExpense = { id, warehouseId: w!.id, receivingCompanyId: w!.receivingCompanyId, date: ack.at.slice(0, 10), category: 'Damaged goods', amount: d.amount, currency: 'USD', fxRate: 1, amountUsd: d.amount,
     taxRate: 0, taxAmount: 0, reference: sh?.ref ?? null, note: d.note, detail: null, receipt: null, byUserId: i >= 0 ? list[i].byUserId : byUserId, at: i >= 0 ? list[i].at : new Date().toISOString(), ackId: ack.id };
+  if (i >= 0) list[i] = x; else list.push(x);
+  m.save();
+  return x;
+}
+
+/** V3-70: the receipt's "Missing cases" charge to the transport provider of the trip (short cases × landing cost per case,
+ *  USD), taken off what is owed for the trip. One per receipt: running it again replaces it, nothing short removes it. Same
+ *  rule as the API (transport-deduction.ts). */
+export function recordShort(ack: Pick<import('../types').Acknowledgement, 'id' | 'shipmentId' | 'lines'>, byUserId: ID) {
+  const list = (m.db.deductions ??= []); const i = list.findIndex((x) => x.ackId === ack.id);
+  const sh = m.db.shipments.find((s) => s.id === ack.shipmentId);
+  const d = sh && ack.lines.some((l) => M.shortCases(l) > 0) ? M.transportDeductionOf(ack.lines, M.landingPerCase(m.landingData(), ack.shipmentId), (pid) => seed.products.find((p) => p.id === pid)?.brand ?? pid) : null;
+  if (!d || !(d.amountUsd > 0)) { if (i >= 0) { list.splice(i, 1); m.save(); } return null; }
+  const x: import('../types').TransportDeduction = { id: i >= 0 ? list[i].id : M.transportDeductionId(ack.id), entityId: sh!.entityId, shipmentId: sh!.id, ackId: ack.id, providerId: m.db.trucks.find((t) => t.id === sh!.legs[0]?.truckId)?.providerId ?? null,
+    cases: d.cases, amountUsd: d.amountUsd, note: d.note, byUserId: i >= 0 ? list[i].byUserId : byUserId, at: i >= 0 ? list[i].at : new Date().toISOString() };
   if (i >= 0) list[i] = x; else list.push(x);
   m.save();
   return x;
@@ -274,14 +290,14 @@ export async function fees(c: Ctx) {
     const s = shs.find((x) => x.id === id)!;
     return rx.get(id)?.loadedAt ?? m.db.loadings.find((l) => l.poId === s.poId && l.truckNo === s.truckNo && l.status === 'Loaded' && !s.fromWarehouseId)?.loadedAt ?? s.legs[0].passes[0]?.departedAt ?? s.legs[0].departedAt ?? null;
   };
-  return c.wait(M.feeRows({ shipments: shs, costs: m.db.costs, payments: m.db.payments, loadedAt, providerOf: (t) => m.db.trucks.find((x) => x.id === t)?.providerId ?? null, now: Date.now(), cfg: c.config, reexportIds: new Set(rx.keys()) }).reverse());
+  return c.wait(M.feeRows({ shipments: shs, costs: m.db.costs, payments: m.db.payments, loadedAt, providerOf: (t) => m.db.trucks.find((x) => x.id === t)?.providerId ?? null, now: Date.now(), cfg: c.config, reexportIds: new Set(rx.keys()), deductions: m.db.deductions ?? [] }).reverse());
 }
 
 // ---- B-06/B-07 combined performance report (directors) ----------------------------------------------------------------------
 export async function performance(c: Ctx, f: PerfFilter = {}) {
   start(c); feat(c, 'performance', 'The combined performance report is for the directors');
   if (f.entityId && !c.inScope(f.entityId)) throw c.httpErr('That belongs to another company', 403);
-  return c.wait(performanceReport({ ...c.reportData(), expenses: m.db.expenses ?? [], sellingPrices: m.db.sellingPrices ?? [], allocation: c.config.costs?.allocation ?? 'quantity' }, f));
+  return c.wait(performanceReport({ ...c.reportData(), expenses: m.db.expenses ?? [], sellingPrices: m.db.sellingPrices ?? [], allocation: c.config.costs?.allocation ?? 'quantity', split: m.db.moneySettings?.commonSplit ?? 'full' }, f)); // V3-70: the landing cost split
 }
 
 /** V3-47 (UI-A1, FA-2): trucks in a queue or on a trip in any company, only where they are (the API's GET /trucks/busy). */

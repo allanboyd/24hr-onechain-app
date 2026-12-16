@@ -16,4 +16,4 @@ amber_days = 14             # an unpaid or part-paid transport fee turns amber t
 red_days = 30               # … and red after this many days
 
 [costs]                     # docs/14 B-06 — landed cost v2 (to confirm with the client, Q5)
-allocation = "quantity"     # how shared truck and warehouse costs are split over products: "quantity" (cases) or "value" (goods value)
+allocation = "quantity"     # how warehouse expenses are shared over products in the performance report: "quantity" (cases) or "value" (goods value); trip costs follow Settings (V3-70)

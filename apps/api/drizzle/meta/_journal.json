@@ -253,6 +253,13 @@
       "when": 1797400277160,
       "tag": "0035_trip_cost_product",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797412093836,
+      "tag": "0036_cost_follow_ups",
+      "breakpoints": true
     }
   ]
 }

@@ -38,7 +38,7 @@ export const tripAgeDays = (t: Trip, now = Date.now()) => { const a = tripLoaded
 export function tripStatus(t: Trip): FeeStatus {
   const f = MX.feeOfTrip(t);
   if (f.agreedUsd === null) return 'Not recorded';
-  if (f.paidUsd >= f.agreedUsd - 0.005) return 'Paid';
+  if (f.paidUsd >= f.agreedUsd - (f.deductedUsd ?? 0) - 0.005) return 'Paid';
   return f.paidUsd > 0 ? 'Part paid' : 'Unpaid';
 }
 /** Registry fee figure of a trip, with its age (for the strip of people who don't see the Fees tab). */
@@ -57,7 +57,7 @@ export function refOfTrip(t: Trip): TripRef {
     shipmentId: t.shipment.id, ref: t.shipment.ref, entityId: t.shipment.entityId, truckId: t.shipment.legs[0]?.truckId ?? '',
     legs: t.shipment.legs.map((l) => ({ id: l.id, seq: l.seq, routeId: l.routeId })), costs: t.costs,
     agreed: tr.length ? { amount: tr.reduce((a, c) => a + c.amount, 0), currency: tr[0].currency } : null,
-    status: tripStatus(t), balanceUsd: f.agreedUsd === null ? null : Math.max(0, Math.round((f.agreedUsd - f.paidUsd) * 100) / 100), paidAny: t.payments.length > 0,
+    status: tripStatus(t), balanceUsd: f.agreedUsd === null ? null : Math.max(0, Math.round((f.agreedUsd - (f.deductedUsd ?? 0) - f.paidUsd) * 100) / 100), paidAny: t.payments.length > 0,
   };
 }
 

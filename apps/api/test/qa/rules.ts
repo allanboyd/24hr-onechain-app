@@ -137,7 +137,8 @@ export async function rulesSuite(env: Env) {
   expectStatus(await c.req('POST', `/shipments/${sh.id}/agreed-price`, { token: T.tf, body: { amount: 1500, currency: 'USD', docRef: 'QA agreed' } }), 200, 'Testfie records the agreed price after loading');
   const trips = (await c.req('GET', '/finance/trips', { token: T.acc })).body as any[];
   const trip = trips.find((x) => x.shipment.id === sh.id);
-  ok(trip && trip.transport === 1500 && trip.balance === 1500, 'the agreed price becomes the trip\'s Transport cost', trip && { transport: trip.transport, balance: trip.balance });
+  // V3-70: this truck was received short: the missing cases charged to the provider come off the balance
+  ok(trip && trip.transport === 1500 && Math.abs(trip.balance - (1500 - (trip.deductedUsd ?? 0))) < 0.005, 'the agreed price becomes the trip\'s Transport cost', trip && { transport: trip.transport, balance: trip.balance, deducted: trip.deductedUsd });
   const cost = trip.costs.find((x: any) => x.kind === 'Transport');
   await c.req('POST', '/finance/costs', { token: T.acc, body: { shipmentId: sh.id, kind: 'Taxes & duties', amount: 2000, currency: 'USD', docRef: 'QA-TAX' } });
   const threshold = ref.settings.paymentApprovalThreshold;

@@ -33,6 +33,12 @@
   const mayEnter = $derived(can(user, 'truck-expenses'));
   let sheet = $state<{ openSheet: (shipmentId?: string) => void }>();
   let sheetMod = $state<typeof import('./costs/CostSheet.svelte') | null>(null), sheetTrips = $state<Awaited<ReturnType<typeof finance.trips>> | null>(null);
+  // V3-70: or mark the truck "No extra costs" (it counts as trip costs entered)
+  async function noExtra() {
+    error = '';
+    try { await finance.setNoExtraCosts(costs!.shipmentId, true); await checkCosts(); }
+    catch (err) { error = describe(err).message; }
+  }
   async function enterCosts() {
     error = '';
     try { [sheetMod, sheetTrips] = await Promise.all([import('./costs/CostSheet.svelte'), finance.trips()]); await tick(); sheet?.openSheet(costs!.shipmentId); }
@@ -79,7 +85,7 @@
       {:else}<p class="small">Count the cases, then say how they arrived.</p>{/if}
       <ul class="cargo">{#each lines as l (l.productId)}<li><span>{prod(l.productId)}</span><strong>{fmtNum(l.expected)}</strong></li>{/each}</ul>
       <div class="row end">
-        {#if blocked && mayEnter}<button type="button" class="btn btn-primary" onclick={enterCosts}>Enter trip costs</button>{/if}
+        {#if blocked && mayEnter}<button type="button" class="btn btn-secondary" onclick={noExtra}>No extra costs</button><button type="button" class="btn btn-primary" onclick={enterCosts}>Enter trip costs</button>{/if}
         <button type="button" class="btn btn-secondary" disabled={blocked} onclick={() => { error = ''; step = 'adjust'; }}>Something is short or damaged</button>
         <button type="button" class="btn {blocked ? 'btn-secondary' : 'btn-primary'}" disabled={blocked} onclick={allOk}><CircleCheck size={18} aria-hidden="true" />Everything arrived OK</button>
       </div>

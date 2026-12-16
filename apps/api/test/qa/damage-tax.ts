@@ -30,8 +30,8 @@ export async function damageTaxSuite(env: Env) {
   const ack = r.body;
   const rows = await env.sql`select * from warehouse_expenses where ack_id = ${ack.id}`;
   ok(rows.length === 1 && rows[0].category === 'Damaged goods' && rows[0].warehouse_id === wh.id && rows[0].reference === cand.s.ref && rows[0].currency === 'USD', 'one Damaged goods expense at the receiving warehouse, reference = the shipment', rows);
-  ok(rows.length === 1 && Math.abs(rows[0].amount - r2(5 * each)) < 0.02 && rows[0].amount_usd === rows[0].amount && rows[0].tax_rate === 0, `3 damaged + 2 short = 5 cases × USD ${each} = USD ${r2(5 * each)}`, rows[0]?.amount);
-  ok(rows.length === 1 && /5 cases \(3 damaged, 2 short\)/.test(rows[0].note ?? ''), 'the note says what was lost', rows[0]?.note);
+  ok(rows.length === 1 && Math.abs(rows[0].amount - r2(3 * each)) < 0.02 && rows[0].amount_usd === rows[0].amount && rows[0].tax_rate === 0, `3 damaged = 3 cases × USD ${each} = USD ${r2(3 * each)} (V3-70: the 2 short are the transporter's)`, rows[0]?.amount);
+  ok(rows.length === 1 && /: 3 damaged$/.test(rows[0].note ?? '') && !/short/.test(rows[0].note ?? ''), 'the note names the damaged cases only', rows[0]?.note);
   const list = (await req('GET', `/warehouse/expenses?warehouseId=${wh.id}`, T.dir)).body as any[];
   ok(list.some((x) => x.ackId === ack.id && x.category === 'Damaged goods'), 'it is in the warehouse expense list');
   expectStatus(await req('POST', `/legs/${cand.l.id}/acknowledgement`, T.dir, { receiverName: 'QA receiver', lines }), 409, 'the receipt cannot be saved twice');

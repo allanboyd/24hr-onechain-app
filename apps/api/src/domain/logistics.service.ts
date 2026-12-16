@@ -1,5 +1,5 @@
 import { expectedFor, stopsForDays } from '@btw/api/money';
-import { TRIP_COSTS_MISSING, tripCostsEntered } from '@btw/api/money';
+import { TRIP_COSTS_MISSING, noExtraCosts, tripCostsEntered } from '@btw/api/money';
 import { expectedDays, loadBlocks, truckBlock, truckSettings } from './po-steps';
 import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
@@ -24,6 +24,7 @@ import { NotifyService } from './notify.service';
 import { lowSnap, notifyLowStock } from './low-stock';
 import { RefService } from './ref.service';
 import { recordDamageExpense } from './damage-expense';
+import { recordTransportDeduction } from './transport-deduction';
 import { loadShipment, loadShipments, map, publicShipment, saveShipment, shipmentIdOfLeg, toIso, type ShipmentRow } from './store';
 
 const ACTIVE = (l: Leg) => !['Acknowledged', 'Cancelled'].includes(l.status);
@@ -473,7 +474,7 @@ export class LogisticsService implements InboundHandler {
       if (leg.status === 'Acknowledged') fail('Already acknowledged', 409, 'state');
       { const e = ackInputError(leg.lines, input ?? {}); if (e) fail(e); }
       // V3-67: the goods are received once the trip costs are entered (their landing cost is known)
-      if (!tripCostsEntered(await tx.select({ shipmentId: t.tripCosts.shipmentId, kind: t.tripCosts.kind, item: t.tripCosts.item }).from(t.tripCosts).where(eq(t.tripCosts.shipmentId, sh.id)), sh.id)) fail(TRIP_COSTS_MISSING, 409, 'costs-missing');
+      if (!tripCostsEntered(await tx.select({ shipmentId: t.tripCosts.shipmentId, kind: t.tripCosts.kind, item: t.tripCosts.item }).from(t.tripCosts).where(eq(t.tripCosts.shipmentId, sh.id)), sh.id, noExtraCosts(sh))) fail(TRIP_COSTS_MISSING, 409, 'costs-missing'); // V3-70: or "No extra costs"
       const onTruck = new Map(leg.lines.map((l) => [l.productId, l.loadedQty]));
       input.lines = withMissingLines(leg.lines, input.lines) as AckLine[]; // V3-47 (QA-3): left off = short, the planner is told
       for (const l of input.lines) {
@@ -502,6 +503,8 @@ export class LogisticsService implements InboundHandler {
       }
       // V3-68: damaged / short cases are an expense of the receiving warehouse (one per receipt)
       if (wh) await recordDamageExpense(tx, ack, sh.ref, p.id, bundle as never);
+      // V3-70: short cases are charged to the transport provider of the trip (lowers what is owed for it)
+      await recordTransportDeduction(tx, ack, sh, p.id, bundle as never);
       await this.derive(sh); await saveShipment(tx, sh);
       auditNote({ recordType: 'ack', recordId: ack.id, summary: `${sh.ref} leg ${leg.seq} received at ${wh ? warehouseName(wh) : ''}`, entityId: sh.entityId });
       if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the truck follow-up officer, by name

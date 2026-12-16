@@ -441,12 +441,13 @@ const shipments0 = {
     if (leg.status === 'Acknowledged') throw httpErr('Already acknowledged', 409);
     const C = await checks();
     { const e = C.ackInputError(leg.lines, input ?? {}); if (e) throw httpErr(e, 422); } // V3-46/47: the same checks as the API
-    (await import('./money')).tripCostsGate(m.db.costs, sh.id, httpErr); // V3-67: trip costs first
+    const MO = await import('./money'); MO.tripCostsGate(m.db.costs, sh.id, httpErr, MO.noExtraCosts(sh)); // V3-67: trip costs first (V3-70: or "No extra costs")
     // V3-47 (QA-3): a product left off the receipt is short
     input = { ...input, lines: (C.withMissingLines(leg.lines, input.lines) as AckLine[]).map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
     const ack = m.acknowledge(legId, { ...input, note: C.discrepancyText(input.lines, (pid) => lookup.product(pid)?.brand ?? pid), photos: (input.photos ?? []).map((n) => ({ id: m.uid('doc'), kind: 'photo' as const, name: n })) });
-    (await money()).recordDamage(ack, current!.id); // V3-68: damaged / short cases are an expense of the receiving warehouse
+    (await money()).recordDamage(ack, current!.id); // V3-68: damaged cases are an expense of the receiving warehouse
+    (await money()).recordShort(ack, current!.id); // V3-70: short cases are charged to the transport provider
     log('POST', `/legs/${legId}/acknowledgement`, { recordType: 'ack', recordId: ack.id, entityId: sh.entityId, summary: `${sh.ref} received` });
     return commit(ack);
   },
@@ -772,6 +773,7 @@ export const finance = {
     return wait(m.db.shipments.filter((s) => inScope(s.entityId) && seesSh(s)).map((s) => {
       const costs = m.db.costs.filter((c) => c.shipmentId === s.id).map((c) => ({ ...c, amountUsd: c.amountUsd ?? c.amount }));
       const pays = m.db.payments.filter((p) => p.shipmentId === s.id);
+      const deductions = (m.db.deductions ?? []).filter((d) => d.shipmentId === s.id), deductedUsd = Math.round(deductions.reduce((a, d) => a + d.amountUsd, 0) * 100) / 100; // V3-70
       const transport = costs.filter((c) => c.kind === 'Transport').reduce((a, c) => a + c.amountUsd, 0);
       const paid = pays.filter((p) => p.status !== 'Pending approval').reduce((a, p) => a + (p.amountUsd ?? p.amount), 0);
       const plan = m.db.plans.find((p) => p.poId === s.poId);
@@ -779,12 +781,14 @@ export const finance = {
       const cases = s.legs[0].lines.reduce((a, l) => a + l.loadedQty, 0);
       const expenses = costs.reduce((a, c) => a + c.amountUsd, 0);
       const agreedRecorded = costs.some((c) => c.kind === 'Transport');
-      const row = { shipment: s, costs, payments: pays, transport, paid, balance: transport - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded };
+      const row = { shipment: s, costs, payments: pays, deductions, deductedUsd, transport, paid, balance: transport - deductedUsd - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded };
       return full ? { ...row, ...tl(s.id) } : { ...row, goods: undefined as unknown as number, landing: undefined as unknown as number, perCase: undefined as unknown as number } as typeof row & { landingLines?: LandingLine[]; commonSplit?: CommonSplit };
     }));
   },
   /** V3-67: are the trip costs of the truck on this leg entered? (receiving waits for them) */
-  async costsEntered(legId: ID) { ensure(); const { sh } = tripLeg(legId); return wait({ shipmentId: sh.id, entered: (await import('./money')).tripCostsEntered(m.db.costs, sh.id) }); },
+  async costsEntered(legId: ID) { ensure(); const { sh } = tripLeg(legId); const MO = await import('./money'); return wait({ shipmentId: sh.id, entered: MO.tripCostsEntered(m.db.costs, sh.id, MO.noExtraCosts(sh)), noExtraCosts: MO.noExtraCosts(sh) }); },
+  /** V3-70: mark (or unmark) a truck "No extra costs" (same rules as the API). */
+  async setNoExtraCosts(shipmentId: ID, on: boolean) { ensure(); feat('truck-expenses'); const sh = m.db.shipments.find((x) => x.id === shipmentId); assertScope(sh?.entityId); return (await admin()).setNoExtraCosts(adminCtx(), sh!, on); },
   /** docs/12 A-04: the agreed transport price of a loaded truck, recorded after loading (Testfie, directors). Creates the
    *  Transport cost line of the trip, or corrects it while nothing has been paid against it. */
   async setAgreedPrice(shipmentId: ID, input: { amount: number; currency?: import('./types').Currency; docRef?: string; confirmUnusual?: boolean }) { ensure(); feat('truck-expenses'); const sh = m.db.shipments.find((x) => x.id === shipmentId); if (!sh || !seesSh(sh)) throw httpErr('Shipment not found', 404); return (await admin()).setAgreedPrice(adminCtx(), sh, input); },
@@ -796,7 +800,8 @@ export const finance = {
     const { check, note } = (await import('./mock/sanity')).mockSane(c.kind === 'Transport' ? 'transport' : 'trip-expense', c.amount, c.currency, Date.now(), confirmUnusual);
     const currency = check.currency as TripCost['currency']; const rate = R.fxFor(m.db.fxRates ?? seed.seedFxRates(), currency, Date.now());
     const x: TripCost = { ...c, currency, entityId: sh!.entityId, id: m.uid('cost'), fxRate: rate, amountUsd: Math.round((c.amount / rate) * 100) / 100 };
-    m.db.costs.push(x); log('POST', '/finance/costs', { recordType: 'cost', recordId: x.id, entityId: x.entityId, summary: `${x.kind} ${x.currency} ${x.amount}${note}`, after: { kind: x.kind, amount: x.amount, currency: x.currency } }); return commit(x);
+    m.db.costs.push(x); if (x.kind !== 'Transport') (await admin()).undoNoExtra({ log }, sh!); // V3-70
+    log('POST', '/finance/costs', { recordType: 'cost', recordId: x.id, entityId: x.entityId, summary: `${x.kind} ${x.currency} ${x.amount}${note}`, after: { kind: x.kind, amount: x.amount, currency: x.currency } }); return commit(x);
   },
   async pay(shipmentId: ID, costId: ID, amount: number, reference: string, threshold = 500, opts: { confirmUnusual?: boolean } & TripPayInfo = {}) {
     ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only the directors record payments', 403);
@@ -806,6 +811,11 @@ export const finance = {
     const cost = m.db.costs.find((c) => c.id === costId);
     if (!cost || cost.shipmentId !== shipmentId || cost.entityId !== sh!.entityId) throw new Error('Pick a cost line of this trip');
     const { note } = (await import('./mock/sanity')).mockSane('payment', amount, cost.currency, Date.now(), opts.confirmUnusual);
+    { // the same balance check as the API (V3-70: on the agreed transport, less the missing cases charged to the provider)
+      const MO = await import('./money'), less = cost.kind === 'Transport' ? MO.deductionIn(cost, MO.deductedOn(m.db.deductions, shipmentId)) : 0;
+      const left = cost.amount - less - m.db.payments.filter((p) => p.costId === cost.id).reduce((a, p) => a + p.amount, 0);
+      if (amount > left + 0.005) throw httpErr(`That is more than the balance of ${cost.currency} ${left.toFixed(2)} on this cost`, 422);
+    }
     const rate = cost.fxRate ?? 1; const amountUsd = Math.round((amount / rate) * 100) / 100;
     const status = amountUsd > threshold ? 'Pending approval' as const : 'Paid' as const;
     const p = { id: m.uid('pay'), entityId: sh!.entityId, shipmentId, costId, amount, at: new Date().toISOString(), reference, status, fxRate: rate, amountUsd, ...info };
