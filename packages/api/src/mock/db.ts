@@ -58,6 +58,8 @@ export interface DB {
   warehouseEdits?: Warehouse[]; checkpointEdits?: Checkpoint[];
   /** docs/12 A-05: companies, suppliers, goods (+ prices) and receiving companies added or edited (applied over the seed). */
   entityEdits?: Entity[]; supplierEdits?: Supplier[]; productEdits?: Product[]; priceEdits?: PriceListItem[]; receivingCompanyEdits?: ReceivingCompany[];
+  /** V3-65: units of measure kept by the admin (missing = the defaults) and goods deleted (removed from the seed on load). */
+  sizeUnits?: import('../types').SizeUnitDef[]; productDeletes?: ID[];
   /** docs/12 A-07: audit log (who did what, when; before/after for record edits). Newest last. */
   audit?: AuditEntry[];
   /** docs/12 A-08: last sign-in per user id (mock). */
@@ -92,6 +94,10 @@ export function applyMasterEdits() {
   // price list rows are keyed by product
   seed.priceList.splice(0, seed.priceList.length, ...SEED_PRICES.map((x) => ({ ...x })));
   for (const e of db.priceEdits ?? []) { const i = seed.priceList.findIndex((x) => x.productId === e.productId); if (i >= 0) seed.priceList[i] = { ...e }; else seed.priceList.push({ ...e }); }
+  // V3-65: deleted goods and their prices go; the units from Settings are known to the size helpers
+  const gone = db.productDeletes;
+  if (gone) for (const [a, k] of [[seed.products, 'id'], [seed.priceList, 'productId']] as const) a.splice(0, a.length, ...(a as { id?: ID; productId?: ID }[]).filter((x) => !gone.includes(x[k]!)) as never[]);
+  R.registerSizeUnits(db.sizeUnits);
 }
 /** docs/12 A-07: one audit row (mock). `path` mirrors the API route so the screen reads the same either way. */
 export function audit(userId: ID | null, method: string, path: string, x: { status?: number; entityId?: ID | null; recordType?: string; recordId?: string; summary?: string; before?: unknown; after?: unknown; at?: number } = {}) {

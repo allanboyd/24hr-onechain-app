@@ -40,7 +40,7 @@
     { key: 'balance', label: 'Balance', align: 'right', sortValue: (r) => r.balance, value: (r) => usd(r.balance), csv: (r) => r.balance },
   ];
   // V3-12 step 3: what each statement line is (advances and pro-formas are listed for the story; they don't change what a supplier holds)
-  const KIND: Record<S['kind'], string> = { 'short-load': 'Short load', 'credit-note': 'Credit note', use: 'Used on a payment', advance: 'Payment', proforma: 'Pro-forma' };
+  const KIND: Record<S['kind'], string> = { 'short-load': 'Short load', 'credit-note': 'Credit note', use: 'Used on a payment', advance: 'Payment', proforma: 'Pro-forma', 'bank-credit': 'Paid with bank credit', 'bank-settle': 'Bank credit paid' };
   let s1 = $state(''), f1 = $state({}), s2 = $state(''), f2 = $state({});
 </script>
 
@@ -88,6 +88,7 @@
           <div><dt>Paid this period</dt><dd>{usd(k.advancesPaid)}</dd></div>
           <div><dt>Pro-formas still open</dt><dd>{usd(k.proformaOpen)}</dd></div>
           <div><dt>Waiting for a director</dt><dd class:warn={k.pending > 0}>{usd(k.pending)}</dd></div>
+          {#if (k.bankOwed ?? 0) > 0}<div><dt>Bank credit owed</dt><dd>{usd(k.bankOwed ?? 0)}</dd></div>{/if}
         </dl>
         {#if d.pendingAdvances.length}
           <ul class="pending">{#each d.pendingAdvances as x (x.id)}<li><span>{x.supplier} · <span class="mono">{x.poRef}</span> · {fmtDate(x.date)} · by {x.by}</span><strong>{usd(x.amountUsd)}</strong></li>{/each}</ul>

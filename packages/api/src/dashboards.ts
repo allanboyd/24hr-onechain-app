@@ -741,13 +741,13 @@ function mgmtPerf(c: Ctx): Out {
 // rate) stays with the supplier, with credit notes; advances and pro-formas are recorded on the PO page (V3-12 step 3).
 export interface MgmtSuppliers {
   kpis: { held: number; addedInPeriod: number; shortLoads: number; shortCases: number; suppliers: number;
-    /** V3-12 step 3 (USD): advances paid and credit notes in the period, pro-formas still open now */ advancesPaid: number; creditNotes: number; proformaOpen: number; pending: number };
+    /** V3-12 step 3 (USD): advances paid and credit notes in the period, pro-formas still open now */ advancesPaid: number; creditNotes: number; proformaOpen: number; pending: number; /** V3-64: bank credit not paid back yet (USD) */ bankOwed?: number };
   bySupplier: { supplierId: ID; label: string; held: number; inPeriod: number; loads: number }[];
   byMonth: { month: string; added: number; total: number }[];
   byBrand: { productId: ID; label: string; cases: number; value: number }[];
   loads: { id: string; at: string; poId: ID; poRef: string; supplierId: ID; supplier: string; productId: ID; brand: string; ordered: number; loaded: number; short: number; value: number }[];
   /** what the supplier holds: + short loads, + credit notes, − money used on advances (USD); advances and pro-formas are listed with no effect on it */
-  statement: { id: string; supplierId: ID; supplier: string; at: string; poRef: string; brand: string; kind: 'short-load' | 'credit-note' | 'use' | 'advance' | 'proforma'; added: number; balance: number }[];
+  statement: { id: string; supplierId: ID; supplier: string; at: string; poRef: string; brand: string; kind: 'short-load' | 'credit-note' | 'use' | 'advance' | 'proforma' | 'bank-credit' | 'bank-settle'; added: number; balance: number }[];
   /** advances waiting for a director (Management → Settings turns approval on) */
   pendingAdvances: { id: ID; supplier: string; poRef: string; date: string; amountUsd: number; by: string }[];
   notRecorded: ('creditNotes' | 'advances' | 'proformas' | 'uses')[];
@@ -794,13 +794,14 @@ function mgmtSuppliers(c: Ctx): Out {
   const data: MgmtSuppliers = {
     kpis: { held: r2(sum(rows, (r) => r.value) + sum(heldMoves, (m) => m.value)), addedInPeriod: r2(sum(inP, (r) => r.value) + sum(heldMoves.filter((m) => inPeriod(c, m.at)), (m) => m.value)),
       shortLoads: new Set(inP.map((r) => r.id.split(':')[0])).size, shortCases: sum(inP, (r) => r.short), suppliers: sup.size,
-      advancesPaid: r2(sum(rec.filter((e) => (e.kind === 'advance' || e.kind === 'use') && inPe(e)), (e) => e.amountUsd)),
+      advancesPaid: r2(sum(rec.filter((e) => M.paidKind(e.kind) && inPe(e)), (e) => e.amountUsd)),
+      bankOwed: r2(sum(rec.filter((e) => e.kind === 'bank-credit' || e.kind === 'bank-settle'), (e) => (e.kind === 'bank-credit' ? e.amountUsd : -e.amountUsd))),
       creditNotes: r2(sum(rec.filter((e) => e.kind === 'credit-note' && inPe(e)), (e) => e.amountUsd)),
       proformaOpen: openNow, pending: r2(sum(es.filter((e) => e.status === 'Pending approval' && e.kind !== 'use'), (e) => e.amountUsd)) },
     bySupplier: [...sup.values()].map((x) => ({ ...x, held: r2(x.held), inPeriod: r2(x.inPeriod) })).sort((a, b) => b.held - a.held),
     byMonth, byBrand: [...brand.values()].map((x) => ({ ...x, value: r2(x.value) })).sort((a, b) => b.value - a.value),
     loads: rows.slice(0, 1000), statement: statement.slice(0, 1000),
-    pendingAdvances: es.filter((e) => e.kind === 'advance' && e.status === 'Pending approval').map((e) => ({ id: e.id, supplier: n.supplier(e.supplierId), poRef: e.poRef ?? '-', date: e.date, amountUsd: r2(e.amountUsd + sum(es.filter((u) => u.linkedId === e.id), (u) => u.amountUsd)), by: c.src.people?.find((u) => u.id === e.byUserId)?.name ?? '-' })),
+    pendingAdvances: es.filter((e) => (e.kind === 'advance' || e.kind === 'bank-settle' || (e.kind === 'bank-credit' && !e.linkedId)) && e.status === 'Pending approval').map((e) => ({ id: e.id, supplier: n.supplier(e.supplierId), poRef: e.poRef ?? '-', date: e.date, amountUsd: r2(e.amountUsd + sum(es.filter((u) => u.linkedId === e.id), (u) => u.amountUsd)), by: c.src.people?.find((u) => u.id === e.byUserId)?.name ?? '-' })),
     notRecorded: entries ? [] : ['creditNotes', 'advances', 'proformas', 'uses'],
   };
   return out(data, { definition: `Short load = cases on the order line not loaded on the truck; value = short cases × the PO price (USD at the average rate of the loading month). This value stays with the supplier, with credit notes (promotions); money used on later advances comes off it. Advances are paid against the supplier's pro-forma on the purchase order. All recorded on the PO page.`,

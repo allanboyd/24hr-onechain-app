@@ -4,7 +4,7 @@ import * as m from './db';
 import * as seed from './seed';
 import * as R from '../rules';
 import * as SD from '../static-data';
-import type { TripPayManyInput, TripPayManyResult, BulkInput, ProductBulkInput, ProductRowInput, CostSheetInput, Currency, Driver, DriverInput, Provider, ProviderInput, RouteStop, SavedDriver, Shipment, TripCost, Truck, TruckInput, Warehouse, WarehouseInput, AuditFilter, AuditPage, Checkpoint, Entity, EntityInput, ID, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Role, Supplier, SupplierInput, User, UserAdmin, UserPair } from '../types';
+import type { ProductUses, SizeUnitDef, SizeUnitInput, TripPayManyInput, TripPayManyResult, BulkInput, ProductBulkInput, ProductRowInput, CostSheetInput, Currency, Driver, DriverInput, Provider, ProviderInput, RouteStop, SavedDriver, Shipment, TripCost, Truck, TruckInput, Warehouse, WarehouseInput, AuditFilter, AuditPage, Checkpoint, Entity, EntityInput, ID, PriceListItem, Product, ProductInput, ReceivingCompany, ReceivingCompanyInput, Role, Supplier, SupplierInput, User, UserAdmin, UserPair } from '../types';
 import type { Subject } from '../access';
 
 export interface Ctx {
@@ -78,7 +78,7 @@ export async function saveProduct(c: Ctx, id: ID | null, input: Partial<ProductI
     const cur = id ? seed.products.find((x) => x.id === id) : null;
     if (id && !cur) throw c.httpErr('Product not found', 404);
     const { v, packConfirmed } = SD.mergeProduct(cur, input);
-    const errs = SD.validateProduct(v, { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id) }, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
+    const errs = SD.validateProduct(v, { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id), units: SD.unitChoices(m.db.sizeUnits, cur?.sizeUnit) }, id); if (errs.length) throw c.httpErr(errs.join('; '), errs.some((e) => /already/.test(e)) ? 409 : 422);
     const x = productRecord(cur, v, packConfirmed);
     m.db.productEdits = upsert(m.db.productEdits, x);
     if (typeof input.price === 'number') setPrice(x, input.price);
@@ -96,7 +96,7 @@ export async function saveProducts(c: Ctx, input: ProductBulkInput): Promise<Pro
     c.ensure(); canStatic(c);
     // V3-54: a row may name its own supplier (an import); SKUs follow each row's supplier code
     const rows = Array.isArray(input?.rows) ? SD.fillBulkSkus(input.rows.map((r) => (r && typeof r === 'object' ? r : {}) as ProductRowInput), input.supplierId, seed.suppliers, seed.products.map((p) => p.sku)) : input?.rows;
-    const ctx = { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id) };
+    const ctx = { products: seed.products, supplierIds: seed.suppliers.map((x) => x.id), units: SD.unitChoices(m.db.sizeUnits) };
     const { list } = SD.validateProductRows({ supplierId: input?.supplierId, rows }, ctx);
     if (list.length) throw c.httpErr(list.join('; '), list.some((e) => /already used/.test(e)) ? 409 : 422);
     const out = (rows as (ProductRowInput & { sku: string })[]).map(({ supplierId: own, ...r }) => { const { v } = SD.mergeProduct(null, { ...r, supplierId: own || input.supplierId! }); return { x: productRecord(null, v, true), price: r.price }; });
@@ -104,6 +104,61 @@ export async function saveProducts(c: Ctx, input: ProductBulkInput): Promise<Pro
     m.applyMasterEdits();
     c.log('POST', '/masterdata/products/bulk', { recordType: 'product', recordId: out[0].x.id, summary: `${out.length} goods added: ${out.map(({ x }) => `${x.brand} ${x.pack}`).join(', ')}`, before: null, after: { items: out.map(({ x, price }) => ({ ...x, price })) } });
     return c.commit(out.map((o) => o.x));
+}
+/** V3-65 (GD-1): where a good is used in the demo (same counts as the API). */
+export function productUses(id: ID): ProductUses {
+  const ids = (list: { id: ID; revisionOf?: ID; lines: { productId: ID }[] }[]) => new Set(list.filter((x) => x.lines.some((l) => l.productId === id)).map((x) => x.revisionOf ?? x.id));
+  const po = ids(m.db.plans.filter((p) => p.poId)), plans = ids(m.db.plans.filter((p) => !p.poId)), period = ids((m.db.periodPlans ?? []) as never);
+  for (const x of po) plans.delete(x);
+  return {
+    purchaseOrders: po.size, plans: plans.size + period.size,
+    shipments: m.db.shipments.filter((s) => s.legs.some((l) => (l.lines ?? []).some((x) => x.productId === id))).length,
+    stockMoves: m.db.stockMoves.filter((x) => x.productId === id).length, sales: m.db.sales.filter((x) => x.lines.some((l) => l.productId === id)).length,
+    reexports: (m.db.reexports ?? []).filter((x) => x.lines.some((l) => l.productId === id)).length,
+  };
+}
+/** V3-65 (GD-1): delete goods that are not used anywhere (the same people who deactivate them). */
+export async function deleteProduct(c: Ctx, id: ID): Promise<{ ok: true }> {
+    c.ensure(); canStatic(c);
+    const cur = seed.products.find((x) => x.id === id);
+    if (!cur) throw c.httpErr('Product not found', 404);
+    const err = SD.productDeleteError(productUses(id)); if (err) throw c.httpErr(err, 409);
+    m.db.productDeletes = [...new Set([...(m.db.productDeletes ?? []), id])];
+    m.db.productEdits = (m.db.productEdits ?? []).filter((x) => x.id !== id); m.db.priceEdits = (m.db.priceEdits ?? []).filter((x) => x.productId !== id);
+    m.db.sellingPrices = (m.db.sellingPrices ?? []).filter((x) => x.productId !== id);
+    m.applyMasterEdits();
+    c.log('DELETE', `/masterdata/products/${id}`, { recordType: 'product', recordId: id, summary: `${cur.brand} ${cur.pack}: deleted`, before: { sku: cur.sku, brand: cur.brand, pack: cur.pack }, after: null });
+    return c.commit({ ok: true });
+}
+// ---- V3-65 (UM-1, UM-2): units of measure, the directors and the administrator ----
+const canUnits = (c: Ctx) => { if (!c.current || !R.fullAccess(c.current.roles)) throw c.httpErr('Only directors and the administrator change the units of measure', 403); };
+const units = () => SD.sizeUnitsOf(m.db.sizeUnits);
+const unitOf = (c: Ctx, code: string) => { const u = units().find((x) => x.code === code); if (!u) throw c.httpErr('Unit not found', 404); return u; };
+export async function saveSizeUnit(c: Ctx, input: SizeUnitInput): Promise<SizeUnitDef> {
+    c.ensure(); canUnits(c);
+    const all = units(); const err = SD.sizeUnitError(input, all); if (err) throw c.httpErr(err, /already/.test(err) ? 409 : 422);
+    const x: SizeUnitDef = { code: input.code.trim(), factor: typeof input.factor === 'number' ? input.factor : 1, active: true };
+    m.db.sizeUnits = [...all, x]; m.applyMasterEdits();
+    c.log('POST', '/masterdata/units', { recordType: 'unit', recordId: x.code, summary: `Unit ${x.code} added`, before: null, after: x });
+    return c.commit(x);
+}
+export async function setSizeUnitActive(c: Ctx, code: string, active: boolean): Promise<SizeUnitDef> {
+    c.ensure(); canUnits(c);
+    const all = units(); const cur = unitOf(c, code);
+    if (typeof active !== 'boolean') throw c.httpErr('active must be true or false', 422);
+    if (!active) { const err = SD.unitOffError(code, all); if (err) throw c.httpErr(err, 409); }
+    const x = { ...cur, active };
+    m.db.sizeUnits = all.map((u) => (u.code === code ? x : u)); m.applyMasterEdits();
+    c.log('PATCH', `/masterdata/units/${code}`, { recordType: 'unit', recordId: code, summary: `Unit ${code} ${active ? 'turned on' : 'turned off'}`, before: { active: cur.active }, after: { active } });
+    return c.commit(x);
+}
+export async function deleteSizeUnit(c: Ctx, code: string): Promise<{ ok: true }> {
+    c.ensure(); canUnits(c);
+    const all = units(); unitOf(c, code);
+    const err = SD.unitDeleteError(code, seed.products.filter((p) => p.sizeUnit === code).length, all); if (err) throw c.httpErr(err, 409);
+    m.db.sizeUnits = all.filter((u) => u.code !== code); m.applyMasterEdits();
+    c.log('DELETE', `/masterdata/units/${code}`, { recordType: 'unit', recordId: code, summary: `Unit ${code} deleted`, before: { code }, after: null });
+    return c.commit({ ok: true });
 }
 /** Add or edit a receiving company (e.g. Asie Company, Yonas Company). */
 export async function saveReceivingCompany(c: Ctx, id: ID | null, input: Partial<ReceivingCompanyInput>): Promise<ReceivingCompany> {

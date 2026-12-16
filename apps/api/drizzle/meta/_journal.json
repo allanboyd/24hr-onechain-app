@@ -225,6 +225,27 @@
       "when": 1797009769037,
       "tag": "0031_cost_names",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797396937879,
+      "tag": "0032_bank_credit",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797398336546,
+      "tag": "0033_expense_tax_damage",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797399283875,
+      "tag": "0034_size_units",
+      "breakpoints": true
     }
   ]
 }

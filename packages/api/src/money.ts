@@ -8,6 +8,7 @@ import type {
 } from './types';
 import type { StockMove } from './rules';
 import { fxFor } from './rules';
+import { landedCostMap } from './landed';
 import type { BankAccount, BankAccountInput, TripPayInfo, CashEntry, CashOpeningInput, CashTransferInput, FxRate, Loading, Plan, PurchaseOrder, SupplierEntry, SupplierEntryInput } from './types';
 
 const DAY = 864e5;
@@ -39,7 +40,7 @@ export const seesWarehouse = (u: U, wh: ID) => isDirector(u) || (has(u, 'receive
 /** Record an expense / a stock count at `wh`: the warehouse's receiver; directors (Full). */
 export const canRecordWarehouse = (u: U, wh: ID) => seesWarehouse(u, wh);
 /** Change or delete an expense: directors, or the person who recorded it (own warehouse). */
-export const canEditExpense = (u: U & { id?: ID }, e: Pick<WarehouseExpense, 'warehouseId' | 'byUserId'>) => isDirector(u) || (seesWarehouse(u, e.warehouseId) && !!u.id && e.byUserId === u.id);
+export const canEditExpense = (u: U & { id?: ID }, e: Pick<WarehouseExpense, 'warehouseId' | 'byUserId'> & { ackId?: ID | null }) => isDirector(u) || (!e.ackId && seesWarehouse(u, e.warehouseId) && !!u.id && e.byUserId === u.id); // V3-68: the expense from a receipt, directors only
 /** Raise / load a goods transfer from `wh`: the people of that warehouse; directors and the administrator (V3-21). */
 export const canRaiseReexport = (u: U, wh: ID) => isDirector(u) || (has(u, 'reexport', 'receiver') && u.warehouseIds.includes(wh));
 
@@ -64,6 +65,7 @@ export function validateExpense(e: Partial<WarehouseExpenseInput>, ctx: { wareho
   if (e.category === 'Other' && !text(e.detail)) out.push('Say what the expense was');
   if (e.detail !== undefined && e.detail !== null && (typeof e.detail !== 'string' || e.detail.length > 80)) out.push('What it was: text, 80 characters at most');
   if (!(typeof e.amount === 'number' && Number.isFinite(e.amount) && e.amount > 0 && e.amount < 1e10)) out.push('Enter the amount (above zero)');
+  if (e.taxRate !== undefined && e.taxRate !== null && !(typeof e.taxRate === 'number' && Number.isFinite(e.taxRate) && e.taxRate >= 0 && e.taxRate <= 100)) out.push('Tax must be between 0 and 100%'); // V3-68
   if (e.currency === undefined || e.currency === null) out.push('Choose the currency');
   else if (!CURRENCIES.includes(e.currency)) out.push('Unknown currency');
   if (typeof e.date !== 'string' || !DATE.test(e.date) || Number.isNaN(Date.parse(e.date))) out.push('Enter the date (YYYY-MM-DD)');
@@ -303,7 +305,7 @@ export function overPaidMoves(entries: SupplierEntry[]) {
     const es = entries.filter((e) => e.poId === poId && e.status === 'Recorded');
     const proforma = es.filter((e) => e.kind === 'proforma').reduce((a, e) => a + e.amountUsd, 0);
     let paid = 0;
-    for (const e of es.filter((x) => x.kind === 'advance' || x.kind === 'use').sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1))) {
+    for (const e of es.filter((x) => paidKind(x.kind)).sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1))) {
       const before = Math.max(0, paid - proforma); paid += e.amountUsd; const over = r2(Math.max(0, paid - proforma) - before);
       if (over > 0.005) out.push({ id: e.id, poId, entityId: e.entityId, supplierId: e.supplierId, date: e.date, amountUsd: over });
     }
@@ -321,26 +323,38 @@ export function supplierHeld(shorts: ShortLoadRow[], entries: SupplierEntry[], e
   const balance = r2(shortLoads + creditNotes + overPaid - used);
   return { shortLoads, creditNotes, overPaid, used, pendingUse, balance, available: r2(balance - pendingUse) };
 }
-/** One PO's pro-forma and what is paid against it (PO currency): advances + uses, recorded or waiting for a director. */
+/** V3-64: what pays the supplier: money paid now, supplier credit used, and a bank's credit (the bank paid; we owe the bank). */
+export const paidKind = (k: SupplierEntry['kind']) => k === 'advance' || k === 'use' || k === 'bank-credit';
+/** One PO's pro-forma and what is paid against it (PO currency): advances + uses + bank credit, recorded or waiting for a
+ *  director. V3-64: bankOwed = approved bank credit less approved settlements; bankOpen also sets aside waiting settlements. */
 export function poMoney(entries: SupplierEntry[], poId: ID) {
   const es = entries.filter((e) => e.poId === poId && e.status !== 'Rejected');
   const sumOf = (f: (e: SupplierEntry) => boolean) => r2(es.filter(f).reduce((a, e) => a + e.amount, 0));
   const proforma = sumOf((e) => e.kind === 'proforma');
-  const advances = sumOf((e) => (e.kind === 'advance' || e.kind === 'use') && e.status === 'Recorded');
-  const pending = sumOf((e) => (e.kind === 'advance' || e.kind === 'use') && e.status === 'Pending approval');
-  return { proforma, advances, pending, open: r2(Math.max(0, proforma - advances - pending)) };
+  const advances = sumOf((e) => paidKind(e.kind) && e.status === 'Recorded');
+  const pending = sumOf((e) => paidKind(e.kind) && e.status === 'Pending approval');
+  const bankOwed = r2(Math.max(0, sumOf((e) => e.kind === 'bank-credit' && e.status === 'Recorded') - sumOf((e) => e.kind === 'bank-settle' && e.status === 'Recorded')));
+  const bankOpen = r2(Math.max(0, bankOwed - sumOf((e) => e.kind === 'bank-settle' && e.status === 'Pending approval')));
+  return { proforma, advances, pending, open: r2(Math.max(0, proforma - advances - pending)), bankOwed, bankOpen };
 }
 /** Who records supplier money: directors, accounts, the system administrator, and the planner of that buyer–supplier pair. */
 export const canRecordSupplierMoney = (u: { roles: Role[]; pairs?: { entityId: ID; supplierId: ID }[] }, entityId: ID, supplierId: ID) =>
   has(u, 'director', 'accounts', 'admin') || (has(u, 'planner') && (!u.pairs?.length || u.pairs.some((p) => p.entityId === entityId && p.supplierId === supplierId)));
 /** Checks a pro-forma / advance / credit note. `usd(x)` converts PO currency to USD at the entry date. Returns the error or null. */
-export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { proforma: number; open: number }, available: number, usd: (x: number) => number): string | null {
-  const amt = Number(input.amount ?? 0), use = Number(input.useHeld ?? 0);
-  if (!['proforma', 'advance', 'credit-note'].includes(String(input.kind))) return 'Pick what you are recording';
-  if (!(amt >= 0) || !(use >= 0) || !Number.isFinite(amt) || !Number.isFinite(use)) return 'Amounts must be numbers of zero or more';
+export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { proforma: number; open: number; bankOpen?: number }, available: number, usd: (x: number) => number): string | null {
+  const amt = Number(input.amount ?? 0), use = Number(input.useHeld ?? 0), bank = Number(input.bankCredit ?? 0);
+  if (!['proforma', 'advance', 'credit-note', 'bank-settle'].includes(String(input.kind))) return 'Pick what you are recording';
+  if (!(amt >= 0) || !(use >= 0) || !(bank >= 0) || !Number.isFinite(amt) || !Number.isFinite(use) || !Number.isFinite(bank)) return 'Amounts must be numbers of zero or more';
   if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return 'Give the date as YYYY-MM-DD';
   if (input.kind === 'proforma' || input.kind === 'credit-note') return amt > 0 ? null : 'Enter the amount';
-  if (!(amt + use > 0)) return 'Enter the amount paid';
+  // V3-64: paying the bank back: up to what is still owed to it on this order
+  if (input.kind === 'bank-settle') {
+    if (!(amt > 0)) return 'Enter the amount paid to the bank';
+    if (amt > (po.bankOpen ?? 0) + 0.005) return `Bank credit owed on this order is ${(po.bankOpen ?? 0).toFixed(2)}`;
+    return null;
+  }
+  if (!(amt + use + bank > 0)) return 'Enter the amount paid';
+  if (bank > 0 && !String(input.bank ?? '').trim()) return 'Enter the bank that gave the credit';
   if (!(po.proforma > 0)) return 'Add the supplier\'s pro-forma first: a payment is made against it';
   if (use > 0 && usd(use) > available + 0.005) return `Supplier credit for this company is USD ${available.toFixed(2)}`;
   // V3-41: money paid now may go above the pro-forma (the rest stays with the supplier); held money only covers what is open
@@ -541,3 +555,36 @@ export function cashCompanies(entries: CashEntry[], warehouses: { id: ID; name: 
     return { receivingCompanyId: rc.id, name: rc.name, opening: company, warehouses: whs, notSplit: company ? r2(company.amount - split) : null };
   }).filter((c) => c.warehouses.length);
 }
+
+// ---- V3-68: tax on an expense, damaged goods from a receipt ------------------------------------------------------------
+/** Net (as entered), tax at `rate` percent and the total with tax, in the expense's currency. */
+export function expenseTax(net: number, rate?: number | null) {
+  const taxRate = typeof rate === 'number' && Number.isFinite(rate) ? rate : 0;
+  const taxAmount = r2((net * taxRate) / 100);
+  return { net: r2(net), taxRate, taxAmount, total: r2(net + taxAmount) };
+}
+/** What was paid, tax included (older expenses have no tax). */
+export const expenseTotal = (e: Pick<WarehouseExpense, 'amount'> & { taxAmount?: number | null }) => r2(e.amount + (e.taxAmount ?? 0));
+type LandedData = Parameters<typeof landedCostMap>[0];
+/** Landing cost per case (USD) of each product on shipment `_shipmentId`. The one place the damage expense reads landing cost:
+ *  today the average of landedCostMap; when landing cost is per product and shipment, only this body changes. */
+export function landingPerCase(dt: LandedData, _shipmentId: ID): (productId: ID) => number {
+  const map = landedCostMap(dt);
+  return (pid) => map.get(pid) ?? 0;
+}
+/** Cases lost on a receipt line: damaged, plus short (expected but not received). */
+export const lostCases = (l: Pick<Acknowledgement['lines'][number], 'expected' | 'received' | 'damaged'>) => Math.max(0, l.damaged || 0) + Math.max(0, (l.expected || 0) - (l.received || 0));
+/** The "Damaged goods" expense of a receipt: lost cases × landing cost per case, USD. Null when nothing was lost. */
+export function damageExpenseOf(lines: Acknowledgement['lines'], perCase: (productId: ID) => number, name: (productId: ID) => string) {
+  const parts = lines.map((l) => ({ l, lost: lostCases(l), each: perCase(l.productId) })).filter((x) => x.lost > 0);
+  if (!parts.length) return null;
+  const amount = r2(parts.reduce((a, x) => a + x.lost * x.each, 0));
+  // no price per case in the words: receivers see the expense, not the landing cost (A-04)
+  const note = parts.map(({ l, lost }) => {
+    const short = Math.max(0, l.expected - l.received), why = [l.damaged > 0 ? `${l.damaged} damaged` : '', short > 0 ? `${short} short` : ''].filter(Boolean).join(', ');
+    return `${name(l.productId)}: ${lost} cases (${why})`;
+  }).join('; ');
+  return { cases: parts.reduce((a, x) => a + x.lost, 0), amount, note: note.slice(0, 1000) };
+}
+/** Fixed id of the receipt's damage expense, so running the receipt again replaces it. */
+export const damageExpenseId = (ackId: ID) => `wx-dmg-${ackId}`;

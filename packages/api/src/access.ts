@@ -106,6 +106,8 @@ export const canDispatch = (u: Subject, leg: { driverId: ID; fromId: ID }, ctx: 
   canUpdateTrip(u, leg) || (has(u, 'loader', 'truck_planner') && ctx.myLoadingCps.includes(leg.fromId)) || (has(u, 'reexport', 'receiver') && ctx.myWarehouseCps.includes(leg.fromId));
 /** Unload at a transfer point (split a leg): truck follow-up only. */
 export const canSplitLeg = (u: Subject) => has(u, ...TRIP_ROLES);
+/** V3-66: change a shipment's truck, driver or route (reroute): truck follow-up, directors and the administrator. */
+export const canEditShipment = (u: Subject) => isDirector(u) || has(u, ...TRIP_ROLES);
 /** Send goods on from a warehouse (a new shipment): truck follow-up, or the re-export planner from their own warehouse. */
 export const canSendOn = (u: Subject, fromWarehouseId: ID) => has(u, ...TRIP_ROLES) || (has(u, 'reexport') && u.warehouseIds.includes(fromWarehouseId));
 /** Acknowledge a delivery: the receiver of that warehouse; V3-46 (RC-1): directors and the administrator anywhere (they
