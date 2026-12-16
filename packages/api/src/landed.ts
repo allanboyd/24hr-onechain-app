@@ -104,7 +104,7 @@ export function landedByWarehouse(dt: Data): Map<string, number> {
 }
 
 /** V3-67: a truck's trip costs are entered once it has a line of the cost sheet (the agreed transport alone is not enough). */
-export const tripCostsEntered = (costs: Pick<TripCost, 'shipmentId' | 'kind' | 'item'>[], shipmentId: ID) =>
+export const tripCostsEntered = (costs: { shipmentId: ID; kind: string; item?: string | null }[], shipmentId: ID) =>
   costs.some((c) => c.shipmentId === shipmentId && (!!c.item || c.kind !== 'Transport'));
 export const TRIP_COSTS_MISSING = 'Trip costs are not entered yet. Ask the truck follow-up officer to enter them.';
 
@@ -115,4 +115,9 @@ export const suggestedPrice = (landedPerCase: number, targetMargin = 0) =>
 export function landingSettingsError(b: { commonSplit?: unknown; targetMargin?: unknown }): string | undefined {
   if (b.commonSplit !== undefined && !isCommonSplit(b.commonSplit)) return 'Choose how common costs are shared';
   if (b.targetMargin !== undefined && !(typeof b.targetMargin === 'number' && b.targetMargin >= 0 && b.targetMargin <= 0.9)) return 'Target margin: 0 to 90%';
+}
+/** The products of one shipment: cases, price per case before this trip, share of the common costs, own costs, landing per case. */
+export function shipmentLandingLines(dt: Data, shipmentId: ID): LandingLine[] {
+  const sh = dt.shipments.find((s) => s.id === shipmentId);
+  return sh ? [...landingOf(dt)(sh).values()].map((x) => ({ ...x, base: r2(x.base), common: r2(x.common), own: r2(x.own), perCase: r2(x.perCase) })) : [];
 }

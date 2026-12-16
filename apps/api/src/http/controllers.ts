@@ -27,6 +27,7 @@ import { ReportsService } from '../domain/reports.service';
 import * as RP from '@btw/api/reports';
 import type { CheckpointPass, DriverInput, Leg, ProviderInput, TruckInput, WarehouseInput, PeriodPlan, PoInput, PoUpdateInput, RouteStop, Sale, TripCost, TruckIssue } from '@btw/api/types';
 import { canChangeSettings, defaultMoneySettings, defaultPvThresholds, featuresFor } from '@btw/api/rules';
+import { landingSettingsError } from '@btw/api/landed';
 import { expectedDaysError } from '@btw/api/money';
 import { expectedDays } from '../domain/po-steps';
 import type { ExpectedDays, PoConfirmationInput } from '@btw/api/types';
@@ -130,8 +131,9 @@ export class CompaniesController {
     if (!canChangeSettings(p.roles)) forbidden('Only directors and the system administrator change these settings');
     if (b?.advanceApproval !== undefined && typeof b.advanceApproval !== 'boolean') fail('Choose on or off', 422);
     if (b?.maxTruckCases !== undefined) { const e = maxTruckCasesError(b.maxTruckCases); if (e) fail(e, 422); }
+    { const e = landingSettingsError(b ?? {}); if (e) fail(e, 422); } // V3-67
     const before = await this.money();
-    const value = { ...before, ...(b?.advanceApproval !== undefined ? { advanceApproval: b.advanceApproval } : {}), ...(b?.maxTruckCases !== undefined ? { maxTruckCases: Number(b.maxTruckCases) } : {}), ...(b?.minTruckCases !== undefined ? { minTruckCases: Number(b.minTruckCases) } : {}) };
+    const value = { ...before, ...(b?.commonSplit !== undefined ? { commonSplit: b.commonSplit } : {}), ...(b?.targetMargin !== undefined ? { targetMargin: Number(b.targetMargin) } : {}), ...(b?.advanceApproval !== undefined ? { advanceApproval: b.advanceApproval } : {}), ...(b?.maxTruckCases !== undefined ? { maxTruckCases: Number(b.maxTruckCases) } : {}), ...(b?.minTruckCases !== undefined ? { minTruckCases: Number(b.minTruckCases) } : {}) };
     // V3-46 (TF-1): the default minimum, never above the default maximum
     if (b?.minTruckCases !== undefined || b?.maxTruckCases !== undefined) { const e = truckLimitsError(b?.minTruckCases ?? value.minTruckCases, value.maxTruckCases); if (e) fail(e, 422); }
     await db.insert(schema.settings).values({ key: 'money', value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });
@@ -329,6 +331,8 @@ export class StockController {
 export class FinanceController {
   constructor(private finance: FinanceService) {}
   @Get('trips') trips(@Me() p: Principal) { return this.finance.trips(p); }
+  /** V3-67: receiving waits for the trip costs (yes or no, no amounts). */
+  @Get('legs/:id/costs-entered') costsEntered(@Me() p: Principal, @Param('id') id: string) { return this.finance.costsEntered(p, id); }
   @Put('trips/:id/cost-sheet') costSheet(@Me() p: Principal, @Param('id') id: string, @Body() b: Parameters<FinanceService['saveCostSheet']>[2]) { return this.finance.saveCostSheet(p, id, b); }
   @Post('costs') cost(@Me() p: Principal, @Body() b: Omit<TripCost, 'id'>) { return this.finance.addCost(p, b); }
   @Post('payments') pay(@Me() p: Principal, @Body() b: Parameters<FinanceService['pay']>[1]) { return this.finance.pay(p, b); }

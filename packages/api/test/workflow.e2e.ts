@@ -42,7 +42,13 @@ ok(['Early','On time','Late'].includes(api.shipments.eta(s2.legs[0]).state), 'ET
 await api.auth.login('u-asie', '');
 const mid = (await api.inventory.stock()).find((r) => r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!;
 ok(mid.received === before.received, 'no stock posted before acknowledgement (AK-05)');
-await api.shipments.acknowledge(leg.id, { receiverName: 'Test', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4, reason: 'Breakage in transit', remarks: '10 short, 4 broken' }] });
+// V3-67: not before the trip costs are entered
+const ackIn = { receiverName: 'Test', lines: [{ productId: 'p-e330', expected: 1780, received: 1770, damaged: 4, reason: 'Breakage in transit', remarks: '10 short, 4 broken' }] };
+let gate = 0; try { await api.shipments.acknowledge(leg.id, ackIn); } catch (e) { gate = (e as { status?: number }).status ?? 0; }
+ok(gate === 409 && !(await api.finance.costsEntered(leg.id)).entered, 'receiving waits for the trip costs (409)');
+await api.auth.login('u-testfie', ''); await api.finance.saveCostSheet(sh.id, { currency: 'USD', lines: [{ item: 'Entry cards', qty: 1, unitPrice: 20 }] });
+await api.auth.login('u-asie', ''); ok((await api.finance.costsEntered(leg.id)).entered, 'costs entered: the receiver may receive');
+await api.shipments.acknowledge(leg.id, ackIn);
 const after = (await api.inventory.stock()).find((r) => r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!;
 ok(after.received - before.received === 1770 && after.damaged - before.damaged === 4, 'stock posted on ack: +1770 received, 4 damaged');
 s2 = (await api.shipments.get(sh.id))!; ok(s2.status === 'Acknowledged', 'shipment status derived = Acknowledged');
@@ -78,6 +84,7 @@ ok(over, 'send-on above stock blocked');
 const nl = nx.legs[0];
 for (const cp of ['cp-gisenyi']) { await api.shipments.pass(nl.id, cp, 'arrived', 'geofence'); await api.shipments.pass(nl.id, cp, 'departed', 'geofence'); }
 await api.shipments.pass(nl.id, 'cp-goma', 'arrived');
+await api.auth.login('u-testfie', ''); await api.finance.saveCostSheet(nx.id, { currency: 'USD', lines: [{ item: 'Entry cards', qty: 1, unitPrice: 20 }] }); // V3-67: costs before receiving
 await api.auth.login('u-asie', '');
 await api.shipments.acknowledge(nl.id, { receiverName: 'Goma', lines: [{ productId: 'p-e330', expected: 500, received: 498, damaged: 1, reason: 'Poor stacking', remarks: '2 short, 1 broken' }] });
 const goma1 = (await api.inventory.stock()).find((r) => r.entityId === sh.entityId && r.warehouseId === 'w-goma' && r.productId === 'p-e330')!;

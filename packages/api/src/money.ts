@@ -476,6 +476,7 @@ export function costSheetError(x: Partial<CostSheetInput> | null | undefined): s
     if (l.item.trim().length > 80) return 'What it was: 80 characters at most';
     if (!(typeof l.qty === 'number' && Number.isFinite(l.qty) && l.qty > 0 && l.qty < 1e7)) return `${l.item.trim()}: enter the quantity`;
     if (!(typeof l.unitPrice === 'number' && Number.isFinite(l.unitPrice) && l.unitPrice > 0 && l.unitPrice < 1e9)) return `${l.item.trim()}: enter the price`;
+    if (l.productId !== undefined && l.productId !== null && typeof l.productId !== 'string') return `${l.item.trim()}: choose the product`;
   }
   return null;
 }

@@ -245,6 +245,8 @@ export const tripCosts = pgTable('trip_costs', {
   fxRate: doublePrecision('fx_rate').notNull().default(1), amountUsd: doublePrecision('amount_usd'),
   /** FX-4: a line of the cost sheet (amount = qty × unit_price). */
   item: text('item'), qty: doublePrecision('qty'), unitPrice: doublePrecision('unit_price'),
+  /** V3-67: the product this cost is for; null = common to the truck. */
+  productId: text('product_id'),
 }, (t) => [index('trip_costs_entity_idx').on(t.entityId, t.shipmentId)]);
 export const tripPayments = pgTable('trip_payments', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), shipmentId: text('shipment_id').notNull(), costId: text('cost_id').notNull(), amount: doublePrecision('amount').notNull(),

@@ -306,9 +306,12 @@ export const sales = {
   /** Payments of one sale, or all the caller may see (newest first). */
   payments: (saleId?: ID) => get<ClientPayment[]>(saleId ? `/sales/${saleId}/payments` : '/client-payments'),
 };
-type Trip = { shipment: Shipment; costs: TripCost[]; payments: TripPayment[]; transport: number; paid: number; balance: number; goods: number; expenses: number; landing: number; cases: number; perCase: number; /** false = agreed transport price not recorded yet */ agreedRecorded: boolean };
+type Trip = { shipment: Shipment; costs: TripCost[]; payments: TripPayment[]; transport: number; paid: number; balance: number; goods: number; expenses: number; landing: number; cases: number; perCase: number; /** false = agreed transport price not recorded yet */ agreedRecorded: boolean;
+  /** V3-67 (directors): landing cost per case per product of the truck, and the common cost split behind it */ landingLines?: import('./landed').LandingLine[]; commonSplit?: import('./types').CommonSplit };
 export const finance = {
   trips: () => get<Trip[]>('/finance/trips'),
+  /** V3-67: are the trip costs of the truck on this leg entered? (receiving waits for them) */
+  costsEntered: (legId: ID) => get<{ shipmentId: ID; entered: boolean }>(`/finance/legs/${legId}/costs-entered`),
   /** docs/12 A-04: record (or correct, while unpaid) the agreed transport price of a loaded truck. */
   setAgreedPrice: (shipmentId: ID, input: { amount: number; currency?: Currency; docRef?: string; confirmUnusual?: boolean }) => mutate(post<TripCost>(`/shipments/${shipmentId}/agreed-price`, input)),
   /** FX-4: the cost sheet of a truck. */

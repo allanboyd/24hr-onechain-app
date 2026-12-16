@@ -14,6 +14,8 @@ import { unusualNote } from '@btw/api/amounts';
 import { NotifyService } from './notify.service';
 import { RefService } from './ref.service';
 import { loadShipments, map, publicShipment } from './store';
+import { landingData } from './landing';
+import { shipmentLandingLines, tripCostsEntered } from '@btw/api/landed';
 
 /** FN-01..04 + §17.6 landing cost per truck. */
 @Injectable()
@@ -35,6 +37,8 @@ export class FinanceService {
       db.select().from(t.tripCosts).where(inArray(t.tripCosts.shipmentId, ids)), db.select().from(t.tripPayments).where(inArray(t.tripPayments.shipmentId, ids)),
       db.select().from(t.plans), db.select().from(t.pos),
     ]);
+    // V3-67: landing cost per case per product of each truck (directors), with the common cost split of Settings
+    const ld = full ? await landingData(this.ref) : null;
     return shs.map((s) => {
       // totals in USD (stored amountUsd at the approved month-average rate); lines keep their own currency
       const c = costs.filter((x) => x.shipmentId === s.id).map(map.cost).map((x) => ({ ...x, amountUsd: x.amountUsd ?? x.amount }));
@@ -47,7 +51,7 @@ export class FinanceService {
       const expenses = c.reduce((a, x) => a + x.amountUsd, 0);
       // A-04: no agreed price yet → `agreedRecorded: false` (shown as "not recorded", never as a zero price)
       const row = { shipment: publicShipment(s), costs: c, payments: py, transport, paid, balance: transport - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded: c.some((x) => x.kind === 'Transport') };
-      if (full) return row;
+      if (full) return { ...row, landingLines: shipmentLandingLines(ld!, s.id), commonSplit: ld!.split };
       const { goods: _g, landing: _l, perCase: _pc, ...transportSide } = row;
       return transportSide;
     });
@@ -94,12 +98,24 @@ export class FinanceService {
     auditNote({ recordType: 'cost', recordId: x.id, entityId: s.entityId, summary: `${s.ref}: ${x.kind} ${currency} ${x.amount}${unusualNote(check)}`, after: { kind: x.kind, amount: x.amount, currency, ...(check.level === 'unusual' ? { confirmUnusual: true } : {}) } });
     return map.cost(x as typeof t.tripCosts.$inferSelect);
   }
+  /** V3-67: are the trip costs of the truck on this leg entered (receiving waits for them)? No amounts. */
+  async costsEntered(p: Principal, legId: string) {
+    const [leg] = await db.select({ shipmentId: t.legs.shipmentId }).from(t.legs).where(eq(t.legs.id, legId));
+    if (!leg) return notFound('Trip');
+    const s = await this.shipmentScope(p, leg!.shipmentId);
+    const costs = await db.select({ shipmentId: t.tripCosts.shipmentId, kind: t.tripCosts.kind, item: t.tripCosts.item }).from(t.tripCosts).where(eq(t.tripCosts.shipmentId, s.id));
+    return { shipmentId: s.id, entered: tripCostsEntered(costs, s.id) };
+  }
   /** FX-4: the cost sheet of a truck, saved as one: new lines, changed lines, removed lines and the GRN number. A line with
    *  a payment stays as it is. Lines recorded by someone else meanwhile are not touched. */
   async saveCostSheet(p: Principal, shipmentId: string, input: CostSheetInput) {
     this.assertExpenses(p);
     const bad = costSheetError(input); if (bad) fail(bad, 422);
     const s = await this.shipmentScope(p, shipmentId);
+    // V3-67: a line for one product names a product of this truck; no product = common to the truck
+    const onTruck = new Set((await db.select({ lines: t.legs.lines }).from(t.legs).where(eq(t.legs.shipmentId, s.id))).flatMap((l) => l.lines.map((x) => x.productId)));
+    for (const l of input.lines) if (l.productId && !onTruck.has(l.productId)) fail(`${l.item.trim()}: that product is not on this truck`, 422);
+    const pid = (l: { productId?: string | null }) => l.productId || null;
     const grn = input.grn === undefined ? undefined : input.grn?.trim() || null;
     const currency = input.currency as Currency;
     const notes: string[] = [];
@@ -116,14 +132,14 @@ export class FinanceService {
         const item = l.item.trim(), amount = sheetAmount(l);
         if (l.id) {
           const c = line(l.id);
-          if (c.item === item && c.qty === l.qty && c.unitPrice === l.unitPrice && c.currency === currency) continue;
+          if (c.item === item && c.qty === l.qty && c.unitPrice === l.unitPrice && c.currency === currency && (c.productId ?? null) === pid(l)) continue;
           if (paid.has(l.id)) fail(`${c.item}: a payment was made, it cannot be changed`, 409, 'state');
-          await tx.update(t.tripCosts).set({ item, qty: l.qty, unitPrice: l.unitPrice, kind: costKindOf(item), amount, currency, ...(await usdOf(tx, amount, currency)) }).where(eq(t.tripCosts.id, l.id)); changed++;
-        } else { await tx.insert(t.tripCosts).values({ id: uid('cost'), entityId: s.entityId, shipmentId: s.id, legId: null, kind: costKindOf(item), amount, currency, docRef: null, item, qty: l.qty, unitPrice: l.unitPrice, ...(await usdOf(tx, amount, currency)) }); added++; }
+          await tx.update(t.tripCosts).set({ item, qty: l.qty, unitPrice: l.unitPrice, productId: pid(l), kind: costKindOf(item), amount, currency, ...(await usdOf(tx, amount, currency)) }).where(eq(t.tripCosts.id, l.id)); changed++;
+        } else { await tx.insert(t.tripCosts).values({ id: uid('cost'), entityId: s.entityId, shipmentId: s.id, legId: null, kind: costKindOf(item), amount, currency, docRef: null, item, qty: l.qty, unitPrice: l.unitPrice, productId: pid(l), ...(await usdOf(tx, amount, currency)) }); added++; }
       }
       if (grn !== undefined) await tx.update(t.shipments).set({ grn }).where(eq(t.shipments.id, s.id));
       const now = await tx.select().from(t.tripCosts).where(eq(t.tripCosts.shipmentId, s.id));
-      const brief = (xs: typeof cur) => xs.filter((x) => x.item).map((x) => ({ item: x.item, qty: x.qty, price: x.unitPrice, currency: x.currency }));
+      const brief = (xs: typeof cur) => xs.filter((x) => x.item).map((x) => ({ item: x.item, qty: x.qty, price: x.unitPrice, currency: x.currency, ...(x.productId ? { productId: x.productId } : {}) }));
       auditNote({ recordType: 'shipment', recordId: s.id, entityId: s.entityId, summary: `${s.ref}: cost sheet, ${added} added, ${changed} changed, ${input.removed?.length ?? 0} removed${notes.length ? ` · ${notes.join(' · ')}` : ''}`, before: { grn: s.grn ?? null, lines: brief(cur) }, after: { grn: grn === undefined ? s.grn ?? null : grn, lines: brief(now) } });
       return { grn: grn === undefined ? s.grn ?? null : grn, costs: now.map(map.cost) };
     });

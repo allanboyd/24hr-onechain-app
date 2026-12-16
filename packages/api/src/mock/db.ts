@@ -9,7 +9,7 @@ import * as PO from './po';
 import * as R from '../rules';
 import * as A from '../access';
 import { coverDays, lowStockCrossed } from '../stock-level';
-import { landedCostMap } from '../landed';
+import { landedByWarehouse, landedCostMap, suggestedPrice } from '../landed';
 import type {
   Acknowledgement, AckLine, AuditEntry, ReexportOrder, SellingPrice, WarehouseExpense, Checkpoint, CheckpointPass, Entity, PriceListItem, Product, ReceivingCompany, Supplier, EtaInfo, Flag, FxRate, ID, Leg, LegStatus, Loading, Notification, PeriodPlan, Plan,
   PoVersion, PurchaseOrder, PvThresholds, Role, Sale, Shipment, StockRow, TripCost, TripPayment, TruckIssue, User, VelocityRow, Warehouse, WaitingEntry,
@@ -511,8 +511,15 @@ export function addIssue(legId: ID, issue: Omit<TruckIssue, 'id'>) {
 const priceOf = (pid: ID) => seed.priceList.find((x) => x.productId === pid)?.price ?? 0;
 /** docs/18: each row carries the landed cost per case behind every "stock value" (same as the server). */
 export function stock(): StockRow[] {
-  const landed = landedCostMap({ shipments: db.shipments, costs: db.costs, plans: db.plans, pos: db.pos, priceList: seed.priceList, products: seed.products });
-  return R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), (pid) => landed.get(pid));
+  // V3-67: landing per warehouse (else the product's average) and the suggested selling price
+  const ld = landingData(), landed = landedCostMap(ld), byWh = landedByWarehouse(ld);
+  return R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), (pid, wid) => byWh.get(`${wid}|${pid}`) ?? landed.get(pid))
+    .map((r) => ({ ...r, suggestedPrice: suggestedPrice(r.landedCostPerCase, ld.targetMargin) }));
+}
+/** V3-67: what the landing cost needs, with the common cost split and target margin of Settings. */
+export function landingData() {
+  const ms = { ...R.defaultMoneySettings, ...db.moneySettings };
+  return { shipments: db.shipments, costs: db.costs, plans: db.plans, pos: db.pos, priceList: seed.priceList, products: seed.products, split: ms.commonSplit ?? 'full', targetMargin: ms.targetMargin ?? 0 };
 }
 export const thresholds = { ...R.defaultThresholds };
 /** `scope`: the companies in view; sales between them are moves, not customer demand (as in the reports). */
