@@ -239,13 +239,6 @@
       "when": 1797398336546,
       "tag": "0033_expense_tax_damage",
       "breakpoints": true
-    },
-    {
-      "idx": 34,
-      "version": "7",
-      "when": 1797398343800,
-      "tag": "0034_low_dragon_man",
-      "breakpoints": true
     }
   ]
 }
