@@ -13,8 +13,9 @@ import PlugZap from '@lucide/svelte/icons/plug-zap';
 import Coins from '@lucide/svelte/icons/coins';
 import Landmark from '@lucide/svelte/icons/landmark';
 import Gauge from '@lucide/svelte/icons/gauge';
+import Ruler from '@lucide/svelte/icons/ruler';
 
-export type SectionKey = 'profile' | 'alerts' | 'notifications' | 'approvals' | 'rates' | 'banks' | 'thresholds' | 'users' | 'audit' | 'integrations';
+export type SectionKey = 'profile' | 'alerts' | 'notifications' | 'approvals' | 'rates' | 'banks' | 'thresholds' | 'units' | 'users' | 'audit' | 'integrations';
 export interface Section {
   key: SectionKey; label: string; group: 'My account' | 'Alerts' | 'Rules' | 'People & system'; icon: any;
   /** who opens it: a feature, or a rule on the person; none = every signed-in person */
@@ -30,6 +31,8 @@ export const SECTIONS: Section[] = [
   { key: 'rates', label: 'Exchange rates', group: 'Rules', icon: Coins, allow: (u) => fullAccess(u.roles), load: () => import('./Rates.svelte') },
   { key: 'banks', label: 'Bank accounts', group: 'Rules', icon: Landmark, allow: (u) => fullAccess(u.roles), load: () => import('./BankAccounts.svelte') },
   { key: 'thresholds', label: 'Thresholds', group: 'Rules', icon: Gauge, allow: (u) => fullAccess(u.roles) || u.roles.includes('planner'), load: () => import('./Thresholds.svelte') },
+  // V3-65 (UM-1): units goods sizes are entered in
+  { key: 'units', label: 'Units of measure', group: 'Rules', icon: Ruler, allow: (u) => fullAccess(u.roles), load: () => import('./SizeUnits.svelte') },
   { key: 'users', label: 'Users & access', group: 'People & system', icon: UsersIcon, feature: 'users', load: () => import('../Users.svelte') },
   { key: 'audit', label: 'Audit log', group: 'People & system', icon: ScrollText, feature: 'audit', load: () => import('../Audit.svelte') },
   { key: 'integrations', label: 'Integrations', group: 'People & system', icon: PlugZap, feature: 'integrations', load: () => import('../Integrations.svelte') },

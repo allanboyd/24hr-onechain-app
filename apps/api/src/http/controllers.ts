@@ -197,6 +197,12 @@ export class RefController {
   /** V3-52 (MD-3): several goods of one supplier, all or none */
   @Post('masterdata/products/bulk') addProducts(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveProducts(p, b); }
   @Patch('masterdata/products/:id') editProduct(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveProduct(p, id, b); }
+  /** V3-65 (GD-1): delete goods not used anywhere (409 with where they are used) */
+  @Delete('masterdata/products/:id') deleteProduct(@Me() p: Principal, @Param('id') id: string) { return this.platform.deleteProduct(p, id); }
+  /** V3-65 (UM-1, UM-2): units of measure, directors and the administrator */
+  @Post('masterdata/units') addUnit(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveSizeUnit(p, b); }
+  @Patch('masterdata/units/:code') editUnit(@Me() p: Principal, @Param('code') code: string, @Body() b: unknown) { return this.platform.setSizeUnitActive(p, code, b); }
+  @Delete('masterdata/units/:code') deleteUnit(@Me() p: Principal, @Param('code') code: string) { return this.platform.deleteSizeUnit(p, code); }
   @Post('masterdata/receiving-companies/bulk') addRcs(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveReceivingCompanies(p, b); }
   @Post('masterdata/receiving-companies') addRc(@Me() p: Principal, @Body() b: unknown) { return this.platform.saveReceivingCompany(p, null, b); }
   @Patch('masterdata/receiving-companies/:id') editRc(@Me() p: Principal, @Param('id') id: string, @Body() b: unknown) { return this.platform.saveReceivingCompany(p, id, b); }

@@ -4,6 +4,8 @@
 import type { ProductRowInput, SizeUnit } from '@btw/api';
 import { fillRowSkus, type RowErrors } from '@btw/api/static-data';
 import { isSizeUnit, sizeToMl } from '@btw/api/rules';
+import { findSizeUnit } from '@btw/api/static-data';
+import { ref } from '@btw/api';
 
 export interface GoodsRow {
   [k: string]: unknown;
@@ -59,9 +61,11 @@ export function rowSkus(rows: GoodsRow[], supplierCode: string, existing: string
 }
 /** A pasted size: "750 ml", "75cl", "1 L", "1.5L", "750" (a bare number is ml). Nothing readable → empty. */
 export function parseSize(text: string, unit: SizeUnit = 'ml'): { ml: number | ''; unit: SizeUnit } {
-  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(ml|cl|l|ltr|litres?|liters?)?\s*$/i.exec(text);
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*([A-Za-z][A-Za-z0-9.]*)?\s*$/i.exec(text);
   if (!m) return { ml: '', unit };
-  const u = !m[2] ? 'ml' : /^l/i.test(m[2]) ? 'L' : m[2].toLowerCase();
+  // ml, cl and litres as before; V3-65: any unit from Settings ("5 kg")
+  const u = !m[2] ? 'ml' : /^(ml|cl)$/i.test(m[2]) ? m[2].toLowerCase() : /^(l|ltr|litres?|liters?)$/i.test(m[2]) ? 'L' : findSizeUnit(m[2], ref().sizeUnits) ?? '';
+  if (u === '') return { ml: '', unit };
   const unitOk: SizeUnit = isSizeUnit(u) ? u : 'ml';
   return { ml: sizeToMl(Number(m[1].replace(',', '.')), unitOk), unit: unitOk };
 }

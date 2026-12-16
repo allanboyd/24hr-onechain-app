@@ -80,7 +80,14 @@ export interface EntityInput { code: string; name: string; shortName?: string; p
 /** A supplier's loading point is a checkpoint at `lat`/`lng` (created with it). */
 export interface SupplierInput { code: string; name: string; city: string; country: string; email?: string; /** V3-51: several addresses, main first (wins over `email`) */ emails?: string[]; /** V3-51: optional pin (null clears it) */ lat?: number | null; lng?: number | null; active?: boolean }
 /** V3-52 (MD-5): the unit a size is shown in. `sizeMl` stays the number every calculation uses. */
-export type SizeUnit = 'ml' | 'cl' | 'L';
+/** V3-52: ml, cl, L; V3-65: any unit the admin keeps in Settings (`SizeUnitDef.code`). */
+export type SizeUnit = string;
+/** V3-65 (UM-1): a unit of measure for goods sizes, kept by the admin in Settings. `factor`: base units in one
+ *  (ml 1, cl 10, L 1000); a size is stored as the number in base units (`sizeMl`). Off units are not offered on new goods. */
+export interface SizeUnitDef { code: string; factor: number; active: boolean }
+export interface SizeUnitInput { code: string; factor?: number }
+/** V3-65 (GD-1): where a good is used (a good used anywhere is deactivated, not deleted). */
+export interface ProductUses { purchaseOrders?: number; plans?: number; shipments?: number; stockMoves?: number; sales?: number; reexports?: number }
 /** V3-52 (MD-4): `pack` is optional; without it the label is built from units per case and size ("24 x 330 ml"). */
 export interface ProductInput { sku: string; brand: string; pack?: string; unitsPerCase: number; sizeMl: number; /** V3-52: shown in (default ml) */ sizeUnit?: SizeUnit; supplierId: ID; category?: string | null; /** purchase price (USD) for the price list */ price?: number; active?: boolean }
 /** V3-52 (MD-3): one row of a bulk add; the supplier is chosen once for all rows. No `sku` → the next free one is given. */

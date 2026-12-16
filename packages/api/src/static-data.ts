@@ -1,6 +1,6 @@
 // Static data (docs/12 A-05): companies, suppliers, goods, receiving companies — validation shared by the web forms,
 // the mock and the API. Its own module so it stays out of the apps' entry chunks (only admin screens load it).
-import type { ID, ProductInput, SizeUnit } from './types';
+import type { ID, ProductInput, ProductUses, SizeUnit, SizeUnitDef } from './types';
 import { defaultSizeUnit, isSizeUnit, packLabel } from './rules';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -110,7 +110,7 @@ export function validateSupplier(s: Partial<import('./types').SupplierInput>, ot
 }
 /** Field → message for a goods (product) form: unique SKU, known supplier, case size, size unit (V3-52: no pack needed). */
 export type ProductField = 'sku' | 'brand' | 'pack' | 'supplierId' | 'unitsPerCase' | 'sizeMl' | 'sizeUnit' | 'category' | 'price' | 'active';
-export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }, id?: ID | null): Partial<Record<ProductField, string>> {
+export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[]; units?: string[] }, id?: ID | null): Partial<Record<ProductField, string>> {
   const out: Partial<Record<ProductField, string>> = {};
   const sku = txt(p.sku).toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9-]{1,23}$/.test(sku)) out.sku = 'SKU must be letters, digits or "-" (e.g. KBL-42)';
@@ -120,7 +120,8 @@ export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { 
   if (!ctx.supplierIds.includes(p.supplierId as ID)) out.supplierId = 'Pick the supplier';
   if (!(Number.isInteger(p.unitsPerCase) && (p.unitsPerCase as number) > 0 && (p.unitsPerCase as number) <= 200)) out.unitsPerCase = 'Units per case must be a whole number (1–200)';
   if (!(Number.isInteger(p.sizeMl) && (p.sizeMl as number) > 0 && (p.sizeMl as number) <= 20000)) out.sizeMl = 'Size must be 1 ml to 20 L';
-  if (p.sizeUnit !== undefined && !isSizeUnit(p.sizeUnit)) out.sizeUnit = 'Unit must be ml, cl or L';
+  // V3-65 (UM-3): `ctx.units` = the units this save may use (the active ones and the good's own); without it ml, cl or L
+  if (p.sizeUnit !== undefined && !(ctx.units ? ctx.units.includes(p.sizeUnit as string) : isSizeUnit(p.sizeUnit))) out.sizeUnit = `Unit must be ${unitList(ctx.units ?? ['ml', 'cl', 'L'])}`;
   // V3-56 (GP-2): one of PRODUCT_CATEGORIES or a category added by hand ("Cider"), at most 40 characters
   if (p.category !== undefined && p.category !== null && p.category !== '' && !(typeof p.category === 'string' && p.category.trim() && p.category.trim().length <= 40)) out.category = 'Category: at most 40 characters';
   if (p.price !== undefined && p.price !== null && !(typeof p.price === 'number' && p.price >= 0 && p.price < 1e6)) out.price = 'Price must be a number ≥ 0';
@@ -128,7 +129,7 @@ export function productFieldErrors(p: Partial<ProductInput>, ctx: { products: { 
   return out;
 }
 /** Problems with a goods (product) form, as a list (the API's error message). */
-export function validateProduct(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }, id?: ID | null): string[] {
+export function validateProduct(p: Partial<ProductInput>, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[]; units?: string[] }, id?: ID | null): string[] {
   return Object.values(productFieldErrors(p, ctx, id)) as string[];
 }
 type StoredProduct = { sku: string; brand: string; pack: string; unitsPerCase: number; sizeMl: number; sizeUnit?: SizeUnit | null; supplierId: ID; category?: string | null; active?: boolean; packConfirmed?: boolean };
@@ -165,7 +166,7 @@ export const suggestSku = (supplierCode: string, existing: string[]) => suggestS
 /** Problems with a bulk add: the supplier, 1 to 100 rows, each row as the goods form, SKUs unique in the batch and
  *  against the goods already there. `rows` maps a row to its field errors; `list` names them ("rows[2].brand: ...").
  *  Rows are checked as sent: fill missing SKUs first (`fillRowSkus`). */
-export function validateProductRows(input: { supplierId?: unknown; rows?: unknown }, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[] }): { rows: RowErrors; list: string[] } {
+export function validateProductRows(input: { supplierId?: unknown; rows?: unknown }, ctx: { products: { id: ID; sku: string }[]; supplierIds: ID[]; units?: string[] }): { rows: RowErrors; list: string[] } {
   const rows: RowErrors = {}, list: string[] = [];
   // V3-54 (IM-1): a row may name its own supplier (an import with a "Supplier code" column); the others take the top one
   const own = (r: unknown) => { const s = r && typeof r === 'object' ? (r as { supplierId?: unknown }).supplierId : undefined; return typeof s === 'string' && s ? s : undefined; };
@@ -265,4 +266,55 @@ export function validateReceivingCompanyRows(input: { rows?: unknown }, others: 
   return bulkCheck<import('./types').ReceivingCompanyInput>(input?.rows, (r, i) => validateReceivingCompany(r, others, `import-${i}`),
     fieldBy([[/company name|already registered/, 'name'], [/country/, 'countries'], [/^active/, 'active']]),
     [{ field: 'name', of: (r) => txt(r.name), label: (v) => v }]);
+}
+
+// ---- V3-65 (UM-1, UM-2, GD-1): units of measure kept by the admin, goods deleted only when unused ------------------
+// (here, not in rules.ts: only the admin screens, the demo's admin chunk and the server use them; the app entries stay small)
+export const MAX_SIZE_UNITS = 30;
+/** The list a new system starts with (migration and demo seed); sizes saved before stay as they are. */
+export const DEFAULT_SIZE_UNITS: SizeUnitDef[] = [{ code: 'ml', factor: 1, active: true }, { code: 'cl', factor: 10, active: true }, { code: 'L', factor: 1000, active: true }];
+/** The units list from the reference data, or the defaults (older server or cache). */
+export const sizeUnitsOf = (list?: readonly SizeUnitDef[] | null): SizeUnitDef[] => (list?.length ? [...list] : DEFAULT_SIZE_UNITS.map((u) => ({ ...u })));
+/** The units a goods form offers: the active ones, plus `keep` (the unit of the good being edited) even when it is off. */
+export function unitChoices(list: readonly SizeUnitDef[] | null | undefined, keep?: string | null): string[] {
+  const all = sizeUnitsOf(list);
+  const out = all.filter((u) => u.active).map((u) => u.code);
+  if (keep && !out.includes(keep)) out.push(keep);
+  return out.length ? out : ['ml'];
+}
+/** A typed or pasted unit word to a unit of the list, any case ("KG" → "kg"); undefined when unknown. */
+export const findSizeUnit = (w: string, list?: readonly SizeUnitDef[] | null): SizeUnit | undefined => sizeUnitsOf(list).find((u) => u.code.toLowerCase() === w.trim().toLowerCase())?.code;
+/** "ml, cl or L" */
+export const unitList = (codes: readonly string[]) => (codes.length < 2 ? codes.join('') : `${codes.slice(0, -1).join(', ')} or ${codes[codes.length - 1]}`);
+const sameCode = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Problems with a new unit: a short code (letters first), not in the list yet, base units above 0, room for 30. */
+export function sizeUnitError(input: { code?: unknown; factor?: unknown } | null | undefined, all: readonly SizeUnitDef[]): string | null {
+  const code = typeof input?.code === 'string' ? input.code.trim() : '';
+  if (!code) return 'Enter the unit';
+  if (!/^[A-Za-z][A-Za-z0-9.]{0,9}$/.test(code)) return 'Unit: letters and digits, at most 10 (e.g. kg)';
+  if (all.some((u) => sameCode(u.code, code))) return `${code} is already in the list`;
+  const f = input?.factor === undefined || input?.factor === null || input?.factor === '' ? 1 : input.factor;
+  if (!(typeof f === 'number' && Number.isFinite(f) && f > 0 && f <= 1e6)) return 'Base units must be a number above 0';
+  if (all.length >= MAX_SIZE_UNITS) return `There is room for ${MAX_SIZE_UNITS} units. Delete one first`;
+  return null;
+}
+/** Turning a unit off: at least one unit stays on (goods need one). */
+export function unitOffError(code: string, all: readonly SizeUnitDef[]): string | null {
+  return all.some((u) => u.active && u.code !== code) ? null : 'Keep at least one unit on';
+}
+/** Deleting a unit: refused while goods use it ("12 goods use cl. Disable it instead.") or when it is the last one on. */
+export function unitDeleteError(code: string, goodsUsing: number, all: readonly SizeUnitDef[]): string | null {
+  if (goodsUsing > 0) return `${goodsUsing.toLocaleString('en-US')} ${goodsUsing === 1 ? 'good uses' : 'goods use'} ${code}. Disable it instead.`;
+  const u = all.find((x) => x.code === code);
+  return u?.active ? unitOffError(code, all) : null;
+}
+const usesText = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+/** Deleting goods: refused when they are on a purchase order, a plan, a shipment, in stock records, sales or re-exports
+ *  ("Used in 3 purchase orders and 2 sales. Deactivate it instead."); null = it can go. */
+export function productDeleteError(u: ProductUses): string | null {
+  const parts = ([
+    [u.purchaseOrders, 'purchase order', 'purchase orders'], [u.plans, 'plan', 'plans'], [u.shipments, 'shipment', 'shipments'],
+    [u.stockMoves, 'stock record', 'stock records'], [u.sales, 'sale', 'sales'], [u.reexports, 're-export', 're-exports'],
+  ] as const).filter(([n]) => (n ?? 0) > 0).map(([n, one, many]) => usesText(n as number, one, many));
+  return parts.length ? `Used in ${unitList(parts).replace(/ or ([^,]*)$/, ' and $1')}. Deactivate it instead.` : null;
 }

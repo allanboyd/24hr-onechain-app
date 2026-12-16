@@ -97,6 +97,7 @@ export function ref() {
     entities: seed.entities, suppliers: seed.suppliers, products: seed.products, priceList: !current || A.seesPrices(current) ? seed.priceList : [],
     providers: m.db.providers, trucks: m.db.trucks, drivers: m.db.drivers, checkpoints: seed.checkpoints,
     routes: m.db.routes, warehouses: seed.warehouses, receivingCompanies: seed.receivingCompanies, users: allUsers(),
+    /** V3-65: units of measure from Settings */ sizeUnits: m.db.sizeUnits ?? [] /* empty = ml, cl, L (sizeUnitsOf) */,
   };
 }
 export const lookup = {
@@ -1120,6 +1121,8 @@ export const masterdata = {
   async saveSuppliers(input: BulkInput<Partial<SupplierInput>>): Promise<Supplier[]> { return (await admin()).saveSuppliers(adminCtx(), input); },
   async saveReceivingCompanies(input: BulkInput<Partial<ReceivingCompanyInput>>): Promise<ReceivingCompany[]> { return (await admin()).saveReceivingCompanies(adminCtx(), input); },
   async saveReceivingCompany(id: ID | null, input: Partial<ReceivingCompanyInput>): Promise<ReceivingCompany> { return (await admin()).saveReceivingCompany(adminCtx(), id, input); },
+  /** V3-65: delete goods not used anywhere (GD-1); units of measure, directors and the administrator (UM-1, UM-2) */
+  deleteProduct: viaAdmin('deleteProduct'), saveSizeUnit: viaAdmin('saveSizeUnit'), setSizeUnitActive: viaAdmin('setSizeUnitActive'), deleteSizeUnit: viaAdmin('deleteSizeUnit'),
 };
 
 const mockUsers: UserAdmin[] = seed.users.map((u) => ({ ...u, username: u.id.replace(/^u-/, ''), email: `${u.id.replace(/^u-/, '')}@btw.local`, active: true, hasPassword: true, hasPin: true, driverId: seed.drivers.find((d) => d.phone === u.phone)?.id ?? null }));
@@ -1137,6 +1140,11 @@ type MoneyMod = typeof import('./mock/money');
 type MoneyFn<K extends keyof MoneyMod> = MoneyMod[K] extends (c: never, ...a: infer A) => infer T ? (...a: A) => T : never;
 function mo<K extends keyof MoneyMod>(k: K): MoneyFn<K> {
   return (async (...a: unknown[]) => ((await money())[k] as (...x: unknown[]) => unknown)({ current, me, ensure, log, commit, wait, httpErr, inScope, writeEntity, config: mockConfig, seesSh, reportData }, ...a)) as MoneyFn<K>;
+}
+/** V3-65: a call into the admin chunk with the context first (kept short: the phone app's entry is near its budget). */
+type Adm = typeof import('./mock/admin');
+function viaAdmin<K extends 'deleteProduct' | 'saveSizeUnit' | 'setSizeUnitActive' | 'deleteSizeUnit'>(k: K) {
+  return (async (...a: unknown[]) => ((await admin())[k] as (...x: unknown[]) => unknown)(adminCtx(), ...a)) as unknown as Adm[K] extends (c: never, ...r: infer P) => infer T ? (...r: P) => T : never;
 }
 const adminCtx = (): import('./mock/admin').Ctx => ({ current, me, ensure, price: lookup.price, log, commit, wait, httpErr, allUsers, adminUsers, mockUsers, ALL_ENTITIES });
 export const users = {

@@ -26,6 +26,7 @@
   import { brandOptions, categoryOptions } from '../lib/search-select';
   import { categoryValue } from '../lib/products';
   import { defaultSizeUnit, packLabel } from '@btw/api/rules';
+  import { unitChoices } from '@btw/api/static-data';
   import type { SizeUnit } from '@btw/api';
   const CATEGORY_NAMES: Record<string, string> = { spirits: 'Spirits', beer: 'Beer', wine: 'Wine', rtd: 'RTD & other' };
   let openCount = $state(0);
@@ -74,7 +75,7 @@
     else if (rec && k === 'product') { const p = rec as Product; f = { ...base, sku: p.sku, brand: p.brand, pack: p.pack, unitsPerCase: p.unitsPerCase, sizeMl: p.sizeMl, supplierId: p.supplierId, category: p.category ?? '', price: r.priceList.find((x) => x.productId === p.id)?.price ?? '', active: p.active !== false }; }
     else if (rec) { const c = rec as ReceivingCompany; f = { ...base, name: c.name, countries: c.countries.join(', '), active: c.active !== false }; }
     else f = base;
-    sizeUnit = rec && k === 'product' ? ((rec as Product).sizeUnit ?? defaultSizeUnit((rec as Product).sizeMl)) : 'ml';
+    sizeUnit = rec && k === 'product' ? ((rec as Product).sizeUnit ?? defaultSizeUnit((rec as Product).sizeMl)) : unitChoices(r.sizeUnits)[0]; // V3-65: the first unit on
     dlg?.showModal();
   }
   // V3-52 (MD-1): a picked place fills city and country, never over what the person typed

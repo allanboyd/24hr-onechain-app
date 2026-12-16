@@ -1,6 +1,6 @@
 // QA suite: security, cross-company isolation, business rules, offline sync, integrations and a light load test against
 // isolated databases (btw_qa_*) and API processes (:3290–3298). Never touches the `btw` database or :3101.
-// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,load]  (needs `docker compose up -d`)
+// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,load]  (needs `docker compose up -d`)
 import { boot, summary } from './qa/harness';
 import { JWT_SECRET, productionSuite, securitySuite, webhookSecretSuite } from './qa/security';
 import { rulesSuite } from './qa/rules';
@@ -18,6 +18,7 @@ import { dashboardsSuite } from './qa/dashboards';
 import { serverRulesSuite } from './qa/server-rules';
 import { routesSuite } from './qa/routes';
 import { masterdataSuite } from './qa/masterdata';
+import { unitsSuite } from './qa/units';
 import { shipmentEditSuite } from './qa/shipment-edit';
 import { damageTaxSuite } from './qa/damage-tax';
 import path from 'node:path';
@@ -53,6 +54,8 @@ async function main() {
   if (want('routes')) { const e = await boot('btw_qa_routes', 3282, { JWT_SECRET }); try { await routesSuite(e); } finally { await e.stop(); } }
   // V3-52: goods (case confirmed on edit, size unit, rows all or none), PO main address To and the others CC
   if (want('masterdata')) { const e = await boot('btw_qa_md', 3280, { JWT_SECRET }); try { await masterdataSuite(e); } finally { await e.stop(); } }
+  // V3-65: units of measure (admin), goods deleted only when unused
+  if (want('units')) { const e = await boot('btw_qa_units', 3279, { JWT_SECRET }); try { await unitsSuite(e); } finally { await e.stop(); } }
   // V3-66: a shipment's truck, driver and route changed, rerouted to another warehouse
   if (want('shipment-edit')) { const e = await boot('btw_qa_shed', 3279, { JWT_SECRET }); try { await shipmentEditSuite(e); } finally { await e.stop(); } }
   // V3-68: damaged goods on a receipt are a warehouse expense; tax rate on warehouse expenses

@@ -3,8 +3,9 @@
   // ml (what is saved and what every calculation uses). Bind `ml` and `unit` (and `value` when the form wants it).
   // Picking another unit keeps the typed number ("1" then "L" = 1000 ml). In a grid pass `label` for screen readers
   // and `compact` (no visible label).
-  import { SIZE_UNITS, sizeFromMl, sizeToMl } from '@btw/api/rules';
-  import type { SizeUnit } from '@btw/api';
+  import { sizeFromMl, sizeToMl } from '@btw/api/rules';
+  import { unitChoices } from '@btw/api/static-data';
+  import { onChange, ref, type SizeUnit } from '@btw/api';
 
   let {
     ml = $bindable(''), unit = $bindable('ml'), value = $bindable(), label = 'Size', help, compact = false, invalid = false, disabled = false, id, error,
@@ -42,6 +43,10 @@
     ml = toMl(value, unit);
   }
   const bad = $derived(invalid || !!error);
+  // V3-65 (UM-3): the units on in Settings, plus the one this size already has (a good edited after its unit was turned off)
+  let v = $state(0);
+  $effect(() => onChange(() => v++));
+  const units = $derived.by(() => { void v; return unitChoices(ref().sizeUnits, unit); });
 </script>
 
 <div class="field size" class:compact>
@@ -50,7 +55,7 @@
     <input class="input num" id={nid} type="number" min="0" step="any" inputmode="decimal" value={value ?? ''} oninput={typed} aria-label={compact ? label : undefined}
       aria-invalid={bad} aria-describedby={error || help ? `${nid}-d` : undefined} {disabled} />
     <select class="input unit" value={unit} onchange={picked} aria-label="{label}: unit" {disabled}>
-      {#each SIZE_UNITS as u (u)}<option value={u}>{u}</option>{/each}
+      {#each units as u (u)}<option value={u}>{u}</option>{/each}
     </select>
   </div>
   {#if error}<span class="err" id="{nid}-d">{error}</span>{:else if help}<span class="caption" id="{nid}-d">{help}</span>{/if}
