@@ -129,7 +129,7 @@ const visible = (groups: NavGroup[], u: User | null) => groups.map((g) => ({ ...
 export const navFor = (u: User | null) => visible(nav, u);
 /** V3-6: the phone bottom bar. Five places by the kind of work (decided 26 Nov), the last one is More (the full menu).
  *  Office: Home, Shipments, Trucks, Alerts · Warehouse (receivers): Home, Stock, Sales, Alerts · Accounts: Home, Sales,
- *  Costs, Alerts. Places the person may not open are dropped. */
+ *  Costs, Alerts · Loaders: Home, Trucks, Shipments, Alerts. Places the person may not open are dropped. */
 export type BottomPlace = { href: string; label: string; icon: any; badge?: 'unread'; match: (path: string) => boolean };
 export function bottomFor(u: User | null): BottomPlace[] {
   if (!u) return [];
@@ -139,6 +139,7 @@ export function bottomFor(u: User | null): BottomPlace[] {
   const home: BottomPlace = { href: '#/', label: 'Home', icon: LayoutDashboard, match: (p) => /^\/($|\?)/.test(p) };
   const alerts: BottomPlace = { href: '#/system/alerts', label: 'Alerts', icon: Bell, badge: 'unread', match: at(/^\/(system\/alerts|notifications)/) };
   const places: BottomPlace[] = office ? [home, { href: '#/shipments', label: 'Shipments', icon: Truck, match: at(/^\/shipments/) }, { href: '#/trucks', label: 'Trucks', icon: Container, match: at(/^\/trucks/) }, alerts]
+    : r.includes('loader') && !r.includes('receiver') ? [home, { href: '#/trucks', label: 'Trucks', icon: Container, match: at(/^\/trucks/) }, { href: '#/shipments', label: 'Shipments', icon: Truck, match: at(/^\/shipments/) }, alerts] // V3-78: loaders work on the truck desk
     : r.includes('accounts') ? [home, { href: '#/sales', label: 'Sales', icon: ShoppingCart, match: at(/^\/sales/) }, { href: '#/trucks?tab=costs', label: 'Costs', icon: Container, match: at(/^\/trucks/) }, alerts]
     : [home, { href: '#/stock', label: 'Stock', icon: Boxes, match: at(/^\/stock/) }, { href: '#/sales', label: 'Sales', icon: ShoppingCart, match: at(/^\/sales/) }, alerts];
   return places.filter((x) => canOpen(x.href.slice(1).split('?')[0], u));
