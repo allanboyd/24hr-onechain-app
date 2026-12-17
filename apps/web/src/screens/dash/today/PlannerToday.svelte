@@ -130,14 +130,14 @@
       </div>
 
       <div class="map-slot">
-        <TodayCard title="Orders on the road" caption="Press an order to see its truck" empty={!onMap.length} emptyText="No order on the road" drill={{ label: 'Open shipments', href: '#/shipments' }}>
+        <TodayCard title="Orders on the road" empty={!onMap.length} emptyText="No order on the road" drill={{ label: 'Open shipments', href: '#/shipments' }}>
           <TruckMap items={onMap} by="po" />
         </TodayCard>
       </div>
     </div>
 
     <div class="right">
-      <TodayCard title="Decisions" tone="attention" caption="Yours to clear" rows={decRows} filename="planner-decisions">
+      <TodayCard title="Decisions" tone="attention" rows={decRows} filename="planner-decisions">
         <DecisionList items={decisions} />
       </TodayCard>
       <LoadingLanes stages={stages as never} />

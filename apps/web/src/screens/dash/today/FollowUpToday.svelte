@@ -82,13 +82,13 @@
         <StatCard href="#/trucks" tone="info" icon={Truck} label="On the board" value={count(cards.length)} unit={per(cards.length, 'truck', 'trucks')} sub="Every unfinished trip" />
       </div>
       <div class="hb-map">
-        <TodayCard title="Where the trucks are" caption="Press a truck to see its order" empty={!moving.length} emptyText="No truck on the road" drill={{ label: 'Open the truck desk', href: '#/trucks' }} fill>
+        <TodayCard title="Where the trucks are" empty={!moving.length} emptyText="No truck on the road" drill={{ label: 'Open the truck desk', href: '#/trucks' }} fill>
           <TruckMap items={moving} />
         </TodayCard>
       </div>
     </div>
     <div class="hb-right">
-      <TodayCard title="Decisions" tone="attention" caption="Yours to clear" rows={decRows} filename="follow-up-decisions"><DecisionList items={decisions} /></TodayCard>
+      <TodayCard title="Decisions" tone="attention" rows={decRows} filename="follow-up-decisions"><DecisionList items={decisions} /></TodayCard>
       <Lanes title="Trucks, stage by stage" link={{ label: 'Open the truck desk', href: '#/trucks' }} {lanes} />
     </div>
   </div>
