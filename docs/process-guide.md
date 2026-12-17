@@ -1,0 +1,751 @@
+# BTW platform: process guide
+
+How the platform works today (branch `design-v3`, 17 Dec 2026), process by process. For each process: who does it, where it is in the app, the steps, what the system checks, and what changes afterwards.
+
+Screenshots come from the demo build (demo data in the browser), 1440 px wide for office screens and 390 px for the driver's phone. The click-through test for the meeting is in [meeting-test-script.md](meeting-test-script.md).
+
+Two sections describe work that is changing today. Refresh them once that work is merged:
+- **7. Driver app**: the driver app is being reorganised (bottom tabs Trip, My trips, Map, Profile).
+- **10. Goods transfers**: the landing cost chain from one warehouse to the next is being added.
+
+## Contents
+1. [Sign in and roles](#1-sign-in-and-roles)
+2. [Period plan](#2-period-plan)
+3. [Purchase order](#3-purchase-order)
+4. [Supplier money](#4-supplier-money)
+5. [Truck desk and loading](#5-truck-desk-and-loading)
+6. [Shipment on the road](#6-shipment-on-the-road)
+7. [Driver app on the phone](#7-driver-app-on-the-phone)
+8. [Trip costs and landing cost](#8-trip-costs-and-landing-cost)
+9. [Receiving](#9-receiving)
+10. [Goods transfers](#10-goods-transfers)
+11. [Stock and stock value](#11-stock-and-stock-value)
+12. [Selling prices and sales](#12-selling-prices-and-sales)
+13. [Warehouse expenses](#13-warehouse-expenses)
+14. [Transport payments](#14-transport-payments)
+15. [Master data and Settings](#15-master-data-and-settings)
+16. [Reports & analytics and Home](#16-reports--analytics-and-home)
+17. [Points to confirm with the client](#17-points-to-confirm-with-the-client)
+
+## The flow in one line
+Period plan → Purchase order → Supplier money (pro-forma, payment) → Loading at the supplier → Shipment on the road (check-ins) → Trip costs → Receiving at the warehouse → Stock → Sales, or a goods transfer to the next warehouse.
+
+## Demo people
+
+| Person | Role on screen | What they do | Scope |
+|---|---|---|---|
+| Daniel, Michael | Director | Everything, approvals, money | All three companies (BTW, Nihna, Kivu) |
+| Kabonge | Purchase planner | Period plans, purchase orders, supplier money | Pairs BTW–KBL, Nihna–UBL, Kivu–SBL |
+| Testfie | Truck follow-up officer | Trucks, check-ins, trip costs, agreed transport price | All trucks; loads at GBI Mombasa |
+| Joel, Eric | Loader | Queue and loading at KBL Nairobi | BTW |
+| Moses | Loader | Queue and loading at UBL Kampala | Nihna |
+| Asie | Warehouse manager, goods transfer planner | Receiving, stock, sales, expenses, transfers | Gisenyi and Goma warehouses |
+| Yonas | Warehouse manager | Receiving, stock, sales, expenses, transfers | Juba warehouse |
+| Mawazi K, Joseph Mugisha, Kanyike E | Driver | My trip on the phone | Their own trips |
+
+Demo password `demo1234`, PIN `1234`. Drivers sign in with their phone number and the PIN.
+
+There is no demo account for a system administrator only. The administrator can do everything a director can.
+
+---
+
+## 1. Sign in and roles
+
+**Who:** everyone. **Where:** the sign-in page.
+
+![Sign-in page](process-guide/img/01-sign-in.jpg)
+
+**Steps**
+1. Type the username or phone number, and the password or PIN.
+2. Press **Sign in**.
+3. On the demo build, press **Web** next to a demo person instead.
+
+**Checks**
+- An empty field: "Enter your username or phone number and your password."
+- A wrong password: "Wrong username or password."
+- Sign-in attempts are limited, to stop guessing.
+- Test mode (switched on by the server for a set time, at most 7 days) shows a list of test accounts. A strip inside the app reads "Test mode: you are X", with **Switch account**.
+
+**Who sees what (left menu)**
+
+The menu is in process order: Home · Procurement (Period plans, Purchase orders) · Logistics (Truck desk, Shipments, Goods transfers) · Stock & sales (Stock, Warehouse expenses, Sales) · Reports & analytics · Admin (Master data, Settings & alerts).
+
+| Person | Menu entries |
+|---|---|
+| Directors | All entries. Truck desk: Board, Queues, Costs |
+| Kabonge (planner) | Home, Period plans, Purchase orders, Truck desk (Board, Queues), Shipments, Reports & analytics, Master data, Settings & alerts |
+| Testfie (truck follow-up) | Home, Purchase orders (view), Truck desk (Board, Queues, Costs), Shipments, Goods transfers, Reports & analytics, Master data (view), Settings & alerts |
+| Loaders | Home, Purchase orders (no prices), Truck desk (Queues), Shipments, Reports & analytics, Master data (view), Settings & alerts |
+| Asie, Yonas (warehouse) | Home, Purchase orders (no prices), Shipments, Goods transfers, Stock, Warehouse expenses, Sales (own warehouses), Reports & analytics, Master data (view), Settings & alerts |
+| Drivers | Only My trip (section 7) |
+
+- The company select at the top of the menu switches between one company and **Group** (all companies), for people with more than one company.
+- On a phone, office people get a bottom bar: Home, Shipments, Trucks, Alerts, plus **More** for the full menu. Warehouse people get Home, Stock, Sales, Alerts.
+- Each person lands on their own Home (section 16).
+
+| Director Home | Planner Home |
+|---|---|
+| ![Director Home](process-guide/img/01-home-director.jpg) | ![Planner Home](process-guide/img/01-home-planner.jpg) |
+| **Truck follow-up officer Home** | **Warehouse manager Home** |
+| ![Truck follow-up Home](process-guide/img/01-home-truck-officer.jpg) | ![Warehouse Home](process-guide/img/01-home-warehouse.jpg) |
+| **Loader Home** | **Sign-in on a phone** |
+| ![Loader Home](process-guide/img/01-home-loader.jpg) | ![Sign-in on a phone](process-guide/img/01-sign-in-phone.jpg) |
+
+---
+
+## 2. Period plan
+
+**Who:** Kabonge for his supplier pairs, directors. **Where:** Procurement → **Period plans**.
+
+The page shows the year, one row per company, with a tile for each plan.
+
+![Period plans](process-guide/img/02-period-plans.jpg)
+
+**Steps**
+1. Press **New period plan** (or double-click an empty month).
+2. Fill in: Company (in Group view; "All companies" makes one plan per company), Title, Month and Year, Length (Month, Quarter, Half year, Year, Custom), and Copy lines (none, or an earlier plan).
+3. Press **Create plan**.
+4. On the plan, press **Add line**: Supplier, Brand · Package, Delivered to, Planned cases. The price comes from the supplier price list.
+5. Optional: **Split by month**, then **Spread evenly**.
+6. Press **Save plan**.
+
+![New period plan, with the overlap check](process-guide/img/02-new-period-plan.jpg)
+
+**Checks**
+- Two active plans of one company may not overlap. The form shows "Overlaps BTW-PP-…. Change the month, the year, or the length." and the button stays off.
+- If a saved plan overlaps, the app asks **Replace**. The old plan is kept for history as "Replaced" and no longer counts.
+- A plan covers at most 24 months, and it cannot end before it starts.
+- Kabonge can only change lines of his own pairs.
+- Line problems (no supplier, no destination, 0 cases, a monthly split that does not add up) are listed under "Lines to check". They are warnings: the plan still saves.
+
+**What changes afterwards**
+- Each save is a new version, listed under Edit history.
+- A plan does not block anything. Purchase order lines are compared with it: "over plan" or "not planned" is shown, never refused.
+- Plan vs actual is in Reports & analytics → Plans and orders.
+- No notifications.
+
+![Period plan detail](process-guide/img/02-period-plan-detail.jpg)
+
+---
+
+## 3. Purchase order
+
+**Who:** Kabonge (his pairs), directors. Nihna–GBI orders are raised by a director. **Where:** Procurement → **Purchase orders**.
+
+Tabs by stage: All, Not sent, Sent to supplier, Loading, On the road, Delivered, Deleted. Row actions: Send, Open, Edit order details, Edit trucks and goods, Download PDF, Delete.
+
+![Purchase orders](process-guide/img/03-pos.jpg)
+
+### Create
+1. Press **Create purchase order**. In Group view, pick the company first.
+2. Order details: Ordering company, Supplier, Order name, Order date, Needed by, Currency, Note to the supplier.
+3. Trucks and goods: **Add truck** for each truck, then the goods, cases, route and destination.
+4. Press **Create purchase order**, then **Open the order**.
+
+![Create purchase order](process-guide/img/03-po-create.jpg)
+
+**Checks**
+- A title, at least one truck, and a quantity above zero on every line.
+- Cases per truck: at most the maximum (5,000 by default) and at least the minimum, both set in Settings & alerts → Thresholds. "Truck N: over the 5,000-case limit".
+- Kabonge can only order for his own pairs: "… is not one of your buyer–supplier pairs".
+
+### Approve
+- Director approval of purchase orders is a business rule, shown read-only in Settings & alerts → Approvals. It is off today, so a new order is "Approved automatically".
+- If it is turned on, the order waits ("Nothing is loaded until it is approved") and a director uses **Approve & sign** (signature) or **Reject** (with a comment).
+
+### Send to the supplier with To and CC
+1. On the order, press **Email to supplier** (**Mark as sent to supplier** on the demo build).
+2. To holds the supplier's main email, CC holds the supplier's other emails. Remove an address, or use **Add CC**.
+3. Press **Email to N addresses**. The email carries the order as a PDF.
+
+![Send with To and CC](process-guide/img/03-po-send-to-cc.jpg)
+
+Checks: at least one address; one address not in both To and CC; an order waiting for approval or deleted is not sent; if the email or PDF service is down, nothing is sent and the order says so.
+
+### Supplier confirms
+1. On the order's **Steps** card, press **Supplier confirmed**.
+2. Enter the day the supplier confirmed (not after today), what changed, and the supplier's document.
+3. Press **Save**.
+
+The Steps card shows: Sent → Supplier confirmed → Revised → Pro-forma → Paid → Loading.
+
+![Purchase order page](process-guide/img/03-po-page.jpg)
+
+### Revision
+1. Press **Edit order details** or **Edit trucks and goods**.
+2. Change what is needed, give a **Reason for the update**, then press **Save as rev001**.
+3. The reference becomes, for example, `BTW-PO-2026-0002-rev001`. Send the revised order to the supplier again.
+
+- A truck that is already loaded is locked: its product, route and destination cannot change, and its quantity cannot go below what was loaded.
+- A loading that differs from the order makes a new revision by itself, marked "revised at loading".
+- **Versions** lists every revision with **Compare with previous**, **Compare with original** and a PDF per version.
+- Delete is allowed only while nothing is loaded, with a reason. After loading: "Update it instead (the change is kept as a revision)".
+
+![Revisions on an order](process-guide/img/03-po-revisions.jpg)
+
+### PDF
+- **Download PDF** on the list and on the order, one PDF per version. It needs the server; on the demo build, use **Print**.
+- Loaders and warehouse managers do not see prices and get no PDF.
+
+**Notifications**
+- "Purchase order created" to the planner and directors.
+- "New trucks to load" to the loaders.
+- "Purchase order updated" to the planner, directors and loaders.
+- "PO revised at loading" to the planner and directors.
+
+---
+
+## 4. Supplier money
+
+**Who records:** directors and the planner of the pair (Kabonge). **Who approves:** directors. **Where:** the purchase order → **Supplier money** card.
+
+The card shows Pro-forma, Paid, Waiting for a director, Still open, Bank credit owed, and Supplier credit for the company.
+
+> On the demo data, the payment steps are on orders created in the app. To show this live, create a new order first.
+
+### Pro-forma
+1. Press **Add pro-forma**: Amount, Date, Reference, Note, Document.
+2. Tick **Paid in full** when the supplier was paid at the same time. The payment is then recorded with the pro-forma, so the order may load.
+3. Press **Add pro-forma**.
+
+| Waiting for the pro-forma | Add the pro-forma |
+|---|---|
+| ![Steps: waiting for pro-forma](process-guide/img/04-steps-waiting-proforma.jpg) | ![Add pro-forma](process-guide/img/04-add-proforma.jpg) |
+
+### Payment
+1. Press **Record payment** (on the card, or next to "not fully paid" on the Steps card). It stays off until there is a pro-forma.
+2. **Paid now** is filled with what is still open.
+3. **Use supplier credit** starts at 0. **Use credit (USD x available)** moves credit in.
+4. **Bank credit** and **Bank**: the part a bank paid the supplier on credit.
+5. Date, Reference, Document, then **Record payment**.
+
+| Not fully paid | Record a payment with bank credit |
+|---|---|
+| ![Not fully paid](process-guide/img/04-steps-not-paid.jpg) | ![Record a payment](process-guide/img/04-record-payment.jpg) |
+
+**Checks**
+- "Add the supplier's pro-forma first: a payment is made against it".
+- Supplier credit used cannot be more than the credit held, or more than what is open on the pro-forma.
+- Bank credit needs the bank's name.
+- Paying more than the pro-forma is allowed: the extra is kept as supplier credit for a later order.
+
+### Bank credit and paying the bank
+- Bank credit counts as paid, so the order and its trucks may load.
+- The card then shows **Bank credit owed** and the button **Pay bank credit**. Paying the bank does not change what the supplier was paid.
+
+### Credit notes and supplier credit
+- **Record credit note**: Amount, Date, Reference, Document. No approval needed.
+- Supplier credit = short loads + credit notes + overpayments − credit used. It is per company and supplier, and is shown in Reports & analytics → Money → Supplier balances.
+
+| Card after the payment | Pay bank credit | Credit note |
+|---|---|---|
+| ![Supplier money card](process-guide/img/04-supplier-money-card.jpg) | ![Pay bank credit](process-guide/img/04-pay-bank-credit.jpg) | ![Credit note](process-guide/img/04-credit-note.jpg) |
+
+### Approvals
+- Settings & alerts → Approvals → **Payments to suppliers need director approval** (off by default).
+- When on, a payment waits for a director (Approve or Reject on its row). A waiting payment does not count as paid.
+- Notifications to directors: "Payment recorded" or "Payment to approve", "Credit note recorded", "Bank credit payment recorded".
+
+### The loading rule: each truck loads on its own share
+- A truck may load once its own share of the pro-forma is paid, not the whole order.
+- Truck share = pro-forma × (value of that truck ÷ value of the order).
+- Paid = payments + supplier credit used + bank credit. A payment waiting for a director does not count.
+- The Steps card says, for example: "Paid USD 0.00 of USD 30,000.00 · truck 4 needs USD 24,067.80 more".
+- The loader is refused with: "This truck cannot be loaded yet: the supplier's pro-forma is not recorded", "… is not fully paid", or "… the payment is waiting for a director".
+- Why: goods leave the supplier only once they are paid for.
+- A director can press **Allow loading early**, with a reason.
+
+---
+
+## 5. Truck desk and loading
+
+**Who:** loaders at their own loading point (Joel and Eric at KBL, Moses at UBL); Testfie at GBI Mombasa and for every queue; Kabonge for his pairs' queues. Directors view. **Where:** Logistics → **Truck desk**.
+
+Tabs: **Board** (lanes Waiting & loading, On the road, Delayed, Arrived; views Lanes, Map, Table), **Queues**, **Costs**.
+
+### Queue
+1. Truck desk → **Queues**, pick the loading point.
+2. **Add truck to queue**: a known truck, or a new market truck. Busy trucks are marked "On a trip" or "Already queued".
+3. Move trucks up or down, or remove one with a reason.
+
+![Queue at KBL Nairobi](process-guide/img/05-queues.jpg)
+
+Checks: a truck is in one queue at a time; a truck on a trip joins a queue only once its goods are received.
+
+### Record loading
+1. **Queues → To load** lists the order trucks ready to load.
+2. Press **Record loading**.
+3. Pick the truck (queue order first) and the driver.
+4. Enter the cases loaded per line. **Item missing? Load an alternative** offers the same supplier's goods.
+5. If it loads less than the minimum, pick why (not enough stock at the supplier, order less than a full truck, truck smaller than planned, other).
+6. Testfie can enter the agreed transport price here.
+7. Attach the delivery note, invoice and gate pass.
+8. Press **Confirm loading**.
+
+| To load | Record loading |
+|---|---|
+| ![To load](process-guide/img/05-to-load.jpg) | ![Record loading](process-guide/img/05-record-loading.jpg) |
+
+**Checks**
+- Loading allowance ±10% of the order line. Outside it: "Ask the planner to change the PO".
+- Maximum and minimum cases per truck (below).
+- The payment rule of section 4.
+- A truck on another trip, or a deactivated truck, cannot load.
+- A loading that differs from the order shows "Differs from the PO, so this creates …-revNNN (no approval needed)".
+
+### Maximum cases per truck
+- Settings & alerts → **Thresholds** → Trucks: Minimum and Maximum cases per truck (default 5,000, no minimum). Directors set it.
+- A truck's own limit in Master data wins.
+- Checked on the purchase order, at loading, and when a shipment changes truck.
+
+![Truck limits in Thresholds](process-guide/img/05-truck-limits.jpg)
+
+**What changes afterwards**
+- A shipment is created with status Loaded.
+- Stock does not move yet: it moves when the goods are received.
+- Cases not loaded are added to supplier credit.
+- Notifications: "Truck loaded" to the office (with "agreed price not recorded yet" when there is none), "Part load" to the planner, "PO revised at loading" to the planner and directors.
+
+---
+
+## 6. Shipment on the road
+
+**Who:** Testfie follows and records; directors view and edit; warehouses watch arrivals. **Where:** Logistics → **Shipments**.
+
+- Summary: On the road, Delayed, At a border, No check-in.
+- Tabs: All, Loading, On the road, At a border, Delayed, No check-in, Arrived, Received.
+- Views: **Split** (list and map), **List**, **Map**.
+- Search by truck, shipment, PO or driver.
+
+![Shipments, split view](process-guide/img/06-shipments-split.jpg)
+
+![Shipments map](process-guide/img/06-shipments-map.jpg)
+
+**The shipment page** shows the journey, each leg with its checkpoints (time in, time out and who recorded it), truck issues, and the quantities. Buttons: Check in, Edit, Map, Trip costs & landing cost, agreed transport, Receive goods, and Send on as a new shipment (after receiving).
+
+![Shipment page](process-guide/img/06-shipment-page.jpg)
+
+### Check-ins: four ways
+| How | Who | What happens |
+|---|---|---|
+| Driver | Driver on My trip | Start trip, Check in at X, Leave X, Arrived (section 7) |
+| By location | Driver's phone, while My trip is open | Inside a stop's circle it checks in; leaving the circle checks out |
+| SMS | Driver (or office) | `ARR <stop code> <truck>` or `DEP …` to the SMS number |
+| Office | Testfie | **Check in** on the list or map, or **Mark arrived X** / **Mark departed X** on the shipment |
+
+![Office check-in](process-guide/img/06-office-check-in.jpg)
+
+- The list shows how each check-in came in: driver, location, SMS or office.
+- Checks: only the driver of that truck or the office can check in ("Not your trip"); a time in the future is refused.
+- Directors view check-ins but do not record them.
+- Notifications: "Truck dispatched", "Truck at border", "Truck arrived" (to the warehouse and directors).
+
+### Problems
+- Testfie: **Log truck issue** on the shipment: Checkpoint, Place, Reason (Breakdown, Clearing documents pending, Border queue, Police / weighbridge, Accident, Driver rest), New due date. Then **Log issue**, later **Mark fixed**.
+- The driver reports from the phone (section 7).
+- Notification "Truck issue reported" to the office and directors.
+
+![Log truck issue](process-guide/img/06-log-issue.jpg)
+
+### Edit and reroute
+**Who:** Testfie, directors.
+1. On the shipment press **Edit**.
+2. Change the Truck, the Driver or the Route.
+3. A route that ends at another warehouse shows the new destination ("was Rwanda – Gisenyi"), and the button reads **Reroute shipment**.
+
+![Edit and reroute](process-guide/img/06-edit-reroute.jpg)
+
+**Checks**
+- Only routes that pass where the truck is now are offered.
+- A received shipment, or a truck that has arrived, cannot change.
+- The new truck must be free, not in a queue, and within the cases per truck limit. The new driver must be free.
+- Only the last leg can take another route.
+
+**What changes afterwards**
+- The destination and receiving company change; checkpoints already passed stay.
+- "Shipment rerouted" goes to the old warehouse, "Shipment coming to you" to the new one, and "Shipment changed" to the office and directors. The driver is told too.
+- The audit log keeps before and after.
+
+### Send on as a new shipment
+After a warehouse receives, **Send on as a new shipment** sends the goods on from that warehouse (route, free truck, driver, **Create shipment**). Stock leaves the warehouse at once and arrives at the next one on receipt. The landing cost carries over (section 8).
+
+---
+
+## 7. Driver app on the phone
+
+> **To refresh:** the driver app is being reorganised today (bottom tabs Trip, My trips, Map, Profile, and the list of past trips). This section shows what is on `design-v3` now.
+
+**Who:** drivers (demo: Mawazi K, phone +254702750019, PIN 1234). **Where:** the same web address as the office, on the phone. A driver sees only **My trip**.
+
+**What is on the screen**
+- Header: "Hi Mawazi", Online or Offline, and the menu.
+- Trip card: shipment, truck, cases, from → to, late or on time, arrival time, **Share location**.
+- Next stop and its expected time, the map, and the list of stops with times in and out.
+- One big button at the bottom, in order: **Start trip** → **Check in at X** → **Leave X** → **Arrived at …**.
+- **Report a problem**.
+
+| My trip | Undo after a check-in |
+|---|---|
+| ![My trip](process-guide/img/07-driver-trip.jpg) | ![Undo](process-guide/img/07-driver-undo.jpg) |
+
+**Steps for a check-in**
+1. Press the big button (for example **Check in at Mbarara**).
+2. An **Undo** bar counts down 5 seconds. Undo: nothing is recorded.
+3. Then: "Checked in at Mbarara". With no signal: "Saved on the phone, sends when there is signal".
+
+**Location**
+- **Share location** lets the phone send its position while My trip is open (at most every 5 minutes).
+- At a stop it starts the same check-in with Undo by itself; leaving the stop records leaving.
+- A browser cannot track in the background: the screen must be open.
+
+**Report a problem**
+1. Press **Report a problem**.
+2. Pick: Breakdown, Border or documents, Police or weighbridge, Accident. Add a note and a new arrival time.
+3. Press **Tell the office**. The office gets "Truck issue reported".
+4. The big button becomes **Fixed, moving again**.
+
+| Report a problem | Open problem: Fixed, moving again | Menu |
+|---|---|---|
+| ![Report a problem](process-guide/img/07-driver-problem.jpg) | ![Fixed](process-guide/img/07-driver-fixed.jpg) | ![Menu](process-guide/img/07-driver-menu.jpg) |
+
+**Menu:** name and phone, **Call the office** (once the office phone is set in Settings), Waiting to send with **Send now**, Theme, **Install the app**, **Sign out**.
+
+**Install:** the browser offers "Install BTW"; the menu has **Install the app**. The app has no iPhone steps: on an iPhone, use Safari's Share, then Add to Home Screen.
+
+**No trip:** a driver with no active trip sees "No trip right now".
+
+| The whole trip screen, with the stops | No trip |
+|---|---|
+| ![Whole trip screen](process-guide/img/07-driver-trip-full.jpg) | ![No trip](process-guide/img/07-driver-no-trip.jpg) |
+
+**Not there yet** (in the reorganisation): My trips with past trips, a separate Map tab, a Profile page.
+
+---
+
+## 8. Trip costs and landing cost
+
+**Who:** Testfie, directors. **Where:** Logistics → Truck desk → **Costs**, then **Record costs**. Also from the trip, the truck, or the receive dialog (**Enter trip costs**).
+
+![Truck desk, Costs](process-guide/img/08-costs-tab.jpg)
+
+**Steps**
+1. Press **Record costs**, pick the **Truck** (and GRN number, currency).
+2. **Common** costs: costs of the whole truck (border, entry cards, offloading). **Add a common cost**.
+3. **Product costs**: on a truck with two products or more, each product has its own section (for example a tax on one product). **Add** under that product.
+4. **Copy prices from …** copies the last truck on the same route.
+5. **No extra costs** when the truck had none.
+6. Press **Save costs**.
+
+![Cost sheet with common and product costs](process-guide/img/08-cost-sheet.jpg)
+
+**Checks:** a truck; a name and a price on each cost. Lines already paid are locked. "No extra costs" is cleared if a cost is saved later.
+
+### The landing cost formula
+Landing cost per case of a product =
+
+**PO price + (common costs + agreed transport) ÷ all cases on the truck + that product's own costs ÷ that product's cases**
+
+Worked example: a truck carries 1,000 cases, 600 of them product A. PO price of A is USD 10. Common costs USD 100, agreed transport USD 900, a product cost on A of USD 120.
+
+PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per case**
+
+- The cost sheet shows the formula per product: Price, Common costs, Product costs, Landing cost (directors).
+- For goods sent on from a warehouse, the "PO price" is the landing cost at that warehouse.
+- The split of common costs is a setting: Settings & alerts → **Approvals** → Landing cost → "Common trip costs on each product": **By cases** (default), Full on each product, By value, Equally. The same card holds the **Target margin for suggested prices** (20% by default).
+
+![Landing cost setting](process-guide/img/08-landing-setting.jpg)
+
+**What changes afterwards**
+- The landing cost per case per product feeds stock value (11), the suggested selling price (12), damaged goods (13), and missing cases (14).
+- Receiving is allowed once the costs are entered or "No extra costs" is marked (9).
+
+---
+
+## 9. Receiving
+
+**Who:** the warehouse manager of the destination (Asie at Gisenyi and Goma, Yonas at Juba), or a director. **Where:** Shipments → the shipment → **Receive goods** (also **Receive** on the list, map and Home once the truck has arrived).
+
+### The trip costs gate
+- Until trip costs are entered, the dialog says "**Trip costs are not entered yet.** Ask the truck follow-up officer to enter them." and both receive buttons are off.
+- Testfie and directors get **No extra costs** and **Enter trip costs** right in the dialog.
+- Why: the landing cost must be known before the goods go into stock.
+
+| Warehouse manager: waiting for costs | Director: can enter costs |
+|---|---|
+| ![Receive gate](process-guide/img/09-receive-gate.jpg) | ![Receive gate, director](process-guide/img/09-receive-gate-director.jpg) |
+
+**Steps**
+1. Press **Everything arrived OK**, or **Something is short or damaged**.
+2. If something is wrong, per product: Received, Damaged, why (breakage, poor stacking, theft, leakage, border inspection, short-loaded at supplier, other), what happened, photos.
+3. **Confirm and sign**: name and signature, then **Confirm receipt**.
+
+![Short or damaged lines](process-guide/img/09-receive-lines.jpg)
+
+**Checks:** received cannot be more than loaded; damaged not more than received; whole cases; a reason and a note on every short or damaged line.
+
+**What changes afterwards**
+- **Stock**: good cases (received − damaged) go into the warehouse at their landing cost.
+- **Damaged cases** become a "Damaged goods" warehouse expense: damaged cases × landing cost. Only a director can change or remove it.
+- **Short (missing) cases** are charged to the transporter: short cases × landing cost, taken off what the transporter is owed (14).
+- Notifications: "Delivery discrepancy" to directors, the planner and Testfie when something is short or damaged; otherwise "Delivery acknowledged".
+
+---
+
+## 10. Goods transfers
+
+> **To refresh:** goods transfers are being changed today (for example Juba to Gisenyi): the landing cost at the sending warehouse becomes the new base, plus the transfer's trip costs, and the receiving manager gets a recommended price. This section shows `design-v3` now.
+
+**Who raises, loads, cancels:** the manager of the sending warehouse (Asie, Yonas), directors. Testfie follows up. **Where:** Logistics → **Goods transfers**.
+
+Statuses: Open, Loaded, In transit, Delivered (and Cancelled).
+
+![Goods transfers](process-guide/img/10-transfers.jpg)
+
+**Steps**
+1. **New goods transfer**: From, To, Whose stock, Note, products and cases (the stock held is shown), then **Raise order**.
+2. **Load**: a truck from the list or a market truck, driver, loaded cases, then **Loaded, create the shipment**.
+3. The truck travels as a shipment (section 6) and the receiving warehouse uses **Receive goods** (section 9, with the trip costs gate).
+4. **Cancel** an open transfer if needed; it stays in the history.
+
+| New goods transfer | Load a transfer |
+|---|---|
+| ![New goods transfer](process-guide/img/10-new-transfer.jpg) | ![Load](process-guide/img/10-load-transfer.jpg) |
+
+**Checks**
+- There must be a route between the two warehouses ("Add it in Master data, Routes & checkpoints").
+- Only the cases in stock can be sent ("Only N cases of X in stock at Y").
+
+**What changes afterwards**
+- Stock leaves the sending warehouse at loading and arrives at the receiving warehouse on receipt.
+- Notifications: "Goods transfer raised" to Testfie and directors, "Goods transfer loaded" to the receiving warehouse.
+
+**Today's landing cost on a transfer:** the shipment page's **Send on as a new shipment** carries the landing cost from the sending warehouse. A transfer raised on the Goods transfers page starts from the supplier price list. This is what is being fixed.
+
+---
+
+## 11. Stock and stock value
+
+**Who:** directors (with values), warehouse managers (their own warehouses, cases only). **Where:** Stock & sales → **Stock**.
+
+- Tiles: Stock value (directors), Cases on hand, In transit, Needs attention.
+- One card per warehouse; **By warehouse** or **By product**.
+- Columns: on hand and cover (days of sales), in transit, level (Out of stock, Low, Overstock, OK), what to do ("Order more", "Move from …", "Arriving: follow the truck", "Stop ordering; sell or move it"), and for directors landed per case and value.
+
+| Director | Warehouse manager |
+|---|---|
+| ![Stock, director](process-guide/img/11-stock-director.jpg) | ![Stock, warehouse](process-guide/img/11-stock-warehouse.jpg) |
+
+**Stock value** = cases on hand × landing cost per case of that product at that warehouse.
+
+**Count or adjust**
+1. **Count / adjust stock** (or on a row).
+2. Warehouse, product, and what happened: Stock count, Damaged write-off, Moved out, Extra stock found.
+3. Cases and a note, then **Record**.
+
+Checks: a note for damaged and moved out; you cannot take out more than is held; managers only for their own warehouses.
+
+![Count or adjust](process-guide/img/11-count-adjust.jpg)
+
+**Low stock**
+- Low = under 14 days of sales; stock-out risk under 7 days; overstock over 60 days; dead stock after 30 days with no sale.
+- When a sale or an adjustment takes a product into Low, one "Low stock" notice goes to the directors, the warehouse manager and the planner.
+
+---
+
+## 12. Selling prices and sales
+
+### Selling prices
+**Who:** directors. **Where:** not in the menu; open Reports & analytics → Business → Prices and landed cost, then **Selling prices** (address `#/selling-prices`).
+1. **Set price** on a row.
+2. Applies to all warehouses (company price) or one warehouse, price per case, effective from, note.
+3. **Save price**. History is kept.
+
+Tiles show missing prices and prices below the target margin.
+
+![Selling prices](process-guide/img/12-selling-prices.jpg)
+
+### Sales
+**Who:** directors; warehouse managers for their own warehouses. **Where:** Stock & sales → **Sales**. Tabs: Sales, Clients.
+
+![Sales](process-guide/img/12-sales.jpg)
+
+**Steps**
+1. **New sale** (in Group view, pick the company).
+2. Warehouse, Client (pick or type a new one), Type (Cash or Credit).
+3. Each line: product, quantity, price. Under the price: **Suggested USD x** = landing cost at this warehouse ÷ (1 − target margin).
+4. Amount paid and how (Cash, Mobile money, Bank).
+5. **Record sale**.
+
+![New sale with the suggested price](process-guide/img/12-new-sale-suggested.jpg)
+
+**Checks**
+- Only the cases in stock can be sold (a director can override, logged).
+- Warehouse managers sell at the price the directors set; the price box is locked. A product without a price cannot be sold: "Ask a director to set it".
+- Managers sell from their own warehouses, dated within the last 7 days.
+- Paid cannot be more than the sale.
+
+**Clients and payments**
+- Clients tab: **New client** with credit days (14 by default; only directors change them).
+- **Record payment** on a sale that is still owed. "Overdue" means past that client's credit days.
+
+![Clients](process-guide/img/12-clients.jpg)
+
+**What changes afterwards:** stock goes down; a Low stock notice may go out; sales and money owed show in Reports & analytics.
+
+---
+
+## 13. Warehouse expenses
+
+**Who:** warehouse managers (own warehouses), directors. **Where:** Stock & sales → **Warehouse expenses**. Tabs: Expenses, Cash.
+
+![Warehouse expenses](process-guide/img/13-expenses.jpg)
+
+**Steps**
+1. **Record an expense**.
+2. What was it for: Offloading, Storage, Salary, Rent, Utilities, Damaged goods, Other.
+3. Amount and currency, **Tax %**, Warehouse, Date, Reference, Note, Receipt photo.
+4. The form shows **Net, Tax and Total**.
+5. **Record expense**.
+
+![Expense with Tax %](process-guide/img/13-expense-tax.jpg)
+
+**Checks:** amount above zero; tax 0 to 100%; not in the future, not more than a year ago; a warehouse. An unusual amount asks to confirm.
+
+- Edit or remove: directors, or the person who recorded it.
+- "Damaged goods" expenses made by a receipt (section 9) are changed only by a director.
+
+**Cash tab:** cash at start per receiving company and warehouse; **Send to the company account** (bank, slip number and photo). The directors are told: "Cash sent to the company account".
+
+![Cash](process-guide/img/13-cash.jpg)
+
+---
+
+## 14. Transport payments
+
+**Who:** directors pay and approve; Testfie records agreed prices and costs but does not pay. **Where:** Logistics → Truck desk → **Costs**. Lists: Fees, Trips, Other costs, By provider, By truck.
+
+![Costs by trip](process-guide/img/14-costs-trips.jpg)
+
+### One payment
+**Record payment** on a trip: amount, reference, method, date. The trip's balance goes down.
+
+### Several payments, oldest first
+1. **Record payments**.
+2. Pick the transport provider (it shows how many trucks and how much is owed).
+3. Type the **Amount paid**. It is spread over the provider's trucks, oldest first: each truck is paid in full before the next one.
+4. Untick a truck or change an amount if needed; **Add another provider** for more.
+5. Reference, deposit or payment, paid by, date, once for all.
+6. **Save N payments**. All are saved, or none.
+
+![Record payments](process-guide/img/14-record-payments.jpg)
+
+**Checks:** a provider; at least one truck; a reference; not more than what is owed.
+
+### Missing cases
+- Short cases found at receiving are charged to the transporter: short × landing cost.
+- It shows as a "Missing cases" line on the trip statement and lowers the balance, in single and several payments.
+- It does not change the landing cost.
+
+### Approvals
+- A transport payment over USD 500 waits for a director ("Payment needs approval").
+- A director opens the trip statement and presses **Approve**.
+
+---
+
+## 15. Master data and Settings
+
+### Master data
+**Who:** Kabonge and directors edit; others view the transport lists. **Where:** Admin → **Master data**. Tabs: Companies, Suppliers, Goods, Received by, Providers & trucks, Drivers, Warehouses, Routes & checkpoints.
+
+![Goods](process-guide/img/15-master-goods.jpg)
+
+**Goods in rows, with a unit of measure**
+1. **Add goods**, pick the supplier once.
+2. One row per item: Category, Brand, Size and unit, Units per case, Package (built for you, for example "24 × 330 ml"), Price per case, SKU (suggested).
+3. **Add row** for more, then **Add N goods**. All are saved or none.
+
+![Add goods in rows](process-guide/img/15-add-goods-rows.jpg)
+
+**Delete or deactivate**
+- **Deactivate**: stays in the history, no longer offered on new orders.
+- **Delete**: removed for good. Refused when the item is used: "Used in 3 purchase orders and 2 sales. Deactivate it instead."
+
+**Suppliers:** several emails; the first is **Main** (To on a purchase order), the others go in CC. **Make main** changes it.
+
+![Suppliers](process-guide/img/15-master-suppliers.jpg)
+
+**Import from Excel** (Companies, Suppliers, Goods, Received by): **Download template**, upload, check the preview, **Import**. All rows or none.
+
+**Warehouses:** add and edit (place search on the map), and **Add route** from a warehouse.
+
+**Routes and checkpoints:** **Add route**, **Add checkpoint**, **Edit route**, **Save timings**. Stops cannot change while trucks are on the route (timings can).
+
+![Routes and checkpoints](process-guide/img/15-master-routes.jpg)
+
+### Settings & alerts
+**Where:** Admin → **Settings & alerts** (left menu).
+
+| Section | Who | What |
+|---|---|---|
+| Profile | Everyone | Details, sign-in and security, preferences |
+| Alerts | Everyone | Open exceptions and the inbox, Mark all read |
+| My notifications | Everyone | In the app, email and SMS for money news |
+| Approvals | Directors | Supplier payments need approval; Landing cost split and target margin; business rules (read-only) |
+| Exchange rates | Directors | Monthly rates, Review and Approve |
+| Bank accounts | Directors | Company bank accounts |
+| Thresholds | Directors (planner views) | Cases per truck, plan vs actual, stock bands, expected days |
+| Units of measure | Directors | Add unit, Disable, Delete ("12 goods use cl. Disable it instead.") |
+| Office phone | Directors | The number drivers call |
+| Users & access | Directors | People, roles, companies, warehouses |
+| Audit log | Directors | Every change, before and after |
+| Integrations | Directors | Service status, SMS check-in tester |
+
+| Alerts | Units of measure |
+|---|---|
+| ![Alerts](process-guide/img/15-settings-alerts.jpg) | ![Units](process-guide/img/15-settings-units.jpg) |
+| **Office phone** | **Users & access** |
+| ![Office phone](process-guide/img/15-settings-office.jpg) | ![Users](process-guide/img/15-settings-users.jpg) |
+
+---
+
+## 16. Reports & analytics and Home
+
+### Home per role
+- **Directors**: filters (warehouse, period, supplier, route, product, currency), Profit, What is moving (orders, trucks, transport costs, stock, expenses, sales), Decisions (delayed trucks, payments to approve, fees unpaid, not signed for, low stock, sellers below target), loading order by order.
+- **Planner**: Plan in force today, What is moving, Decisions, **New purchase order**.
+- **Truck follow-up officer**: trucks by stage, where the trucks are, fees open, Decisions.
+- **Warehouse manager**: Your warehouse (arriving, running late, to sign, damaged or short, open stock, low stock, not selling, goods transfers), arrivals, Decisions.
+- **Loader**: Your loading point today (ready to load, waiting, queue, loaded today), To do, the queue.
+
+Screenshots in section 1.
+
+### Reports & analytics
+**Where:** Analysis → **Reports & analytics**. Topic tabs, then a chip per report. Each person sees only their reports.
+
+| Topic | Reports (directors) |
+|---|---|
+| Business | Business overview, Executive report, Prices and landed cost, Companies |
+| Plans and orders | Plans and orders, Plan vs actual, Purchase orders |
+| Trucks | Loading, Shipments, Fees & expenses |
+| Warehouses | Warehouse, Deliveries, Warehouse performance |
+| Sales | Sales and clients |
+| Money | Supplier balances, Cash and closing |
+| Records | Missing records |
+
+- Kabonge: Plans and orders, Trucks (Loading). Testfie: Trucks. Loaders: Loading. Warehouse managers: Warehouse, Deliveries.
+- Every list page also has an **Analysis** button that opens its report.
+
+| Business overview | Supplier balances |
+|---|---|
+| ![Business overview](process-guide/img/16-report-business.jpg) | ![Supplier balances](process-guide/img/16-report-supplier-balances.jpg) |
+
+---
+
+## 17. Points to confirm with the client
+These are how the app works today; each may be fine, but it is worth a yes or no.
+1. Directors view loading queues and check-ins but do not record them (Testfie and the loaders do).
+2. Short cases are charged to the transporter whatever the reason, also "Short-loaded at supplier".
+3. Warehouse managers see the suggested price, so they can work out the landing cost from it.
+4. The transport payment approval limit (USD 500) has no screen to change it.
+5. Purchase order approval is off and is set in the server configuration, not on a screen.
+6. Nobody holds the operations, fleet or accounts roles yet, so notices for those roles reach nobody but Testfie and the directors.
