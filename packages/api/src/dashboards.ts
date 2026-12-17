@@ -989,7 +989,8 @@ function directorToday(c: Ctx): Out {
   const inR = (at: string, a: number, b: number) => { const x = t(at); return x >= a && x < b; };
 
   // ---- daily sales and profit (from 1 Jan, at least 90 days) — profit at each product's landed cost per case ----
-  const start = Math.min(Date.UTC(d0.getUTCFullYear(), 0, 1), dayStart - 89 * DAY);
+  // BUG-24: 90 full days before today, so the series keeps 90 days when today (no sale yet) is left out below
+  const start = Math.min(Date.UTC(d0.getUTCFullYear(), 0, 1), dayStart - 90 * DAY);
   const pYear = perf(c, start, now + 1);
   const unit = new Map((pYear?.rows ?? []).filter((r) => r.qtySold > 0).map((r) => [r.productId!, r.cogs / r.qtySold]));
   const first = sales.length ? Math.min(...sales.map((s) => t(s.at))) : Infinity;

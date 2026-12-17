@@ -3,6 +3,20 @@
 import { DASHBOARDS, HOME, homeFor, adminToday, auditText, ADMIN_KEY_ROLES, canSeeDash, dashboardsFor, invalidKeys, narrow, scopeSource, buildDashboards, type DashKey, type DashSource } from '../src/dashboards';
 import type { Role, Shipment, UserAdmin } from '../src/types';
 
+// BUG-24: the demo sells up to yesterday and the Today view is month to date, so on the 1st of a month the month has no
+// sales yet. The test runs on the 15th of the current month at 10:00 UTC (the demo moves with the month); the 1st is
+// checked on its own below.
+const RealDate = Date; let clockOffset = 0;
+class TestDate extends RealDate {
+  constructor(...a: unknown[]) { if (a.length) super(...(a as [string])); else super(RealDate.now() + clockOffset); }
+  static now() { return RealDate.now() + clockOffset; }
+}
+globalThis.Date = TestDate as DateConstructor;
+const setClock = (at: number) => { clockOffset = at - RealDate.now(); };
+const realNow = new RealDate();
+const mid = RealDate.UTC(realNow.getUTCFullYear(), realNow.getUTCMonth(), 15, 10), first = RealDate.UTC(realNow.getUTCFullYear(), realNow.getUTCMonth(), 1, 8);
+setClock(mid);
+
 let fails = 0;
 const ok = (c: unknown, m: string, detail?: unknown) => { if (!c) { fails++; console.log('FAIL', m, detail === undefined ? '' : JSON.stringify(detail)?.slice(0, 500)); } else console.log('ok  ', m); };
 const R = (...roles: Role[]) => ({ roles });
@@ -348,6 +362,16 @@ await rejects(api.dashboards.get(['mgmt-overview']), /not available|403|forbidde
   ];
   for (const [method, path, feature, want] of cases) ok(auditText({ method, path, feature }) === want, `audit in plain words: ${method} ${path} -> ${want}`, auditText({ method, path, feature }));
   ok(cases.every(([method, path, feature]) => !/\/|\d/.test(auditText({ method, path, feature }))), 'audit in plain words: never a path or an id');
+}
+// ---- BUG-24: the 1st of a month, 08:00 UTC, before the first sale ----
+{
+  setClock(first); api.demo.reset(); await api.ready(); await as('u-daniel');
+  const t1 = (await api.dashboards.get(['director-today'])).results['director-today']!.data as TD;
+  const day = (ms: number) => new RealDate(ms).toISOString().slice(0, 10);
+  ok(t1.mtd && t1.period.from.slice(0, 10) === day(first) && t1.sales.value === 0 && (t1.sales.prev ?? -1) >= 0, 'the 1st: month to date is 0 (a real zero, the month has just begun), with the same day of last month beside it', [t1.sales.value, t1.sales.prev]);
+  ok(t1.profit.value === null && t1.profit.margin === null, 'the 1st: no sales yet, so profit and margin show "-" (no margin of nothing)', t1.profit);
+  ok(t1.daily.length >= 90 && t1.daily.at(-1)!.day === day(first - 864e5), 'the 1st: the daily series keeps 90 days and ends yesterday', [t1.daily.length, t1.daily.at(-1)?.day]);
+  setClock(mid); api.demo.reset(); await api.ready();
 }
 console.log(fails ? `\n${fails} dashboard check(s) FAILED` : '\nall dashboard checks passed');
 if (fails) process.exitCode = 1;

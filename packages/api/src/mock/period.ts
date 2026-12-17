@@ -71,9 +71,12 @@ export function buildPeriodPlans(d: PeriodTarget, now = Date.now()) {
       for (const l of p.lines) { const k = `${p.supplierId}|${l.productId}|${destOf(l)}`; ordered.set(k, (ordered.get(k) ?? 0) + l.qty); mine.set(k, (mine.get(k) ?? 0) + l.qty); }
       for (const [k, q] of mine) lastQty.set(k, q);
     }
+    // BUG-25: the demo orders move with today, so the usual over line may have no order in the period: then the line
+    // with the most cases goes over instead, and the company still shows an order over plan
+    const overKey = OVER[entityId] && (ordered.has(OVER[entityId].key) ? OVER[entityId].key : [...ordered].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0]);
     const lines: PeriodPlanLine[] = [...ordered].sort(([a], [b]) => a.localeCompare(b)).map(([k, qty], i) => {
       const [supplierId, productId, destinationId] = k.split('|');
-      const over = OVER[entityId]?.key === k;
+      const over = overKey === k;
       const cases = over ? Math.max(100, down100(qty - Math.min(OVER[entityId].by, (lastQty.get(k) ?? 0) - 100))) : up100(qty * FACTORS[i % FACTORS.length]);
       return { id: `ppl-${entityId.slice(2)}-${i + 1}`, supplierId, productId, cases, price: price(productId), destinationId, months: R.evenSplit(cases, months) };
     });
