@@ -7,7 +7,10 @@ let fails = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fa
   const today = new Date().toISOString().slice(0, 10);
   const mk = async () => (await req('POST', '/pos', { ...T.kabonge, body: { entityId: 'e-btw', supplierId: 's-kbl', title: 'Steps', lines: [1, 2].map((truckNo) => ({ truckNo, productId: 'p-a300', qty: 1000, price: 10, deliveredToId: 'rc-asie', routeId: 'r-nbo-kgl' })) } })).body;
   const lds = async (id: string) => ((await req('GET', '/loadings?loadingPointId=s-kbl', { token: T.joel.token })).body as any[]).filter((l) => l.poId === id).sort((a, b) => a.truckNo - b.truckNo);
-  const load = (l: any) => req('POST', `/loadings/${l.id}/confirm`, { token: T.joel.token, body: { truckId: 't2', driverId: 'd3', loadedQty: {}, documents: [] } });
+  // BUG-22: a truck still on a trip is refused (V3-47), so each load takes a truck that is free now
+  const trucks = (await req('GET', '/ref', T.michael)).body.trucks as any[];
+  const freeTruck = async () => { const busy = new Set(((await req('GET', '/trucks/busy', { token: T.joel.token })).body as any[]).map((x) => x.truckId)); return trucks.find((x) => !busy.has(x.id) && x.active !== false && !x.minCases && !x.maxCases); };
+  const load = async (l: any) => req('POST', `/loadings/${l.id}/confirm`, { token: T.joel.token, body: { truckId: (await freeTruck())?.id, driverId: 'd3', loadedQty: {}, documents: [] } });
   const money = (id: string, kind: string, amount: number, o: any = {}, w = T.kabonge) => req('POST', `/pos/${id}/supplier-money`, { ...w, body: { kind, amount, ...o } });
   const steps = async (id: string, w = T.kabonge) => (await req('GET', `/pos/${id}/steps`, w)).body;
   const a = await mk(); let s = await steps(a.id); ok(s.applies && s.steps[0].state === 'now' && /not recorded/.test(s.block), 'a new order follows the steps and may not load', s);
@@ -26,9 +29,9 @@ let fails = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fa
   for (const u of ['kabonge', 'joel']) ok((await req('POST', `/pos/${u1.id}/load-early`, { ...T[u], body: { reason: 'Truck is waiting' } })).status >= 403, `${u} cannot allow it early`);
   ok((await req('POST', `/pos/${u1.id}/load-early`, { ...T.michael, body: { reason: '' } })).status === 422, 'a reason is needed');
   r = await req('POST', `/pos/${u1.id}/load-early`, { ...T.michael, body: { reason: 'Supplier agreed on the phone' } }); ok(r.status === 200 && r.body.override.reason && !r.body.block, 'a director allows it', r.body);
-  ok((await req('GET', '/audit?pageSize=50', T.daniel)).body.rows.some((x: any) => /before payment/.test(x.summary ?? '')), 'it is in the audit log'); ok((await load((await lds(u1.id))[0])).status === 201, 'and it loads');
+  ok((await req('GET', '/audit?pageSize=50', T.daniel)).body.rows.some((x: any) => /before payment/.test(x.summary ?? '')), 'it is in the audit log'); r = await load((await lds(u1.id))[0]); ok(r.status === 201, 'and it loads', r.body);
   // an order from before
-  const c0 = await mk(); await e.sql`update pos set steps = false where id = ${c0.id}`; ok(!(await steps(c0.id)).applies && (await load((await lds(c0.id))[0])).status === 201, 'an order made before the steps loads as before');
+  const c0 = await mk(); await e.sql`update pos set steps = false where id = ${c0.id}`; r = await load((await lds(c0.id))[0]); ok(!(await steps(c0.id)).applies && r.status === 201, 'an order made before the steps loads as before', r.body);
   // waiting for a director's approval does not count as paid
   const d = await mk(); await req('PUT', '/settings/money', { ...T.daniel, body: { advanceApproval: true } }); await money(d.id, 'proforma', 100); const adv = (await money(d.id, 'advance', 100)).body[0]; l = await lds(d.id); ok(/waiting for a director/.test(l[0].blocked), 'a payment waiting for approval is not paid', l[0]);
   await req('POST', `/supplier-entries/${adv.id}/decision`, { ...T.daniel, body: { approve: true } }); ok(!(await lds(d.id))[0].blocked, 'approved: it may load');

@@ -2,7 +2,7 @@
 // then drives the same 14-step workflow as packages/api/test/workflow.e2e.ts through the real client
 // (@btw/api/http), plus auth, scope, idempotency, geofence and SMS checks.
 // Run: pnpm --filter @btw/server test   (needs `docker compose up -d db`)
-import type { PeriodPlan } from '@btw/api/types';
+import type { PeriodPlan, Plan } from '@btw/api/types';
 import { spawn, execSync } from 'node:child_process';
 import path from 'node:path';
 import postgres from 'postgres';
@@ -268,8 +268,10 @@ async function main() {
     ok(nudLive?.ref === 'NUD-PP-2026-0001' && pps.every((x) => x.entityId === 'e-nud') && nudLive.lines.every((l) => Object.values(l.months ?? {}).reduce((a, b) => a + b, 0) === l.cases), 'seeded: active NUD plan with a monthly split (company-scoped)');
     const pvN = await raw('GET', '/reports/planned-vs-actual', undefined, nudH);
     ok(pvN.status === 200 && pvN.body.lines.some((l: { flag: string }) => l.flag === 'Over plan') && pvN.body.lines.some((l: { flag: string }) => l.flag === 'Unplanned'), 'PV (NUD): over plan + unplanned from the seeded cycle (Active plans)');
-    const ctx2 = await raw('GET', '/plans/plan-2/plan-context', undefined, nudH);
-    ok(ctx2.status === 200 && ctx2.body.some((c: { exception?: string; reason?: string }) => c.exception === 'over' && c.reason), 'plan context: the pending NUD order is over plan, with its note');
+    // the note sits on the last NUD order of the period, which moves with today (BUG-1 in the mock), so find it, not plan-2
+    const nudOver = ((await raw('GET', '/plans', undefined, nudH)).body as Plan[]).filter((p) => p.lines.some((l) => l.exception === 'over' && l.exceptionReason));
+    const ctx2 = nudOver.length ? await raw('GET', `/plans/${nudOver[0].id}/plan-context`, undefined, nudH) : { status: 0, body: [] };
+    ok(ctx2.status === 200 && ctx2.body.some((c: { exception?: string; reason?: string }) => c.exception === 'over' && c.reason), `plan context: the NUD order marked over plan (${nudOver.map((p) => p.ref).join(', ') || 'none'}) is over plan, with its note`);
     // planner: period plans are suggestions — saved directly; never overlapping (409 unless replace)
     const kH = { ...(await tok('kabonge')), 'x-entity-id': 'e-kivu' };
     const kD = { ...dirH, 'x-entity-id': 'e-kivu' };
