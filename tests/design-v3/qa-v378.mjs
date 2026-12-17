@@ -35,6 +35,26 @@ for (const w of [390, 1440]) {
   ok(m.scrollers.length === 0 && m.dlgSW <= m.dlgW + 1, `RL-390 Record loading at ${w} px: nothing scrolls sideways`, m);
   await p.context().close();
 }
+// ---- NS-1: New sale lines fit the dialog at 1440 and 390 ----
+for (const w of [1440, 390]) {
+  const p = await as('yonas', w);
+  await p.goto(`${base}#/sales`); await p.waitForTimeout(3500);
+  await p.getByRole('button', { name: 'New sale' }).first().click(); await p.waitForTimeout(1500);
+  const dlg = p.locator('dialog[open]').first();
+  const m = await dlg.evaluate((d) => ({ sc: [...d.querySelectorAll('.dt-scroll')].map((e) => [e.scrollWidth, e.clientWidth]), d: [d.scrollWidth, d.clientWidth] }));
+  for (const t of ['light', 'dark']) { await theme(p, t); await dlg.screenshot({ path: `${out}/new-sale-${w}-${t}.png` }); }
+  ok(m.sc.every(([a, b]) => a <= b + 1) && m.d[0] <= m.d[1] + 1, `NS-1 New sale at ${w} px: the lines do not scroll sideways`, m);
+  if (w === 390) { // the sale still records on a phone and the stock goes down by the cases sold
+    const before = +(await dlg.locator('.av-phone').first().innerText()).replace(/\D/g, '');
+    await dlg.getByRole('spinbutton', { name: 'Qty' }).first().fill('10');
+    await dlg.getByRole('button', { name: 'Record sale' }).click(); await p.waitForTimeout(2000);
+    await p.getByRole('button', { name: 'New sale' }).first().click(); await p.waitForTimeout(1500);
+    const after = +(await p.locator('dialog[open] .av-phone').first().innerText()).replace(/\D/g, '');
+    ok(after === before - 10, 'NS-1 a sale of 10 cases on a phone takes 10 cases off the stock', { before, after });
+  }
+  await p.context().close();
+}
+
 // ---- LB-1, HC-1 ----
 {
   const p = await as('eric', 390);
