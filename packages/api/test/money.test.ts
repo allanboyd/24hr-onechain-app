@@ -283,7 +283,9 @@ for (const who of ['u-kabonge', 'u-testfie']) { await as(who); await rejects(api
 for (const [who, whs] of [['u-asie', ['w-kgl', 'w-goma']], ['u-yonas', ['w-juba']]] as const) {
   await as(who);
   ok((await api.pricing.list()).every((x) => !x.warehouseId || (whs as readonly string[]).includes(x.warehouseId)), `${who}: own warehouses' selling prices only`);
-  await rejects(api.pricing.set({ productId: 'x', warehouseId: whs[0], price: 1 } as never), /403/, `${who}: cannot set a price`);
+  // V3-75: a warehouse manager sets prices for their own warehouse only; never another warehouse or company-wide
+  await rejects(api.pricing.set({ productId: 'p-a300', warehouseId: who === 'u-asie' ? 'w-juba' : 'w-kgl', price: 1 } as never), /403/, `${who}: cannot set another warehouse's price`);
+  await rejects(api.pricing.set({ productId: 'p-a300', price: 1 } as never), /403/, `${who}: cannot set a company-wide price`);
 }
 
 // ---- V3-12 step 0: Management settings and money notifications ----------------------------------------------------------
