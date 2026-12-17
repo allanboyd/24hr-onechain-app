@@ -10,7 +10,8 @@
   const groupView = $derived(company.active === GROUP);
   import { watch } from '../lib/load.svelte';
   import ErrorState from '../components/ErrorState.svelte';
-  import { finance, lookup, ref, shipments, tracking, type Acknowledgement, type Leg, type Shipment, type User } from '@btw/api';
+  import { finance, lookup, ref, settings, shipments, tracking, type Acknowledgement, type Leg, type MoneySettings, type Shipment, type User } from '@btw/api';
+  import { truckLimits } from '@btw/api/rules';
   import { canAcknowledge, canDispatch, canSendOn, canSplitLeg, canUpdateTrip } from '@btw/api/access';
   import { readQuery, writeQuery } from '../components/page';
   import PackageCheck from '@lucide/svelte/icons/package-check';
@@ -130,9 +131,12 @@
   let busyTrucks = $state<Set<string>>(new Set());
   // Cases the next leg carries (what the last leg holds); trucks that can't take it are not offered.
   const carry = $derived(last ? last.lines.reduce((a, l) => a + l.loadedQty, 0) : 0);
-  const tooSmall = (truckId: string) => (lookup.truck(truckId)?.capacityCases ?? Infinity) < carry;
+  // V3-72: a truck is too small only above its cases limit (Settings, or its own maximum), as at loading
+  let limits = $state<Partial<MoneySettings> | undefined>(undefined);
+  const overLimit = (truckId: string) => { const max = truckLimits(lookup.truck(truckId), limits).max; return max > 0 && carry > max ? max : 0; };
+  const tooSmall = (truckId: string) => overLimit(truckId) > 0;
   async function openLeg() {
-    const all = await shipments.list();
+    const [all, ms] = await Promise.all([shipments.list(), settings.money().catch(() => undefined)]); limits = ms;
     busyTrucks = new Set(all.flatMap((x) => x.legs.filter((l) => !['Acknowledged', 'Cancelled'].includes(l.status)).map((l) => l.truckId)));
     const free = r.trucks.find((t) => !busyTrucks.has(t.id) && !tooSmall(t.id)) ?? r.trucks[0];
     nl = { routeId: nextRoutes[0]?.id ?? '', truckId: free.id, driverId: free.defaultDriverId ?? r.drivers[0].id }; legErr = '';
@@ -140,7 +144,7 @@
   }
   let legErr = $state('');
   async function addLeg() { if (!nl.routeId) { legErr = 'No route starts at this point, add one in Master data'; return; }
-    if (tooSmall(nl.truckId)) { legErr = `${lookup.truck(nl.truckId)?.reg} holds ${lookup.truck(nl.truckId)?.capacityCases} cases; this shipment carries ${carry}. Pick a bigger truck.`; return; }
+    if (tooSmall(nl.truckId)) { legErr = `${lookup.truck(nl.truckId)?.reg} carries at most ${overLimit(nl.truckId).toLocaleString('en-US')} cases; this shipment carries ${carry.toLocaleString('en-US')}. Pick another truck.`; return; }
     try {
       const id = await sendOn(sh!, nl); legDlg?.close();
       if (id) { say('New shipment created from the warehouse'); router.go(`/shipments/${id}`); } else say('Onward move planned');
@@ -321,7 +325,7 @@
       <h3>Send on as a new shipment from {atWarehouse || 'this warehouse'}</h3>
       {#if legErr}<p class="error">{legErr}</p>{/if}
       <label class="field"><span>Route</span><select class="select" bind:value={nl.routeId}>{#each nextRoutes as rt}<option value={rt.id}>{rt.name}{rt.stops.at(-1)!.checkpointId === finalCp ? ', to final destination' : ''}</option>{:else}<option value="">No route starts here</option>{/each}</select></label>
-      <label class="field"><span>Truck</span><select class="select" bind:value={nl.truckId} onchange={() => (nl.driverId = lookup.truck(nl.truckId)?.defaultDriverId ?? nl.driverId)}>{#each r.trucks as t}<option value={t.id} disabled={busyTrucks.has(t.id) || tooSmall(t.id)}>{t.reg} · {lookup.provider(t.providerId)?.name} · {t.capacityCases} cases{busyTrucks.has(t.id) ? ' (on the road)' : tooSmall(t.id) ? ' (too small)' : ''}</option>{/each}</select><span class="help">This leg carries {carry} cases.</span></label>
+      <label class="field"><span>Truck</span><select class="select" bind:value={nl.truckId} onchange={() => (nl.driverId = lookup.truck(nl.truckId)?.defaultDriverId ?? nl.driverId)}>{#each r.trucks as t}<option value={t.id} disabled={busyTrucks.has(t.id) || tooSmall(t.id)}>{t.reg} · {lookup.provider(t.providerId)?.name} · {t.capacityCases} cases{busyTrucks.has(t.id) ? ' (on the road)' : tooSmall(t.id) ? ` (over the ${overLimit(t.id).toLocaleString('en-US')}-case limit)` : ''}</option>{/each}</select><span class="help">This leg carries {carry} cases.</span></label>
       <label class="field"><span>Driver</span><select class="select" bind:value={nl.driverId}>{#each r.drivers as d}<option value={d.id}>{d.name}</option>{/each}</select></label>
       <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost" onclick={() => legDlg?.close()}>Cancel</button><button class="btn btn-primary" onclick={addLeg}>Create shipment</button></div>
     </div>

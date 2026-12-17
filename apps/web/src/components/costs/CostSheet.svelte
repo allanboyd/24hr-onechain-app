@@ -153,8 +153,12 @@
           <div class="mut"><dt>Transport, agreed</dt><dd>{st.recorded ? fmtNum(st.agreedUsd, 2) : 'Not recorded'}</dd></div>
           <div class="all"><dt>Total with transport (USD)</dt><dd>{fmtNum(grand, 2)}</dd></div>
         {/if}
-        {#each landing as x (x.productId)}<div class="lc"><dt>Landing cost per case{multi ? `, ${prodName(x.productId)}` : ''}</dt><dd>USD {fmtNum(x.perCase, 2)}</dd></div>{/each}
       </dl>
+      <!-- V3-72 (directors): the formula per case, price + common costs ÷ all cases + product costs ÷ its cases -->
+      {#if landing.length}<div class="sum lcs"><table aria-label="Landing cost per case">
+        <thead><tr><th>Per case (USD)</th><th class="r">Price</th><th class="r">Common costs</th><th class="r">Product costs</th><th class="r">Landing cost</th></tr></thead>
+        <tbody>{#each landing as x (x.productId)}<tr class="lc"><td>{prodName(x.productId)}</td><td class="r">{fmtNum(x.base, 2)}</td><td class="r">{fmtNum(x.cases ? x.common / x.cases : 0, 2)}</td><td class="r">{fmtNum(x.cases ? x.own / x.cases : 0, 2)}</td><td class="r lcv">{fmtNum(x.perCase, 2)}</td></tr>{/each}</tbody>
+      </table></div>{/if}
     {/if}
     {#if err}<p class="error" role="alert">{err}</p>{/if}
     <div class="row end"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy || !trip}>Save costs</button></div>
@@ -170,7 +174,10 @@
   .ln.hd { position: sticky; top: 0; z-index: 1; border-top: 0; padding-block: var(--space-2); background: var(--surface-sunken); font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
   .ln .input { height: 36px; } .ln .num { appearance: textfield; -moz-appearance: textfield; padding-inline: var(--space-2); } .ln .num::-webkit-inner-spin-button { display: none; } .ln:not(.hd):not(:hover):not(:focus-within) .it { border-color: transparent; background: none; }
   .ln.grp { display: flex; justify-content: space-between; padding-block: 6px; background: var(--surface-sunken); font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
-  .sum .lc { font-weight: 600; }
+  .lcs table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .lcs th { font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); text-align: left; padding: 0 0 6px; } .lcs th.r { text-align: right; }
+  .lcs td { padding: 4px 0; border-top: 1px solid var(--border); } .lcs td + td, .lcs th + th { padding-left: var(--space-3); }
+  .lcs .lcv { font-weight: 700; }
   .r { text-align: right; } .amt { font-variant-numeric: tabular-nums; font-weight: 600; } .lk { display: grid; place-items: center; color: var(--text-muted); }
   .acts { gap: var(--space-2); flex-wrap: wrap; } .nx-btn { margin-left: auto; }
   .nx { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--success-subtle); }

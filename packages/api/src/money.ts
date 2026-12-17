@@ -1,7 +1,7 @@
 // Warehouse and money data (docs/14-warehouse-money.md, workstream B): constants, validators, access rules and pure
 // calculations shared by the NestJS server, the in-browser mock (lazy chunk mock/money.ts) and the screens.
 // Kept out of rules.ts / access.ts so the apps' entry chunks don't grow: only the screens and the mock's lazy module import it.
-import { landedCostMap, landingOf, type LandingData, type LandingLine } from './landed';
+import { DEFAULT_SPLIT, landedCostMap, landingOf, type LandingData, type LandingLine } from './landed';
 import { warehouseName } from './names';
 import type {
   AckLine, Acknowledgement, AppConfig, Currency, FeeFlag, FeeStatus, ID, ReexportOrder, Role, SellingPrice, Shipment, StockAdjustKind,
@@ -564,9 +564,9 @@ export function cashCompanies(entries: CashEntry[], warehouses: { id: ID; name: 
 }
 
 // ---- V3-67: landing cost per product (landed.ts does the sums; these are the rules and words, kept out of the entry) ----
-/** How the common costs of a truck (transport, entry cards...) reach each product. Default: each carries all of it. */
+/** How the common costs of a truck (transport, entry cards...) reach each product. V3-72: default by cases (first). */
 export const COMMON_SPLITS: { id: import('./types').CommonSplit; label: string }[] = [
-  { id: 'full', label: 'Full on each product' }, { id: 'cases', label: 'By cases' }, { id: 'value', label: 'By value' }, { id: 'equal', label: 'Equally' },
+  { id: 'cases', label: 'By cases' }, { id: 'full', label: 'Full on each product' }, { id: 'value', label: 'By value' }, { id: 'equal', label: 'Equally' },
 ];
 export const isCommonSplit = (x: unknown): x is import('./types').CommonSplit => COMMON_SPLITS.some((s) => s.id === x);
 /** Settings checks (server and demo): the split from the list, a target margin from 0 to 90 %. */
@@ -580,7 +580,7 @@ export function landingSettingsError(b: { commonSplit?: unknown; targetMargin?: 
 export const landingPatch = (b: { commonSplit?: unknown; targetMargin?: unknown }) => ({ ...(b.commonSplit !== undefined ? { commonSplit: b.commonSplit as import('./types').CommonSplit } : {}), ...(b.targetMargin !== undefined ? { targetMargin: Number(b.targetMargin) } : {}) });
 /** The audit line of a landing setting change, else undefined (rules.moneySettingsSummary covers the rest). */
 export function landingSettingsSummary(b: { commonSplit?: unknown; targetMargin?: unknown }, v: { commonSplit?: string; targetMargin?: number }): string | undefined {
-  if (b.commonSplit !== undefined) return `Common trip costs on each product: ${(COMMON_SPLITS.find((x) => x.id === v.commonSplit)?.label ?? 'Full on each product').toLowerCase()}`;
+  if (b.commonSplit !== undefined) return `Common trip costs on each product: ${(COMMON_SPLITS.find((x) => x.id === v.commonSplit)?.label ?? 'By cases').toLowerCase()}`;
   if (b.targetMargin !== undefined) return `Target margin: ${Math.round((v.targetMargin ?? 0) * 1000) / 10}%`;
 }
 /** A truck's trip costs are entered once it has a line of the cost sheet (the agreed transport alone is not enough), or
@@ -653,4 +653,4 @@ export const deductionIn = (c: { currency: Currency; fxRate?: number | null }, u
 /** Fixed id of the receipt's damage expense, so running the receipt again replaces it. */
 export const damageExpenseId = (ackId: ID) => `wx-dmg-${ackId}`;
 /** A trip row's landing per product and the split behind it (the demo's trips list, directors). */
-export const tripLanding = (dt: LandingData) => (shipmentId: ID): { landingLines?: LandingLine[]; commonSplit?: import('./types').CommonSplit } => ({ landingLines: shipmentLandingLines(dt, shipmentId), commonSplit: dt.split ?? 'full' });
+export const tripLanding = (dt: LandingData) => (shipmentId: ID): { landingLines?: LandingLine[]; commonSplit?: import('./types').CommonSplit } => ({ landingLines: shipmentLandingLines(dt, shipmentId), commonSplit: dt.split ?? DEFAULT_SPLIT });

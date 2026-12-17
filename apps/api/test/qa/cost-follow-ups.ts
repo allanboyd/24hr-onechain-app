@@ -95,12 +95,13 @@ export async function costFollowUpsSuite(env: Env) {
   const common = t.costs.filter((x: any) => !x.productId).reduce((a: number, x: any) => a + (x.amountUsd ?? x.amount), 0);
   const own = t.costs.filter((x: any) => x.productId).reduce((a: number, x: any) => a + (x.amountUsd ?? x.amount), 0);
   const n = new Set(leg.lines.map((l: any) => l.productId)).size;
-  await req('PUT', '/settings/money', T.dir, { commonSplit: 'full' });
   let p = await perf();
+  ok(p.commonSplit === 'cases' && near(truckCost(p), common + own, 0.05), 'V3-72 no split stored: the report shares by cases, the truck costs counted once', { split: p.commonSplit, truck: truckCost(p), common, own });
+  await req('PUT', '/settings/money', T.dir, { commonSplit: 'full' });
+  p = await perf();
   ok(p.commonSplit === 'full' && near(truckCost(p), n * common + own, 0.05), `full on each product: each of the ${n} products carries the common USD ${common}`, { truck: truckCost(p), common, own, n });
   await req('PUT', '/settings/money', T.dir, { commonSplit: 'cases' });
   p = await perf();
   ok(p.commonSplit === 'cases' && near(truckCost(p), common + own, 0.05), 'by cases: the truck costs are counted once', { truck: truckCost(p), common, own });
   ok(p.allocation === 'quantity', 'config.toml allocation still names the warehouse share');
-  await req('PUT', '/settings/money', T.dir, { commonSplit: 'full' });
 }

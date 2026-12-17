@@ -55,7 +55,17 @@ const d = p.locator('dialog.esd[open]');
 ok(await d.locator('.dest strong').textContent().then((t) => /Gisenyi/.test(t)), 'the dialog shows the destination, Gisenyi');
 await d.locator('select[name=route]').selectOption({ label: 'Nairobi → Juba' }); await p.waitForTimeout(300);
 ok(/Juba/.test(await d.locator('.dest strong').textContent()) && /was .*Gisenyi/.test(await d.locator('.dest').textContent()) && await d.getByRole('button', { name: 'Reroute shipment' }).count() === 1, 'picking the Juba route shows the new destination and Reroute shipment');
+// V3-72 ES-1: the usual capacity no longer stops a truck; only the cases limit (Settings, default 5,000) does
+const carry = Number(((await d.locator('.caption').first().textContent()).match(/([\d,]+) cases/) ?? [])[1]?.replace(/,/g, '') ?? 0);
+const optInfo = await d.locator('select[name=truck] option').evaluateAll((os) => os.map((o) => ({ t: o.textContent, dis: o.disabled })));
+ok(optInfo.every((o) => !/too small/.test(o.t)), 'V3-72 no truck is marked too small by its capacity');
+const smaller = optInfo.filter((o) => !/\(/.test(o.t) && Number((o.t.match(/· ([\d,]+) cases/) ?? [])[1]?.replace(/,/g, '')) < carry);
+ok(smaller.every((o) => !o.dis), `V3-72 free trucks of a smaller usual capacity can be picked (${smaller.length} below ${carry})`);
 const busyOpt = await d.locator('select[name=truck] option[disabled]').count();
+await d.locator('select[name=truck]').evaluate((el) => { el.size = 9; el.style.height = 'auto'; }); // the list open, for the screenshot only
+await p.screenshot({ path: `${out}/se-trucks-capacity.png` });
+await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/se-trucks-capacity-dark.png` }); await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+await d.locator('select[name=truck]').evaluate((el) => { el.size = 0; el.style.height = ''; });
 ok(busyOpt > 0, `trucks on another trip are offered but cannot be picked (${busyOpt})`);
 await p.screenshot({ path: `${out}/se-edit-dialog.png` });
 await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/se-edit-dialog-dark.png` }); await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
@@ -92,6 +102,29 @@ await y.screenshot({ path: `${out}/se-yonas.png` });
 const yn = await y.locator('section.dt tbody tr', { hasText: picked }).count();
 ok(yn >= 1, `Yonas now sees the rerouted shipment (${yn})`);
 ok(await y.locator('section.dt tbody').getByRole('button', { name: /^Edit / }).count() === 0, 'Yonas (warehouse manager) has no Edit');
+
+// ---- V3-72 ES-1: a director sets the cases limit; a truck over it is marked and the server refuses it ----------------
+await y.getByRole('button', { name: 'Sign out' }).first().click(); await y.waitForTimeout(1000); await y.close();
+const mk = await cx.newPage(); mk.on('pageerror', (e) => errs.push(e.message));
+await mk.goto(base); await mk.getByRole('button', { name: 'Sign in to the web as Michael' }).first().click(); await mk.waitForTimeout(1500);
+const setMax = async (n) => {
+  await mk.goto(`${base}#/system/thresholds`); await mk.waitForTimeout(1500);
+  await mk.getByLabel('Maximum cases per truck').fill(String(n)); await mk.getByLabel('Minimum cases per truck').fill('');
+  await mk.locator('section[aria-labelledby=th-truck]').getByRole('button', { name: 'Save', exact: true }).click(); await mk.waitForTimeout(300);
+  await mk.locator('dialog[open]').getByRole('button', { name: 'Save', exact: true }).click(); await mk.waitForTimeout(800);
+};
+await setMax(1000);
+await mk.goto(`${base}#/shipments?view=list&show=road`); await mk.locator('section.dt tbody tr').first().waitFor({ timeout: 15_000 }); await mk.waitForTimeout(800);
+await mk.locator('section.dt tbody tr').first().getByRole('button', { name: /^Edit / }).click();
+const md = mk.locator('dialog.esd[open]'); await md.waitFor(); await mk.waitForTimeout(800);
+const lim = await md.locator('select[name=truck] option').evaluateAll((os) => os.map((o) => ({ t: o.textContent, dis: o.disabled })));
+const over = lim.filter((o) => /over the 1,000-case limit/.test(o.t));
+ok(over.length > 0 && over.every((o) => o.dis), `V3-72 with a 1,000-case limit, trucks over it are marked and cannot be picked (${over.length})`);
+await md.locator('select[name=truck]').evaluate((el) => { el.size = 9; el.style.height = 'auto'; }); // the list open, for the screenshot only
+await mk.screenshot({ path: `${out}/se-limit-dialog.png` });
+await mk.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await mk.waitForTimeout(300); await mk.screenshot({ path: `${out}/se-limit-dialog-dark.png` }); await mk.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+await md.getByRole('button', { name: 'Cancel' }).click();
+await setMax(5000);
 
 ok(!errs.length, `no page errors ${errs.join(' | ')}`);
 await b.close();

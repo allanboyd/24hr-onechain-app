@@ -43,20 +43,21 @@ export async function landingSuite(env: Env) {
   const common = t.costs.filter((x: any) => !x.productId).reduce((a: number, x: any) => a + (x.amountUsd ?? x.amount), 0);
   const cases = (pid: string) => leg.lines.filter((l: any) => l.productId === pid).reduce((a: number, l: any) => a + l.loadedQty, 0);
   const line = (pid: string) => t.landingLines.find((x: any) => x.productId === pid);
-  ok(t.commonSplit === 'full' && t.landingLines?.length >= 2, 'directors see the landing per product, split "full" by default', t.landingLines);
-  ok(near(line(pa).perCase, line(pa).base + (common + 120) / cases(pa)) && near(line(pb).perCase, line(pb).base + (common + 1000) / cases(pb)), 'full: each product carries all the common costs plus its own, per case', { common, a: line(pa), b: line(pb) });
+  const all = leg.lines.reduce((a: number, l: any) => a + l.loadedQty, 0);
+  // V3-72: by cases is the default: PO price + (common lines + agreed transport) ÷ all cases + own costs ÷ its cases
+  ok(t.commonSplit === 'cases' && t.landingLines?.length >= 2, 'directors see the landing per product, split "by cases" by default (V3-72)', t.landingLines);
+  ok(near(line(pa).perCase, line(pa).base + common / all + 120 / cases(pa)) && near(line(pb).perCase, line(pb).base + common / all + 1000 / cases(pb)), 'by cases: common ÷ all cases + own ÷ its cases (V3-72)', { common, all, a: line(pa), b: line(pb) });
   const tfTrip = ((await req('GET', '/finance/trips', T.tf)).body as any[]).find((x) => x.shipment.id === sh.id);
   ok(tfTrip && tfTrip.landingLines === undefined, 'the truck follow-up officer does not see goods prices or landing per product');
 
   expectStatus(await req('PUT', '/settings/money', T.dir, { commonSplit: 'half' }), 422, 'the split must be one of the list');
   expectStatus(await req('PUT', '/settings/money', T.dir, { targetMargin: 1.2 }), 422, 'target margin 0 to 90 %');
-  expectStatus(await req('PUT', '/settings/money', T.tf, { commonSplit: 'cases' }), 403, 'only directors and the administrator change it');
-  r = await req('PUT', '/settings/money', T.dir, { commonSplit: 'cases' });
-  ok(r.status === 200 && r.body.commonSplit === 'cases', 'a director sets "by cases"', r.body);
+  expectStatus(await req('PUT', '/settings/money', T.tf, { commonSplit: 'full' }), 403, 'only directors and the administrator change it');
+  r = await req('PUT', '/settings/money', T.dir, { commonSplit: 'full' });
+  ok(r.status === 200 && r.body.commonSplit === 'full', 'a director sets "full on each product"', r.body);
   t = await trip();
-  const all = leg.lines.reduce((a: number, l: any) => a + l.loadedQty, 0);
-  ok(near(line(pa).perCase, line(pa).base + (common * cases(pa) / all + 120) / cases(pa)), 'by cases: the common costs follow the cases', line(pa));
-  await req('PUT', '/settings/money', T.dir, { commonSplit: 'full' });
+  ok(near(line(pa).perCase, line(pa).base + (common + 120) / cases(pa)) && near(line(pb).perCase, line(pb).base + (common + 1000) / cases(pb)), 'full: each product carries all the common costs plus its own, per case', { common, a: line(pa), b: line(pb) });
+  await req('PUT', '/settings/money', T.dir, { commonSplit: 'cases' });
 
   // receive, then the stock value of that warehouse uses the landing of the trucks delivered there
   r = await req('POST', `/legs/${leg.id}/acknowledgement`, T.asie, { receiverName: 'QA Uwase', lines: full });

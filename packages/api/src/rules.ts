@@ -812,7 +812,7 @@ export const canSetCreditDays = (roles: Role[]) => roles.includes('director') ||
 // ---- V3-12 step 0: Management settings and money notifications -------------------------------------------------------
 // V3-42 (the human, 5 Dec): 5,000 cases per truck until a director or the administrator changes it
 // V3-46 (TF-1): no default minimum (0) until a director or the administrator sets one, so orders made before keep loading
-export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 5000, minTruckCases: 0 }; // V3-67: no commonSplit = full, no targetMargin = 20 %
+export const defaultMoneySettings: MoneySettings = { advanceApproval: false, maxTruckCases: 5000, minTruckCases: 0 }; // V3-67: no targetMargin = 20 %; V3-72: no commonSplit = by cases
 /** V3-41: the maximum cases per truck (Settings & alerts → Thresholds): a whole number, 0 = no limit. */
 export function maxTruckCasesError(v: unknown): string | undefined {
   const n = Number(v);

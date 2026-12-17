@@ -211,7 +211,13 @@ export async function serverRulesSuite(env: Env) {
   const tripNow = (await busyNow()).find((b) => b.why === 'trip')!;
   r = await req('POST', `/shipments/${sh.id}/send-on`, T.tf, { routeId: 'r-kgl-juba', truckId: tripNow.truckId, driverId: 'd5', lines: [{ productId: full[0].productId, loadedQty: 10 }] });
   ok(r.status === 409 && /on a trip/.test(r.body.title), 'QA-9 send-on with a truck still on a trip → 409', r.body);
-  { const st = (await req('GET', '/warehouse/stock?warehouseId=w-kgl', T.asie)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
+  { // BUG-23: the seeded stock follows the calendar, and on some days B500 at Gisenyi is already Low (under 14 days of
+    // cover), so moving it out crosses nothing. Count it up to 30 days of cover first: Low is then reached by the move only.
+    const [s30] = await env.sql`select coalesce(sum(qty) filter (where kind = 'sold' and at >= ${new Date(Date.now() - 30 * 864e5).toISOString()}), 0)::int n from stock_moves where entity_id = 'e-btw' and warehouse_id = 'w-kgl' and product_id = 'p-b500'`;
+    const st0 = (await req('GET', '/warehouse/stock?warehouseId=w-kgl', T.asie)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
+    const want = Math.max(st0.held, Math.ceil(s30.n), 1); // 30 days of cover = the cases sold in the last 30 days
+    if (want > st0.held) expectStatus(await req('POST', '/warehouse/stock-adjustments', T.asie, { warehouseId: 'w-kgl', productId: 'p-b500', entityId: 'e-btw', kind: 'found', qty: want - st0.held, note: 'QA count before moving all out' }), 201, 'QA-10 stock counted up to 30 days of cover');
+    const st = (await req('GET', '/warehouse/stock?warehouseId=w-kgl', T.asie)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
     const o = (await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: st.held }], note: 'QA all out' })).body;
     r = await req('POST', `/reexports/${o.id}/load`, T.asie, { truckId: tripNow.truckId, driverId: 'd3' });
     ok(r.status === 409 && /on a trip/.test(r.body.title), 'QA-9 a re-export on a truck still on a trip → 409', r.body);

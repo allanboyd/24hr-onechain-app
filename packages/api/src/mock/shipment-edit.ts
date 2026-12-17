@@ -17,6 +17,7 @@ export function edit(c: { sh: Shipment; me: A.Subject; httpErr: Err; forbid: (ms
     trucks: m.db.trucks.map((t) => ({ ...t, inactive: t.active === false || off(t.providerId) })),
     legs: m.db.shipments.flatMap((s) => s.legs),
     queued: m.db.waiting.filter((w) => w.status !== 'Loaded').map((w) => ({ truckId: w.truckId, place: seed.suppliers.find((s) => s.id === w.loadingPointId)?.city ?? '' })),
+    limits: m.db.moneySettings, // V3-72: the cases limit of Settings, as at loading
   });
   if ('error' in res) throw c.httpErr(res.error, res.status);
   sh.status = m.deriveShipmentStatus(sh);
