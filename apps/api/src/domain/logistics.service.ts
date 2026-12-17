@@ -351,7 +351,7 @@ export class LogisticsService implements InboundHandler {
     });
     const driver = bundle.drivers.find((d) => d.id === input.driverId);
     const dest = bundle.checkpoints.find((c) => c.id === result.legs[0].toId);
-    void this.notify.pushToDriver(input.driverId, 'Loaded, trip assigned', `${truck.reg} · ${result.ref} to ${dest?.name ?? ''}. Slide “I’m leaving” when you depart.`, `#/trip/${result.legs[0].id}`);
+    void this.notify.pushToDriver(input.driverId, 'Loaded, trip assigned', `${truck.reg} · ${result.ref} to ${dest?.name ?? ''}. Open My trip and tap Start trip when you leave.`, `#/trip/${result.legs[0].id}`);
     if (driver?.phone && !driver.hasApp) {
       const first = bundle.checkpoints.find((c) => c.id === result.legs[0].passes[1]?.checkpointId);
       await this.notify.smsTo(driver.phone, `BTW: ${truck.reg} loaded for ${result.ref}. At each checkpoint SMS: ARR ${first?.code ?? 'PLACE'} ${truck.reg.replace(/\s/g, '')} (DEP when leaving).`);
@@ -581,7 +581,7 @@ export class LogisticsService implements InboundHandler {
       await this.notify.notify(tx, 'Goods sent on', `${sh.ref}: ${await this.ref.truckReg(input.truckId)} from ${warehouseName(fromWh!)} to ${warehouseName(toWh!)} (after ${from.ref})`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'loader', 'receiver'], { entityId: sh.entityId });
       return sh;
     });
-    void this.notify.pushToDriver(input.driverId, 'Trip assigned', `${await this.ref.truckReg(input.truckId)} · ${result.ref}. Slide “I’m leaving” when you depart.`, `#/trip/${result.legs[0].id}`);
+    void this.notify.pushToDriver(input.driverId, 'Trip assigned', `${await this.ref.truckReg(input.truckId)} · ${result.ref}. Open My trip and tap Start trip when you leave.`, `#/trip/${result.legs[0].id}`);
     return publicShipment(result);
   }
 

@@ -91,7 +91,7 @@ export function companiesOf(trips: readonly { shipment: { entityId: string } }[]
 export const mapTrip = <T extends { leg: Pick<Leg, 'status'> }>(trips: readonly T[]): T | null => trips.find((t) => live(t.leg.status) && !['Planned', 'Loaded'].includes(t.leg.status)) ?? trips.find((t) => live(t.leg.status)) ?? trips[0] ?? null;
 
 /** Hash routes of the driver app. */
-export type DriverRoute = { tab: 'trip' } | { tab: 'trips' } | { tab: 'trip-detail'; legId: string } | { tab: 'map' } | { tab: 'profile' } | { tab: 'settings' };
+export type DriverRoute = { tab: 'trip' } | { tab: 'trips' } | { tab: 'trip-detail'; legId: string } | { tab: 'map' } | { tab: 'profile' } | { tab: 'settings' } | { tab: 'notices' };
 export function routeOf(path: string): DriverRoute {
   const p = path.split('?')[0].replace(/\/+$/, '');
   const d = /^\/trips\/([^/]+)$/.exec(p);
@@ -100,5 +100,6 @@ export function routeOf(path: string): DriverRoute {
   if (p === '/map') return { tab: 'map' };
   if (p === '/profile') return { tab: 'profile' };
   if (p === '/profile/settings') return { tab: 'settings' };
+  if (p === '/profile/notices') return { tab: 'notices' };
   return { tab: 'trip' };
 }

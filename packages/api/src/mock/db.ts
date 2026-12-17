@@ -226,6 +226,15 @@ function initial(): DB {
   notify('Payment needs approval', 'USD 850 transport balance · KBV 894T', '#/trucks?tab=costs&by=trips', ['director', 'accounts'], sh1.entityId);
   notify('Agreed price not recorded', `T 733 DKL · ${d.shipments.find((x) => x.poId === 'po-3')?.ref} loaded without a transport price, record the agreed price`, `#/trucks`, ['truck_planner', 'director'], 'e-kivu');
   notify('Truck at border', 'T 733 DKL reached Rusumo', `#/shipments/${d.shipments.find((x) => x.poId === 'po-3')?.id}`, ['fleet', 'operations'], 'e-kivu');
+  // V3-74: an office phone for "Call the office", and the notices a driver got when the trip was given (as the server sends)
+  d.moneySettings = { ...R.defaultMoneySettings, officePhone: '+254700123456' };
+  for (const u of seed.users.filter((x) => x.roles.includes('driver'))) {
+    const dr = d.drivers.find((x) => x.phone === u.phone);
+    const sh = dr && d.shipments.find((x) => x.legs.some((l) => l.driverId === dr.id && !['Acknowledged', 'Cancelled'].includes(l.status)));
+    if (!sh) continue;
+    const reg = d.trucks.find((t) => t.id === sh.legs[0].truckId)?.reg ?? '';
+    d.notifications.push({ id: uid('n'), at: iso(now - 50 * H - 3600e3), title: 'Loaded, trip assigned', body: `${reg} · ${sh.ref}. Open My trip and tap Start trip when you leave.`, link: '#/trip', read: false, forRoles: [], entityId: null, forUserId: u.id });
+  }
   seedAudit(d, now);
   return d;
 }

@@ -48,6 +48,11 @@ export async function driverTripsSuite(env: Env) {
   ok(!(r.body.trips as any[]).some((t) => t.leg.driverId === josephId), 'Mawazi never sees Joseph\'s trips');
   await env.sql`update users set entity_ids = '{}' where phone = '+256711000002'`;
 
+  section('V3-74 · Notices');
+  r = await req('GET', '/notifications', T.mawazi);
+  ok(r.status === 200 && Array.isArray(r.body), 'a driver reads his notices (Profile → Notices)', r.status);
+  ok((r.body as any[]).every((n) => !n.forRoles?.length || n.forRoles.includes('driver')), 'no office notices in the driver\'s list', r.body);
+
   section('V3-74 · Other accounts');
   expectStatus(await req('GET', '/field/driver/trips', T.plan), 403, 'a planner gets 403');
   expectStatus(await req('GET', '/field/driver/trips', T.recv), 403, 'a receiver gets 403');

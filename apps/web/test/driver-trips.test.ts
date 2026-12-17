@@ -70,6 +70,7 @@ ok(truckAtOf({ ...list[3].leg, lastPing: { lat: -1, lng: 36, at: '2026-12-17T08:
 
 // routes
 ok(routeOf('/trip').tab === 'trip' && routeOf('/').tab === 'trip' && routeOf('/trips').tab === 'trips' && routeOf('/map').tab === 'map' && routeOf('/profile').tab === 'profile' && routeOf('/profile/settings').tab === 'settings', 'routes: tabs');
+ok(routeOf('/profile/notices').tab === 'notices', 'routes: notices');
 const d = routeOf('/trips/leg-1');
 ok(d.tab === 'trip-detail' && d.legId === 'leg-1', 'routes: a past trip');
 
@@ -81,7 +82,11 @@ ok(mine.trips.length >= 6 && mine.trips.every((t) => t.leg.driverId === mine.dri
 ok(mine.trips.some((t) => t.leg.status === 'Acknowledged') && live0(mine.trips[0].leg.status), 'demo: finished trips too, the one on the road first');
 ok(new Set(mine.trips.map((t) => t.shipment.entityId)).size >= 2, 'demo: trips of every company he drove for');
 ok(mine.trips.filter((t) => t.leg.status === 'Acknowledged').every((t) => !!t.receipt && t.receipt.received >= 0), 'demo: every finished trip has its receipt');
+const jn = await api.field.driver();
+ok(jn.officePhone === '+254700123456', 'demo: the office phone is set, so Call the office shows', jn.officePhone);
 await api.auth.login('u-drv1', '');
+const notes = await api.notifications.list();
+ok(notes.some((x) => x.title === 'Loaded, trip assigned' && /tap Start trip when you leave/.test(x.body) && !/Slide/.test(x.body)), 'demo: the driver has the trip notice, in the web app words', notes.map((x) => x.title));
 const other = await api.field.trips();
 ok(other.trips.every((t) => t.leg.driverId === other.driver?.id) && !other.trips.some((t) => mine.trips.some((x) => x.leg.id === t.leg.id)), 'demo: another driver never sees his trips');
 await api.auth.login('u-daniel', '');

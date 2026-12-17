@@ -5,9 +5,10 @@
   import { tripTotals, usualTruck, companiesOf, type DriverTrip } from './trips';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Settings from '@lucide/svelte/icons/settings';
+  import Bell from '@lucide/svelte/icons/bell';
   import Phone from '@lucide/svelte/icons/phone';
   import LogOut from '@lucide/svelte/icons/log-out';
-  let { user, driver, trips, officePhone, onlogout }: { user: User; driver: Driver | null; trips: DriverTrip[]; officePhone: string; onlogout: () => void } = $props();
+  let { user, driver, trips, officePhone, unread = 0, onlogout }: { user: User; driver: Driver | null; trips: DriverTrip[]; officePhone: string; unread?: number; onlogout: () => void } = $props();
 
   const totals = $derived(tripTotals(trips));
   const truck = $derived(usualTruck(trips));
@@ -33,6 +34,7 @@
 </dl>
 
 <nav class="card list" aria-label="More">
+  <a href="#/profile/notices"><Bell size={18} /><span class="grow">Notices</span>{#if unread}<span class="n">{unread}</span>{/if}<ChevronRight size={18} /></a>
   <a href="#/profile/settings"><Settings size={18} /><span class="grow">Settings</span><ChevronRight size={18} /></a>
   {#if officePhone}<a href="tel:{officePhone}"><Phone size={18} /><span class="grow">Call the office</span><span class="caption mono">{officePhone}</span></a>{/if}
   <button onclick={onlogout}><LogOut size={18} /><span class="grow">Sign out</span></button>
@@ -58,6 +60,7 @@
   .list a, .list button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-3); padding: 14px var(--space-4); color: var(--text); cursor: pointer; font-weight: 600; }
   .list > * + * { border-top: 1px solid var(--border); }
   .list :global(svg) { color: var(--text-muted); flex: none; }
+  .n { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; background: var(--danger-solid, var(--danger)); color: var(--text-on-danger, #fff); font: 700 12px/1 var(--ff-body); }
   .list button { color: var(--danger); } .list button :global(svg) { color: var(--danger); }
   .list a:focus-visible, .list button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 </style>

@@ -280,7 +280,7 @@ export class MoneyService {
       return { ...o, ...next, status: 'Loaded' as const };
     });
     if (input?.market) this.ref.invalidate();
-    void this.notify.pushToDriver(driverId!, 'Trip assigned', `${result.ref}: goods transfer to ${whName(bundle.warehouses.find((w) => w.id === result.toWarehouseId))}. Slide “I’m leaving” when you depart.`, `#/trip/${result.shipmentId}`);
+    void this.notify.pushToDriver(driverId!, 'Trip assigned', `${result.ref}: goods transfer to ${whName(bundle.warehouses.find((w) => w.id === result.toWarehouseId))}. Open My trip and tap Start trip when you leave.`, `#/trip/${result.shipmentId}`);
     return result as ReexportOrder;
   }
   async cancelReexport(p: Principal, id: string, reason?: string) {

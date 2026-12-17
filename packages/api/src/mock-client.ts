@@ -404,6 +404,8 @@ export const loading = {
     ld.documents = input.documents.map((n) => ({ id: m.uid('doc'), kind: 'delivery-note', name: n }));
     const sh = m.completeLoading(ld, input.truckId, input.driverId, price);
     (await money()).loadNotices(po, ld, truck.reg, rev, check); // V3-46 (PL-1) / V3-47 (QA-14): the planner of the pair is told
+    { const dp = m.db.drivers.find((x) => x.id === input.driverId)?.phone; const to = adminUsers().filter((u) => u.roles.includes('driver') && u.phone === dp).map((u) => u.id); // V3-74: the driver's notice, as the server
+      if (to.length) m.notifyUsers(to, 'Loaded, trip assigned', `${truck.reg} · ${sh.ref}. Open My trip and tap Start trip when you leave.`, '#/trip'); }
     m.notify('Truck loaded', `${truck.reg} · ${check.loaded} cases · ${sh.ref}${price === null ? ' · agreed price not recorded yet' : ''}`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'director', 'truck_planner'], sh.entityId);
     log('POST', `/loadings/${id}/confirm`, { recordType: 'loading', recordId: id, entityId: ld.entityId, summary: `${truck.reg} loaded · ${sh.ref}${price === null ? '' : ` · agreed ${ld.transportCurrency} ${price}${priceNote}`}` });
     return commit(sh);

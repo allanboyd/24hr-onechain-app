@@ -219,7 +219,13 @@ await p.locator('nav.tabbar a', { hasText: 'Profile' }).click(); await wait(1200
 const prof = await p.locator('main').innerText();
 ok(/Trips done/.test(prof) && /This month/.test(prof) && /Usual truck/.test(prof) && /Compan/.test(prof) && /Sign out/.test(prof), 'Profile: totals, companies, usual truck, sign out');
 ok(/Call the office/.test(prof), 'Profile: Call the office');
+ok(await p.locator('nav.tabbar .count').count() === 1, 'Profile tab: count of new notices');
 await shot('profile', 'Profile: name, phone, trips done, this month, company, usual truck, Settings, sign out', true);
+ok(/Notices/.test(prof), 'Profile: Notices');
+await p.getByRole('link', { name: /Notices/ }).click(); await wait(1000);
+ok(/#\/profile\/notices$/.test(p.url()) && /Loaded, trip assigned/.test(await p.locator('main').innerText()) && /tap Start trip when you leave/.test(await p.locator('main').innerText()), 'Notices: the trip notice in the web app words');
+await shot('notices', 'Profile → Notices: what the office sent', true);
+await p.getByRole('button', { name: 'Back' }).click(); await wait(700);
 await p.getByRole('link', { name: /Settings/ }).click(); await wait(900);
 const set = await p.locator('main').innerText();
 ok(/Theme/.test(set) && /Location/.test(set) && /Waiting to send/.test(set) && /Version/.test(set), 'Settings: theme, location, waiting to send, version');

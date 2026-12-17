@@ -5,7 +5,7 @@
   // V3-74: a bottom tab bar (Trip, My trips, Map, Profile) with hash routes so back works; the menu sheet is gone (its
   // items are on Profile and Settings). The trip, the Undo and the location watch live here, so they go on in every tab.
   // My trips, a past trip, Map, Profile and Settings are lazy chunks.
-  import { field, onChange, ref, configure, type LegView, type User, type Driver, type DriverTrips, type Checkpoint } from '@btw/api';
+  import { field, notifications, onChange, ref, configure, type Notification, type LegView, type User, type Driver, type DriverTrips, type Checkpoint } from '@btw/api';
   import { outbox, type OutboxState } from '@btw/api/outbox';
   import { Badge, fmtDateTime, fmtTime, hoursLabel, say, ago, router } from '@btw/ui';
   import { untrack } from 'svelte';
@@ -232,7 +232,7 @@
   // ---- V3-74: tabs and routes (#/trip, #/trips, #/trips/<id>, #/map, #/profile, #/profile/settings)
   $effect(() => { if (!/^\/(trip|trips|map|profile)(\/|$|\?)/.test(router.path)) location.replace('#/trip'); });
   const route = $derived(routeOf(router.path));
-  const tab = $derived(route.tab === 'trip-detail' ? 'trips' : route.tab === 'settings' ? 'profile' : route.tab);
+  const tab = $derived(route.tab === 'trip-detail' ? 'trips' : route.tab === 'settings' || route.tab === 'notices' ? 'profile' : route.tab);
   const TABS = [
     { id: 'trip', href: '#/trip', label: 'Trip', icon: Navigation },
     { id: 'trips', href: '#/trips', label: 'My trips', icon: History },
@@ -258,16 +258,22 @@
   const loadMapTab = () => import('./MapTab.svelte');
   const loadProfile = () => import('./Profile.svelte');
   const loadSettings = () => import('./Settings.svelte');
+  const loadNotices = () => import('./Notices.svelte');
+  /** Notices from the office (trip given, and the like): a count on the Profile tab, the list on Profile → Notices. */
+  let notices = $state<Notification[]>([]);
+  const unread = $derived(notices.filter((n) => !n.read).length);
+  async function loadNoticesList() { try { notices = await notifications.list(); } catch { /* offline: keep what we have */ } }
+  $effect(() => { untrack(loadNoticesList); const t = setInterval(() => { if (navigator.onLine) loadNoticesList(); }, 60_000); const off = onChange(loadNoticesList); return () => { clearInterval(t); off(); }; });
   // the tabs load once the trip shows, so they open with no signal too (the app worker keeps them)
   let fetched = false;
-  $effect(() => { if (trips && !fetched) { fetched = true; setTimeout(() => { for (const f of [loadTrips, loadDetail, loadMapTab, loadProfile, loadSettings, loadMap]) f().catch(() => { fetched = false; }); }, 0); } });
+  $effect(() => { if (trips && !fetched) { fetched = true; setTimeout(() => { for (const f of [loadTrips, loadDetail, loadMapTab, loadProfile, loadSettings, loadNotices, loadMap]) f().catch(() => { fetched = false; }); }, 0); } });
   const share = () => { asked = true; };
   // Back on a past trip or Settings: the page before when the driver came from inside the app, else its list.
   let moved = false, lastPath = router.path;
   $effect(() => { if (router.path !== lastPath) { lastPath = router.path; moved = true; } });
-  const back = () => { if (moved) history.back(); else location.hash = route.tab === 'settings' ? '#/profile' : '#/trips'; };
+  const back = () => { if (moved) history.back(); else location.hash = route.tab === 'trip-detail' ? '#/trips' : '#/profile'; };
   const showAction = $derived(!!leg && (route.tab === 'trip' || route.tab === 'map' || !!pending));
-  const TITLES: Record<string, string> = { trip: 'My trip', trips: 'My trips', 'trip-detail': 'Trip', profile: 'Profile', settings: 'Settings' };
+  const TITLES: Record<string, string> = { trip: 'My trip', trips: 'My trips', 'trip-detail': 'Trip', profile: 'Profile', settings: 'Settings', notices: 'Notices' };
 </script>
 
 {#snippet noChunk()}
@@ -277,7 +283,7 @@
 <div class="drv" class:mapview={route.tab === 'map'}>
   {#if route.tab !== 'map'}
     <header class="top">
-      {#if route.tab === 'trip-detail' || route.tab === 'settings'}
+      {#if route.tab === 'trip-detail' || route.tab === 'settings' || route.tab === 'notices'}
         <button class="ibtn" onclick={back} aria-label="Back"><ArrowLeft size={20} /></button>
       {/if}
       <div class="hello">{#if route.tab === 'trip'}<span class="caption">Hi {first}</span>{/if}<h1>{TITLES[route.tab]}</h1></div>
@@ -363,8 +369,10 @@
           {#if t}{#await loadDetail() then M}<M.default trip={t} {namer} />{:catch}{@render noChunk()}{/await}
           {:else}<div class="card empty"><History size={28} /><h2>Trip not found</h2><a class="btn btn-secondary" href="#/trips">My trips</a></div>{/if}
         {:else}
-          {#await loadProfile() then M}<M.default {user} driver={mine.driver ?? driver} trips={mine.trips} {officePhone} {onlogout} />{:catch}{@render noChunk()}{/await}
+          {#await loadProfile() then M}<M.default {user} driver={mine.driver ?? driver} trips={mine.trips} {officePhone} {unread} {onlogout} />{:catch}{@render noChunk()}{/await}
         {/if}
+      {:else if route.tab === 'notices'}
+        {#await loadNotices() then M}<M.default list={notices} onread={loadNoticesList} />{:catch}{@render noChunk()}{/await}
       {:else if route.tab === 'settings'}
         {#await loadSettings() then M}<M.default {sync} {offline} {officePhone} {loc} {perm} {geo} onshare={share} sms={SMS_NUMBER && smsText ? { number: SMS_NUMBER, text: smsText } : null} />{:catch}{@render noChunk()}{/await}
       {/if}
@@ -392,7 +400,7 @@
 
   <nav class="tabbar" aria-label="Driver">
     {#each TABS as t (t.id)}{@const I = t.icon}{@const on = tab === t.id}
-      <a href={t.href} class:on aria-current={on ? 'page' : undefined}><span class="ic"><I size={21} aria-hidden="true" />{#if t.id === 'trip' && leg && !arrived}<span class="pip" aria-hidden="true"></span>{/if}</span><span class="lb">{t.label}</span></a>
+      <a href={t.href} class:on aria-current={on ? 'page' : undefined}><span class="ic"><I size={21} aria-hidden="true" />{#if t.id === 'trip' && leg && !arrived}<span class="pip" aria-hidden="true"></span>{:else if t.id === 'profile' && unread}<span class="count" aria-label="{unread} new">{unread > 9 ? '9+' : unread}</span>{/if}</span><span class="lb">{t.label}</span></a>
     {/each}
   </nav>
 </div>
@@ -469,6 +477,7 @@
   .tabbar .on { color: var(--primary); } .tabbar .on .ic { background: var(--primary-subtle); }
   .tabbar .lb { font-size: 11px; font-weight: 600; letter-spacing: .01em; }
   .tabbar .pip { position: absolute; top: 3px; right: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
+  .tabbar .count { position: absolute; top: -2px; right: 8px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--danger-solid, var(--danger)); color: var(--text-on-danger, #fff); font: 700 10px/1 var(--ff-body); border: 2px solid var(--surface); }
   .tabbar a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
   /* messages sit above the action bar and the tabs, never on the button */
   :global(body.driver-shell .toast) { bottom: calc(env(safe-area-inset-bottom) + 196px); }
