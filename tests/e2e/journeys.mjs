@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  OUT, BASE, WEB, FIELD, API, MAILPIT, PASS, PHOTO, sleep, sql, person, webSignIn, webGo, fieldSignIn, slide, knobLabel, waitForLabel, sign,
-  apiLogin, apiToken, apiGet, apiPost, overflow, step, startJourney, must, VIEW,
+  OUT, BASE, WEB, API, MAILPIT, PASS, PIN, PHOTO, sleep, sql, person, webSignIn, webGo, phoneSignIn, sign,
+  apiLogin, apiToken, apiGet, apiPost, apiPut, overflow, step, startJourney, must, VIEW,
 } from './lib.mjs';
 
 // The client's roster (docs/12): Daniel (director, also manages users), Kabonge (planner), Joel (KBL loader), Testfie
@@ -19,13 +19,13 @@ const legOf = async (token, legId) => { for (const s of await apiGet(token, '/sh
 // ------------------------------------------------------------------------------------------------
 // 5. Role guards
 export async function roleGuards(ctx) {
-  startJourney('5 · Role guards (web + field)');
+  startJourney('5 · Role guards (web on a computer and on a phone)');
   const w = await person('web-driver');
   await step('driver signs in on the web → My trip (V3-69), no office screens', w, async () => {
     await w.page.fill('#login-user', PH.peter); await w.page.fill('#login-pass', PASS);
     await w.page.click('form button:has-text("Sign in")'); await sleep(2000);
     must(/My trip/.test(await text(w.page)) && !/Use the BTW field app/.test(await text(w.page)), 'no My trip screen');
-    for (const hash of ['/plans', '/users', '/finance']) { await webGo(w, hash, 600); must(!(await w.page.locator('aside.side').count()), `office shell shown at ${hash}`); }
+    for (const hash of ['/plans', '/users', '/finance']) { await webGo(w, hash, 600); must(!(await w.page.locator('.shell aside.side').count()), `office shell shown at ${hash}`); }
   });
   const lo = await person('web-loader');
   await step('loading-point user on the web: loading allowed, users/finance blocked', lo, async () => {
@@ -43,19 +43,25 @@ export async function roleGuards(ctx) {
       if (hash === '/pos/new') must(!(await lo.page.locator('button:has-text("Create purchase order")').count()), 'loader can create a purchase order');
     }
   }, { allow: ['403'] });
-  const f = await person('field-director', { kind: 'field' });
-  // Office roles get the team PWA on the phone (bottom nav, read-mostly), never a driver / loader screen.
-  await step('director on the phone app gets the team PWA (Home + bottom nav), no field task screen', f, async () => {
-    await fieldSignIn(f, PH.director);
-    const t = await text(f.page);
-    must(/Good (morning|afternoon|evening), Daniel/.test(t), `no team home: ${t.slice(0, 120)}`);
-    for (const tab of ['Home', 'Trucks', 'Orders', 'Money']) must(await f.page.locator('nav').getByText(tab, { exact: true }).count(), `no “${tab}” tab`);
-    must(!(await f.page.locator('.knob').count()), 'a slide-to-confirm task is shown to a director');
+  const f = await person('phone-director', { kind: 'phone' });
+  // Office roles on a phone get the office shell with the phone bottom bar, never the driver's trip screen.
+  await step('director on the web app at 390 px (PIN) gets the office shell with the phone bottom bar, no driver screen', f, async () => {
+    await phoneSignIn(f, PH.director);
+    const bar = f.page.locator('nav.bb');
+    await bar.waitFor({ timeout: 15000 });
+    const places = await bar.locator('a .lb').allInnerTexts();
+    must(places.length >= 3 && await bar.getByRole('button', { name: 'More' }).count(), `bottom bar: ${places.join(', ')}`);
+    must(!(await f.page.locator('.drv').count()), 'the driver trip screen is shown to a director');
+    const o = await overflow(f.page); must(!o.over, `sideways scroll at 390 px: ${o.culprits.join(', ')}`);
+    return places.join(' · ');
   });
-  const fp = await person('field-wrong-pin', { kind: 'field' });
-  await step('wrong PIN is refused with a clear message', fp, async () => {
-    await fieldSignIn(fp, PH.asie, '9999').catch(() => {});
+  const fp = await person('phone-wrong-pin', { kind: 'phone' });
+  await step('wrong PIN on the web sign-in is refused with a clear message', fp, async () => {
+    await fp.page.fill('#login-user', PH.asie); await fp.page.fill('#login-pass', '9999');
+    await fp.page.click('form button:has-text("Sign in")');
+    await fp.page.locator('.error[role=alert]').waitFor({ timeout: 15000 });
     must(/wrong|incorrect/i.test(await text(fp.page)), 'no wrong-PIN message');
+    must(!(await fp.page.locator('.drv, .shell aside.side').count()), 'signed in with a wrong PIN');
   }, { allow: ['401', 'Failed to load resource'] });
   for (const p of [w, lo, f, fp]) await p.ctx.close();
 }
@@ -89,10 +95,11 @@ export async function onboarding(ctx) {
   await admin.page.locator('dialog[open] button:has-text("Cancel")').click().catch(() => {});
   let pin;
   await step('admin creates driver Said Juma and sets a PIN', admin, async () => { pin = ctx.saidPin = await createFieldUser(admin, { name: 'Said Juma', phone: PH.said }); return `PIN ${pin}`; });
-  const m = ctx.said = await person('said-phone', { kind: 'field' });
-  await step('Said signs in on the field app with the new PIN', m, async () => {
-    await fieldSignIn(m, PH.said, pin);
-    must(/all clear|Next|Ready to go/i.test(await text(m.page)), 'not on the driver screen');
+  const m = ctx.said = await person('said-phone', { kind: 'phone' });
+  await step('Said signs in on the web app (phone) with the new PIN → My trip', m, async () => {
+    await phoneSignIn(m, PH.said, pin);
+    const t = await text(m.page);
+    must(await m.page.locator('.drv').count() && /My trip/.test(t) && !/Phone not linked/.test(t), `not on the driver screen: ${t.slice(0, 160)}`);
   });
   await step('admin sees the phone under Devices and signs it out remotely', admin, async () => {
     await admin.page.locator('dialog[open] button:has-text("Cancel")').click().catch(() => {});
@@ -106,10 +113,10 @@ export async function onboarding(ctx) {
   });
   await step('Said’s phone returns to sign-in on its own (no reload)', m, async () => {
     const t0 = Date.now();
-    while (Date.now() - t0 < 40000) { if (await m.page.locator('input[type=tel]').count()) return `after ${Math.round((Date.now() - t0) / 1000)} s`; await sleep(1000); }
+    while (Date.now() - t0 < 40000) { if (await m.page.locator('#login-user').count()) return `after ${Math.round((Date.now() - t0) / 1000)} s`; await sleep(1000); }
     throw new Error('still signed in 40 s after remote sign-out');
   }, { allow: ['401'] });
-  await step('Said can sign in again with his PIN', m, async () => { await fieldSignIn(m, PH.said, pin); must(!(await m.page.locator('input[type=tel]').count()), 'sign-in failed'); });
+  await step('Said can sign in again with his PIN', m, async () => { await phoneSignIn(m, PH.said, pin); must(await m.page.locator('.drv').count() && !(await m.page.locator('#login-user').count()), 'sign-in failed'); });
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -124,7 +131,7 @@ export async function brand() {
     must(n > 20, `only ${n} images`); must(!bad.length, `broken: ${bad.slice(0, 5).join(', ')}`);
     return `${n} images`;
   });
-  for (const [name, url] of [['web', WEB], ['field', FIELD]]) {
+  for (const [name, url] of [['web', WEB]]) {
     await step(`${name} app has a favicon that loads`, p, async () => {
       await p.page.goto(url); await sleep(500);
       const href = await p.page.evaluate(() => document.querySelector('link[rel~="icon"]')?.href ?? '');
@@ -139,22 +146,36 @@ export async function brand() {
 // ------------------------------------------------------------------------------------------------
 // 1 (+3). The full chain across people, with offline check-ins and an SMS check-in mid-route.
 const toast = async (page) => (await page.locator('.toast').innerText().catch(() => '')).trim();
+// ---- Driver on the web app (phone): My trip, one big action in footer.act, a 5 s Undo before it is sent ----
+const actBtn = (page) => page.locator('footer.act button.btn-primary');
+/** The driver's action now (“Start trip”, “Check in at X”, “Leave X”, “Arrived at X”), or null (none, undo running, problem open). */
+async function actionLabel(page) {
+  const b = actBtn(page);
+  if (!(await b.count())) return null;
+  const t = (await b.first().innerText({ timeout: 2000 }).catch(() => '')).trim();
+  return t && !/^(Fixed|Sorted)/.test(t) ? t : null;
+}
+/** Waits until the action matches `re` (the trip screen refreshes on its own every 15 s). */
+async function waitForAction(page, re, timeout = 40000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) { const l = await actionLabel(page); if (l && re.test(l)) return l; await sleep(500); }
+  throw new Error(`action never matched ${re} (last: ${await actionLabel(page)})`);
+}
+const AT_DEST = /Waiting for the receiver to sign/;
 async function checkIn(p, re, { undoFirst = false } = {}) {
   const page = p.page;
-  const label = await waitForLabel(page, re);
+  const label = await waitForAction(page, re);
   if (undoFirst) {
-    await slide(page);
-    await page.locator('button:has-text("Undo")').click();
+    await actBtn(page).first().click();
+    await page.getByRole('button', { name: 'Undo' }).click();
     must(/Cancelled/.test(await toast(page)), 'no "Cancelled" message');
-    await sleep(6500);
-    must((await knobLabel(page)) === label, 'label changed after undo');
+    await sleep(1500);
+    must((await actionLabel(page)) === label, 'action changed after undo');
   }
-  await slide(page);
-  must(await page.locator('button:has-text("Undo")').count(), 'no undo window after slide');
+  await actBtn(page).first().click();
+  must(await page.getByRole('button', { name: 'Undo' }).count(), 'no undo window after the tap');
   await sleep(5600); // undo window → sent
-  const t0 = Date.now();
-  while (Date.now() - t0 < 15000 && (await knobLabel(page)) === label) await sleep(300);
-  must((await knobLabel(page)) !== label || /Arrived at/.test(await text(page)), `still “${label}” after sending`);
+  await until(async () => (await actionLabel(page)) !== label || AT_DEST.test(await text(page)), `still “${label}” after sending`, 15000);
   return label;
 }
 /** V3-67: receiving waits for the trip costs: the truck follow-up officer enters a line for every truck on its way that has none. */
@@ -165,27 +186,61 @@ async function enterTripCosts() {
     await fetch(`${API}/finance/trips/${t.shipment.id}/cost-sheet`, { method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}`, 'x-entity-id': t.shipment.entityId }, body: JSON.stringify({ currency: 'USD', lines: [{ item: 'Entry cards', qty: 1, unitPrice: 20 }] }) });
   }
 }
-/** Receiver: open “Receive & sign” for truck `reg` (the focus card, or its row under the focus card). */
-async function openReceipt(page, reg) {
-  await enterTripCosts();
-  if ((await text(page)).includes(`${reg} is here`)) return page.click('button:has-text("Receive & sign")');
-  await page.locator('ul.others button', { hasText: reg }).click();
+// ---- Receiver on the web app (phone): Shipments → the shipment → Receive goods (ReceiveDialog) ----
+/** The warehouse checkpoints of a person (from their sign-in) */
+async function myWarehouseCps(phone) {
+  const r = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: phone, password: PASS }) });
+  const { user } = await r.json();
+  const refd = await apiGet(await apiToken({ username: 'daniel', password: PASS }), '/ref');
+  return refd.warehouses.filter((w) => user.warehouseIds.includes(w.id)).map((w) => w.checkpointId);
 }
-/** Receiver: sign “Everything arrived OK” for every truck already waiting (the seed leaves SSD 410K at Goma), so the
- *  focus card shows the next arrival / send-on. */
-async function clearArrivals(page, keep = []) {
-  const done = []; await enterTripCosts();
-  for (let i = 0; i < 4; i++) {
-    const reg = (await text(page)).match(/([A-Z]{1,3} ?\d{3}[A-Z]{0,3}) is here/)?.[1];
-    if (!reg || keep.includes(reg)) return done;
-    done.push(reg);
-    await page.click('button:has-text("Receive & sign")'); await sleep(400);
-    await page.click('button:has-text("Everything arrived OK")'); await sleep(300);
-    await page.fill('input[autocomplete=name]', 'Jeanne Uwase');
-    await sign(page, page.locator('section.sheet.modal canvas'));
-    await slide(page, page.locator('section.sheet.modal')); await sleep(2500);
+/** Trucks that have arrived at one of `cps` and wait for the receiver: [{ shipment, leg, reg }]. */
+async function arrivalsAt(cps) {
+  const token = await apiToken({ username: 'daniel', password: PASS });
+  const refd = await apiGet(token, '/ref');
+  const out = [];
+  for (const s of await apiGet(token, '/shipments')) for (const l of s.legs) if (l.status === 'Arrived' && cps.includes(l.toId)) out.push({ s, l, reg: refd.trucks.find((t) => t.id === l.truckId)?.reg });
+  return out;
+}
+/** Receiver: open the shipment and its “Receive goods” dialog. */
+async function openReceipt(p, shipmentId) {
+  await enterTripCosts();
+  await webGo(p, `/shipments/${shipmentId}`, 1200);
+  const btn = p.page.getByRole('button', { name: 'Receive goods' });
+  await btn.waitFor({ timeout: 15000 });
+  await btn.click();
+  const d = p.page.locator('dialog.rcv[open]'); await d.waitFor();
+  return d;
+}
+/** Receiver: name, signature, Confirm receipt; waits for “Received: …”. */
+async function signReceipt(p, d, name = 'Jeanne Uwase') {
+  const page = p.page;
+  await d.locator('input[autocomplete=name]').fill(name);
+  await sign(page, d.locator('canvas'));
+  await d.getByRole('button', { name: 'Confirm receipt' }).click();
+  await until(async () => /Received: .* cases into stock/.test(await toast(page)), async () => `toast: “${await toast(page)}” ${await d.locator('.error').innerText().catch(() => '')}`);
+}
+/** Receiver: sign “Everything arrived OK” for every truck already waiting at their warehouses (the seed leaves some), except `keep`. */
+async function clearArrivals(p, phone, keep = []) {
+  const done = []; const cps = await myWarehouseCps(phone);
+  for (const a of await arrivalsAt(cps)) {
+    if (keep.includes(a.reg)) continue;
+    const d = await openReceipt(p, a.s.id);
+    await d.getByRole('button', { name: 'Everything arrived OK' }).click();
+    await signReceipt(p, d);
+    done.push(a.reg);
   }
   return done;
+}
+/** The leg of shipment `shipmentId` has arrived (waits for the driver's last tap to reach the server). */
+const waitArrived = (token, legId, timeout = 30000) => until(async () => (await legOf(token, legId))?.l.status === 'Arrived', `leg ${legId} never arrived`, timeout, 1000);
+/** Hand-over on the web: the warehouse dispatches the onward truck from the open shipment (“Check in” = dispatch, source office). */
+async function dispatchFrom(p, shipmentId) {
+  await webGo(p, `/shipments/${shipmentId}`, 1500);
+  const btn = p.page.locator('button[title^="Dispatch from"]');
+  await btn.waitFor({ timeout: 15000 }).catch(() => { throw new Error('no “Check in” (dispatch) button for the warehouse'); });
+  await btn.click();
+  await until(async () => /dispatched/.test(await toast(p.page)), async () => `toast: “${await toast(p.page)}”`);
 }
 async function legPasses(token, legId) { const x = await legOf(token, legId); return x?.l.passes ?? []; }
 const cpPass = (passes, id) => passes.find((q) => q.checkpointId === id) ?? {};
@@ -199,8 +254,8 @@ async function until(fn, msg, timeout = 15000, every = 300) {
 const waitText = (page, re, timeout = 15000) => until(async () => re.test(await text(page)), async () => `page never showed ${re} (${(await text(page)).slice(0, 160)})`, timeout);
 /** The open dialog that contains `has` (text or RegExp). */
 const dlg = (page, has) => page.locator('dialog[open]:not(.pofm)', { hasText: has }); // .pofm = the PO form modal, which holds its own dialogs
-/** The phone's sync status in the top bar (the bottom nav also uses .pill). */
-const SYNC_PILL = 'button.pill[aria-label^="Sync status"]';
+/** The driver's sync status in the top bar of My trip. */
+const SYNC_PILL = '.drv .sync';
 /** The PO steps card: each step's label and state (done / now / todo), the block line under it. */
 async function poSteps(page) {
   const card = page.locator('section.steps');
@@ -214,7 +269,7 @@ async function poSteps(page) {
 export async function fullChain(ctx) {
   startJourney('1 · Full chain: PO (modal) → sent → supplier confirmed → pro-forma paid → loading → trip (offline, problem, SMS, office) → receipt and costs');
   const admin = ctx.admin ?? (ctx.admin = await person('admin'));
-  if (!(await admin.page.locator('aside.side').count())) await webSignIn(admin, PH.admin);
+  if (!(await admin.page.locator('.shell aside.side').count())) await webSignIn(admin, PH.admin);
   ctx.hassanPin = '1234'; // Kanyike E is a seeded driver (docs/12 §1) with the demo PIN
 
   // The seeded BTW top-up (po-6, issued, not loaded) would be Joel's next truck: Kabonge deletes it first (soft delete before
@@ -390,33 +445,44 @@ export async function fullChain(ctx) {
     return `${ref} → ${ref}-rev001 → deleted (${id})`;
   });
 
-  // ---- 6. Field: Hassan signs in first (no trip yet), Joel loads and hands over, Hassan's phone picks it up ----
-  const hassan = ctx.hassan = await person('hassan-phone', { kind: 'field' });
-  await step('Hassan (driver) signs in on the phone → no trip yet', hassan, async () => { await fieldSignIn(hassan, PH.hassan, ctx.hassanPin); must(/all clear/i.test(await text(hassan.page)), 'expected the empty state'); });
-  const joel = await person('joel-phone', { kind: 'field' });
-  await step('Joel (KBL loader) sees the paid PO truck next, with SSD 879T (Kanyike E) at the head of the queue', joel, async () => {
-    await fieldSignIn(joel, PH.joel);
-    await waitText(joel.page, /Next truck/i); // (the eyebrow is upper case on screen)
-    const t = await text(joel.page);
-    must(t.toLowerCase().includes(`${poRef} truck 1`.toLowerCase()), `next order is not ${poRef} truck 1: ${t.slice(0, 200)}`);
-    must(/SSD 879T/.test(t) && /Kanyike E/.test(t), 'SSD 879T with Kanyike E not first in the queue');
-    must(!/Not to be loaded yet/.test(t), 'the paid order is shown as "Not to be loaded yet"');
-  });
-  await step('Joel loads and hands over with a document photo (no price, docs/12 A-04)', joel, async () => {
+  // ---- 6. Phones (web app at 390 px): Hassan signs in first (no trip yet), Joel loads on the Truck desk, Hassan's phone picks it up ----
+  const hassan = ctx.hassan = await person('hassan-phone', { kind: 'phone' });
+  await step('Hassan (driver) signs in on the web app (phone, PIN) → My trip, no trip yet', hassan, async () => { await phoneSignIn(hassan, PH.hassan, ctx.hassanPin); must(/all clear/i.test(await text(hassan.page)), `expected the empty state: ${(await text(hassan.page)).slice(0, 160)}`); });
+  const joel = await person('joel-phone', { kind: 'phone' });
+  await step('Joel (KBL loader) on the Truck desk queues (phone): SSD 879T (Kanyike E) heads the queue, the paid PO truck 1 is to load', joel, async () => {
     const page = joel.page;
-    await page.getByRole('button', { name: 'Load this truck' }).click();
-    const sheet = page.locator('section.sheet.modal'); await sheet.waitFor();
-    const drv = await sheet.locator('select').first().evaluate((s) => s.selectedOptions[0]?.text ?? '');
-    must(/Kanyike E/.test(drv), `driver is ${drv}, not Hassan (Kanyike E)`);
-    const vals = await sheet.locator('.stepper input').evaluateAll((els) => els.map((e) => +e.value));
-    must(vals.join() === '1200,600', `prefilled ${vals}`);
-    await sheet.locator('input[type=file]').setInputFiles(PHOTO);
-    await until(() => sheet.locator('.thumb img').count(), 'photo thumbnail missing');
-    must(!(await sheet.locator('input[placeholder="e.g. 1650"]').count()) && !/price/i.test(await sheet.innerText()), 'the loader sees a price');
-    await slide(page, sheet);
-    await until(async () => /handed over/.test(await toast(page)), async () => `toast: “${await toast(page)}” ${await page.locator('.error-box').innerText().catch(() => '')}`);
+    await phoneSignIn(joel, PH.joel);
+    await webGo(joel, '/trucks?tab=queues', 1500);
+    await waitText(page, /Waiting trucks/);
+    const first = page.locator('table tbody tr').first();
+    await until(async () => /SSD 879T/.test(await first.innerText()), async () => `first in the queue: ${(await first.innerText().catch(() => '')).replace(/\s+/g, ' ')}`);
+    must(/Kanyike E/.test(await first.innerText()), `SSD 879T not with Kanyike E: ${(await first.innerText()).replace(/\s+/g, ' ')}`);
+    await page.getByRole('tab', { name: /^To load/ }).click();
+    const row = page.locator('tbody tr', { hasText: poRef });
+    await until(() => row.count(), `${poRef} not in the trucks to load`);
+    const rt = (await row.first().innerText()).replace(/\s+/g, ' ');
+    must(await row.first().getByRole('button', { name: 'Record loading' }).count(), `the paid order cannot be loaded yet: ${rt}`);
+    return rt.slice(0, 120);
   });
-  await step('Hassan’s phone shows the trip without a reload', hassan, async () => { await waitForLabel(hassan.page, /Start trip/, 30000); });
+  await step('Joel records the loading with a document photo (no price, docs/12 A-04)', joel, async () => {
+    const page = joel.page;
+    await page.locator('tbody tr', { hasText: poRef }).first().getByRole('button', { name: 'Record loading' }).click();
+    const d = page.locator('dialog[open]', { hasText: 'Record loading' }); await d.waitFor();
+    const sel = d.locator('select');
+    const truck = await sel.nth(0).evaluate((s) => s.selectedOptions[0]?.text ?? '');
+    const drv = await sel.nth(1).evaluate((s) => s.selectedOptions[0]?.text ?? '');
+    must(/SSD 879T/.test(truck), `truck is ${truck}, not SSD 879T`);
+    must(/Kanyike E/.test(drv), `driver is ${drv}, not Hassan (Kanyike E)`);
+    const vals = await d.locator('input[aria-label^="Loaded cases of"]').evaluateAll((els) => els.map((e) => +e.value));
+    must(vals.join() === '1200,600', `prefilled ${vals}`);
+    await d.locator('input[type=file]').first().setInputFiles(PHOTO);
+    await until(async () => /damage-photo\.jpg/.test(await d.innerText()), 'document photo not attached');
+    must(!/transport price/i.test(await d.innerText()), 'the loader sees a price');
+    await d.getByRole('button', { name: 'Confirm loading' }).click();
+    await until(async () => /Loading confirmed/.test(await toast(page)), async () => `toast: “${await toast(page)}” ${await d.locator('[role=alert]').innerText().catch(() => '')}`);
+    return await toast(page);
+  });
+  await step('Hassan’s phone shows the trip without a reload', hassan, async () => { await waitForAction(hassan.page, /Start trip/, 30000); });
 
   const trip = await (async () => { for (const s of await apiGet(token, '/shipments')) for (const l of s.legs) if (l.driverId === 'd3' && l.status !== 'Acknowledged' && s.poId === poId) return { s, l }; return null; })();
   ctx.chain = { shipmentId: trip?.s.id, legId: trip?.l.id };
@@ -425,19 +491,19 @@ export async function fullChain(ctx) {
   await step('Hassan starts the trip and checks in at Gilgil, using Undo once', H, async () => {
     must(ctx.chain.legId, `no shipment for ${poRef} with Hassan`);
     await checkIn(H, /Start trip/);
-    await checkIn(H, /arrived at Gilgil/, { undoFirst: true });
-    await checkIn(H, /leaving Gilgil/);
+    await checkIn(H, /Check in at Gilgil/, { undoFirst: true });
+    await checkIn(H, /Leave Gilgil/);
     const gil = cpPass(await legPasses(token, ctx.chain.legId), 'cp-gilgil');
     must(gil.arrivedAt && gil.departedAt && gil.source === 'driver', `Gilgil pass ${JSON.stringify(gil)}`);
   });
-  await step('Eldoret in and out', H, async () => { await checkIn(H, /arrived at Eldoret/); await checkIn(H, /leaving Eldoret/); });
+  await step('Eldoret in and out', H, async () => { await checkIn(H, /Check in at Eldoret/); await checkIn(H, /Leave Eldoret/); });
 
   await step('offline: two check-ins at Webuye are kept on the phone', H, async () => {
     await H.ctx.setOffline(true); await sleep(300);
-    for (const re of [/arrived at Webuye/, /leaving Webuye/]) {
-      await waitForLabel(H.page, re); await slide(H.page); await sleep(5600); // the undo window
+    for (const re of [/Check in at Webuye/, /Leave Webuye/]) {
+      await waitForAction(H.page, re); await actBtn(H.page).first().click(); await sleep(5600); // the undo window
     }
-    await waitForLabel(H.page, /arrived at Malaba/, 10000);
+    await waitForAction(H.page, /Check in at Malaba/, 10000);
     const pill = await H.page.locator(SYNC_PILL).innerText();
     must(/Offline · 2 saved|Waiting to send 2/.test(pill), `pill says “${pill}”`);
     const web = cpPass(await legPasses(token, ctx.chain.legId), 'cp-webuye');
@@ -454,10 +520,10 @@ export async function fullChain(ctx) {
   });
   await step('Malaba border: arrive, border-wait note, report a problem, then “Fixed, moving again”', H, async () => {
     const page = H.page;
-    await checkIn(H, /arrived at Malaba/);
-    must(/Waiting at the border/.test(await text(page)), 'no border-wait note');
-    await page.getByRole('button', { name: /Problem/ }).first().click();
-    await page.locator('button.reason', { hasText: 'Border / documents' }).click();
+    await checkIn(H, /Check in at Malaba/);
+    must(/At the border/.test(await text(page)), 'no border-wait note');
+    await page.getByRole('button', { name: /Report a problem/ }).first().click();
+    await page.locator('button.reason', { hasText: 'Border or documents' }).click();
     await page.fill('input[placeholder="e.g. waiting for a mechanic"]', 'T1 not stamped');
     await page.getByRole('button', { name: 'Tell the office' }).click();
     const fixed = page.locator('button', { hasText: /^Fixed/ });
@@ -465,21 +531,21 @@ export async function fullChain(ctx) {
     must(await fixed.count(), `no “Fixed” button: ${(await text(page)).slice(0, 200)}`);
     const x = await legOf(token, ctx.chain.legId); must(x.l.issues.some((i) => /Border/.test(i.reason) && !i.fixedAt), 'issue not on the server');
     await fixed.first().click();
-    await until(() => page.locator('.knob').count(), 'slide not back after fix');
+    await until(async () => !!(await actionLabel(page)), 'action not back after the fix');
     await until(async () => (await legOf(token, ctx.chain.legId)).l.issues.every((i) => i.fixedAt), 'issue not fixed on the server');
-    await checkIn(H, /leaving Malaba/);
+    await checkIn(H, /Leave Malaba/);
     return `fixed button: “${(await fixed.first().innerText().catch(() => '')) || 'gone'}”`;
   });
   await step('SMS “ARR KAMPALA KDB456B” from Hassan’s phone number updates his app without reload', H, async () => {
-    await waitForLabel(H.page, /arrived at Kampala/);
+    await waitForAction(H.page, /Check in at Kampala/);
     const r = await apiPost('/dev/sms/inbound', { from: PH.hassan, text: 'arr kampala kdb 456b' });
     must(r.status === 200, `SMS endpoint ${r.status} ${JSON.stringify(r.body)}`);
-    const l = await waitForLabel(H.page, /leaving Kampala/, 30000);
+    const l = await waitForAction(H.page, /Leave Kampala/, 30000);
     const k = cpPass(await legPasses(token, ctx.chain.legId), 'cp-kampala'); must(k.source === 'sms', `Kampala source ${k.source}`);
     return `${l} · reply: ${JSON.stringify(r.body).slice(0, 120)}`;
   });
   await step('Kampala out, Mbarara in and out (driver taps)', H, async () => {
-    for (const re of [/leaving Kampala/, /arrived at Mbarara/, /leaving Mbarara/]) await checkIn(H, re);
+    for (const re of [/Leave Kampala/, /Check in at Mbarara/, /Leave Mbarara/]) await checkIn(H, re);
   });
   const testfie = ctx.testfie = await person('testfie'); await webSignIn(testfie, PH.testfie);
   await step('Testfie (truck follow-up) marks the arrival at the next stop from the office; Hassan’s phone moves on by itself', [testfie, H], async () => {
@@ -493,10 +559,10 @@ export async function fullChain(ctx) {
     const passes = await legPasses(token, ctx.chain.legId);
     const off = passes.find((q) => q.source === 'office' && q.arrivedAt);
     must(off, `no office pass on the server: ${JSON.stringify(passes.map((q) => [q.checkpointId, q.source]))}`);
-    await waitForLabel(H.page, /leaving /, 30000);
-    return `${label} → phone: ${await knobLabel(H.page)}`;
+    await waitForAction(H.page, /^Leave /, 30000);
+    return `${label} → phone: ${await actionLabel(H.page)}`;
   });
-  await step('rest of the route to Asie warehouse Gisenyi', H, async () => { await driveTo(H, /Arrived at .*Gisenyi/); });
+  await step('rest of the route to Asie warehouse Gisenyi', H, async () => { await driveTo(H, /Gisenyi/); });
 
   // ---- 8. Web: the shipment and its tracking timeline ----
   const director = ctx.director = await person('director'); await webSignIn(director, PH.director);
@@ -518,25 +584,25 @@ export async function fullChain(ctx) {
   // ---- 9. Receipt, agreed price, stock and costs ----
   const kglTotals = async () => (await apiGet(token, '/stock')).filter((r) => r.warehouseId === 'w-kgl' && r.entityId === 'e-btw').reduce((a, r) => ({ received: a.received + r.received, damaged: a.damaged + r.damaged }), { received: 0, damaged: 0 });
   let stockBefore = null, cleared = [];
-  const asie = ctx.asie = await person('asie-phone', { kind: 'field' });
-  await step('Asie (receiver) receives with damage, photo and signature', asie, async () => {
+  const asie = ctx.asie = await person('asie-phone', { kind: 'phone' });
+  await step('Asie (receiver, phone) receives on the shipment with damage, photo and signature', asie, async () => {
     const page = asie.page;
-    await fieldSignIn(asie, PH.asie);
-    cleared = await clearArrivals(page, ['SSD 879T']); // trucks of the seed that wait at Gisenyi are signed for first
+    await phoneSignIn(asie, PH.asie);
+    cleared = await clearArrivals(asie, PH.asie, ['SSD 879T']); // trucks of the seed that wait at Gisenyi are signed for first
     stockBefore = await kglTotals(); // after those, so the delta is this truck only
-    await waitText(page, /SSD 879T is here/);
-    await openReceipt(page, 'SSD 879T');
-    await page.getByRole('button', { name: 'Something is short or damaged' }).click();
-    const dmg = page.locator('input[aria-label$="damaged"]').first(); await dmg.fill('6'); await dmg.press('Tab');
-    await page.fill('input[placeholder="e.g. 6 crates crushed"]', '6 crates crushed');
-    await page.locator('section.sheet.modal select').first().selectOption('Breakage in transit'); // docs/14 ack reasons
-    await page.locator('section.sheet.modal input[type=file]').setInputFiles(PHOTO);
-    await page.getByRole('button', { name: 'Next' }).click();
-    await waitText(page, /6 short or damaged/);
-    await page.fill('input[autocomplete=name]', 'Jeanne Uwase');
-    await sign(page, page.locator('section.sheet.modal canvas'));
-    await slide(page, page.locator('section.sheet.modal'));
-    await until(async () => /Delivery received/.test(await toast(page)), async () => `toast: “${await toast(page)}”`);
+    await waitArrived(token, ctx.chain.legId);
+    await webGo(asie, '/shipments', 1500); // Shipments → the shipment
+    const d = await openReceipt(asie, ctx.chain.shipmentId);
+    must(/Arrived at .*waiting for the receiver/.test(await text(page)), 'the shipment does not say the truck is waiting for the receiver');
+    await d.getByRole('button', { name: 'Something is short or damaged' }).click();
+    const dmg = d.locator('label.field:has-text("Damaged") input').first(); await dmg.fill('6'); await dmg.press('Tab');
+    await d.locator('label.field:has-text("Why?") select').first().selectOption('Breakage in transit'); // docs/14 ack reasons
+    await d.locator('input[placeholder="e.g. 6 crates crushed"]').first().fill('6 crates crushed');
+    await d.locator('input[type=file]').setInputFiles(PHOTO);
+    await until(async () => /damage-photo\.jpg/.test(await d.innerText()), async () => `photo not uploaded ${await d.locator('.error').innerText().catch(() => '')}`);
+    await d.getByRole('button', { name: 'Next' }).click();
+    await until(async () => /6 short or damaged/.test(await d.innerText()), 'summary does not say 6 short or damaged');
+    await signReceipt(asie, d);
     return cleared.length ? `signed first for ${cleared.join(', ')}` : '';
   });
   await step('Testfie records the agreed transport price (USD 1,650) on the trip', testfie, async () => {
@@ -584,12 +650,14 @@ export async function fullChain(ctx) {
 
 // ------------------------------------------------------------------------------------------------
 // 2. Transfer leg: Nairobi → (Gisenyi, unload & reload) → Goma, two drivers, two receipts.
-async function driveTo(p, destRe, max = 30, deadlineMs = 8 * 60_000) {
+/** Taps the driver's action until My trip says “At <place>. Waiting for the receiver to sign.” */
+async function driveTo(p, placeRe, max = 30, deadlineMs = 8 * 60_000) {
   const t0 = Date.now();
+  const there = new RegExp(`At [^.]*${placeRe.source}[^.]*\\. Waiting for the receiver to sign`);
   for (let i = 0; i < max; i++) {
-    if (destRe.test(await text(p.page)) && !(await p.page.locator('.knob').count())) return;
+    if (there.test(await text(p.page)) && !(await actionLabel(p.page))) return;
     if (Date.now() - t0 > deadlineMs) throw new Error(`not at destination after ${Math.round((Date.now() - t0) / 1000)} s`);
-    const l = await waitForLabel(p.page, /.+/);
+    const l = await waitForAction(p.page, /.+/);
     console.log(`      ${p.name}: ${l}`);
     await checkIn(p, new RegExp(l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
@@ -598,71 +666,90 @@ async function driveTo(p, destRe, max = 30, deadlineMs = 8 * 60_000) {
 export async function transferLeg(ctx) {
   startJourney('2 · Transfer leg: Nairobi → Gisenyi (unload, reload) → Goma, two drivers');
   const admin = ctx.admin ?? (ctx.admin = await person('admin'));
-  if (!(await admin.page.locator('aside.side').count())) await webSignIn(admin, PH.admin);
+  if (!(await admin.page.locator('.shell aside.side').count())) await webSignIn(admin, PH.admin);
   if (!ctx.hassanPin) ctx.hassanPin = '1234'; // seeded driver
   if (!ctx.saidPin) ctx.saidPin = await createFieldUser(admin, { name: 'Said Juma', phone: PH.said });
   await admin.page.locator('dialog[open] button:has-text("Cancel")').click().catch(() => {});
   const token = await apiToken({ username: 'daniel', password: PASS });
   const director = ctx.director ?? (ctx.director = await person('director'));
-  if (!(await director.page.locator('aside.side').count())) await webSignIn(director, PH.director);
+  if (!(await director.page.locator('.shell aside.side').count())) await webSignIn(director, PH.director);
 
   const testfie = ctx.testfie ?? (ctx.testfie = await person('testfie'));
-  if (!(await testfie.page.locator('aside.side').count())) await webSignIn(testfie, PH.testfie);
-  const joel = await person('joel-phone-2', { kind: 'field' });
-  await step('Joel hands over PO truck 4 (Nairobi → Goma) to Hassan', joel, async () => {
-    const page = joel.page; await fieldSignIn(joel, PH.joel);
-    must(/truck 4/i.test(await text(page)), `next order is not truck 4: ${(await text(page)).slice(0, 160)}`);
-    await page.click('button:has-text("Load this truck")'); await sleep(600);
-    const sheet = page.locator('section.sheet.modal');
-    await sheet.locator('select').selectOption({ label: 'Kanyike E' });
-    await slide(page, sheet); await sleep(2500);
-    must(/handed over/.test(await toast(page)), `toast: ${await toast(page)}`);
+  if (!(await testfie.page.locator('.shell aside.side').count())) await webSignIn(testfie, PH.testfie);
+  const joel = await person('joel-phone-2', { kind: 'phone' });
+  await step('Joel records the loading of PO truck 4 (Nairobi → Goma) for Hassan on the Truck desk (phone)', joel, async () => {
+    const page = joel.page; await phoneSignIn(joel, PH.joel);
+    await webGo(joel, '/trucks?tab=queues&list=load', 1500);
+    await waitText(page, /To load/);
+    const row = page.locator('tbody tr').filter({ has: page.locator('td:nth-child(2) strong', { hasText: /^4$/ }) }).filter({ has: page.getByRole('button', { name: 'Record loading' }) });
+    await until(() => row.count(), async () => `no truck 4 to load: ${(await page.locator('tbody').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)}`);
+    await row.first().getByRole('button', { name: 'Record loading' }).click();
+    const d = page.locator('dialog[open]', { hasText: 'Record loading' }); await d.waitFor();
+    must(/Truck No\. 4/.test(await d.innerText()), 'the dialog is not for truck 4');
+    await d.locator('select').nth(1).selectOption({ label: 'Kanyike E' });
+    await d.getByRole('button', { name: 'Confirm loading' }).click();
+    await until(async () => /Loading confirmed/.test(await toast(page)), async () => `toast: “${await toast(page)}” ${await d.locator('[role=alert]').innerText().catch(() => '')}`);
+    return await toast(page);
   });
   const sh = await (async () => { for (const x of await apiGet(token, '/shipments')) if (x.legs.some((l) => l.driverId === 'd3' && l.status !== 'Acknowledged')) return x; return null; })();
   must(sh, 'no shipment for Hassan');
   const refb = await apiGet(token, '/ref');
   const reg1 = refb.trucks.find((t) => t.id === sh.legs[0].truckId)?.reg;
   ctx.transfer = { shipmentId: sh.id, reg1 };
-  await step('Testfie plans the transfer: “Unload & transfer at Asie warehouse Gisenyi” (directors only view dispatch)', [testfie, director], async () => {
+  await step('Testfie plans the transfer: “Unload & transfer at Gisenyi warehouse” (directors only view dispatch)', [testfie, director], async () => {
     await webGo(director, `/shipments/${sh.id}`, 1800);
     must(!(await director.page.locator('button:has-text("Unload & transfer at")').count()), 'director offered a dispatch action');
     await webGo(testfie, `/shipments/${sh.id}`, 1800);
-    await testfie.page.click('button:has-text("Unload & transfer at Asie warehouse Gisenyi")'); await sleep(1500);
+    await testfie.page.locator("button", { hasText: /^Unload & transfer at .*Gisenyi/ }).first().click(); await sleep(1500);
     const x = (await apiGet(token, '/shipments')).find((y) => y.id === sh.id); must(x.legs[0].toId === 'cp-gisenyi-wh', `leg 1 ends at ${x.legs[0].toId}`);
   });
-  const hassan = ctx.hassan ?? (ctx.hassan = await person('hassan-phone', { kind: 'field' }));
-  if (!(await hassan.page.locator('.sheet').count())) await fieldSignIn(hassan, PH.hassan, ctx.hassanPin);
+  const hassan = ctx.hassan ?? (ctx.hassan = await person('hassan-phone', { kind: 'phone' }));
+  if (await hassan.page.locator('#login-user').count()) await phoneSignIn(hassan, PH.hassan, ctx.hassanPin);
   await step('Hassan drives leg 1 to Gisenyi (stops there, not Goma)', hassan, async () => {
-    await waitForLabel(hassan.page, /Start trip/, 30000);
-    await driveTo(hassan, /Arrived at .*Gisenyi/);
+    await waitForAction(hassan.page, /Start trip/, 30000);
+    await driveTo(hassan, /Gisenyi/);
   });
-  const asie = ctx.asie ?? (ctx.asie = await person('asie-phone', { kind: 'field' }));
-  if (!(await asie.page.locator('.sheet').count())) await fieldSignIn(asie, PH.asie);
+  const asie = ctx.asie ?? (ctx.asie = await person('asie-phone', { kind: 'phone' }));
+  if (await asie.page.locator('#login-user').count()) await phoneSignIn(asie, PH.asie);
   // Chain model: Gisenyi receives into stock; the onward move is a new shipment (“Send on”) with its own truck and driver.
   await step('Asie receives at Gisenyi into stock (“sent on later as a new shipment”)', asie, async () => {
-    const page = asie.page;
-    const here = `${reg1} is here`;
-    const t0 = Date.now(); while (Date.now() - t0 < 30000 && !(await text(page)).includes(here)) await sleep(1000);
-    await clearArrivals(page, [reg1]);
-    must((await text(page)).includes(here), `“${here}” not shown`);
-    await openReceipt(page, reg1); await sleep(400);
-    await page.click('button:has-text("Everything arrived OK")'); await sleep(300);
-    must(/Goes into stock here · sent on later/.test(await text(page)), 'not marked as an intermediate warehouse');
-    await page.fill('input[autocomplete=name]', 'Jeanne Uwase');
-    await sign(page, page.locator('section.sheet.modal canvas'));
-    await slide(page, page.locator('section.sheet.modal')); await sleep(2500);
+    await waitArrived(token, sh.legs[0].id);
+    await clearArrivals(asie, PH.asie, [reg1]);
+    const d = await openReceipt(asie, sh.id);
+    must(new RegExp(`Receive ${reg1}`).test(await d.innerText()), `the dialog is not for ${reg1}`);
+    await d.getByRole('button', { name: 'Everything arrived OK' }).click();
+    must(/Goes into stock here, sent on later/.test(await d.innerText()), 'not marked as an intermediate warehouse');
+    await signReceipt(asie, d);
   });
-  let onward;
-  await step('Testfie sends it on Gisenyi → Goma as a new shipment (too-small trucks not offered), Said driving RAD 310E', testfie, async () => {
+  let onward, onwardReg = '';
+  // Trucks on a trip in any company (the server refuses them): the send-on dialog should not offer them either.
+  const busyAll = async () => { const tf = await apiLogin({ username: 'testfie', password: PASS }); return (await apiGet(tf, '/trucks/busy')).filter((b) => b.why === 'trip').map((b) => refb.trucks.find((t) => t.id === b.truckId)?.reg).filter(Boolean); };
+  await step('send-on dialog: no truck that is on a trip (in any company) is offered', testfie, async () => {
     const page = testfie.page;
     await webGo(testfie, `/shipments/${sh.id}`, 1800);
-    await page.click('button:has-text("Send on — new shipment")'); await sleep(800);
+    await page.click('button:has-text("Send on as a new shipment")'); await sleep(800);
+    const d = page.locator('dialog[open]');
+    const opts = await d.locator('label:has-text("Truck") select option').evaluateAll((os) => os.map((o) => ({ disabled: o.disabled, text: o.textContent })));
+    const busy = await busyAll();
+    const offered = opts.filter((o) => !o.disabled && busy.some((reg) => o.text.startsWith(`${reg} `)));
+    await d.getByRole('button', { name: 'Cancel' }).click();
+    must(!offered.length, `offered although on a trip: ${offered.map((o) => o.text).join(', ')}`);
+  });
+  await step('Testfie sends it on Gisenyi → Goma as a new shipment (trucks over the cases limit not offered), Said driving RAD 310E (or a free truck)', testfie, async () => {
+    const page = testfie.page;
+    await webGo(testfie, `/shipments/${sh.id}`, 1800);
+    await page.click('button:has-text("Send on as a new shipment")'); await sleep(800);
     const d = page.locator('dialog[open]');
     const truckSel = d.locator('label:has-text("Truck") select');
-    const small = await truckSel.locator('option', { hasText: 'T 512 DFG' }).evaluate((o) => ({ disabled: o.disabled, text: o.textContent }));
-    must(small.disabled, `1,800-case truck offered for a 2,000-case leg (“${small.text}”)`);
-    const opt = await truckSel.locator('option', { hasText: 'RAD 310E' }).getAttribute('value');
-    await truckSel.selectOption(opt);
+    // V3-72: a truck is judged by its cases limit (Settings or its own), not its capacity: every truck over the limit is disabled
+    const opts = await truckSel.locator('option').evaluateAll((os) => os.map((o) => ({ disabled: o.disabled, text: o.textContent })));
+    const over = opts.filter((o) => /over the [\d,]+-case limit/.test(o.text));
+    must(over.every((o) => o.disabled), `a truck over the cases limit is offered: ${over.filter((o) => !o.disabled).map((o) => o.text).join(', ')}`);
+    const busy = await busyAll();
+    const free = opts.filter((o) => !o.disabled && !busy.some((reg) => o.text.startsWith(`${reg} `))).map((o) => o.text.split(' · ')[0]);
+    onwardReg = free.includes('RAD 310E') ? 'RAD 310E' : free[0];
+    must(onwardReg, 'no free truck to send it on');
+    await truckSel.selectOption(await truckSel.locator('option', { hasText: onwardReg }).first().getAttribute('value'));
     await d.locator('label:has-text("Driver") select').selectOption({ label: 'Said Juma' });
     const route = d.locator('label:has-text("Route") select');
     const goma = await route.locator('option', { hasText: /Goma/ }).first().getAttribute('value').catch(() => null);
@@ -671,32 +758,28 @@ export async function transferLeg(ctx) {
     onward = (await apiGet(token, '/shipments')).find((y) => y.parentShipmentId === sh.id);
     must(onward && onward.legs[0].driverId === 'd6' && onward.legs[0].fromId === 'cp-gisenyi-wh', `onward shipment ${JSON.stringify(onward?.legs?.[0] ?? null).slice(0, 160)}`);
     ctx.transfer.onwardId = onward.id;
-    return onward.ref;
+    return `${onward.ref} · ${onwardReg}`;
   });
-  await step('Asie sends it on: “Load & hand over” → slide', asie, async () => {
-    const page = asie.page;
-    await clearArrivals(page);
-    const t0 = Date.now(); while (Date.now() - t0 < 30000 && !/RAD 310E to/.test(await text(page))) await sleep(1000);
-    must(/RAD 310E to/.test(await text(page)), 'send-on card missing');
-    await page.click('button:has-text("Load & hand over")'); await sleep(500);
-    await slide(page, page.locator('section.sheet.modal')); await sleep(2500);
-    must(/on its way/.test(await toast(page)), `toast: ${await toast(page)}`);
+  await step('Asie hands it over: on the new shipment, “Check in” dispatches the truck from Gisenyi', asie, async () => {
+    must(onward, 'no onward shipment');
+    await clearArrivals(asie, PH.asie);
+    await dispatchFrom(asie, onward.id);
+    const x = await legOf(token, onward.legs[0].id);
+    must(x?.l.passes[0]?.departedAt, `server: first stop not left (${x?.l.status})`);
   });
-  const said = ctx.said ?? (ctx.said = await person('said-phone', { kind: 'field' }));
-  if (!(await said.page.locator('.sheet').count()) || (await said.page.locator('input[type=tel]').count())) await fieldSignIn(said, PH.said, ctx.saidPin);
+  const said = ctx.said ?? (ctx.said = await person('said-phone', { kind: 'phone' }));
+  if (await said.page.locator('#login-user').count()) await phoneSignIn(said, PH.said, ctx.saidPin);
   await step('Said drives leg 2 through the Gisenyi/Goma border to Goma', said, async () => {
-    await waitForLabel(said.page, /Gisenyi/, 30000);
-    await driveTo(said, /Arrived at .*Goma/);
+    await waitForAction(said.page, /Gisenyi|Goma/, 30000);
+    await driveTo(said, /Goma/);
   });
   await step('Asie receives at Goma: final receipt closes the shipment', asie, async () => {
-    const page = asie.page;
-    const t0 = Date.now(); while (Date.now() - t0 < 30000 && !/RAD 310E is here/.test(await text(page))) await sleep(1000);
-    await openReceipt(page, 'RAD 310E'); await sleep(400);
-    await page.click('button:has-text("Everything arrived OK")'); await sleep(300);
-    must(/Goes into stock now/.test(await text(page)), 'not marked final');
-    await page.fill('input[autocomplete=name]', 'Jeanne Uwase');
-    await sign(page, page.locator('section.sheet.modal canvas'));
-    await slide(page, page.locator('section.sheet.modal')); await sleep(2500);
+    must(onward, 'no onward shipment');
+    await waitArrived(token, onward.legs[0].id);
+    const d = await openReceipt(asie, onward.id);
+    await d.getByRole('button', { name: 'Everything arrived OK' }).click();
+    must(/Goes into stock now/.test(await d.innerText()), 'not marked final');
+    await signReceipt(asie, d);
     const all = await apiGet(token, '/shipments');
     for (const id of [sh.id, onward?.id]) {
       const x = all.find((y) => y.id === id);
@@ -716,58 +799,68 @@ export async function transferLeg(ctx) {
 export async function reexport(ctx) {
   startJourney('8 · Re-export: Asie (Gisenyi) → Yonas (Juba)');
   const token = await apiToken({ username: 'daniel', password: PASS });
-  const asie = ctx.asie ?? (ctx.asie = await person('asie-phone', { kind: 'field' }));
-  if (!(await asie.page.locator('.sheet').count()) || (await asie.page.locator('input[type=tel]').count())) await fieldSignIn(asie, PH.asie);
+  const asie = ctx.asie ?? (ctx.asie = await person('asie-phone', { kind: 'phone' }));
+  if (await asie.page.locator('#login-user').count()) await phoneSignIn(asie, PH.asie);
   const before = await apiGet(token, '/reexports');
   let order;
-  await step('Asie raises a re-export order of 100 cases from Gisenyi stock', asie, async () => {
+  await step('Asie raises a re-export order of 100 cases from Gisenyi stock (Goods transfers, phone)', asie, async () => {
     const page = asie.page;
-    await page.click('nav.tools button:has-text("Re-export")'); await sleep(800);
-    const sheet = page.locator('section.sheet.modal');
-    await sheet.locator('button:has-text("New re-export order")').click(); await sleep(400);
-    const qty = sheet.locator('.stepper input'); await qty.fill('100'); await qty.press('Tab'); await sleep(200);
-    await sheet.locator('button:has-text("Raise order")').click(); await sleep(1500);
-    order = (await apiGet(token, '/reexports')).find((o) => !before.some((b) => b.id === o.id));
+    await webGo(asie, '/re-exports', 1500);
+    const add = page.getByRole('button', { name: 'New goods transfer' });
+    await until(async () => (await add.count()) && !(await add.isDisabled()), 'no “New goods transfer” (or no stock to send)');
+    await add.click();
+    const f = page.locator('section[aria-label="New goods transfer"]'); await f.waitFor();
+    const from = f.locator('label.field', { hasText: 'From' }).locator('select');
+    const gis = await from.locator('option', { hasText: /Gisenyi/ }).first().getAttribute('value');
+    await from.selectOption(gis); await sleep(300);
+    const to = f.locator('label.field', { hasText: /^To/ }).locator('select');
+    await to.selectOption(await to.locator('option', { hasText: /Juba/ }).first().getAttribute('value'));
+    const qty = f.locator('label.field', { hasText: 'Cases' }).locator('input').first(); await qty.fill('100'); await qty.press('Tab'); await sleep(200);
+    await f.getByRole('button', { name: 'Raise order' }).click();
+    order = await until(async () => (await apiGet(token, '/reexports')).find((o) => !before.some((b) => b.id === o.id)), async () => `no order raised ${await f.locator('.error').innerText().catch(() => '')}`);
     must(order && order.status === 'Open' && order.lines[0].qty === 100, `order ${JSON.stringify(order)?.slice(0, 160)}`);
     must(order.fromWarehouseId === 'w-kgl', `from ${order.fromWarehouseId}`);
     return order.ref;
   });
-  await step('Asie loads it on SSD 879T with Kanyike E — no price asked', asie, async () => {
-    const page = asie.page; const sheet = page.locator('section.sheet.modal');
-    await sheet.locator('li', { hasText: order.ref }).locator('button:has-text("Load")').click(); await sleep(500);
-    must(!/price/i.test(await sheet.locator('input, select').evaluateAll((els) => els.map((e) => e.getAttribute('placeholder') ?? '').join(' '))), 'a price field is shown');
-    const truck = sheet.locator('label:has-text("Truck") select');
+  await step('Asie loads it on SSD 879T with Kanyike E, no price asked', asie, async () => {
+    const page = asie.page;
+    must(order, 'no order');
+    await webGo(asie, '/re-exports', 1500);
+    const item = page.locator('.dt-cards > li, tbody tr').filter({ hasText: order.ref });
+    await until(() => item.count(), `${order.ref} not listed`);
+    await item.first().getByRole('button', { name: 'Load', exact: true }).click();
+    const f = page.locator('section[aria-label="Load and hand over"]'); await f.waitFor();
+    must(!/price/i.test(await f.locator('input, select').evaluateAll((els) => els.map((e) => `${e.getAttribute('placeholder') ?? ''} ${e.closest('label')?.querySelector('span')?.textContent ?? ''}`).join(' '))), 'a price field is shown');
+    const truck = f.locator('label.field', { hasText: 'Truck' }).locator('select');
     await truck.selectOption(await truck.locator('option', { hasText: 'SSD 879T' }).getAttribute('value'));
-    await sheet.locator('label:has-text("Driver") select').selectOption({ label: 'Kanyike E' });
-    await sheet.locator('button:has-text("Loaded — create the shipment")').click(); await sleep(2000);
-    const o = (await apiGet(token, '/reexports')).find((x) => x.id === order.id);
+    await f.locator('label.field', { hasText: 'Driver' }).locator('select').selectOption({ label: 'Kanyike E' });
+    await f.getByRole('button', { name: 'Loaded, create the shipment' }).click();
+    const o = await until(async () => { const x = (await apiGet(token, '/reexports')).find((y) => y.id === order.id); return x.status !== 'Open' && x; }, async () => `order still open ${await f.locator('.error').innerText().catch(() => '')}`);
     must(o.status === 'Loaded' && o.shipmentId, `order ${o.status}`);
     order = o; return o.shipmentId;
   });
-  await step('Asie hands it over: “Load & hand over” → slide', asie, async () => {
-    const page = asie.page;
-    await clearArrivals(page);
-    const t0 = Date.now(); while (Date.now() - t0 < 30000 && !/SSD 879T to/.test(await text(page))) await sleep(1000);
-    must(/SSD 879T to/.test(await text(page)), 'send-on card missing');
-    await page.click('button:has-text("Load & hand over")'); await sleep(500);
-    await slide(page, page.locator('section.sheet.modal')); await sleep(2500);
-    must(/on its way/.test(await toast(page)), `toast: ${await toast(page)}`);
+  await step('Asie hands it over: on the shipment, “Check in” dispatches SSD 879T from Gisenyi', asie, async () => {
+    must(order?.shipmentId, 'no shipment');
+    await clearArrivals(asie, PH.asie);
+    await dispatchFrom(asie, order.shipmentId);
+    const sh = (await apiGet(token, '/shipments')).find((x) => x.id === order.shipmentId);
+    must(sh?.legs[0]?.passes[0]?.departedAt, `server: first stop not left (${sh?.status})`);
   });
-  const hassan = ctx.hassan ?? (ctx.hassan = await person('hassan-phone', { kind: 'field' }));
-  if (await hassan.page.locator('input[type=tel]').count()) await fieldSignIn(hassan, PH.hassan, ctx.hassanPin ?? '1234');
+  const hassan = ctx.hassan ?? (ctx.hassan = await person('hassan-phone', { kind: 'phone' }));
+  if (await hassan.page.locator('#login-user').count()) await phoneSignIn(hassan, PH.hassan, ctx.hassanPin ?? PIN);
   await step('Kanyike E drives Gisenyi → Juba', hassan, async () => {
-    await waitForLabel(hassan.page, /.+/, 30000);
-    await driveTo(hassan, /Arrived at .*Juba/, 40);
+    await waitForAction(hassan.page, /.+/, 30000);
+    await driveTo(hassan, /Juba/, 40);
   });
-  const yonas = await person('yonas-phone', { kind: 'field' });
-  await step('Yonas receives it into Juba stock', yonas, async () => {
-    const page = yonas.page; await fieldSignIn(yonas, PH.yonas);
-    const t0 = Date.now(); while (Date.now() - t0 < 30000 && !/SSD 879T/.test(await text(page))) await sleep(1000);
-    await openReceipt(page, 'SSD 879T'); await sleep(400);
-    await page.click('button:has-text("Everything arrived OK")'); await sleep(300);
-    await page.fill('input[autocomplete=name]', 'Yonas');
-    await sign(page, page.locator('section.sheet.modal canvas'));
-    await slide(page, page.locator('section.sheet.modal')); await sleep(2500);
+  const yonas = await person('yonas-phone', { kind: 'phone' });
+  await step('Yonas receives it into Juba stock (phone)', yonas, async () => {
+    await phoneSignIn(yonas, PH.yonas);
+    const sh0 = (await apiGet(token, '/shipments')).find((x) => x.id === order?.shipmentId);
+    must(sh0, 'no shipment');
+    await waitArrived(token, sh0.legs[0].id);
+    const d = await openReceipt(yonas, sh0.id);
+    await d.getByRole('button', { name: 'Everything arrived OK' }).click();
+    await signReceipt(yonas, d, 'Yonas');
     const o = (await apiGet(token, '/reexports')).find((x) => x.id === order.id);
     const sh = (await apiGet(token, '/shipments')).find((x) => x.id === order.shipmentId);
     must(sh?.status === 'Acknowledged', `shipment ${sh?.status}`);
@@ -811,18 +904,24 @@ export async function layoutSweep() {
     }
     await p.ctx.close();
   }
-  for (const [vw, w] of [['360', 360], ['390', 390], ['430', 430]]) {
-    for (const [who, phone, pin] of [['driver', PH.peter, '1234'], ['loading point', PH.joel, '1234'], ['receiver', PH.yonas, '1234']]) {
-      const f = await person(`field-${vw}-${who.replace(' ', '-')}`, { kind: 'field', viewport: { width: w, height: 800 } });
-      await step(`field @${vw} ${who}: home + menu fit, focus visible on the main action`, f, async () => {
-        await fieldSignIn(f, phone, pin);
+  // Every role on the phone uses the web app: each width, each phone role: no sideways scroll, the menu opens and fits.
+  for (const [vw, w] of [['360', 360], ['390', 390], ['414', 414]]) {
+    for (const [who, phone] of [['driver', PH.peter], ['loading point', PH.joel], ['receiver', PH.yonas]]) {
+      const f = await person(`phone-${vw}-${who.replace(' ', '-')}`, { kind: 'phone', viewport: { width: w, height: 800 } });
+      await step(`phone @${vw} ${who}: home + menu fit, focus visible on the main action`, f, async () => {
+        await phoneSignIn(f, phone);
+        const driver = !!(await f.page.locator('.drv').count());
         let o = await overflow(f.page); must(!o.over, `home ${o.width}px in ${o.viewport}px: ${o.culprits.join(', ')}`);
-        const focus = await focusVisible(f.page, '.knob, .btn-accent, .btn-primary, .btn-secondary');
+        const focus = await focusVisible(f.page, '.btn-accent, .btn-primary, .btn-secondary');
         must(!focus || focus.outline || focus.shadow, `no visible focus on ${focus?.text}`);
-        await f.page.click('button[aria-label="Menu"]'); await sleep(500);
+        if (driver) await f.page.click('button[aria-label="Menu"]');
+        else await f.page.locator('nav.bb').getByRole('button', { name: 'More' }).click();
+        await sleep(600);
+        must(await f.page.locator('.sh[role=dialog]').count(), 'the menu did not open');
         o = await overflow(f.page); must(!o.over, `menu ${o.width}px in ${o.viewport}px: ${o.culprits.join(', ')}`);
-        must(!/Reset demo data/.test(await text(f.page)), '“Reset demo data” shown to a field user on the live API');
-        return focus ? `focus: ${focus.text}` : 'no primary action on screen';
+        must(!/Reset demo data/.test(await text(f.page)), '“Reset demo data” shown on the live API');
+        if (driver) must(await f.page.getByRole('button', { name: 'Sign out' }).count(), 'no Sign out in the driver menu');
+        return `${driver ? 'My trip' : 'office shell'}${focus ? ` · focus: ${focus.text}` : ' · no primary action on screen'}`;
       });
       await f.ctx.close();
     }
@@ -849,14 +948,19 @@ export async function driverWeb(ctx) {
     sql(`update legs set driver_id = '${DAWIT.driverId}', truck_id = '${DAWIT.truckId}' where id = '${legId}'`);
     return `${shipmentId} / ${legId}`;
   });
-  const d = await person('dawit-web-phone', { viewport: VIEW.phone });
+  const OFFICE = '+254700123456';
+  await step('director sets the office phone (Settings, money): drivers can call it from My trip', null, async () => {
+    const r = await apiPut('/settings/money', { officePhone: OFFICE }, await apiLogin({ username: 'daniel', password: PASS }));
+    must(r.status < 300, `PUT /settings/money ${r.status} ${JSON.stringify(r.body).slice(0, 160)}`);
+  });
+  // V3-71: My trip shares the phone's location while it is open (the browser asks once; here it is granted)
+  const d = await person('dawit-web-phone', { kind: 'phone', permissions: ['geolocation'] });
   await step('Dawit signs in on the web with his phone number and PIN → My trip, no sidebar', d, async () => {
-    await d.page.fill('#login-user', DAWIT.phone); await d.page.fill('#login-pass', pin);
-    await d.page.click('form button:has-text("Sign in")');
-    await d.page.locator('.drv').waitFor({ timeout: 15000 }); await sleep(1500);
+    await phoneSignIn(d, DAWIT.phone, pin);
+    await d.page.locator('.drv').waitFor({ timeout: 15000 }); await sleep(300);
     const t = await text(d.page);
     must(/My trip/.test(t) && /KCK 755X/.test(t), `no trip for Dawit: ${t.slice(0, 200)}`);
-    must(!(await d.page.locator('aside.side').count()), 'office sidebar shown to a driver');
+    must(!(await d.page.locator('.shell aside.side').count()), 'office sidebar shown to a driver');
     const o = await overflow(d.page); must(!o.over, `sideways scroll at 390 px: ${o.culprits.join(', ')}`);
   }, { allow: ['401'] }); // the password try before the PIN
   const btn = () => d.page.locator('footer.act button.btn-primary');
@@ -873,6 +977,31 @@ export async function driverWeb(ctx) {
     must(filled(after) === before + 1 && after.some((q) => q.source === 'driver'), `server: ${filled(after) - before} new check-ins (expected 1)`);
     const next = await label(); must(next && next !== l, `the action did not move on: ${l} → ${next}`);
     return `${l} → ${next}`;
+  });
+  await step('the driver menu has “Call the office” with the office phone', d, async () => {
+    await d.page.click('button[aria-label="Menu"]');
+    const call = d.page.locator(`a[href="tel:${OFFICE}"]`, { hasText: 'Call the office' });
+    await until(() => call.count(), 'no “Call the office” link in the menu', 20000);
+    await d.page.keyboard.press('Escape'); await sleep(400);
+  });
+  await step('location: “Location on”, a position is stored; at the next stop a check-in by location (Undo window) is sent, source geofence', d, async () => {
+    const page = d.page;
+    await waitText(page, /Location on/);
+    if (/^Leave /.test((await label()) ?? '')) { await btn().click(); await sleep(5800); await until(async () => !/^Leave /.test((await label()) ?? ''), 'still at the stop'); }
+    const next = page.locator('.stops li.next').first();
+    await next.waitFor({ timeout: 15000 });
+    const [cp, lat, lng] = await Promise.all(['data-cp', 'data-lat', 'data-lng'].map((a) => next.getAttribute(a)));
+    must(cp && lat && lng, `the next stop has no place on the map (${cp})`);
+    // first a fix on the road before the stop (sends a position), then one at the stop (checks in by location)
+    await d.ctx.setGeolocation({ latitude: +lat + 0.3, longitude: +lng + 0.3, accuracy: 20 });
+    await until(() => Number(sql(`select count(*) from positions where leg_id = '${legId}'`)) > 0, 'no position stored for the leg', 20000, 1000);
+    await d.ctx.setGeolocation({ latitude: +lat, longitude: +lng, accuracy: 20 });
+    await until(async () => /by location · sending in \d+ s/.test(await page.locator('footer.act').innerText()), async () => `no check-in by location: ${(await page.locator('footer.act').innerText()).replace(/\s+/g, ' ')}`, 20000);
+    must(await page.getByRole('button', { name: 'Undo' }).count(), 'no Undo for the check-in by location');
+    await sleep(6500);
+    const ps = await until(async () => { const q = (await passes()).find((x) => x.checkpointId === cp); return q?.arrivedAt && q; }, `${cp} not checked in on the server`, 15000);
+    must(ps.source === 'geofence', `source ${ps.source}`);
+    return `${cp} by location · positions ${sql(`select count(*) from positions where leg_id = '${legId}'`)}`;
   });
   await step('offline: a check-in is kept on the phone, then sent when back online', d, async () => {
     await d.ctx.setOffline(true); await sleep(300);
