@@ -340,7 +340,7 @@
 
   {#if EditDlg}<EditDlg bind:this={esd} />{/if}
   {#if receiving}
-    {#await ReceiveDialog() then m}<m.default leg={receiving} {user} shipmentRef={sh.ref} isFinal={lookup.warehouse(sh.warehouseId)?.checkpointId === receiving.toId} ondone={received} onclose={() => (receiving = null)} />{/await}
+    {#await ReceiveDialog() then m}<m.default leg={receiving} {user} shipmentRef={sh.ref} fromWarehouseId={sh.fromWarehouseId ?? null} isFinal={lookup.warehouse(sh.warehouseId)?.checkpointId === receiving.toId} ondone={received} onclose={() => (receiving = null)} />{/await}
   {/if}
   <dialog class="sheet" bind:this={issueDlg}>
     <div class="body stack">

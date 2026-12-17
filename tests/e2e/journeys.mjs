@@ -145,7 +145,8 @@ export async function brand() {
 
 // ------------------------------------------------------------------------------------------------
 // 1 (+3). The full chain across people, with offline check-ins and an SMS check-in mid-route.
-const toast = async (page) => (await page.locator('.toast').innerText().catch(() => '')).trim();
+// every toast shown (a receipt after a price step shows two): one strict innerText would throw and read as ''
+const toast = async (page) => (await page.locator('.toast').allInnerTexts().catch(() => [])).map((x) => x.trim()).join(' | ');
 // ---- Driver on the web app (phone): My trip, one big action in footer.act, a 5 s Undo before it is sent ----
 const actBtn = (page) => page.locator('footer.act button.btn-primary');
 /** The driver's action now (“Start trip”, “Check in at X”, “Leave X”, “Arrived at X”), or null (none, undo running, problem open). */
@@ -212,13 +213,25 @@ async function openReceipt(p, shipmentId) {
   const d = p.page.locator('dialog.rcv[open]'); await d.waitFor();
   return d;
 }
-/** Receiver: name, signature, Confirm receipt; waits for “Received: …”. */
-async function signReceipt(p, d, name = 'Jeanne Uwase') {
+/** Receiver: name, signature, Confirm receipt; waits for “Received: …”. V3-75 (TP-2): after a transfer the person who
+ * sets prices at that warehouse is asked for them in the dialog: `prices` 'later' (default) skips, 'save' keeps the
+ * recommended prices. Returns the price step's text when it was shown, else ''. */
+async function signReceipt(p, d, name = 'Jeanne Uwase', { prices = 'later' } = {}) {
   const page = p.page;
   await d.locator('input[autocomplete=name]').fill(name);
   await sign(page, d.locator('canvas'));
   await d.getByRole('button', { name: 'Confirm receipt' }).click();
-  await until(async () => /Received: .* cases into stock/.test(await toast(page)), async () => `toast: “${await toast(page)}” ${await d.locator('.error').innerText().catch(() => '')}`);
+  let priceText = '';
+  await until(async () => {
+    if (/Received: .* cases into stock/.test(await toast(page))) return true;
+    if (await d.locator('#rcv-t', { hasText: /^Set prices at/ }).count()) {
+      priceText = await d.innerText();
+      await d.getByRole('button', { name: prices === 'save' ? 'Save prices' : 'Later' }).click();
+      return false; // then the receipt toast
+    }
+    return false;
+  }, async () => `toast: “${await toast(page)}” ${await d.locator('.error').innerText().catch(() => '')}`);
+  return priceText;
 }
 /** Receiver: sign “Everything arrived OK” for every truck already waiting at their warehouses (the seed leaves some), except `keep`. */
 async function clearArrivals(p, phone, keep = []) {
@@ -773,13 +786,15 @@ export async function transferLeg(ctx) {
     await waitForAction(said.page, /Gisenyi|Goma/, 30000);
     await driveTo(said, /Goma/);
   });
-  await step('Asie receives at Goma: final receipt closes the shipment', asie, async () => {
+  await step('Asie receives at Goma: final receipt closes the shipment, prices at Goma asked (later)', asie, async () => {
     must(onward, 'no onward shipment');
     await waitArrived(token, onward.legs[0].id);
     const d = await openReceipt(asie, onward.id);
     await d.getByRole('button', { name: 'Everything arrived OK' }).click();
     must(/Goes into stock now/.test(await d.innerText()), 'not marked final');
-    await signReceipt(asie, d);
+    // V3-75 (TP-2): goods sent on from Gisenyi; Asie also manages Goma, so she is asked for the Goma prices: later
+    const priced = await signReceipt(asie, d);
+    must(/Set prices at .*Goma/.test(priced), `no price step after goods sent on: ${priced.slice(0, 120) || '(none)'}`);
     const all = await apiGet(token, '/shipments');
     for (const id of [sh.id, onward?.id]) {
       const x = all.find((y) => y.id === id);
@@ -803,34 +818,42 @@ export async function reexport(ctx) {
   if (await asie.page.locator('#login-user').count()) await phoneSignIn(asie, PH.asie);
   const before = await apiGet(token, '/reexports');
   let order;
+  // V3-75 (UI-1..UI-4): the list has tabs, New goods transfer is a wide dialog, the transfer has its own page with Load.
   await step('Asie raises a re-export order of 100 cases from Gisenyi stock (Goods transfers, phone)', asie, async () => {
     const page = asie.page;
     await webGo(asie, '/re-exports', 1500);
+    must(await page.getByRole('tablist', { name: 'Goods transfers by progress' }).count(), 'no progress tabs on Goods transfers');
     const add = page.getByRole('button', { name: 'New goods transfer' });
     await until(async () => (await add.count()) && !(await add.isDisabled()), 'no “New goods transfer” (or no stock to send)');
     await add.click();
-    const f = page.locator('section[aria-label="New goods transfer"]'); await f.waitFor();
+    const f = page.locator('dialog.nt[open]'); await f.waitFor();
     const from = f.locator('label.field', { hasText: 'From' }).locator('select');
     const gis = await from.locator('option', { hasText: /Gisenyi/ }).first().getAttribute('value');
     await from.selectOption(gis); await sleep(300);
     const to = f.locator('label.field', { hasText: /^To/ }).locator('select');
     await to.selectOption(await to.locator('option', { hasText: /Juba/ }).first().getAttribute('value'));
-    const qty = f.locator('label.field', { hasText: 'Cases' }).locator('input').first(); await qty.fill('100'); await qty.press('Tab'); await sleep(200);
-    await f.getByRole('button', { name: 'Raise order' }).click();
+    await until(async () => /Juba/.test(await f.locator('.road').innerText().catch(() => '')), async () => `no route shown: ${await f.locator('.road').innerText().catch(() => '-')}`);
+    const qty = f.locator('input[aria-label^="Cases of"]').first(); await qty.fill('100'); await qty.press('Tab'); await sleep(200);
+    must(/Total\s*100\s*cases/.test(await f.locator('.tot').innerText()), `total: ${await f.locator('.tot').innerText()}`);
+    await f.getByRole('button', { name: 'Raise transfer' }).click();
     order = await until(async () => (await apiGet(token, '/reexports')).find((o) => !before.some((b) => b.id === o.id)), async () => `no order raised ${await f.locator('.error').innerText().catch(() => '')}`);
     must(order && order.status === 'Open' && order.lines[0].qty === 100, `order ${JSON.stringify(order)?.slice(0, 160)}`);
     must(order.fromWarehouseId === 'w-kgl', `from ${order.fromWarehouseId}`);
+    await until(() => page.url().includes(`#/re-exports/${order.id}`), `did not open the transfer page (${page.url()})`);
+    await waitText(page, new RegExp(order.ref));
     return order.ref;
   });
   await step('Asie loads it on SSD 879T with Kanyike E, no price asked', asie, async () => {
     const page = asie.page;
     must(order, 'no order');
-    await webGo(asie, '/re-exports', 1500);
+    await webGo(asie, '/re-exports?show=open', 1500); // the list, tab To load: the order is there with its Load button
     const item = page.locator('.dt-cards > li, tbody tr').filter({ hasText: order.ref });
-    await until(() => item.count(), `${order.ref} not listed`);
-    await item.first().getByRole('button', { name: 'Load', exact: true }).click();
-    const f = page.locator('section[aria-label="Load and hand over"]'); await f.waitFor();
-    must(!/price/i.test(await f.locator('input, select').evaluateAll((els) => els.map((e) => `${e.getAttribute('placeholder') ?? ''} ${e.closest('label')?.querySelector('span')?.textContent ?? ''}`).join(' '))), 'a price field is shown');
+    await until(() => item.count(), `${order.ref} not listed under To load`);
+    must(await item.first().getByRole('button', { name: 'Load', exact: true }).count(), 'no Load on the row');
+    await webGo(asie, `/re-exports/${order.id}`, 1500); // the transfer page: Load opens the dialog
+    await page.getByRole('button', { name: 'Load', exact: true }).first().click();
+    const f = page.locator('dialog.ld[open]'); await f.waitFor();
+    must(!/price/i.test(await f.locator('input, select').evaluateAll((els) => els.map((e) => `${e.getAttribute('placeholder') ?? ''} ${e.getAttribute('aria-label') ?? ''} ${e.closest('label')?.querySelector('span')?.textContent ?? ''}`).join(' '))), 'a price field is shown');
     const truck = f.locator('label.field', { hasText: 'Truck' }).locator('select');
     await truck.selectOption(await truck.locator('option', { hasText: 'SSD 879T' }).getAttribute('value'));
     await f.locator('label.field', { hasText: 'Driver' }).locator('select').selectOption({ label: 'Kanyike E' });
@@ -853,14 +876,18 @@ export async function reexport(ctx) {
     await driveTo(hassan, /Juba/, 40);
   });
   const yonas = await person('yonas-phone', { kind: 'phone' });
-  await step('Yonas receives it into Juba stock (phone)', yonas, async () => {
+  await step('Yonas receives it into Juba stock (phone), then sets the Juba prices from the recommended ones (V3-75)', yonas, async () => {
     await phoneSignIn(yonas, PH.yonas);
     const sh0 = (await apiGet(token, '/shipments')).find((x) => x.id === order?.shipmentId);
     must(sh0, 'no shipment');
     await waitArrived(token, sh0.legs[0].id);
     const d = await openReceipt(yonas, sh0.id);
     await d.getByRole('button', { name: 'Everything arrived OK' }).click();
-    await signReceipt(yonas, d, 'Yonas');
+    const priced = await signReceipt(yonas, d, 'Yonas', { prices: 'save' });
+    must(/Set prices at .*Juba/.test(priced) && /Recommended/i.test(priced), `no price step after the transfer: ${priced.slice(0, 120) || '(none)'}`);
+    must(!/Landing here|Transfer costs/i.test(priced), 'the warehouse manager sees landing figures (A-04)');
+    const set = await until(async () => { const xs = (await apiGet(token, '/selling-prices')).filter((x) => x.shipmentId === order.shipmentId); return xs.length && xs; }, 'no price saved for the transfer');
+    must(set.length && set.every((x) => x.price > 0), `prices ${JSON.stringify(set).slice(0, 160)}`);
     const o = (await apiGet(token, '/reexports')).find((x) => x.id === order.id);
     const sh = (await apiGet(token, '/shipments')).find((x) => x.id === order.shipmentId);
     must(sh?.status === 'Acknowledged', `shipment ${sh?.status}`);
@@ -908,20 +935,39 @@ export async function layoutSweep() {
   for (const [vw, w] of [['360', 360], ['390', 390], ['414', 414]]) {
     for (const [who, phone] of [['driver', PH.peter], ['loading point', PH.joel], ['receiver', PH.yonas]]) {
       const f = await person(`phone-${vw}-${who.replace(' ', '-')}`, { kind: 'phone', viewport: { width: w, height: 800 } });
-      await step(`phone @${vw} ${who}: home + menu fit, focus visible on the main action`, f, async () => {
+      await step(`phone @${vw} ${who}: home + ${who === 'driver' ? 'tabs' : 'menu'} fit, focus visible on the main action`, f, async () => {
         await phoneSignIn(f, phone);
         const driver = !!(await f.page.locator('.drv').count());
         let o = await overflow(f.page); must(!o.over, `home ${o.width}px in ${o.viewport}px: ${o.culprits.join(', ')}`);
         const focus = await focusVisible(f.page, '.btn-accent, .btn-primary, .btn-secondary');
         must(!focus || focus.outline || focus.shadow, `no visible focus on ${focus?.text}`);
-        if (driver) await f.page.click('button[aria-label="Menu"]');
-        else await f.page.locator('nav.bb').getByRole('button', { name: 'More' }).click();
-        await sleep(600);
-        must(await f.page.locator('.sh[role=dialog]').count(), 'the menu did not open');
-        o = await overflow(f.page); must(!o.over, `menu ${o.width}px in ${o.viewport}px: ${o.culprits.join(', ')}`);
+        if (driver) {
+          // V3-74: the driver menu became bottom tabs (Trip, My trips, Map, Profile): all four fit, each opens without
+          // sideways scroll, the main action (when there is a trip) sits inside the screen above the tabs, Profile signs out.
+          const tabs = f.page.locator('nav.tabbar a');
+          const names = (await tabs.allInnerTexts()).map((x) => x.trim());
+          must(names.join('|') === 'Trip|My trips|Map|Profile', `tabs: ${names.join(', ')}`);
+          const boxes = await tabs.evaluateAll((as) => as.map((a) => a.getBoundingClientRect()).map((r) => ({ l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width })));
+          must(boxes.every((b) => b.l >= 0 && b.r <= w + 1 && b.w >= 44 && b.b <= 801), `a tab is off screen or under 44 px: ${JSON.stringify(boxes)}`);
+          const act = f.page.locator('footer.act .btn-primary').first();
+          if (await act.count()) {
+            const a = await act.boundingBox(); const bar = await f.page.locator('nav.tabbar').boundingBox();
+            must(a && a.x >= 0 && a.x + a.width <= w + 1 && a.y + a.height <= bar.y + 1, `main action ${JSON.stringify(a)} not inside the screen above the tabs ${JSON.stringify(bar)}`);
+          }
+          for (const t of ['My trips', 'Map', 'Profile']) {
+            await tabs.filter({ hasText: t }).first().click(); await sleep(600);
+            must((await tabs.filter({ hasText: t }).first().getAttribute('aria-current')) === 'page', `${t} tab not current`);
+            o = await overflow(f.page); must(!o.over, `${t} ${o.width}px in ${o.viewport}px: ${o.culprits.join(', ')}`);
+          }
+          must(await f.page.getByRole('button', { name: 'Sign out' }).count(), 'no Sign out on Profile');
+        } else {
+          await f.page.locator('nav.bb').getByRole('button', { name: 'More' }).click();
+          await sleep(600);
+          must(await f.page.locator('.sh[role=dialog]').count(), 'the menu did not open');
+          o = await overflow(f.page); must(!o.over, `menu ${o.width}px in ${o.viewport}px: ${o.culprits.join(', ')}`);
+        }
         must(!/Reset demo data/.test(await text(f.page)), '“Reset demo data” shown on the live API');
-        if (driver) must(await f.page.getByRole('button', { name: 'Sign out' }).count(), 'no Sign out in the driver menu');
-        return `${driver ? 'My trip' : 'office shell'}${focus ? ` · focus: ${focus.text}` : ' · no primary action on screen'}`;
+        return `${driver ? 'My trip, 4 tabs' : 'office shell'}${focus ? ` · focus: ${focus.text}` : ' · no primary action on screen'}`;
       });
       await f.ctx.close();
     }
