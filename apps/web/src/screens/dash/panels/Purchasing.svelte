@@ -28,7 +28,7 @@
   const openRow = (x: any) => (location.hash = `/pos/${x.id}`);
   const tone = (s: string) => (s === 'bad' ? 'Over 7 days' : s === 'warn' ? '3–7 days' : 'Under 3 days');
   // loading list
-  const chip = (s: string) => (s === 'Loaded' ? 'good' : s === 'Ready to load' ? 'warn' : 'none');
+  const chip = (s: string) => (s === 'Loaded' ? 'good' : s === 'To load' ? 'warn' : 'none');
   const idx = (x: any) => String((d.rows ?? []).indexOf(x));
   const orderCols: Column<any>[] = [
     { key: 'product', label: 'Product', value: (x) => x.product, cell: productCell },
@@ -52,7 +52,10 @@
     { label: 'Soon', value: n0(d.soon), sub: 'Can wait', href: '#/pos/new' },
     { label: 'Cases', value: n0((d.rows ?? []).reduce((a: number, x: any) => a + (x.cases ?? 0), 0)), sub: 'Suggested on this list', href: '#/pos/new' },
   ]} />
-  <DashboardPanel span={span ?? 'full'} subtitle="suggested trucks so stock does not run out" decision="Raise the overdue lines today; hold anything already on the road." {...fr} title={r?.title ?? ''} rows={() => [['Urgency', 'Warehouse', 'Product', 'Supplier', 'Cases', 'Trucks', 'Order by', 'Arrive by', 'Stock-out', ...(hidden ? [] : [`Est. value (${currency.code})`])], ...(d.rows ?? []).map((x: any) => [x.urgency, x.warehouse, x.product, x.supplier, x.cases, x.trucks, x.orderBy, x.arriveBy, x.stockOutDate ?? '', ...(hidden ? [] : [cvRow(x.estValue)])])]} filename="order-this-week" drill={{ label: 'Raise a purchase order', href: '#/pos/new' }} emptyText="No suggested order this week">
+  <!-- V3-83 (H5): nothing overdue or due this week: say so, then list what is next -->
+  {@const noneDue = !d.overdue && !d.thisWeek && !!(d.rows ?? []).length}
+  <DashboardPanel span={span ?? 'full'} subtitle="suggested trucks so stock does not run out" decision="Raise the overdue lines today; hold anything already on the road." {...fr} title={noneDue ? 'Order next' : r?.title ?? ''} rows={() => [['Urgency', 'Warehouse', 'Product', 'Supplier', 'Cases', 'Trucks', 'Order by', 'Arrive by', 'Stock-out', ...(hidden ? [] : [`Est. value (${currency.code})`])], ...(d.rows ?? []).map((x: any) => [x.urgency, x.warehouse, x.product, x.supplier, x.cases, x.trucks, x.orderBy, x.arriveBy, x.stockOutDate ?? '', ...(hidden ? [] : [cvRow(x.estValue)])])]} filename="order-this-week" drill={{ label: 'Raise a purchase order', href: '#/pos/new' }} emptyText="No suggested order this week">
+    {#if noneDue}<p class="nodue" role="status"><b>Nothing due this week.</b> Next: order by {day([...d.rows].sort((a: any, b: any) => String(a.orderBy).localeCompare(String(b.orderBy)))[0].orderBy)}.</p>{/if}
     <DataTable plain label="Suggested orders" rows={d.rows ?? []} columns={orderCols} rowKey={idx} onrowclick={() => (location.hash = '/pos/new')} />
     {#if d.byLane?.length}<p class="caption">By lane: {d.byLane.map((l: any) => `${l.lane} ${n0(l.trucks)} truck${l.trucks === 1 ? '' : 's'} · order from ${day(l.firstOrderBy)}`).join(' · ')}.</p>{/if}
   </DashboardPanel>
@@ -76,16 +79,15 @@
   <PlanUsedTile />
 {:else if key === 'loading-list'}
   <StatRow label="Today's loading" items={[
-    { label: 'Ready to load', value: n0((d.rows ?? []).filter((x: any) => x.status === 'Ready to load').length), sub: 'Truck assigned', href: '#/trucks?tab=queues' },
-    { label: 'Waiting', value: n0((d.rows ?? []).filter((x: any) => x.status === 'Waiting for a truck').length), sub: 'No truck yet', href: '#/trucks?tab=queues' },
+    { label: 'To load', value: n0((d.rows ?? []).filter((x: any) => x.status === 'To load').length), sub: 'Truck lines', href: '#/trucks?tab=queues' },
     { label: 'Loaded today', value: n0((d.rows ?? []).filter((x: any) => x.status === 'Loaded').length), sub: 'Left the queue', href: '#/trucks?tab=queues' },
     { label: 'In the queue', value: n0((d.queue ?? []).length), sub: 'Trucks waiting', href: '#/trucks?tab=queues' },
   ]} />
   <TruckStage mode="loading" />
-  <DashboardPanel span={span ?? 1} subtitle="ready · waiting for a truck · loaded today, quantities only" decision="Load the ready trucks; find a truck for the waiting ones." {...fr} title={r?.title ?? ''} rows={() => [['Order', 'Loading point', 'Truck', 'Driver', 'Ordered (cases)', 'Loaded (cases)', 'Status'], ...(d.rows ?? []).map((x: any) => [x.poRef, x.loadingPoint, x.truck, x.driver, x.ordered, x.loaded ?? '', x.status])]} filename="loading-list" drill={{ label: 'Open the queues', href: '#/trucks?tab=queues' }} empty={!(d.rows ?? []).length && !(d.queue ?? []).length} emptyText="Nothing to load today">
+  <DashboardPanel span={span ?? 1} subtitle="to load · loaded today, quantities only" decision="Load the next truck in the queue." {...fr} title={r?.title ?? ''} rows={() => [['Order', 'Loading point', 'Truck', 'Driver', 'Ordered (cases)', 'Loaded (cases)', 'Status'], ...(d.rows ?? []).map((x: any) => [x.poRef, x.loadingPoint, x.truck, x.driver, x.ordered, x.loaded ?? '', x.status])]} filename="loading-list" drill={{ label: 'Open the queues', href: '#/trucks?tab=queues' }} empty={!(d.rows ?? []).length && !(d.queue ?? []).length} emptyText="Nothing to load today">
     <ul class="cards">
       {#each d.rows ?? [] as x}
-        <li class="lcard"><div class="row between"><b>{x.truck ?? 'No truck yet'}</b><StatusBadge status={chip(x.status)} label={x.status} /></div>
+        <li class="lcard"><div class="row between"><b>{x.truck ?? `${x.poRef}`}</b><StatusBadge status={chip(x.status)} label={x.status} /></div>
           <div class="caption">{x.poRef} · {x.loadingPoint}{x.driver ? ` · ${x.driver}` : ''}</div>
           <div class="small">{x.loaded == null ? `${n0(x.ordered)} cases ordered` : `${n0(x.loaded)} of ${n0(x.ordered)} cases · loaded ${dayTime(x.at)}`}</div></li>
       {/each}
@@ -119,6 +121,7 @@
 {#snippet waitCell(x: any)}<div class="age"><span class="bar" style:width="{Math.min(100, x.days * 7)}%" class:bad={x.status === 'bad'} class:warn={x.status === 'warn'}></span></div><StatusBadge status={x.status} label="{x.days} d · {tone(x.status)}" />{/snippet}
 
 <style>
+  .nodue { margin: 0 0 var(--space-2); font-size: 14px; color: var(--text-muted); } .nodue b { color: var(--text); }
   .sel { margin-top: var(--space-2); }
   .list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
   .list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }

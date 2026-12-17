@@ -7,6 +7,7 @@
   let stepsCard = $state<PoStepsCard>(), moneyCard = $state<SupplierMoneyCard>(), payOk = $state(false); // V3-61: Record payment next to the block
   import { amount, lookup, pos, type PlanLine, type PoDetail, type PoVersion, type User } from '@btw/api';
   import { approvalText, lineChangeText, preparedByTitle } from '@btw/api/rules';
+  import Legend from '../components/charts/Legend.svelte';
   import { Badge, SignaturePad, fmtDate, fmtDateTime, fmtNum, router, say } from '@btw/ui';
   import Printer from '@lucide/svelte/icons/printer';
   import Send from '@lucide/svelte/icons/send';
@@ -227,7 +228,7 @@
           <label class="field"><span>Left</span><select class="select" bind:value={cmpA}>{#each versions as v, i}<option value={i}>{v.revision ? revTag(v.revision) : 'v1'} · {versionKind(v)}</option>{/each}</select></label>
           <span aria-hidden="true">↔</span>
           <label class="field"><span>Right</span><select class="select" bind:value={cmpB}>{#each versions as v, i}<option value={i}>{v.revision ? revTag(v.revision) : 'v1'} · {versionKind(v)}</option>{/each}</select></label>
-          <span class="caption">Changed cells are highlighted; added lines green, removed lines red.</span>
+          <Legend label="Compare" items={[{ name: 'Changed', color: 'color-mix(in srgb, var(--warning) 45%, transparent)' }, { name: 'Added line', color: 'color-mix(in srgb, var(--success) 40%, transparent)' }, { name: 'Removed line', color: 'color-mix(in srgb, var(--danger) 35%, transparent)' }]} />
         </div>
         <div class="table-wrap"><table class="table side">
           <thead>

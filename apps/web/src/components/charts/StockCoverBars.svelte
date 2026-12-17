@@ -12,6 +12,7 @@
   // Bullet-style days-of-stock bars: one bar per product against its own minimum target (tick), coloured and labelled by state:
   // ✕ below minimum (stock-out risk) · ! above the slow-moving limit · ✓ within target · – no data. Click → onselect(item).
   import PlotlyChart, { type PlotPoint } from './PlotlyChart.svelte';
+  import Legend from './Legend.svelte';
   import { baseLayout } from './theme.svelte';
   import { STATUS, statusFill } from './status';
   import { wrapLabel } from './labels';
@@ -57,4 +58,4 @@
   }
 </script>
 <PlotlyChart {spec} height={h} {label} {filename} zoom={false} onselect={onselect ? (p: PlotPoint) => { const i = p.customdata?.[2]; if (i != null && items[i]) onselect(items[i]); } : undefined} />
-<p class="caption">Solid tick = minimum target for that product · dotted tick = slow-moving limit.</p>
+<Legend items={[{ name: 'Minimum target', kind: 'tick', color: 'var(--text)' }, { name: 'Slow-moving limit', kind: 'dot', color: 'var(--text-muted)' }]} />

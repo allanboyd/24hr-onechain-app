@@ -1,7 +1,9 @@
 <script lang="ts">
   // V3-42: the loader's Home (Eric, Moses, Joel) on the web. Their work is on the phone; here: what waits at their
   // loading point, what is loading, what left. A short to-do instead of a decisions list. Quantities only, no prices.
-  import { dashboards, type DashFilter, type DashResponse, type DashResult } from '@btw/api';
+  import { dashboards, loading, lookup, pos, type DashFilter, type DashResponse, type DashResult, type Loading, type PurchaseOrder, type WaitingEntry } from '@btw/api';
+  import { loadingBoard } from '@btw/api/metrics';
+  import { loadBlockShort } from '@btw/api/po-steps';
   import { watch } from '../../../lib/load.svelte';
   import ErrorState from '../../../components/ErrorState.svelte';
   import './home.css';
@@ -16,40 +18,49 @@
   import ListOrdered from '@lucide/svelte/icons/list-ordered';
 
   let { filter, onload }: { filter: DashFilter; onload?: (options: DashResponse['options']) => void } = $props();
-  type Row = { id: string; poRef: string; loadingPoint: string; truck: string | null; driver: string; ordered: number; loaded: number | null; status: 'Ready to load' | 'Waiting for a truck' | 'Loaded'; at: string | null };
-  type Q = { id: string; truck: string; driver: string; loadingPoint: string; position: number; since: string };
+  // V3-83: the truck lines come from the same loadings, orders and helper (loadingBoard) as the Truck desk, so Home and the
+  // desk agree. Before, Home called a line "ready" only when a truck was already on it, but the loader picks the truck
+  // from the queue at Record loading, so every line read "Waiting for a truck" and "No truck ready".
   type Left = { id: string; ref: string; truck: string; from: string; to: string; at: string; cases: number };
   let res = $state<DashResponse['results']>({});
-  const w = watch(async () => { const r = await dashboards.get(['loading-list', 'dispatched-today'], filter); res = r.results; onload?.(r.options); }, () => JSON.stringify(filter));
+  let loads = $state<Loading[]>([]), orders = $state<PurchaseOrder[] | null>(null), waiting = $state<WaitingEntry[]>([]);
+  const w = watch(async () => {
+    const [r, l, o, q] = await Promise.all([dashboards.get(['dispatched-today'], filter), loading.list(), pos.list().catch(() => null), loading.waiting()]);
+    res = r.results; loads = l; orders = o; waiting = q; onload?.(r.options);
+  }, () => JSON.stringify(filter));
   const data = <T,>(k: string) => (res[k as keyof typeof res] as DashResult<T> | undefined)?.data;
-  const ll = $derived(data<{ rows?: Row[]; queue?: Q[] }>('loading-list'));
-  const rows = $derived(ll?.rows ?? []), queue = $derived(ll?.queue ?? []);
   const left = $derived(data<{ rows?: Left[] }>('dispatched-today')?.rows ?? []);
-  const of = (s: Row['status']) => rows.filter((r) => r.status === s);
-  const ready = $derived(of('Ready to load')), noTruck = $derived(of('Waiting for a truck')), done = $derived(of('Loaded'));
+  const board = $derived(loadingBoard(loads, orders));
+  const ready = $derived(board.ready), notReady = $derived(board.notReady), done = $derived(board.loadedToday);
+  const queue = $derived(waiting.filter((x) => x.status === 'Waiting').sort((a, b) => a.loadingPointId.localeCompare(b.loadingPointId) || a.position - b.position));
   const count = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   /** 1 truck, 2 trucks (QA: the unit followed the number) */
   const per = (n: number | null | undefined, one: string, many: string) => (n === 1 ? one : many);
-  const cases = (xs: Row[]) => xs.reduce((a, r) => a + (r.loaded ?? r.ordered), 0);
+  const qty = (l: Loading) => l.lines.reduce((a, x) => a + (l.status === 'Loaded' ? x.loadedQty : x.orderedQty), 0);
+  const cases = (xs: Loading[]) => xs.reduce((a, l) => a + qty(l), 0);
+  const truckOf = (id: string) => lookup.truck(id)?.reg ?? '-';
+  const lpOf = (id: string) => lookup.supplier(id)?.code ?? lookup.supplier(id)?.name ?? '-';
+  const refOf = (l: Loading) => l.poRef || orders?.find((p) => p.id === l.poId)?.ref || '-';
   const hoursSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 36e5));
   const waited = (iso: string) => { const h = hoursSince(iso); return h < 48 ? `${h} h` : `${Math.floor(h / 24)} days`; };
   const sev = (n: number, high: DecisionItem['severity']): DecisionItem['severity'] => (n > 0 ? high : 'low');
+  const refs = (xs: Loading[]) => [...new Set(xs.map(refOf))].slice(0, 3).join(', ');
   const todo = $derived<DecisionItem[]>([
-    { key: 'ready', icon: PackageCheck, label: 'Load now', detail: ready.length ? ready.slice(0, 3).map((r) => `${r.truck} for ${r.poRef}`).join(', ') : 'No truck ready', count: ready.length, severity: sev(ready.length, 'high'), href: '#/trucks?tab=queues' },
-    { key: 'queue', icon: ListOrdered, label: 'Trucks in the queue', detail: queue.length ? `First: ${queue[0].truck}, waiting ${waited(queue[0].since)}` : 'No truck waiting', count: queue.length, severity: sev(queue.length, 'medium'), href: '#/trucks?tab=queues' },
-    { key: 'notruck', icon: Hourglass, label: 'Orders without a truck', detail: noTruck.length ? noTruck.slice(0, 3).map((r) => r.poRef).join(', ') : 'Every order has a truck', count: noTruck.length, severity: sev(noTruck.length, 'medium'), href: '#/trucks?tab=queues' },
+    { key: 'ready', icon: PackageCheck, label: 'Load now', detail: ready.length ? (queue.length ? `${truckOf(queue[0].truckId)} first in the queue · ${refs(ready)}` : `No truck in the queue · ${refs(ready)}`) : 'Nothing ready to load', count: ready.length, severity: sev(ready.length, 'high'), href: '#/trucks?tab=queues' },
+    { key: 'queue', icon: ListOrdered, label: 'Trucks in the queue', detail: queue.length ? `First: ${truckOf(queue[0].truckId)}, waiting ${waited(queue[0].arrivedAt)}` : 'No truck waiting', count: queue.length, severity: sev(queue.length, 'medium'), href: '#/trucks?tab=queues' },
+    { key: 'notready', icon: Hourglass, label: 'Not ready yet', detail: notReady.length ? [...new Set(notReady.map((l) => `${refOf(l)}: ${loadBlockShort(l.blocked!).toLowerCase()}`))].slice(0, 3).join(', ') : 'Every truck line can load', count: notReady.length, severity: sev(notReady.length, 'medium'), href: '#/trucks?tab=queues' },
   ]);
-  const item = (r: Row) => ({ id: r.id, title: r.truck ? `${r.truck} · ${r.poRef}` : r.poRef, sub: `${r.loadingPoint} · ${count(r.loaded ?? r.ordered)} cases`, href: '#/trucks?tab=queues' });
+  const item = (l: Loading) => ({ id: l.id, title: l.status === 'Loaded' ? `${truckOf(l.truckId)} · ${refOf(l)}` : `${refOf(l)} · truck ${l.truckNo}`, sub: `${lpOf(l.loadingPointId)} · ${count(qty(l))} cases${l.blocked ? ` · ${loadBlockShort(l.blocked).toLowerCase()}` : ''}`, href: '#/trucks?tab=queues' });
   const lanes = $derived<Lane[]>([
-    { key: 'none', label: 'Waiting for a truck', tone: 'warning', items: noTruck.map(item) },
     { key: 'ready', label: 'Ready to load', tone: 'info', items: ready.map(item) },
+    { key: 'none', label: 'Not ready yet', tone: 'warning', items: notReady.map(item) },
     { key: 'done', label: 'Loaded today', tone: 'success', items: done.map(item) },
   ]);
 </script>
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 
-{#if !w.loaded && !res['loading-list' as keyof typeof res]}
+{#if !w.loaded}
   <div class="hb-sk">{#each Array(3) as _, i (i)}<div class="card"></div>{/each}</div>
 {:else}
   <div class="hb-band" class:hb-busy={w.loading}>
@@ -57,8 +68,8 @@
       <h3 class="hb-h">Your loading point today</h3>
       <div class="hb-stats">
         <StatCard href="#/trucks?tab=queues" tone="info" icon={PackageCheck} label="Ready to load" value={count(ready.length)} unit={per(ready.length, 'truck', 'trucks')} sub={`${count(cases(ready))} cases`} />
-        <StatCard href="#/trucks?tab=queues" tone="warning" icon={Hourglass} label="Waiting for a truck" value={count(noTruck.length)} unit={per(noTruck.length, 'order', 'orders')} sub={`${count(cases(noTruck))} cases`} />
-        <StatCard href="#/trucks?tab=queues" tone="warning" icon={ListOrdered} label="In the queue" value={count(queue.length)} unit={per(queue.length, 'truck', 'trucks')} sub={queue.length ? `First waiting ${waited(queue[0].since)}` : 'No truck waiting'} />
+        <StatCard href="#/trucks?tab=queues" tone="warning" icon={Hourglass} label="Not ready yet" value={count(notReady.length)} unit={per(notReady.length, 'truck', 'trucks')} sub={`${count(cases(notReady))} cases`} />
+        <StatCard href="#/trucks?tab=queues" tone="warning" icon={ListOrdered} label="In the queue" value={count(queue.length)} unit={per(queue.length, 'truck', 'trucks')} sub={queue.length ? `First waiting ${waited(queue[0].arrivedAt)}` : 'No truck waiting'} />
       </div>
       <div class="hb-stats two">
         <StatCard href="#/trucks?tab=queues" tone="success" icon={Truck} label="Loaded today" value={count(done.length)} unit={per(done.length, 'truck', 'trucks')} sub={`${count(cases(done))} cases`} />
@@ -67,7 +78,7 @@
       <!-- QA: the queue fills the left column, so the stats do not sit over an empty band -->
       <div class="hb-map">
         <TodayCard title="The queue" empty={!queue.length} emptyText="No truck waiting" drill={{ label: 'Open the queues', href: '#/trucks?tab=queues' }} fill>
-          <ol class="q">{#each [...queue].sort((a, b) => a.position - b.position).slice(0, 8) as x (x.id)}<li><span class="pos">{x.position}</span><span class="who"><b>{x.truck}</b><small>{[x.driver, x.loadingPoint].filter(Boolean).join(' · ') || '-'}</small></span><span class="wait">{waited(x.since)}</span></li>{/each}</ol>
+          <ol class="q">{#each queue.slice(0, 8) as x (x.id)}<li><span class="pos">{x.position}</span><span class="who"><b>{truckOf(x.truckId)}</b><small>{[lookup.driver(x.driverId)?.name, lpOf(x.loadingPointId)].filter(Boolean).join(' · ') || '-'}</small></span><span class="wait">{waited(x.arrivedAt)}</span></li>{/each}</ol>
         </TodayCard>
       </div>
     </div>

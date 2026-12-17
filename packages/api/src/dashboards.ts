@@ -1471,11 +1471,14 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
     const n = names(c.src); const mine = A.isDirector(c.v) ? null : c.v.loadingPointIds;
     const dayStart = Math.floor(c.now / DAY) * DAY;
     const poRef = (id: ID) => c.raw.pos.find((p) => p.id === id)?.ref ?? '-';
-    const rows = c.src.loadings.filter((l) => (!mine || mine.includes(l.loadingPointId)) && (l.status === 'Pending' || t(l.loadedAt) >= dayStart))
-      .map((l) => { const ordered = sum(l.lines, (x) => x.orderedQty), loaded = sum(l.lines, (x) => x.loadedQty); return { id: l.id, poId: l.poId, poRef: l.poRef ?? poRef(l.poId), loadingPoint: n.supplier(l.loadingPointId), truck: l.truckId ? n.truck(l.truckId) : null, driver: l.driverId ? n.driver(l.driverId) : '', ordered, loaded: l.status === 'Loaded' ? loaded : null, status: l.status === 'Loaded' ? 'Loaded' : l.truckId ? 'Ready to load' : 'Waiting for a truck', at: l.loadedAt ?? null, docs: (l.documents ?? []).length }; })
-      .sort((a, b) => ['Ready to load', 'Waiting for a truck', 'Loaded'].indexOf(a.status) - ['Ready to load', 'Waiting for a truck', 'Loaded'].indexOf(b.status));
+    // V3-83: truck lines to load as on the Truck desk (MX.loadingBoard: pending lines of live orders; the truck is picked
+    // from the queue at loading, so a line without a truck is not "waiting for a truck")
+    const mineL = c.src.loadings.filter((l) => !mine || mine.includes(l.loadingPointId));
+    const b = MX.loadingBoard(mineL, c.raw.pos, c.now);
+    const rows = [...b.toLoad, ...b.loadedToday]
+      .map((l) => { const ordered = sum(l.lines, (x) => x.orderedQty), loaded = sum(l.lines, (x) => x.loadedQty); return { id: l.id, poId: l.poId, poRef: l.poRef ?? poRef(l.poId), loadingPoint: n.supplier(l.loadingPointId), truck: l.status === 'Loaded' && l.truckId ? n.truck(l.truckId) : null, driver: l.status === 'Loaded' && l.driverId ? n.driver(l.driverId) : '', ordered, loaded: l.status === 'Loaded' ? loaded : null, status: l.status === 'Loaded' ? 'Loaded' : 'To load', at: l.loadedAt ?? null, docs: (l.documents ?? []).length }; });
     const queue = (c.src.waiting ?? []).filter((w) => w.status === 'Waiting' && (!mine || mine.includes(w.loadingPointId))).map((w) => ({ id: w.id, truck: n.truck(w.truckId), driver: n.driver(w.driverId), loadingPoint: n.supplier(w.loadingPointId), position: w.position, since: w.arrivedAt }));
-    return out({ rows, queue }, { definition: 'Orders to load at your loading point: ready to load (truck assigned), waiting for a truck, and trucks loaded today; the queue of trucks waiting. Quantities only, no prices or payments.', unit: 'cases', period: { from: iso(dayStart), to: iso(dayStart + DAY), label: 'Today' }, freshness: newest(c.src.loadings.map((l) => l.loadedAt), queue.map((q) => q.since)), empty: !rows.length && !queue.length });
+    return out({ rows, queue }, { definition: 'Truck lines to load at your loading point (live orders) and trucks loaded today; the queue of trucks waiting. Quantities only, no prices or payments.', unit: 'cases', period: { from: iso(dayStart), to: iso(dayStart + DAY), label: 'Today' }, freshness: newest(c.src.loadings.map((l) => l.loadedAt), queue.map((q) => q.since)), empty: !rows.length && !queue.length });
   },
   // C-P1-10 ----------------------------------------------------------------------------------------------------
   'loading-status': (c) => {
