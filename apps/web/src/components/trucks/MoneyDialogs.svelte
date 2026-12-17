@@ -29,11 +29,11 @@
   /** The cost sheet of a truck's latest trip (from the board drawer). */
   export function openCost(truckId?: string) { sheet?.openSheet('', truckId); }
   export function openAgreed(shipmentId = '') { act('price', shipmentId); }
-  /** PM-1 PM-2: several payments at once, per provider, oldest first. */
+  /** PM-1 PM-2: several payments at once, per provider, oldest first (V3-80: reached from "Record payment", Several trucks). */
   export function openMany() { many?.openMany(); }
   let many = $state<PayManyDialog>();
 </script>
 
 <CostSheet bind:this={sheet} {trips} />
-<PayManyDialog bind:this={many} {trips} {fees} />
-<CostDialog bind:open {kind} shipmentId={ship} trips={ship ? refs.filter((r) => r.shipmentId === ship) : forAct(kind)} />
+<PayManyDialog bind:this={many} {trips} {fees} onone={() => act('pay')} />
+<CostDialog bind:open {kind} shipmentId={ship} trips={ship ? refs.filter((r) => r.shipmentId === ship) : forAct(kind)} onmany={() => many?.openMany()} />
