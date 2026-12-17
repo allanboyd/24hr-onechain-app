@@ -34,13 +34,14 @@ ok(await p.locator('.panel').count() === 1, 'a link with ?sh= opens the map on t
 await panel.getByRole('button', { name: 'Close' }).click(); await p.waitForTimeout(500);
 ok(await p.locator('.panel').count() === 0 && !/[?&]sh=/.test(p.url()), 'Close shuts the panel');
 // search filters the cards
-await p.locator('.cards input[type=search]').fill(sel?.trim() ?? ''); await p.waitForTimeout(500);
+await p.getByRole('searchbox', { name: 'Search shipments' }).fill(sel?.trim() ?? ''); await p.waitForTimeout(500);
 ok(await p.locator('.sc').count() === 1, 'search narrows the cards');
 // views
 await p.getByRole('button', { name: 'List' }).click(); await p.waitForTimeout(1200);
 ok(/view=list/.test(p.url()) && await p.locator('section.dt table').count() === 1, 'List shows the table (export, long searches)');
 await p.getByRole('button', { name: 'Map' }).click(); await p.waitForTimeout(1500);
 ok(/view=map/.test(p.url()) && await p.locator('.sc').count() === 0 && await p.locator('.mapcard').count() === 1, 'Map shows the map alone');
+ok(await p.getByRole('searchbox', { name: 'Search shipments' }).inputValue() === sel?.trim(), 'the search stays when the view changes (V3-76)');
 // a phone opens on the cards
 const ph = await open(390, 844);
 await ph.goto(`${base}#/shipments?show=road`); await ph.waitForTimeout(3000);

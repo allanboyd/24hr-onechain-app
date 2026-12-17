@@ -60,3 +60,26 @@ export const shipmentLinks = (sh: Shipment) => ({
   map: `#/shipments?view=map&sh=${sh.id}`,
 });
 export { place as placeName };
+
+// V3-76 (SC-1): one search over everything people know a shipment by: ref, PO, truck plate and number, driver and
+// phone, goods (brand and pack), the route, where it came from and where it goes. Every word must be found somewhere,
+// in any order; spaces inside a word don't matter ("KBL879T" finds "KBL 879T").
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function shipmentSearchText(sh: Shipment, extra: string[] = []): string {
+  const parts: (string | undefined | null)[] = [sh.ref, lookup.poRef(sh.poId), `truck ${sh.truckNo}`, ...extra];
+  const wh = lookup.warehouse(sh.warehouseId); parts.push(wh?.name, wh?.town, wh?.country);
+  for (const l of sh.legs) {
+    const t = lookup.truck(l.truckId), d = lookup.driver(l.driverId);
+    parts.push(t?.reg, t?.trailer, d?.name, d?.phone, lookup.route(l.routeId)?.name, lookup.checkpoint(l.fromId)?.name, lookup.checkpoint(l.toId)?.name);
+    for (const x of l.lines) { const pr = lookup.product(x.productId); parts.push(pr?.brand, pr?.pack, pr?.sku); }
+  }
+  const s = fold(parts.filter(Boolean).join(' | '));
+  return `${s} ${s.replace(/\s+/g, '')}`;
+}
+/** True when every word of the search is in the shipment's text (empty search: true). */
+export function matchesSearch(text: string, q: string): boolean {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  return words.every((w) => text.includes(w));
+}
+/** Cases the truck carries now (the leg it is on). */
+export const casesOn = (sh: Shipment) => activeLeg(sh).lines.reduce((a, l) => a + l.loadedQty, 0);

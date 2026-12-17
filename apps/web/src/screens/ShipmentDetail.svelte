@@ -25,7 +25,10 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import MapPinCheck from '@lucide/svelte/icons/map-pin-check';
   import MapIcon from '@lucide/svelte/icons/map';
-  import { actionsFor, checkIn, nextCheckin, shipmentLinks } from '../lib/shipment-actions';
+  import { actionsFor, activeLeg, casesOn, checkIn, nextCheckin, shipmentLinks } from '../lib/shipment-actions';
+  import { view as legView } from '../components/live/legs';
+  import Receipt from '@lucide/svelte/icons/receipt';
+  import Phone from '@lucide/svelte/icons/phone';
   import type EditShipmentDialogT from '../components/EditShipmentDialog.svelte';
   let { params, user }: { params: { id: string }; user: User } = $props();
 
@@ -88,6 +91,15 @@
 
   // V3-66 (SE-2, SE-3): actions as buttons in the header; Edit (truck, driver, route) opens its dialog on first use
   const acts = $derived(sh ? actionsFor(user, sh, { myLoadingCps, myWarehouseCps }) : null);
+  // V3-76 (SC-5): the key facts at the top: where it is now, next stop, ETA, truck and driver, goods, costs, receipt
+  const lv = $derived(sh ? legView(sh) : null);
+  const cur = $derived(sh ? activeLeg(sh) : null);
+  const curOverdue = $derived(cur && sh?.status !== 'Acknowledged' ? tracking.overdue(cur) : null);
+  const shortPlace = (id?: string | null) => (id ? lookup.checkpoint(id)?.name?.split(' (')[0] ?? '' : '');
+  const fromPlace = $derived(sh ? ((sh as { fromWarehouseId?: string | null }).fromWarehouseId ? destinationLabel((sh as { fromWarehouseId?: string | null }).fromWarehouseId) : shortPlace(sh.legs[0]?.fromId)) : '');
+  const goods = $derived(cur ? cur.lines.filter((l) => l.loadedQty > 0).map((l) => ({ id: l.productId, name: `${lookup.product(l.productId)?.brand ?? 'Goods'} ${lookup.product(l.productId)?.pack ?? ''}`.trim(), qty: l.loadedQty })) : []);
+  const lastAck = $derived(last ? acks[last.id] : undefined);
+  const lastLoaded = $derived(last ? last.lines.reduce((a, l) => a + l.loadedQty, 0) : 0);
   let EditDlg = $state<typeof EditShipmentDialogT | null>(null), esd = $state<EditShipmentDialogT>();
   async function edit() {
     EditDlg ??= (await import('../components/EditShipmentDialog.svelte')).default;
@@ -191,22 +203,46 @@
   <ErrorState error={w.error} onretry={w.retry} compact />
   <div class="page-head">
     <div>
-      <div class="overline crumb"><a href="#/shipments">Shipments</a> / Truck No. {sh.truckNo}</div>
-      <h1 class="row"><span class="mono">{sh.ref}</span> <Badge status={sh.status} /></h1>
-      <div class="muted small">PO <a class="mono" href="#/pos/{sh.poId}">{poRef}</a> · Delivered to {destinationLabel(sh.warehouseId)} · {sh.legs.length} leg{sh.legs.length > 1 ? 's' : ''}</div>
+      <div class="overline crumb"><a href="#/shipments">Shipments</a></div>
+      <h1 class="row"><span class="mono">{sh.ref}</span> <Badge status={sh.status}>{sh.status === 'Acknowledged' ? 'Received' : sh.status}</Badge></h1>
+      <div class="muted small">{fromPlace} → {destinationLabel(sh.warehouseId)} · PO <a class="mono" href="#/pos/{sh.poId}">{poRef}</a> · truck {sh.truckNo}{sh.legs.length > 1 ? ` · ${sh.legs.length} legs` : ''}</div>
     </div>
-    <div class="row">
-      {#if acts?.checkin && mayAct(acts.leg, acts.checkin)}<button class="btn btn-secondary" title={acts.checkin.label} onclick={() => act(acts.leg, acts.checkin!)}><MapPinCheck size={18} aria-hidden="true" />Check in</button>{/if}
-      {#if acts?.edit}<button class="btn btn-secondary" onclick={edit}><Pencil size={18} aria-hidden="true" />Edit</button>{/if}
+    <div class="row hacts" role="group" aria-label="Actions on {sh.ref}">
       <a class="btn btn-ghost" href={shipmentLinks(sh).map}><MapIcon size={18} aria-hidden="true" />Map</a>
-      <a class="btn btn-secondary" href="#/trucks?tab=costs&by=trips">Trip costs & landing cost</a>
-      {#if canMoney && agreed}{#if agreed.recorded}<span class="caption">Agreed transport USD {fmtNum(agreed.usd, 2)}</span>{:else}<Badge tone="warning">Agreed price: not recorded yet</Badge><button class="btn btn-secondary" onclick={() => { apAmount = ''; apErr = ''; apDlg?.showModal(); }}>Record agreed price</button>{/if}{/if}
+      {#if acts?.costs}<a class="btn btn-ghost" href={shipmentLinks(sh).costs}><Receipt size={18} aria-hidden="true" />Trip costs</a>{/if}
+      {#if acts?.edit}<button class="btn btn-secondary" onclick={edit}><Pencil size={18} aria-hidden="true" />Edit</button>{/if}
+      {#if acts?.checkin && mayAct(acts.leg, acts.checkin)}<button class="btn {toReceive || (canAddLeg && mayOnward) ? 'btn-secondary' : 'btn-primary'}" title={acts.checkin.label} onclick={() => act(acts.leg, acts.checkin!)}><MapPinCheck size={18} aria-hidden="true" />Check in</button>{/if}
       {#if toReceive}<button class="btn btn-primary" onclick={() => (receiving = toReceive)}><PackageCheck size={18} aria-hidden="true" />Receive goods</button>{/if}
       {#if canAddLeg && mayOnward}<RecordFor entityId={(sh as { entityId?: string }).entityId} cue={false}><button class="btn btn-primary" onclick={openLeg}><Plus size={16} />Send on as a new shipment</button></RecordFor>{/if}
     </div>
   </div>
 
-  {#if landing.length}<p class="caption">Landing cost per case: {landing.map((x) => `${lookup.product(x.productId)?.brand ?? 'Goods'} ${lookup.product(x.productId)?.pack ?? ''} USD ${fmtNum(x.perCase, 2)}`.replace(/\s+/g, ' ')).join(' · ')}</p>{/if}
+  {#if lv && cur}
+    {@const t = lookup.truck(cur.truckId)}{@const d = lookup.driver(cur.driverId)}
+    <section class="card facts" aria-label="Shipment facts">
+      <div class="fact"><span class="caption">Now</span><strong>{lv.where}</strong><span class="caption">{lv.last}</span>{#if lv.problem}<span class="prob">{lv.problem}</span>{/if}</div>
+      <div class="fact"><span class="caption">Next stop</span>{#if lv.delivered || !lv.next}<strong>-</strong>{:else}<strong>{lv.next}</strong>{#if curOverdue}<Badge tone="danger">{hoursLabel(curOverdue.hours)} overdue</Badge>{:else if lv.nextPlanned}<span class="caption">Planned {fmtDateTime(lv.nextPlanned)}</span>{/if}{/if}</div>
+      <div class="fact"><span class="caption">ETA</span>{#if lv.delivered}<strong>Delivered</strong><span class="caption">{fmtDateTime(cur.passes.at(-1)?.arrivedAt ?? lastAck?.at)}</span>{:else}<strong>{fmtDateTime(lv.eta.eta)}</strong><span><Badge status={lv.eta.state}>{lv.eta.state}{lv.eta.state !== 'On time' ? ` ${hoursLabel(lv.eta.hours)}` : ''}</Badge></span>{/if}</div>
+      <div class="fact"><span class="caption">Truck · driver</span><strong>{t?.reg ?? '-'}</strong><span class="caption">{d?.name ?? '-'}</span>{#if d?.phone}<a class="call caption" href="tel:{d.phone}"><Phone size={12} aria-hidden="true" />{d.phone}</a>{/if}</div>
+      <div class="fact"><span class="caption">Goods</span><strong>{fmtNum(casesOn(sh))} cases</strong>{#each goods as g (g.id)}<span class="caption">{g.name}{goods.length > 1 ? ` (${fmtNum(g.qty)})` : ''}</span>{:else}<span class="caption">-</span>{/each}</div>
+      {#if canMoney}
+        <div class="fact"><span class="caption">Costs</span>
+          {#if !agreed}<strong>-</strong>
+          {:else if agreed.recorded}<strong>Agreed transport USD {fmtNum(agreed.usd, 2)}</strong>
+          {:else}<span><Badge tone="warning">Agreed price: not recorded yet</Badge></span><button class="btn btn-secondary btn-sm" onclick={() => { apAmount = ''; apErr = ''; apDlg?.showModal(); }}>Record agreed price</button>{/if}
+          {#if landing.length}<span class="caption">Landing cost per case: {landing.map((x) => `${lookup.product(x.productId)?.brand ?? 'Goods'} ${lookup.product(x.productId)?.pack ?? ''} USD ${fmtNum(x.perCase, 2)}`.replace(/\s+/g, ' ')).join(' · ')}</span>{/if}
+        </div>
+      {/if}
+      <div class="fact"><span class="caption">Receipt</span>
+        {#if lastAck}{@const got = lastAck.lines.reduce((a, x) => a + x.received, 0)}{@const dmg = lastAck.lines.reduce((a, x) => a + x.damaged, 0)}
+          <strong>{fmtNum(got)} of {fmtNum(lastLoaded)} received</strong>
+          <span class="caption">{lastAck.receiverName} · {fmtDateTime(lastAck.at)}{dmg ? ` · ${fmtNum(dmg)} damaged` : ''}</span>
+          <span>{#if lastAck.hasDiscrepancy}<Badge tone="warning">Discrepancy</Badge>{:else}<Badge tone="success">Clean</Badge>{/if}</span>
+        {:else if last?.status === 'Arrived'}<strong>Waiting for the receiver</strong><span class="caption">{shortPlace(last.toId)}</span>
+        {:else}<strong>Not received yet</strong>{/if}
+      </div>
+    </section>
+  {/if}
   {#if sh.notLoaded}
     <div class="alert warning" role="status"><PackageMinus size={18} aria-hidden="true" /><div><strong>{fmtNum(sh.notLoaded)} cases not loaded</strong>. This truck took less than its order lines; the planner was told and decides whether to order them again.</div></div>
   {/if}
@@ -343,6 +379,15 @@
 
 <style>
   .journey { margin-bottom: var(--space-4); }
+  .hacts { flex-wrap: wrap; justify-content: flex-end; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-4) var(--space-5); margin-bottom: var(--space-4); }
+  .fact { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+  .fact strong { font-size: 15px; }
+  .fact .caption { overflow-wrap: anywhere; }
+  .fact .btn { margin-top: var(--space-1); }
+  .call { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+  .prob { margin-top: 2px; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--danger-subtle); color: var(--danger); font-weight: 600; font-size: 12.5px; }
+  @media (max-width: 640px) { .facts { grid-template-columns: 1fr 1fr; gap: var(--space-3); } .hacts { justify-content: flex-start; } }
   .steps { list-style: none; margin: 0; padding: 0 var(--space-1); }
   .steps li { position: relative; display: flex; gap: var(--space-3); padding: 0 0 var(--space-3) var(--space-1); }
   .steps li::before { content: ""; position: absolute; left: 10px; top: 14px; bottom: 0; width: 2px; background: var(--border); }
