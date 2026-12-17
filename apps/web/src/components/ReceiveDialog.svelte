@@ -53,6 +53,9 @@
   const good = $derived(goodCases(lines));
   const off = (l: Line) => l.received !== l.expected || l.damaged > 0;
   const issue = $derived(lines.some(off));
+  // V3-78: loaded = good + damaged + short, each shown
+  const damagedN = $derived(lines.reduce((a, l) => a + (+l.damaged || 0), 0));
+  const splitText = $derived([`${fmtNum(damagedN)} damaged`, `${fmtNum(Math.max(0, expected - good - damagedN))} short`].join(' · '));
   const lineProblems = $derived(ackProblems(lines));
   const prod = (id: string) => { const p = lookup.product(id); return p ? `${p.brand} ${p.pack}` : id; };
 
@@ -124,7 +127,7 @@
         {#if issue}<TriangleAlert size={18} aria-hidden="true" />{:else}<CircleCheck size={18} aria-hidden="true" />{/if}
         <div>
           <strong>{fmtNum(good)} cases in good condition</strong>
-          <div class="small">{issue ? `${fmtNum(expected - good)} short or damaged: the directors, the planner and the truck follow-up officer get a discrepancy notice` : 'Matches what was loaded'}</div>
+          <div class="small">{issue ? splitText : 'Matches what was loaded'}</div>
           <div class="small">{isFinal ? 'Goes into stock now' : 'Goes into stock here, sent on later as a new shipment'}</div>
         </div>
       </div>
