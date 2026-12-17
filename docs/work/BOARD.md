@@ -140,13 +140,15 @@ See [doc 22 §5](../22-ui-cleanup.md#5-decisions-needed-from-you): fonts, accent
 - **BUG-17** · QA suites `sync` (`qa/sync.ts:21`) and `rules` (`qa/rules.ts:160`) stop like BUG-10: the demo driver's trip has no next checkpoint. Fails the same on unchanged design-v3 (checked 7 Dec). Found by claude (V3-46).
 - **BUG-18** · Master data → Trucks (demo build): after Edit → Save, the row keeps the old values (capacity too) until the page is opened again; the saved values are used (loading sees them). Found by claude (V3-46).
 - **BUG-19** · `packages/api/test/money.test.ts`: "margins are plausible and profit = revenue − cost of units sold" fails (0.0192) on unchanged design-v3 on 10 Dec; likely date-driven. Stops `pnpm test`. Found by claude (V3-51).
-- **BUG-20** · `packages/api/test/dashboards.test.ts`: "freshness = newest record, never in the future" fails on unchanged design-v3 on 10 Dec; likely date-driven. Found by claude (V3-51).
-- **BUG-21** · `tests/design-v3/master-tables.mjs`: "Warehouses: the shared table with one search" fails on unchanged design-v3 (11 Dec, f5fbb15); the Warehouses tab now has more than one `main input[type=search]`. Found by claude (V3-56).
+- **BUG-20** · `packages/api/test/dashboards.test.ts`: "freshness = newest record, never in the future" fails on unchanged design-v3 on 10 Dec; likely date-driven. Found by claude (V3-51). Not reproduced on 17 Dec (V3-73, also with the clock on 10, 12 and 31 Dec).
+- **BUG-21** · `tests/design-v3/master-tables.mjs`: "Warehouses: the shared table with one search" fails on unchanged design-v3 (11 Dec, f5fbb15); the Warehouses tab now has more than one `main input[type=search]`. Found by claude (V3-56). ✅ fixed in V3-73 (the test was wrong or date-driven).
 - **BUG-13** · Summary strips show an em dash for an empty figure (`SummaryStrip.svelte` fmt), the rule is `-`. Found by claude (V3-35).
 
-- **BUG-22** · `apps/api/test/po-steps.e2e.ts` (not in `pnpm test`): "and it loads" and "an order made before the steps loads as before" fail and it crashes at line 220, also on the base before V3-62; the test seems to reuse truck t2 still on a trip. Found by claude (V3-62).
+- **BUG-22** · `apps/api/test/po-steps.e2e.ts` (not in `pnpm test`): "and it loads" and "an order made before the steps loads as before" fail and it crashes at line 220, also on the base before V3-62; the test seems to reuse truck t2 still on a trip. Found by claude (V3-62). ✅ fixed in V3-73 (the test was wrong or date-driven).
 
-- **BUG-23** · QA `server-rules`: "QA-10 moving all the stock out raises Low stock, like a sale" fails ([3,3]) on design-v3 on 12 Dec without V3-63 (passed 11 Dec); likely date-driven. Found by claude (V3-63).
+- **BUG-23** · QA `server-rules`: "QA-10 moving all the stock out raises Low stock, like a sale" fails ([3,3]) on design-v3 on 12 Dec without V3-63 (passed 11 Dec); likely date-driven. Found by claude (V3-63). ✅ fixed in V3-73 (the test was wrong or date-driven).
+- **BUG-24** · `packages/api/test/dashboards.test.ts`: date-driven. With the clock on the 1st of a month (1 Nov, 1 Dec, 1 Mar) 6 to 7 Today / Management Overview checks fail (sales month to date 0, margin null); on 20 Jan 2027 "daily series ≥ 90 days" gives 89. Found by claude (V3-73).
+- **BUG-25** · `apps/api/test/api.e2e.ts`: from February 2027, 8 period plan checks fail because the test makes a Kivu plan for the fixed dates 2027-02-01 to 2027-02-28. Found by claude (V3-73).
 
 ## Requests
 <!-- "<from> → <owner>: what you need" ; the owner answers on the same line -->
