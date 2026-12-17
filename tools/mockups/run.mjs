@@ -1,5 +1,5 @@
 // pnpm mockups [--only A,D] [--no-gallery]
-// Starts the web + field dev servers if they aren't running, runs every mockup flow,
+// Starts the web dev server if it isn't running, runs every mockup flow,
 // then builds the review gallery at mockups/gallery/index.html.
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -13,7 +13,6 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1].toUpperC
 const flows = FLOWS.filter((f) => !only || only.includes(f.key));
 const SERVERS = [
   { name: 'web', url: process.env.WEB_URL ?? 'http://localhost:5173/', pkg: '@btw/web', port: 5173 },
-  { name: 'field', url: process.env.FIELD_URL ?? 'http://localhost:5174/', pkg: '@btw/field', port: 5174 },
 ];
 const up = async (url) => { try { return (await fetch(url)).ok; } catch { return false; } };
 const children = [];

@@ -1,6 +1,6 @@
 // QA suite: security, cross-company isolation, business rules, offline sync, integrations and a light load test against
 // isolated databases (btw_qa_*) and API processes (:3290–3298). Never touches the `btw` database or :3101.
-// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-72,load]  (needs `docker compose up -d`)
+// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,load]  (needs `docker compose up -d`)
 import { boot, summary } from './qa/harness';
 import { JWT_SECRET, productionSuite, securitySuite, webhookSecretSuite } from './qa/security';
 import { rulesSuite } from './qa/rules';
@@ -23,6 +23,7 @@ import { shipmentEditSuite } from './qa/shipment-edit';
 import { damageTaxSuite } from './qa/damage-tax';
 import { landingSuite } from './qa/landing';
 import { costFollowUpsSuite } from './qa/cost-follow-ups';
+import { driverWebSuite } from './qa/driver-web';
 import { landingFormulaSuite } from './qa/landing-formula';
 import path from 'node:path';
 
@@ -67,6 +68,8 @@ async function main() {
   if (want('landing')) { const e = await boot('btw_qa_landing', 3279, { JWT_SECRET }); try { await landingSuite(e); } finally { await e.stop(); } }
   // V3-70: no extra costs, short cases on the transporter, performance with the landing split
   if (want('V3-70') || want('cost-follow-ups')) { const e = await boot('btw_qa_costfu', 3279, { JWT_SECRET }); try { await costFollowUpsSuite(e); } finally { await e.stop(); } }
+  // V3-71: office phone for drivers, location from My trip, the old phone app address
+  if (want('V3-71') || want('driver-web')) { const e = await boot('btw_qa_drvweb', 3279, { JWT_SECRET }); try { await driverWebSuite(e); } finally { await e.stop(); } }
   // V3-72: the landing formula by default (migration 0038), Edit shipment by the cases limit
   if (want('V3-72') || want('landing-formula')) { const e = await boot('btw_qa_v372lf', 3279, { JWT_SECRET }); try { await landingFormulaSuite(e); } finally { await e.stop(); } }
   if (want('trucks')) { const e = await boot('btw_qa_trucks', 3288, { JWT_SECRET }); try { await trucksSuite(e); } finally { await e.stop(); } }

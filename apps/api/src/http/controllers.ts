@@ -1,4 +1,4 @@
-import { fullAccess, maxTruckCasesError, moneySettingsSummary, truckLimitsError } from '@btw/api/rules';
+import { fullAccess, maxTruckCasesError, moneySettingsSummary, normOfficePhone, officePhoneError, truckLimitsError } from '@btw/api/rules';
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Inject } from '@nestjs/common';
@@ -133,8 +133,9 @@ export class CompaniesController {
     if (b?.advanceApproval !== undefined && typeof b.advanceApproval !== 'boolean') fail('Choose on or off', 422);
     if (b?.maxTruckCases !== undefined) { const e = maxTruckCasesError(b.maxTruckCases); if (e) fail(e, 422); }
     { const e = landingSettingsError(b ?? {}); if (e) fail(e, 422); } // V3-67
+    { const e = officePhoneError(b?.officePhone); if (e) fail(e, 422); } // V3-71
     const before = await this.money();
-    const value = { ...before, ...landingPatch(b ?? {}), ...(b?.advanceApproval !== undefined ? { advanceApproval: b.advanceApproval } : {}), ...(b?.maxTruckCases !== undefined ? { maxTruckCases: Number(b.maxTruckCases) } : {}), ...(b?.minTruckCases !== undefined ? { minTruckCases: Number(b.minTruckCases) } : {}) };
+    const value = { ...before, ...landingPatch(b ?? {}), ...(b?.officePhone !== undefined ? { officePhone: normOfficePhone(b.officePhone) } : {}), ...(b?.advanceApproval !== undefined ? { advanceApproval: b.advanceApproval } : {}), ...(b?.maxTruckCases !== undefined ? { maxTruckCases: Number(b.maxTruckCases) } : {}), ...(b?.minTruckCases !== undefined ? { minTruckCases: Number(b.minTruckCases) } : {}) };
     // V3-46 (TF-1): the default minimum, never above the default maximum
     if (b?.minTruckCases !== undefined || b?.maxTruckCases !== undefined) { const e = truckLimitsError(b?.minTruckCases ?? value.minTruckCases, value.maxTruckCases); if (e) fail(e, 422); }
     await db.insert(schema.settings).values({ key: 'money', value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } });

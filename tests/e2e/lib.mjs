@@ -12,7 +12,6 @@ export const BUILD = path.join(HERE, '.build');
 export const PORT = Number(process.env.E2E_PORT ?? 3197);
 export const BASE = `http://localhost:${PORT}`;
 export const WEB = `${BASE}/`;
-export const FIELD = `${BASE}/app/`;
 export const API = `${BASE}/v1`;
 export const DB_NAME = 'btw_e2e';
 export const DB_URL = `postgres://btw:btw@localhost:55433/${DB_NAME}`;
@@ -25,7 +24,7 @@ const psql = (sql, db = 'postgres') => execSync(`docker compose exec -T db psql 
 export const sql = (q) => psql(q, DB_NAME);
 
 // ---------------------------------------------------------------------------------------------
-// Instance: own database + own server (port 3197) serving the http-mode builds of both apps.
+// Instance: own database + own server (port 3197) serving the http-mode build of the web app (every role, phone and computer).
 let server;
 export async function startInstance({ build = process.env.E2E_SKIP_BUILD !== '1' } = {}) {
   // Never test (or drop the database under) someone else's server: refuse if the port already answers.
@@ -40,15 +39,15 @@ export async function startInstance({ build = process.env.E2E_SKIP_BUILD !== '1'
   execSync('node -r @swc-node/register src/db/seed.ts', { cwd: apiDir, env, stdio: 'ignore' });
   if (build) {
     // Same build as `pnpm start` (relative /v1), into the suite's own folder so the user's dist/ is never touched.
-    console.log('▸ building web + field (VITE_API=http, /v1) → tests/e2e/.build');
+    console.log('▸ building web (VITE_API=http, /v1) → tests/e2e/.build');
     const benv = { ...process.env, VITE_API: 'http', VITE_API_URL: '/v1' };
     execSync('pnpm tokens', { cwd: ROOT, stdio: 'ignore' });
-    for (const app of ['web', 'field']) execSync(`pnpm --filter @btw/${app} exec vite build --outDir ${path.join(BUILD, app)} --emptyOutDir --logLevel error`, { cwd: ROOT, env: benv, stdio: 'inherit' });
+    execSync(`pnpm --filter @btw/web exec vite build --outDir ${path.join(BUILD, 'web')} --emptyOutDir --logLevel error`, { cwd: ROOT, env: benv, stdio: 'inherit' });
   }
   console.log(`▸ server on :${PORT}`);
   const filesDir = path.join(apiDir, 'var/files-e2e'); rmSync(filesDir, { recursive: true, force: true });
   server = spawn(process.execPath, ['-r', '@swc-node/register', 'src/main.ts'], {
-    cwd: apiDir, env: { ...env, PORT: String(PORT), NODE_ENV: 'test', FILES_DIR: filesDir, SERVE_APPS: '1', WEB_DIST: path.join(BUILD, 'web'), FIELD_DIST: path.join(BUILD, 'field') }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: apiDir, env: { ...env, PORT: String(PORT), NODE_ENV: 'test', FILES_DIR: filesDir, SERVE_APPS: '1', WEB_DIST: path.join(BUILD, 'web') }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = ''; mkdirSync(OUT, { recursive: true });
   const slog = path.join(OUT, 'server.log'); writeFileSync(slog, '');
@@ -61,6 +60,7 @@ export function stopInstance() { try { server?.kill(); } catch { /* gone */ } }
 
 // ---------------------------------------------------------------------------------------------
 // People: one browser context each (separate storage = separate phones/PCs), with error capture.
+// kind 'web' = a computer (1440 px); kind 'phone' = the same web app on a phone (390x844, touch).
 let browser;
 // E2E_HEADED=1 shows the browser (to watch a run); E2E_SLOWMO=<ms> slows each action down (default 400 when headed)
 export async function launch() {
@@ -71,14 +71,14 @@ export async function launch() {
 export async function closeBrowser() { await browser?.close(); }
 
 export const VIEW = { desktop: { width: 1440, height: 900 }, laptop: { width: 1024, height: 768 }, phone: { width: 390, height: 844 } };
-export async function person(name, { kind = 'web', viewport } = {}) {
-  const isPhone = kind === 'field';
+export async function person(name, { kind = 'web', viewport, permissions = [] } = {}) {
+  const isPhone = kind === 'phone';
   const ctx = await browser.newContext({
     viewport: viewport ?? (isPhone ? VIEW.phone : VIEW.desktop), deviceScaleFactor: 1, isMobile: isPhone, hasTouch: isPhone,
-    timezoneId: 'Africa/Nairobi', locale: 'en-GB', acceptDownloads: true, permissions: [],
+    timezoneId: 'Africa/Nairobi', locale: 'en-GB', acceptDownloads: true, permissions,
   });
-  // The PWA's "Put BTW Team on your home screen" card (first visit in a browser) would cover the slide-to-confirm.
-  if (isPhone) await ctx.addInitScript(() => { try { localStorage.setItem('btw-install-hint', '1'); } catch { /* ignore */ } });
+  // The PWA's install card (first visit in a browser) would cover the actions.
+  if (isPhone) await ctx.addInitScript(() => { try { localStorage.setItem('btw-office-install-dismissed', '1'); } catch { /* ignore */ } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
   const p = { name, kind, ctx, page, console: [], failed: [], expect: [] };
@@ -93,7 +93,7 @@ export async function person(name, { kind = 'web', viewport } = {}) {
   });
   // Chromium reports some completed requests (e.g. 204 with an unread body) as aborted; only count ones with no response.
   page.on('requestfailed', (r) => { const u = r.url(); if (u.startsWith(BASE) && !answered.has(r)) p.failed.push(`FAILED ${r.method()} ${u.slice(BASE.length)} (${r.failure()?.errorText})`); });
-  await page.goto(kind === 'field' ? FIELD : WEB);
+  await page.goto(WEB);
   await page.waitForLoadState('networkidle').catch(() => {});
   return p;
 }
@@ -104,45 +104,32 @@ export async function webSignIn(p, phone) {
   if (await page.locator('button[aria-label="Sign out"]').count()) { await page.click('button[aria-label="Sign out"]'); await sleep(600); }
   await page.fill('#login-user', phone); await page.fill('#login-pass', PASS);
   await page.click('form button:has-text("Sign in")');
-  await page.waitForSelector('aside.side', { timeout: 15000 });
+  await page.waitForSelector('.shell aside.side', { state: 'attached', timeout: 15000 });
   await sleep(500);
 }
 export async function webGo(p, hash, wait = 1200) {
   // Same hash = no navigation (web screens don't poll), so reload to get fresh data.
   const same = await p.page.evaluate((h) => location.hash === `#${h}`, hash);
-  if (same) { await p.page.reload(); await p.page.waitForSelector('aside.side', { timeout: 15000 }).catch(() => {}); }
+  if (same) { await p.page.reload(); await p.page.waitForSelector('.shell aside.side, .drv', { state: 'attached', timeout: 15000 }).catch(() => {}); }
   else await p.page.evaluate((h) => (location.hash = h), hash);
   await sleep(wait);
 }
 
-// ---- field ----
-export async function fieldSignIn(p, phone, pin = PIN) {
+// ---- phone (the web app at 390 px) ----
+/** Signs in on the web sign-in form with the phone number and the PIN (the password box takes a 4 to 6 digit PIN) and
+ *  waits for the driver's trip screen (.drv) or the office shell. The web first tries the PIN as a password: that one
+ *  401 is expected and is not counted against the step. */
+export async function phoneSignIn(p, phone, pin = PIN) {
   const page = p.page;
-  await page.locator('input[type=tel]').fill(phone);
-  await page.getByRole('button', { name: /continue/i }).click();
-  for (const d of pin) await page.getByRole('button', { name: d, exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector('.pad'), null, { timeout: 15000 });
+  const [c0, f0] = [p.console.length, p.failed.length];
+  await page.locator('#login-user').waitFor({ timeout: 15000 });
+  await page.fill('#login-user', phone); await page.fill('#login-pass', pin);
+  await page.click('form button:has-text("Sign in")');
+  await page.waitForSelector('.drv, .shell aside.side', { state: 'attached', timeout: 15000 });
   await sleep(1200);
-}
-/** Drag the slide-to-confirm knob all the way (scoped to an optional container). */
-export async function slide(page, within = page) {
-  const knob = within.locator('.knob').first();
-  await knob.scrollIntoViewIfNeeded();
-  const kb = await knob.boundingBox(); const tb = await within.locator('.track').first().boundingBox();
-  await page.mouse.move(kb.x + kb.width / 2, kb.y + kb.height / 2); await page.mouse.down();
-  for (let i = 1; i <= 16; i++) await page.mouse.move(kb.x + kb.width / 2 + (tb.width * i) / 16, kb.y + kb.height / 2);
-  await page.mouse.up(); await sleep(300);
-}
-export async function knobLabel(page) {
-  const k = page.locator('.knob');
-  if (!(await k.count())) return null; // no slide on screen (e.g. at destination) — don't wait for one
-  return (await k.first().getAttribute('aria-label', { timeout: 2000 }).catch(() => null))?.replace('Slide to confirm: ', '') ?? null;
-}
-/** Waits until the predicate on the knob label holds (polls; the field app refreshes on its own). */
-export async function waitForLabel(page, re, timeout = 40000) {
-  const t0 = Date.now();
-  while (Date.now() - t0 < timeout) { const l = await knobLabel(page); if (l && re.test(l)) return l; await sleep(500); }
-  throw new Error(`slide label never matched ${re} (last: ${await knobLabel(page)})`);
+  const tryAsPassword = (x) => /401/.test(x) && (/auth\/login/.test(x) || /Failed to load resource/.test(x));
+  p.failed.splice(f0, Infinity, ...p.failed.slice(f0).filter((x) => !tryAsPassword(x)));
+  p.console.splice(c0, Infinity, ...p.console.slice(c0).filter((x) => !tryAsPassword(x)));
 }
 export async function sign(page, canvas) {
   await canvas.scrollIntoViewIfNeeded();
@@ -167,8 +154,9 @@ export async function apiGet(token, p) {
   if (r.status === 401 && typeof token !== 'string') { tokens.set(token.k, await apiLogin(token.body)); r = await fetch(`${API}${p}`, { headers: { authorization: `Bearer ${tokens.get(token.k)}` } }); }
   if (!r.ok) throw new Error(`GET ${p} → ${r.status}`); return r.json();
 }
-export async function apiPost(p, body, token) {
-  const r = await fetch(`${API}${p}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+export async function apiPut(p, body, token) { return apiPost(p, body, token, 'PUT'); }
+export async function apiPost(p, body, token, method = 'POST') {
+  const r = await fetch(`${API}${p}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
   const txt = await r.text(); return { status: r.status, body: txt ? JSON.parse(txt) : null };
 }
 

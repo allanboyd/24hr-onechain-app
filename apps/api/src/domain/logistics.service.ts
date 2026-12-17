@@ -814,7 +814,10 @@ export class LogisticsService implements InboundHandler {
     const trips = [];
     for (const sh of all) { if (!canSeeEntity(p, sh.entityId)) continue; await this.derive(sh); for (const leg of sh.legs) if (leg.driverId === p.driverId && ACTIVE(leg)) trips.push(await this.legView(sh, leg)); }
     const { bundle } = await this.ref.get();
-    return { driver: bundle.drivers.find((d) => d.id === p.driverId) ?? null, trips: trips.sort((a, b) => (a.leg.status === 'Planned' ? 1 : 0) - (b.leg.status === 'Planned' ? 1 : 0)) };
+    // V3-71: Settings → Office phone, for "Call the office" on My trip
+    const [ms] = await db.select().from(t.settings).where(eq(t.settings.key, 'money'));
+    const officePhone = String((ms?.value as { officePhone?: string } | undefined)?.officePhone ?? '');
+    return { officePhone, driver: bundle.drivers.find((d) => d.id === p.driverId) ?? null, trips: trips.sort((a, b) => (a.leg.status === 'Planned' ? 1 : 0) - (b.leg.status === 'Planned' ? 1 : 0)) };
   }
   async giverWork(p: Principal) {
     const { bundle } = await this.ref.get();

@@ -1086,8 +1086,17 @@ export function ackProblems(lines: { productId: ID; expected: number; received: 
 }
 /** Cases that go into stock: received less damaged. */
 export const goodCases = (lines: { received: number; damaged: number }[]) => lines.reduce((a, l) => a + l.received - l.damaged, 0);
+/** V3-71: the office phone drivers call. Spaces, dashes and brackets are dropped; '' clears it. */
+export const normOfficePhone = (v: unknown) => String(v ?? '').trim().replace(/[\s\-().]/g, '');
+export function officePhoneError(v: unknown): string | undefined {
+  if (v === undefined) return;
+  if (typeof v !== 'string') return 'Write the phone number';
+  const n = normOfficePhone(v);
+  if (n && !/^\+?\d{7,15}$/.test(n)) return 'Phone number: 7 to 15 digits, + and the country code first (e.g. +254 700 000 000)';
+}
 /** The audit line of a Settings change (server and mock). */
 export function moneySettingsSummary(b: Partial<MoneySettings>, v: MoneySettings): string {
+  if (b.officePhone !== undefined) return `Office phone: ${v.officePhone || 'none'}`;
   if (b.maxTruckCases !== undefined || b.minTruckCases !== undefined) return `Cases per truck: at least ${v.minTruckCases ? fmtN(v.minTruckCases) : 'no minimum'}, at most ${v.maxTruckCases ? fmtN(v.maxTruckCases) : 'no limit'}`;
   return `Advance payments need director approval: ${v.advanceApproval ? 'on' : 'off'}`;
 }

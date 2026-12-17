@@ -11,18 +11,17 @@ pnpm mockups:setup           # downloads the headless browser used for mockups (
 ## Daily loop
 | Command | What it does |
 |---|---|
-| `pnpm dev` | Web on http://localhost:5173 and field app on http://localhost:5174 with hot reload |
+| `pnpm dev` | Web on http://localhost:5173 with hot reload (drivers use the same app on the phone; the phone app on 5174 was removed in V3-71) |
 | `pnpm verify` | Everything CI runs: tokens → type-check (warnings fail) → workflow test → build → size budget |
 | `pnpm mockups` | Starts the dev servers if needed, runs every flow in `tools/mockups/flows/`, rebuilds the review gallery at `mockups/gallery/index.html` (≈2½ min) |
 | `pnpm mockups --only B,D` | Re-capture just some areas (the gallery keeps the others) |
 | `pnpm api:test` | API type-check + HTTP end-to-end test against a migrated, seeded DB (Docker must be running) |
 | `pnpm --filter @btw/server test:integrations` | SMS/USSD parser, email to Mailpit, PDFs, files, routing |
 | `pnpm --filter @btw/web test:http` | Web click-through against the running API |
-| `pnpm android:build` | Debug APK (`JAVA_HOME=$HOME/.local/opt/jdk-21 ANDROID_HOME=$HOME/Android/Sdk`; one-time `bash scripts/setup-android.sh`) |
 | `pnpm test` | Only the plan → PO → load → checkpoints → acknowledge → stock → sale test (`packages/api/test/workflow.e2e.ts`) |
 
 ## Changing a screen
-1. Branch from `main` (`feat/<area>-<thing>`, e.g. `feat/field-ack-undo`).
+1. Branch from `main` (`feat/<area>-<thing>`, e.g. `feat/driver-ack-undo`).
 2. Change the screen. Screens import only `@btw/api` and `@btw/ui`; colours and sizes come from tokens only (`docs/design-system/tokens.json` → `pnpm tokens`).
 3. If the change adds a screen or state, add a `shot(...)` to the matching flow (prefix A–E, notes say what it shows and which requirement IDs it covers).
 4. A business rule change goes into `packages/api/src/rules.ts` (shared by the mock, the http client and the server) **plus** a check in `packages/api/test/workflow.e2e.ts` and, for API behaviour, `apps/api/test/api.e2e.ts`.
@@ -35,7 +34,7 @@ pnpm mockups:setup           # downloads the headless browser used for mockups (
 
 ## Layout
 ```
-apps/web, apps/field      the two apps (separate builds)
+apps/web                  the web app (office, warehouse and drivers' My trip)
 apps/api                  NestJS API, migrations, seed, API + integration tests
 packages/api              contract types, shared rules, mock + http clients, offline outbox, workflow test
 packages/ui, tokens       shared components and generated design tokens

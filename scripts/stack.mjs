@@ -1,6 +1,6 @@
 // One entry point for the whole platform.
-//   pnpm start      → infra + migrate + seed-if-empty + build both apps for the API + ONE server on http://localhost:3101
-//   pnpm dev:all    → infra + migrate + seed-if-empty + API (watch) + web :5173 + field :5174 with hot reload, one terminal
+//   pnpm start      → infra + migrate + seed-if-empty + build the web app for the API + ONE server on http://localhost:3101
+//   pnpm dev:all    → infra + migrate + seed-if-empty + API (watch) + web :5173 with hot reload, one terminal
 //   add --reset     → reseed the demo data first
 import { spawn, execSync } from 'node:child_process';
 
@@ -35,26 +35,23 @@ const stop = () => { children.forEach((c) => c.kill('SIGTERM')); process.exit(0)
 process.on('SIGINT', stop); process.on('SIGTERM', stop);
 
 if (mode === 'start') {
-  step('Building web + field for the API (same origin, /v1)');
+  step('Building the web app for the API (same origin, /v1)');
   sh('pnpm tokens', { stdio: 'ignore' });
   sh('pnpm --filter @btw/web build', { env: httpEnv('/v1'), stdio: ['ignore', 'ignore', 'inherit'] });
-  sh('pnpm --filter @btw/field build', { env: httpEnv('/v1'), stdio: ['ignore', 'ignore', 'inherit'] });
   step('Starting the single server');
   run('server', 'pnpm', ['--filter', '@btw/server', 'start'], { ...process.env, NODE_ENV: process.env.NODE_ENV ?? 'development' });
   setTimeout(() => console.log(`
   ┌──────────────────────────────────────────────────────────────┐
-  │ Office web app   http://localhost:3101/                      │
-  │ Field app        http://localhost:3101/app/   (phone size)   │
+  │ Web app          http://localhost:3101/   (drivers too)      │
   │ Logo variants    http://localhost:3101/brand/                │
   │ API              http://localhost:3101/v1   ·  /health       │
   │ Email inbox      http://localhost:18025                      │
-  │ Web: +254700000001 / demo1234 · Field PIN 1234 · Ctrl+C stop │
+  │ +254700000001 / demo1234 · drivers PIN 1234 · Ctrl+C stop    │
   └──────────────────────────────────────────────────────────────┘`), 6000);
 } else {
-  step('API (watch) + web + field (hot reload, live API)');
+  step('API (watch) + web (hot reload, live API)');
   run('api', 'pnpm', ['--filter', '@btw/server', 'dev'], { ...process.env, SERVE_APPS: '0' });
-  run('web', 'pnpm', ['--filter', '@btw/web', 'exec', 'vite', '--port', '5173', '--strictPort'], httpEnv('/v1', { VITE_FIELD_URL: 'http://localhost:5174/' }));
-  run('field', 'pnpm', ['--filter', '@btw/field', 'exec', 'vite', '--port', '5174', '--strictPort'], httpEnv('/v1'));
+  run('web', 'pnpm', ['--filter', '@btw/web', 'exec', 'vite', '--port', '5173', '--strictPort'], httpEnv('/v1'));
   setTimeout(() => console.log(`
-  Web http://localhost:5173 · Field http://localhost:5174 · API http://localhost:3101/v1 · Inbox http://localhost:18025`), 6000);
+  Web http://localhost:5173 · API http://localhost:3101/v1 · Inbox http://localhost:18025`), 6000);
 }

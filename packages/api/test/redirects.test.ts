@@ -4,7 +4,6 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { redirectOf } from '../../../apps/web/src/lib/redirects';
-import { parse } from '../../../apps/field/src/team/routes';
 import { DASHBOARDS, canSeeDash, dashboardsFor, homeFor } from '../src/dashboards';
 import { HOME_TAB, reportKeys } from '../../../apps/web/src/screens/dash/room';
 import { REPORTS, reportsFor, topicsFor } from '../../../apps/web/src/screens/dash/reports';
@@ -113,11 +112,6 @@ ok(canSeeDash(u('planner'), 'purchase-planning') && canSeeDash(u('planner'), 'pl
 ok(!canSeeDash(u('truck_planner'), 'sales-report') && !canSeeDash(u('truck_planner'), 'finance-report'), 'Testfie: no sales or landing-cost report');
 ok(canSeeDash(u('accounts'), 'finance-report') && featuresFor(['accounts']).includes('reports'), 'accounts (Reports feature) keep the reports on Home');
 ok(DASHBOARDS.filter((d) => d.analysis).every((d) => d.client && d.link && isRoute(d.link)), 'analysis sections are browser-built with a drill-down link');
-
-// ---- the phone maps the new links -----------------------------------------------------------------------------------------
-ok(parse('/trucks?tab=queues&lp=s-gbi').tab === 'queue', 'phone: #/trucks?tab=queues → queue');
-ok(parse('/transport-costs?tab=trips').tab === 'money' && parse('/trucks?tab=costs&by=trips').tab === 'money' && parse('/stock?show=attention').tab === 'stock' && parse('/shipments?view=map').tab === 'trucks', 'phone: transport costs, stock and the map');
-ok(parse('/loading').tab === 'queue' && parse('/finance').tab === 'money' && parse('/warehouse-stock').tab === 'stock', 'phone: old links still land');
 
 console.log(`\n${checks - fails} / ${checks} route checks`);
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }

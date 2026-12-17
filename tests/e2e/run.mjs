@@ -1,4 +1,4 @@
-// pnpm e2e  — end-to-end user journeys across web + field + API on an isolated single-point instance.
+// pnpm e2e  — end-to-end user journeys across the web app (computer and phone, every role) + API on an isolated single-point instance.
 //   E2E_SKIP_BUILD=1 reuses the current builds · E2E_ONLY=guards,brand runs a subset · E2E_KEEP=1 leaves the server up.
 // Output: tests/e2e/out/report.{md,html} + screenshots.
 import { rmSync } from 'node:fs';

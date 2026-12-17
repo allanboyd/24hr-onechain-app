@@ -11,6 +11,9 @@
   import { theme, type Theme } from '../lib/theme.svelte';
   import { pwa, install } from '../pwa/index.svelte';
   import { currentTrip, withQueued, nextIndex, atDestination as atDest, actionOf, stopState, sourceOf, short, when, type Kind } from './trip';
+  import { makeTracker, fenceAction, near, FENCE_AHEAD, type Fence, type Fix, type LocationState, type TrackEvent } from './location';
+  import { hasPin } from '@btw/api/rules';
+  import type { MapStop } from './TripMap.svelte';
   import Check from '@lucide/svelte/icons/check';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Triangle from '@lucide/svelte/icons/triangle-alert';
@@ -28,6 +31,9 @@
   import Download from '@lucide/svelte/icons/download';
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import Truck from '@lucide/svelte/icons/truck';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import MapPinOff from '@lucide/svelte/icons/map-pin-off';
+  import Phone from '@lucide/svelte/icons/phone';
 
   let { user, onlogout }: { user: User; onlogout: () => void } = $props();
 
@@ -45,13 +51,15 @@
   let menu = $state(false);
   let problemOpen = $state(false);
   let problem = $state({ reason: '', note: '', due: '' });
-  let pending = $state<{ kind: Kind; checkpointId: string; legId: string; done: string; left: number } | null>(null);
+  let pending = $state<{ kind: Kind; checkpointId: string; legId: string; done: string; left: number; source: 'driver' | 'geofence' } | null>(null);
+  /** V3-71: Settings → Office phone ('' = no call button) */
+  let officePhone = $state('');
   let timer: ReturnType<typeof setInterval> | undefined;
   /** A write is on its way: the action waits for the fresh trip, so a second tap never repeats the same check-in. */
   let busy = $state(false);
 
   async function load() {
-    try { const w = await field.driver(); driver = w.driver; trips = w.trips; failed = false; }
+    try { const w = await field.driver(); driver = w.driver; trips = w.trips; officePhone = w.officePhone ?? ''; failed = false; }
     catch { if (!trips) failed = true; /* offline: keep what we have */ }
   }
   // Fresh without a reload: on local changes, every 15 s while open, and when the phone is back online or in front.
@@ -100,12 +108,13 @@
   });
   const at = (iso?: string) => when(iso, fmtTime, fmtDateTime, now);
   const since = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : hoursLabel(Math.round(h)));
-  const queued = $derived(sync.pending.length);
+  const queued = $derived(sync.pending.filter((it) => it.op !== 'positions').length);
   const offline = $derived(!sync.online || (typeof navigator !== 'undefined' && !navigator.onLine));
 
-  function start() {
+  function start(source: 'driver' | 'geofence' = 'driver') {
     if (!action || !leg || busy) return;
-    pending = { kind: action.kind, checkpointId: action.checkpointId, legId: leg.id, done: action.done, left: UNDO_SECONDS };
+    pending = { kind: action.kind, checkpointId: action.checkpointId, legId: leg.id, done: action.done, left: UNDO_SECONDS, source };
+    try { navigator.vibrate?.(source === 'geofence' ? [30, 40, 30] : 15); } catch { /* not supported */ }
     clearInterval(timer);
     timer = setInterval(() => { if (!pending) return clearInterval(timer); pending.left -= 1; if (pending.left <= 0) flush(); }, 1000);
   }
@@ -114,7 +123,12 @@
     const p = pending; if (!p) return;
     pending = null; send(p);
   }
-  function undo() { clearInterval(timer); pending = null; say('Cancelled, nothing was recorded'); }
+  function undo() {
+    clearInterval(timer);
+    // a check-in by location the driver undid is not offered again for that stop (GPS drift near a stop)
+    if (pending?.source === 'geofence') declined.add(`${pending.kind === 'arrived' ? 'enter' : 'exit'}:${pending.checkpointId}`);
+    pending = null; say('Cancelled, nothing was recorded');
+  }
   /** Sends one write through the outbox (kept on the phone with no signal), then reloads the trip at once. */
   async function write(op: 'leg.pass' | 'leg.issue' | 'issue.fix', payload: unknown, sent: string, saved: string) {
     busy = true;
@@ -126,9 +140,78 @@
     } catch (e) { say((e as Error).message); return false; }
     finally { busy = false; }
   }
-  function send(p: { kind: Kind; checkpointId: string; legId: string; done: string }) {
-    return write('leg.pass', { legId: p.legId, checkpointId: p.checkpointId, kind: p.kind, source: 'driver' }, p.done, 'Saved on the phone, sends when there is signal');
+  function send(p: { kind: Kind; checkpointId: string; legId: string; done: string; source: 'driver' | 'geofence' }) {
+    return write('leg.pass', { legId: p.legId, checkpointId: p.checkpointId, kind: p.kind, source: p.source }, p.done, 'Saved on the phone, sends when there is signal');
   }
+
+  // ---- V3-71: location while this screen is open and the trip is on the road (a browser cannot track in the background)
+  const geo = typeof navigator !== 'undefined' && 'geolocation' in navigator;
+  let perm = $state<PermissionState | 'unknown'>('unknown');
+  /** the driver tapped "Share location" (the browser then asks) */
+  let asked = $state(false);
+  let me = $state<Fix | null>(null);
+  const declined = new Set<string>();
+  $effect(() => {
+    if (!geo || !navigator.permissions?.query) return;
+    let st: PermissionStatus | undefined;
+    navigator.permissions.query({ name: 'geolocation' }).then((s) => { st = s; perm = s.state; s.onchange = () => (perm = s.state); }, () => {});
+    return () => { if (st) st.onchange = null; };
+  });
+  const onRoad = $derived(!!leg && !['Planned', 'Loaded', 'Acknowledged', 'Cancelled'].includes(leg.status) && !arrived);
+  const loc = $derived<LocationState>(!onRoad ? 'off' : !geo || perm === 'denied' ? (geo ? 'denied' : 'none') : perm === 'granted' || asked ? 'on' : 'ask');
+  /** the next few stops with a place on the map (a stop without one is checked in by hand) */
+  const fences = $derived<Fence[]>(leg && idx >= 0 ? leg.passes.slice(idx, idx + FENCE_AHEAD).map((p) => cps.get(p.checkpointId)).filter(hasPin).map((c) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM })) : []);
+  let tracker: ReturnType<typeof makeTracker> | null = null;
+  const fenceKey = $derived(loc === 'on' && leg ? `${leg.id}:${idx}:${fences.map((f) => f.id).join(',')}` : '');
+  $effect(() => {
+    if (!fenceKey) { tracker = null; return; }
+    untrack(() => {
+      const here = pass?.arrivedAt && !pass.departedAt ? [pass.checkpointId] : [];
+      // no ping from inside a stop not reached yet: the server would check it in with no Undo
+      const quiet = (f: Fix) => fences.some((c) => near(f, c) && !leg?.passes.find((p) => p.checkpointId === c.id)?.arrivedAt);
+      tracker = makeTracker({ fences, inside: here, quiet, lastPingAt: tracker?.lastPingAt });
+    });
+  });
+  const watchKey = $derived(loc === 'on' && leg ? leg.id : '');
+  $effect(() => {
+    if (!watchKey) return;
+    const id = navigator.geolocation.watchPosition(
+      (p) => onFix({ lat: p.coords.latitude, lng: p.coords.longitude, accuracyM: p.coords.accuracy, at: p.timestamp }),
+      (e) => { if (e.code === e.PERMISSION_DENIED) { perm = 'denied'; asked = false; } },
+      { enableHighAccuracy: true, maximumAge: 30_000, timeout: 60_000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  });
+  function onFix(f: Fix) {
+    me = f;
+    for (const e of tracker?.feed(f) ?? []) onTrack(e);
+  }
+  function onTrack(e: TrackEvent) {
+    if (e.type === 'ping') { ping(e); return; }
+    const kind = fenceAction(e, pass, declined);
+    if (!kind || pending || busy || !action || action.kind !== kind || action.checkpointId !== e.checkpointId) return;
+    start('geofence');
+  }
+  async function ping(e: Extract<TrackEvent, { type: 'ping' }>) {
+    if (!leg) return;
+    try {
+      const r = await outbox.send('positions', { items: [{ legId: leg.id, lat: e.lat, lng: e.lng, at: e.at, accuracyM: e.accuracyM }] });
+      if ((r.result as { events?: unknown[] } | undefined)?.events?.length) load();
+    } catch { /* a position the server refuses is dropped */ }
+  }
+  const mapStops = $derived<MapStop[]>(leg ? leg.passes.flatMap((p, i) => { const c = cps.get(p.checkpointId); return hasPin(c) ? [{ id: c.id, lat: c.lat, lng: c.lng, label: nameOf(c.id), state: stopState(leg, i) }] : []; }) : []);
+  /** the truck: the newer of its last position and its last check-in */
+  const truckAt = $derived.by(() => {
+    if (!leg || !truck) return null;
+    let k = -1, t = 0;
+    leg.passes.forEach((p, i) => { const x = Date.parse(p.departedAt ?? p.arrivedAt ?? ''); if (p.arrivedAt && x >= t) { k = i; t = x; } });
+    const pingAt = leg.lastPing && (k < 0 || Date.parse(leg.lastPing.at) > t) ? leg.lastPing : null;
+    const c = leg.passes.slice(0, Math.max(0, k) + 1).reverse().map((p) => cps.get(p.checkpointId)).find(hasPin);
+    const pos = pingAt ?? c;
+    return pos ? { lat: pos.lat, lng: pos.lng, label: truck.reg, late: eta?.state === 'Late' } : null;
+  });
+  const loadMap = () => import('./TripMap.svelte');
+  const onBoard = $derived(leg ? leg.lines.reduce((a, l) => a + (l.loadedQty ?? 0), 0) : 0);
   function openProblem() { problem = { reason: arrived ? 'Waiting to offload' : '', note: '', due: '' }; problemOpen = true; }
   async function sendProblem() {
     if (!leg || !problem.reason) return;
@@ -146,7 +229,7 @@
     { reason: 'Police or weighbridge', icon: Scale },
     { reason: 'Accident', icon: Siren },
   ];
-  const opLabel: Record<string, string> = { 'leg.pass': 'Check-in', 'leg.issue': 'Problem report', 'issue.fix': 'Moving again' };
+  const opLabel: Record<string, string> = { 'leg.pass': 'Check-in', 'leg.issue': 'Problem report', 'issue.fix': 'Moving again', positions: 'Location' };
   // SMS fallback (same build setting as the field app): with no number set, the SMS help is not shown.
   const SMS_NUMBER = ((import.meta.env.VITE_SMS_NUMBER as string | undefined) ?? '').trim();
   const smsText = $derived(action && truck ? `${action.kind === 'departed' ? 'DEP' : 'ARR'} ${cps.get(action.checkpointId)?.code ?? nameOf(action.checkpointId).split(' ')[0].toUpperCase()} ${truck.reg.replace(/\s/g, '')}` : '');
@@ -191,11 +274,15 @@
           <CompanyMark entityId={current.shipment.entityId} size={22} />
           <span class="ref mono">{current.shipment.ref}</span>
           {#if truck}<span class="dot" aria-hidden="true"></span><span class="mono">{truck.reg}</span>{/if}
+          {#if onBoard}<span class="dot" aria-hidden="true"></span><span>{onBoard.toLocaleString('en-US')} cases</span>{/if}
         </div>
         <p class="route"><span>{nameOf(leg.fromId)}</span><ArrowRight size={20} aria-hidden="true" /><span>{nameOf(leg.toId)}</span></p>
         <div class="eta">
           {#if arrived}<Badge tone="success">Arrived</Badge><span class="caption">{at(pass?.arrivedAt)}</span>
           {:else if eta}<Badge status={eta.state}>{eta.state}{eta.state !== 'On time' ? ` ${hoursLabel(eta.hours)}` : ''}</Badge><span class="caption">Arrives {at(eta.eta)}</span>{/if}
+          {#if loc === 'on'}<span class="loc on" role="status"><MapPin size={16} />Location on</span>
+          {:else if loc === 'denied' || loc === 'none'}<span class="loc" role="status"><MapPinOff size={16} />Location off</span>
+          {:else if loc === 'ask'}<button class="btn btn-secondary btn-sm loc-ask" onclick={() => (asked = true)}><MapPin size={16} />Share location</button>{/if}
         </div>
       </section>
 
@@ -209,12 +296,17 @@
         <div class="note"><Clock size={18} /><span>Next: <strong>{nameOf(pass.checkpointId)}</strong>, expected {at(pass.plannedAt)}</span></div>
       {/if}
 
+      {#if mapStops.length}
+        {#await loadMap() then M}<M.default stops={mapStops} truck={truckAt} me={loc === 'on' && me ? { lat: me.lat, lng: me.lng } : null} />{/await}
+      {/if}
+
       <section class="card stops" aria-label="Stops">
         <div class="head"><h2>Stops</h2><span class="caption">{done} of {leg.passes.length} done</span></div>
         <ol>
           {#each leg.passes as p, i (p.checkpointId)}
             {@const st = stopState(leg, i)}
-            <li class={st}>
+            {@const c = cps.get(p.checkpointId)}
+            <li class={st} data-cp={p.checkpointId} data-lat={hasPin(c) ? c.lat : undefined} data-lng={hasPin(c) ? c.lng : undefined}>
               <span class="mark" aria-hidden="true">{#if st === 'done'}<Check size={14} strokeWidth={3} />{/if}</span>
               <div class="grow">
                 <div class="nm">{nameOf(p.checkpointId)}{#if st === 'next'}<span class="tag">Next</span>{:else if st === 'here'}<span class="tag here">Here</span>{/if}</div>
@@ -238,11 +330,11 @@
       {:else if pending}
         <div class="undo" role="status" aria-live="polite">
           <div class="bar"><span style:width="{(pending.left / UNDO_SECONDS) * 100}%"></span></div>
-          <p><strong>{pending.done}</strong> · sending in {pending.left} s</p>
+          <p><strong>{pending.done}</strong>{pending.source === 'geofence' ? ' by location' : ''} · sending in {pending.left} s</p>
           <button class="btn btn-secondary btn-lg btn-block big" onclick={undo}><Undo size={20} />Undo</button>
         </div>
       {:else if action}
-        <button class="btn btn-primary btn-lg btn-block big" onclick={start} disabled={busy}>{action.label}</button>
+        <button class="btn btn-primary btn-lg btn-block big" onclick={() => start()} disabled={busy}>{action.label}</button>
       {/if}
       {#if !openIssue && !pending}
         <button class="btn btn-ghost btn-block problem" onclick={openProblem}><Triangle size={18} />{arrived ? 'Waiting to offload' : 'Report a problem'}</button>
@@ -263,12 +355,14 @@
     <label class="field"><span>Note (optional)</span><input class="input" bind:value={problem.note} placeholder="e.g. waiting for a mechanic" /></label>
     <label class="field"><span>New arrival time (optional)</span><input class="input" type="datetime-local" bind:value={problem.due} /></label>
     <button class="btn btn-primary btn-lg btn-block big" disabled={!problem.reason || busy} onclick={sendProblem}>Tell the office</button>
+    {#if officePhone}<a class="btn btn-ghost btn-block call" href="tel:{officePhone}"><Phone size={18} />Call the office</a>{/if}
   </div>
 </Sheet>
 
 <Sheet bind:open={menu} label="Menu">
   <div class="sheet">
     <div class="me"><span class="avatar" aria-hidden="true">{initial}</span><div class="grow"><strong>{user.name}</strong><div class="caption">Driver{user.phone ? ` · ${user.phone}` : ''}</div></div></div>
+    {#if officePhone}<a class="btn btn-primary btn-block call" href="tel:{officePhone}"><Phone size={18} />Call the office</a>{/if}
 
     <section class="block">
       <div class="row"><h3>Waiting to send</h3>{#if sync.lastSync}<span class="caption">Sent {ago(sync.lastSync)}</span>{/if}</div>
@@ -312,12 +406,16 @@
   .empty h2 { color: var(--text); font-size: var(--fs-h3); margin: 0; }
   .empty p { margin: 0; }
   .trip { display: flex; flex-direction: column; gap: var(--space-2); }
-  .meta { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--fs-body-sm); }
+  .meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); color: var(--text-muted); font-size: var(--fs-body-sm); }
   .meta .ref { color: var(--text); font-weight: 600; }
   .meta .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-subtle, var(--text-muted)); }
   .route { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--space-2); margin: 0; font: 700 22px/1.2 var(--ff-display); text-wrap: balance; }
   .route :global(svg) { color: var(--text-muted); flex: none; }
   .eta { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .loc { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
+  .loc.on { color: var(--success); }
+  .loc-ask { margin-left: auto; gap: 6px; }
+  .call { gap: 8px; }
   .note { display: flex; align-items: center; gap: var(--space-2); padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--text); font-size: 15px; }
   .note :global(svg) { flex: none; color: var(--text-muted); }
   .note.late { background: var(--danger-subtle); } .note.late :global(svg) { color: var(--danger); }

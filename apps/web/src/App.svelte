@@ -10,7 +10,7 @@
   import { brand } from './lib/brand';
   import { API_MODE } from './lib/mode';
   import { roleText } from './lib/roles';
-  import { routes, navFor, canOpen, isFieldOnly, homeOf, REPORT_PATH, type WebRoute } from './routes';
+  import { routes, navFor, canOpen, isDriverOnly, homeOf, REPORT_PATH, type WebRoute } from './routes';
   import { redirectOf } from './lib/redirects';
   // The sign-in screen loads on its own (audit 8 Dec, size budget): a signed-in user never needs it.
   const loadLogin = () => import('./screens/Login.svelte');
@@ -108,7 +108,8 @@
   });
   const rail = $derived(sidebar.collapsed && !isPhone);
   const active = (href: string) => (href === '#/' ? /^\/(\?|$)/.test(router.path) : ('#' + router.path).startsWith(href));
-  $effect(() => { document.title = `${matched?.route.title ?? 'BTW'} · ${co ? co.shortName : user ? 'Group' : 'BTW'} · Supply Chain`; navOpen = false; moreOpen = false; router.path; });
+  // V3-71: drivers install the same app; their tab reads "My trip · BTW"
+  $effect(() => { document.title = user && isDriverOnly(user.roles) ? 'My trip · BTW' : `${matched?.route.title ?? 'BTW'} · ${co ? co.shortName : user ? 'Group' : 'BTW'} · Supply Chain`; navOpen = false; moreOpen = false; router.path; });
   // Remount the screen when the company or the route changes, so its data reloads for the new scope.
   // One screen per area: the reports and the Settings & alerts sections switch inside it (no remount).
   const screenKey = $derived(`${company.active}|${REPORT_PATH.test(router.path) ? '/reports' : router.path.startsWith('/system') ? '/system' : router.path}`);
@@ -133,7 +134,7 @@
   {:then m}
     <m.default />
   {/await}
-{:else if isFieldOnly(user.roles)}
+{:else if isDriverOnly(user.roles)}
   <!-- V3-69: drivers use this app on the phone (PWA): one trip screen, no sidebar, loaded on its own -->
   {#await loadDriver()}
     <div class="boot" aria-busy="true"><div class="skeleton" style="width:160px;height:12px"></div></div>

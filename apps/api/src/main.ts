@@ -10,18 +10,25 @@ import { config, secretProblem } from './config/config';
 import { cacheControlFor, inlineScriptHashes, securityHeaders } from './common/http-headers';
 
 // Single point: when the apps are built (`pnpm start`), this server also serves them on the same origin:
-//   /        office web app      (apps/web/dist)
-//   /app/    field app           (apps/field/dist, built with base './')
+//   /        web app             (apps/web/dist; drivers use it too)
+//   /app/    the old phone app's address (removed in V3-71): its worker is retired and the address goes to /
 //   /brand/  logo variants sheet (docs/brand + packages/ui/src/assets/brand)
 //   /v1      API, /health
 const REPO = path.resolve(__dirname, '../../..');
 const STATIC: { prefix: string; dir: string }[] = [
-  // WEB_DIST / FIELD_DIST let a second instance (e.g. the e2e suite) serve its own builds without touching dist/.
-  { prefix: '/app/', dir: process.env.FIELD_DIST ?? 'apps/field/dist' },
+  // WEB_DIST lets a second instance (e.g. the e2e suite) serve its own build without touching dist/.
   { prefix: '/brand/', dir: 'docs/brand' },
   { prefix: '/packages/ui/src/assets/brand/', dir: 'packages/ui/src/assets/brand' },
   { prefix: '/', dir: process.env.WEB_DIST ?? 'apps/web/dist' },
 ];
+
+/** Service worker for the retired /app/ scope: takes over, unregisters, sends open pages to the web app. */
+const RETIRE_SW = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith('btw-shell-') || k === 'btw-api' || k === 'btw-runtime') await caches.delete(k); // the phone app's caches only
+  await self.registration.unregister();
+  for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate('/');
+})()));`;
 
 async function bootstrap() {
   const bad = secretProblem(config);
@@ -37,6 +44,13 @@ async function bootstrap() {
   app.getHttpAdapter().getInstance().addHook('onRequest', (_req: unknown, _res: unknown, done: () => void) => auditStore.run({}, done));
   app.setGlobalPrefix('v1', { exclude: ['health'] });
   app.enableCors({ origin: config.CORS_ORIGINS.split(','), credentials: true });
+  // V3-71: phones that installed the old phone app (/app/) are moved to the web app: its service worker is replaced by one
+  // that removes itself and reopens the page at /, and any other /app/ address redirects to /.
+  const fy = app.getHttpAdapter().getInstance();
+  fy.get('/app/sw.js', (_req: unknown, reply: { header(k: string, v: string): typeof reply; send(b: string): void }) => {
+    reply.header('Content-Type', 'text/javascript; charset=utf-8').header('Cache-Control', 'no-cache').send(RETIRE_SW);
+  });
+  for (const u of ['/app', '/app/', '/app/*']) fy.get(u, (_req: unknown, reply: { redirect(url: string, code?: number): void }) => reply.redirect('/', 302));
   const served: string[] = [];
   if (process.env.SERVE_APPS !== '0') {
     let first = true;

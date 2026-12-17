@@ -7,7 +7,6 @@ const MX = { ...MXF, ...REG };
 import { deskKpis, truckDesk } from '../src/trucks';
 import { feesConfig } from '../src/money';
 import { expenseTiles, feeTiles, inventoryTiles, planTiles, poStageTiles, poTiles, queueTiles, reexportTiles, salesTiles, shipmentTiles, tripMoneyTiles } from '../../../apps/web/src/lib/tiles';
-import { directorFigures, truckFigures } from '../../../apps/field/src/team/figures';
 
 let fails = 0, checks = 0;
 const ok = (c: unknown, m: string, detail?: unknown) => { checks++; if (!c) { fails++; console.log('FAIL', m, detail === undefined ? '' : JSON.stringify(detail)?.slice(0, 600)); } else console.log('ok  ', m); };
@@ -53,14 +52,13 @@ for (const [who, id, entity] of [['Group (Daniel)', 'u-daniel', null], ['BTW (Da
   const desk = rows ? deskKpis(rows, trips) : null;
   const sh = ships ? shipmentTiles(ships, stopsOf, now) : null;
   const perf = dir ? await settle(() => api.reports.performance({ from: monthFrom, to: monthTo, level: 'company' })) : null;
-  const phone = directorFigures({ sum, ships, loadings: loads, inv, perf, fees }, now, { amber: cfg.amberDays, red: cfg.redDays });
   const reg = MX.computeAll({ now, shipments: ships ?? undefined, stopsOf, loadings: loads ?? undefined, pos: orders, stock: stock ?? undefined, fees: fees ?? undefined, feeDays: { amber: cfg.amberDays, red: cfg.redDays }, perf });
 
   // ---- fleet
   if (ships) {
-    same(`${who} · trucks on the road`, { registry: reg.onRoad, 'Shipments page': sh!.onRoad, 'Truck desk': desk?.onRoad, 'phone desk': rows ? truckFigures(rows).onRoad : null, summary: sum?.trucksActive, 'phone director': dir ? phone.onRoad : null, 'Home exec': ek('onRoad'), 'Home Today': today?.trucks.value, 'fleet board': board ? (col('transit') ?? 0) + (col('border') ?? 0) + (col('delayed') ?? 0) : null });
-    same(`${who} · delayed`, { registry: reg.delayed, 'Shipments page': sh!.delayed, 'Truck desk': desk?.delayed, 'phone desk': rows ? truckFigures(rows).delayed : null, summary: sum?.trucksDelayed, 'Home exec': ek('delayed'), 'Home Today': today?.trucks.delayed, 'fleet board': col('delayed') });
-    same(`${who} · at a border`, { registry: reg.atBorder, 'Shipments page': sh!.atBorder, 'phone desk': rows ? truckFigures(rows).atBorder : null, summary: sum?.trucksAtBorder, 'fleet board': col('border') });
+    same(`${who} · trucks on the road`, { registry: reg.onRoad, 'Shipments page': sh!.onRoad, 'Truck desk': desk?.onRoad, summary: sum?.trucksActive, 'Home exec': ek('onRoad'), 'Home Today': today?.trucks.value, 'fleet board': board ? (col('transit') ?? 0) + (col('border') ?? 0) + (col('delayed') ?? 0) : null });
+    same(`${who} · delayed`, { registry: reg.delayed, 'Shipments page': sh!.delayed, 'Truck desk': desk?.delayed, summary: sum?.trucksDelayed, 'Home exec': ek('delayed'), 'Home Today': today?.trucks.delayed, 'fleet board': col('delayed') });
+    same(`${who} · at a border`, { registry: reg.atBorder, 'Shipments page': sh!.atBorder, summary: sum?.trucksAtBorder, 'fleet board': col('border') });
     same(`${who} · no check-in`, { registry: reg.noCheckin, 'Shipments page': sh!.noCheckin });
     same(`${who} · arriving today`, { registry: reg.arrivingToday, 'Home Today': today?.trucks.arrivingToday, 'Shipments page': sh!.arrivingToday });
     same(`${who} · delivered`, { registry: reg.delivered, 'Shipments page': sh!.delivered, 'Purchase orders page': orders && loads ? poTiles(orders, loads, ships, stopsOf, now).delivered : null });
@@ -68,14 +66,14 @@ for (const [who, id, entity] of [['Group (Daniel)', 'u-daniel', null], ['BTW (Da
   }
   // ---- orders
   if (loads) {
-    same(`${who} · trucks to load`, { registry: reg.trucksToLoad, 'Purchase orders page': orders ? poTiles(orders, loads, ships ?? [], stopsOf, now).toLoad : null, 'phone director': dir ? phone.trucksToLoad : null });
-    same(`${who} · orders awaiting loading`, { registry: reg.ordersToLoad, 'Purchase orders page': orders ? poTiles(orders, loads, ships ?? [], stopsOf, now).ordersToLoad : null, 'Home exec': ek('waiting'), 'phone director': dir ? phone.ordersToLoad : null });
+    same(`${who} · trucks to load`, { registry: reg.trucksToLoad, 'Purchase orders page': orders ? poTiles(orders, loads, ships ?? [], stopsOf, now).toLoad : null });
+    same(`${who} · orders awaiting loading`, { registry: reg.ordersToLoad, 'Purchase orders page': orders ? poTiles(orders, loads, ships ?? [], stopsOf, now).ordersToLoad : null, 'Home exec': ek('waiting') });
   }
   // ---- stock
   if (stock) {
     const money = dir;
     const it = inventoryTiles(stock, vel ?? [], money);
-    if (money) same(`${who} · stock value`, { registry: reg.stockValue, 'Inventory page': it.value, 'stock report': inv?.totalValue, summary: sum?.stockValue, 'Home exec': ek('stock'), 'phone director': phone.stockValue });
+    if (money) same(`${who} · stock value`, { registry: reg.stockValue, 'Inventory page': it.value, 'stock report': inv?.totalValue, summary: sum?.stockValue, 'Home exec': ek('stock') });
     same(`${who} · cases on hand`, { registry: reg.casesOnHand, 'Inventory page': it.cases, 'stock report': inv?.totalCases, summary: sum?.stockCases });
     same(`${who} · in transit`, { registry: reg.stockInTransit, 'Inventory page': it.transit, 'stock report': inv?.inTransitCases, summary: sum?.inTransitCases });
     if (inv && !entity && dir) {
@@ -88,22 +86,22 @@ for (const [who, id, entity] of [['Group (Daniel)', 'u-daniel', null], ['BTW (Da
   // ---- sales and balances (directors)
   if (dir) {
     const rep = await api.reports.sales({ from: monthFrom, to: monthTo });
-    same(`${who} · sales (month to date)`, { 'Sales page': salesTiles(rep).sales, 'Home Today': today?.sales.value, 'Home exec': ek('sales'), 'phone director': phone.sales });
+    same(`${who} · sales (month to date)`, { 'Sales page': salesTiles(rep).sales, 'Home Today': today?.sales.value, 'Home exec': ek('sales') });
     same(`${who} · owed by customers`, { 'Sales page': salesTiles(rep).owed, 'Home Today': today?.cash.value, 'Home customer balances': (dash?.results['customer-balances']?.data as { total: number } | undefined)?.total, summary: sum?.unpaidBalance });
     same(`${who} · overdue`, { 'Sales page': salesTiles(rep).overdue, 'Home Today': today?.cash.overdue, 'Home customer balances': (dash?.results['customer-balances']?.data as { overdue: number } | undefined)?.overdue });
     // on the 1st nothing has been sold yet, so there is no profit to compare (BUG-2 follow-up)
-    if (d0.getUTCDate() > 1) same(`${who} · profit (month to date)`, { registry: reg.profit, 'Home Today': today?.profit.value, 'Home exec': ek('profit'), 'phone director': phone.profit });
-    if (d0.getUTCDate() > 1) same(`${who} · margin (month to date)`, { registry: reg.margin, 'Home Today': today?.profit.margin, 'Home exec': ek('margin'), 'phone director': phone.margin });
+    if (d0.getUTCDate() > 1) same(`${who} · profit (month to date)`, { registry: reg.profit, 'Home Today': today?.profit.value, 'Home exec': ek('profit') });
+    if (d0.getUTCDate() > 1) same(`${who} · margin (month to date)`, { registry: reg.margin, 'Home Today': today?.profit.margin, 'Home exec': ek('margin') });
   }
   // ---- transport fees
   if (fees) {
     const ft = feeTiles(fees, cfg.amberDays, cfg.redDays);
-    same(`${who} · transport owed`, { registry: reg.transportOwed, 'Transport fees page': ft.balance, 'Trip financials': trips ? tripMoneyTiles(trips).owed : null, 'Truck desk': trips ? desk?.owed : null, 'phone director': dir ? phone.transportOwed : null });
-    same(`${who} · price not recorded`, { registry: reg.priceNotRecorded, 'Transport fees page': ft.missing, 'Trip financials': trips ? tripMoneyTiles(trips).missing : null, 'Truck desk': trips ? desk?.agreedMissing : null, 'phone director': dir ? phone.priceNotRecorded : null });
-    same(`${who} · unpaid over ${cfg.amberDays} d`, { registry: reg.feesAmber, 'Transport fees page': ft.amber, 'phone': dir ? phone.feesAmber?.length : MX.feesOlderThan(fees, cfg.amberDays).length });
+    same(`${who} · transport owed`, { registry: reg.transportOwed, 'Transport fees page': ft.balance, 'Trip financials': trips ? tripMoneyTiles(trips).owed : null, 'Truck desk': trips ? desk?.owed : null });
+    same(`${who} · price not recorded`, { registry: reg.priceNotRecorded, 'Transport fees page': ft.missing, 'Trip financials': trips ? tripMoneyTiles(trips).missing : null, 'Truck desk': trips ? desk?.agreedMissing : null });
+    same(`${who} · unpaid over ${cfg.amberDays} d`, { registry: reg.feesAmber, 'Transport fees page': ft.amber, 'older than': MX.feesOlderThan(fees, cfg.amberDays).length });
     same(`${who} · payments waiting for approval (trips)`, { registry: reg.feesAwaiting, 'Transport fees page': ft.awaiting, 'Trip financials': trips ? tripMoneyTiles(trips).awaiting : null });
     same(`${who} · payments waiting for approval (USD)`, { 'Transport fees page': ft.pending, 'Trip financials': trips ? tripMoneyTiles(trips).pending : null, registry: MX.awaitingApprovalUsd(fees) });
-    same(`${who} · unpaid over ${cfg.redDays} d`, { registry: reg.feesRed, 'Transport fees page': ft.red, 'phone': dir ? phone.feesRed?.length : MX.feesOlderThan(fees, cfg.redDays).length });
+    same(`${who} · unpaid over ${cfg.redDays} d`, { registry: reg.feesRed, 'Transport fees page': ft.red, 'older than': MX.feesOlderThan(fees, cfg.redDays).length });
   }
   // ---- docs/17 Phase 1: the work-page summary strips (page tile helper = registry, per scope)
   const [plansL, pv, rx, exp] = await Promise.all([settle(() => api.periodPlans.list()), settle(() => api.reports.plannedVsActual(api.reports.resolvePeriod('this-quarter', now) as never)), settle(() => api.reexports.list()), settle(() => api.warehouse.expenses({}))]);

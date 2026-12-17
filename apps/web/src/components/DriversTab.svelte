@@ -54,7 +54,7 @@
     try {
       const x = await masterdata.saveDriver(id, { ...input, appLogin: input.hasApp && input.appLogin });
       dlg?.close();
-      if (x.login?.pin) { created = x; pinDlg?.showModal(); } else say(id ? `${x.name} saved` : `${x.name} added${x.login ? ', linked to the existing field-app login' : ''}`);
+      if (x.login?.pin) { created = x; pinDlg?.showModal(); } else say(id ? `${x.name} saved` : `${x.name} added${x.login ? ', linked to the existing login' : ''}`);
     } catch (err) { errs = [describe(err).message]; } finally { busy = false; }
   }
   // V3-24: papers (ID, licence …): who edits drivers and the warehouse managers
@@ -164,8 +164,8 @@
 <dialog class="sheet" bind:this={pinDlg} aria-labelledby="pin-title">
   {#if created?.login}
     <div class="body stack">
-      <h3 id="pin-title">Field-app login created</h3>
-      <p>{created.name} signs in to the BTW field app with</p>
+      <h3 id="pin-title">Login created</h3>
+      <p>{created.name} signs in to BTW on the phone with</p>
       <div class="pin"><div><span class="caption">Phone</span><strong class="mono">{created.phone}</strong></div><div><span class="caption">PIN</span><strong class="mono">{created.login.pin}</strong></div></div>
       <p class="caption">Pass the PIN on now, it is not shown again.</p>
       <div class="row" style="justify-content:flex-end"><button class="btn btn-primary" onclick={() => pinDlg?.close()}>Done</button></div>

@@ -1,5 +1,5 @@
 // V3-69: the driver's trip on the web app (phone, PWA). Pure helpers so the screen stays small and the rules are tested
-// (apps/web/test/driver-trip.test.ts). Same rules as the field app's driver screen (apps/field/src/screens/Driver.svelte).
+// (apps/web/test/driver-trip.test.ts). Same rules as the old phone app's driver screen (removed in V3-71).
 import type { CheckpointPass, Leg, LegView, OutboxItem } from '@btw/api';
 
 export type Kind = 'arrived' | 'departed';

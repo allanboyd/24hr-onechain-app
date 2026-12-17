@@ -1,7 +1,7 @@
 {
-  "name": "BTW Office",
-  "short_name": "BTW Office",
-  "description": "BTW Global Distributors: operations and management.",
+  "name": "BTW",
+  "short_name": "BTW",
+  "description": "BTW Global Distributors",
   "id": "/",
   "start_url": "/",
   "scope": "/",

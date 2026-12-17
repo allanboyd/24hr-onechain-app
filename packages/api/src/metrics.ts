@@ -1,6 +1,6 @@
 // docs/18 (CHECKLIST F-0b, docs/17 F3): ONE definition for every figure that appears on more than one surface — Home
 // dashboards (dashboards.ts, incl. the directors' Today view), the page summary tiles (web), the team app homes
-// (apps/field/src/team/glance.ts), the server / mock summary and the exports. Each surface passes the data it already
+// the server / mock summary and the exports. Each surface passes the data it already
 // has for the person's scope; the functions below never re-scope, so the same scope and period give the same number.
 // Pure, no I/O; `now` is always a parameter. Lazy-loaded with the pages that use it (not in the apps' entry chunks).
 import { DAY, H, etaOf, overdue } from './rules';

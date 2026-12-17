@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# BTW platform in one image: the API serves the office web app (/), the field + team app (/app/) and the API (/v1).
+# BTW platform in one image: the API serves the web app (/, drivers use it too) and the API (/v1).
 #   docker compose up -d --build        → http://localhost:3101  (see docker-compose.yml)
 FROM node:20.16-bookworm-slim AS base
 ENV CI=true
@@ -14,23 +14,21 @@ COPY scripts/build-tokens.mjs scripts/
 COPY docs/design-system/tokens.json docs/design-system/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-COPY apps/field/package.json apps/field/
 COPY packages/api/package.json packages/api/
 COPY packages/ui/package.json packages/ui/
 COPY packages/tokens/package.json packages/tokens/
 RUN pnpm install --frozen-lockfile
 
-# ---- build the two front-ends against the same-origin API ----
+# ---- build the web app against the same-origin API ----
 FROM deps AS build
 COPY . .
-# VITE_DEMO=1 keeps the one-tap demo accounts on the sign-in screens; build with --build-arg VITE_DEMO=0 for production.
+# VITE_DEMO=1 keeps the one-tap demo accounts on the sign-in screen; build with --build-arg VITE_DEMO=0 for production.
 ARG VITE_DEMO=1
 # V3-51: Google Maps browser key for the location picker (restricted by HTTP referrer; it ends up in the page anyway).
 # Empty = the free map and pasted links. Live: VITE_GOOGLE_MAPS_KEY in /opt/btw/.env (see docs/25).
 ARG VITE_GOOGLE_MAPS_KEY=
 RUN pnpm tokens \
- && VITE_API=http VITE_API_URL=/v1 VITE_DEMO=$VITE_DEMO VITE_GOOGLE_MAPS_KEY=$VITE_GOOGLE_MAPS_KEY pnpm --filter @btw/web build \
- && VITE_API=http VITE_API_URL=/v1 VITE_DEMO=$VITE_DEMO pnpm --filter @btw/field build
+ && VITE_API=http VITE_API_URL=/v1 VITE_DEMO=$VITE_DEMO VITE_GOOGLE_MAPS_KEY=$VITE_GOOGLE_MAPS_KEY pnpm --filter @btw/web build
 
 # ---- runtime ----
 FROM base AS runtime

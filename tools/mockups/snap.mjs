@@ -1,5 +1,5 @@
 // Screenshot helper shared by the mockup flows (tools/mockups/flows/*.mjs).
-//   const s = await open({ app: 'web'|'field', user: 'u-daniel', theme: 'light'|'dark', width, height, outDir });
+//   const s = await open({ app: 'web', user: 'u-daniel', theme: 'light'|'dark', width, height, outDir });
 //   await s.go('/plans/plan-2'); await shot(s, 'A10-web-plan-director-review', 'Title', 'Notes + requirement IDs');
 //   await finish(s);   // closes the browser and merges entries into <outDir>/manifest.json
 import { chromium } from 'playwright';
@@ -11,7 +11,7 @@ export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const FIXTURES = path.join(REPO, 'tools/mockups/fixtures');
 /** Import path of the API module through the Vite dev server (for flows that drive the mock directly). */
 export const API_PATH = '/@fs' + REPO.replaceAll('\\', '/') + '/packages/api/src/index.ts';
-const BASE = { web: process.env.WEB_URL ?? 'http://localhost:5173/', field: process.env.FIELD_URL ?? 'http://localhost:5174/' };
+const BASE = { web: process.env.WEB_URL ?? 'http://localhost:5173/' };
 
 /** `company`: the web app's active company for this user — an entity id, or 'group' (directors/admins). Defaults to BTW so
  *  single-company flows keep working; flow H passes 'group' to show the group view. */
