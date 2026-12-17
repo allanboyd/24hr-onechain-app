@@ -66,7 +66,7 @@ A click-through of the whole platform for the client meeting. Each step says who
 | 31 | Michael | Truck desk → Costs → **Record costs**, pick a truck with two products | Common costs and one section per product; the table Price, Common costs, Product costs, Landing cost per case |
 | 32 | Michael | Add a product cost on one product | Only that product's landing cost per case goes up |
 | 33 | - | Check the formula on paper | PO 10 + (100 + 900) / 1,000 + 120 / 600 = 11.20 |
-| 34 | Michael | Settings & alerts → Approvals → Landing cost | "Common trip costs on each product: By cases" and "Target margin 20" |
+| 34 | Michael | Settings & alerts → Landing cost | "Common trip costs on each product": By cases chosen, "Target margin" 20 % |
 | 35 | Michael | SHP-2026-0044 → **Receive goods** → **No extra costs** | The note goes; the receive buttons are on |
 | 36 | Michael | **Something is short or damaged**: received 3 fewer, 2 damaged, reason and note, **Next**, name, sign, **Confirm receipt** | "Received: N cases into stock at …" (the Goma warehouse) |
 | 37 | Michael | Warehouse expenses | A "Damaged goods" expense, 2 damaged × landing cost, reference SHP-2026-0044 |

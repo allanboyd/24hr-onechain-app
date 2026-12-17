@@ -64,6 +64,12 @@ await p.screenshot({ path: `${out}/ws-inbox.png` });
 await p.goto(`${base}#/system/approvals`); await p.locator('.rules dl div').first().waitFor({ timeout: 15_000 });
 const rules = await p.locator('.rules dt').allTextContents();
 ok(rules.includes('Loading allowance') && rules.includes('Purchase orders need director approval') && await p.locator('.rules input, .rules select').count() === 0, `Approvals: business rules shown read-only (${rules.length})`);
+// V3-82: Landing cost is its own section in Rules, for directors and the administrator; Approvals no longer holds it
+const menu = async (x) => (await x.locator('nav.side a').allInnerTexts()).map((t) => t.trim());
+ok(await p.getByLabel('Common trip costs on each product').count() === 0 && await p.getByText('Target margin').count() === 0, 'Approvals: no landing cost card (it has its own section)');
+ok((await menu(p)).includes('Landing cost'), 'director: Landing cost is in the Settings menu');
+await p.locator('nav.side a', { hasText: 'Landing cost' }).click(); await p.waitForTimeout(800);
+ok(/#\/system\/landing$/.test(p.url()) && (await p.locator('main h1').first().textContent())?.trim() === 'Landing cost', 'director: #/system/landing opens Landing cost');
 // Exchange rates: approve a rate with a confirm step
 await p.goto(`${base}#/system/rates`); await p.locator('section.dt table tbody tr').first().waitFor({ timeout: 15_000 });
 const r0 = await p.locator('section.dt table tbody tr').count();
@@ -102,6 +108,24 @@ ok(await k.locator('input[type=number]').first().isDisabled() && await k.getByRo
 const q = await signIn('Yonas');
 await q.goto(`${base}#/system/alerts`); await q.waitForTimeout(2500);
 ok(await q.locator('.tabs', { hasText: 'Open exceptions' }).count() === 0 && (await q.locator('main h1').first().textContent())?.trim() === 'Alerts', 'warehouse user: Alerts shows the inbox only');
+// V3-82: hidden for others (planner, warehouse user); the address shows "Not available for your role"
+for (const x of [k, q]) {
+  ok(!(await menu(x)).includes('Landing cost'), `${x === k ? 'planner' : 'warehouse user'}: no Landing cost in the menu`);
+  await x.goto(`${base}#/system/landing`); await x.waitForTimeout(1200);
+  ok(await x.getByText('Not available for your role').count() === 1 && await x.getByText('Common trip costs on each product').count() === 0, `${x === k ? 'planner' : 'warehouse user'}: #/system/landing is not available`);
+}
+// V3-82: the system administrator (an admin account added to the demo) sees it
+{
+  const a = await signIn('Michael');
+  await a.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('btw-mock-v8') ?? '{}');
+    db.extraUsers = [...(db.extraUsers ?? []).filter((u) => u.id !== 'u-v382-admin'), { id: 'u-v382-admin', name: 'Sam Admin', phone: '+254700000099', roles: ['admin'], entityIds: ['e-btw', 'e-nud', 'e-kivu'], allowedEntityIds: ['e-btw', 'e-nud', 'e-kivu'], canGroup: true, loadingPointIds: [], warehouseIds: [], pairs: [], routeIds: [], features: ['dashboard', 'master-data', 'master-data.static', 'users', 'integrations', 'audit'] }];
+    localStorage.setItem('btw-mock-v8', JSON.stringify(db)); localStorage.setItem('btw-user', 'u-v382-admin');
+  });
+  await a.goto(`${base}#/system/landing`); await a.reload(); await a.locator('nav.side a').first().waitFor({ timeout: 15_000 }); await a.waitForTimeout(800);
+  ok((await menu(a)).includes('Landing cost') && await a.getByRole('radio', { name: /By cases/ }).count() === 1, 'administrator: Landing cost in the menu and opens');
+  await a.evaluate(() => { localStorage.setItem('btw-user', 'u-michael'); });
+}
 ok(!errs.length, `no page errors ${errs.join(' | ')}`);
 await b.close();
 console.log(fails ? `${fails} check(s) failed` : 'all settings workspace checks passed');

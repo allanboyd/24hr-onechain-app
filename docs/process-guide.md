@@ -451,7 +451,7 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 
 - The cost sheet shows the formula per product: Price, Common costs, Product costs, Landing cost (directors).
 - For goods sent on from a warehouse, the "PO price" is the landing cost at that warehouse.
-- The split of common costs is a setting: Settings & alerts → **Approvals** → Landing cost → "Common trip costs on each product": **By cases** (default), Full on each product, By value, Equally. The same card holds the **Target margin for suggested prices** (20% by default).
+- The split of common costs is a setting: Settings & alerts → **Landing cost** (directors and the administrator) → "Common trip costs on each product": **By cases** (default), Full on each product, By value, Equally. Each choice shows the landing cost per case it gives on an example truck, and one worked line shows the formula with the current choice. The same section holds the **Target margin** (20% by default) and the suggested price it gives.
 
 ![Landing cost setting](process-guide/img/08-landing-setting.jpg)
 
@@ -690,7 +690,8 @@ Tiles show missing prices and prices below the target margin.
 | Profile | Everyone | Details, sign-in and security, preferences |
 | Alerts | Everyone | Open exceptions and the inbox, Mark all read |
 | My notifications | Everyone | In the app, email and SMS for money news |
-| Approvals | Directors | Supplier payments need approval; Landing cost split and target margin; business rules (read-only) |
+| Approvals | Directors | Supplier payments need approval; business rules (read-only) |
+| Landing cost | Directors and the administrator | Common trip costs on each product (by cases by default), target margin for suggested prices |
 | Exchange rates | Directors | Monthly rates, Review and Approve |
 | Bank accounts | Directors | Company bank accounts |
 | Thresholds | Directors (planner views) | Cases per truck, plan vs actual, stock bands, expected days |

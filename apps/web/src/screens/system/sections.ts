@@ -15,8 +15,9 @@ import Landmark from '@lucide/svelte/icons/landmark';
 import Gauge from '@lucide/svelte/icons/gauge';
 import Ruler from '@lucide/svelte/icons/ruler';
 import Phone from '@lucide/svelte/icons/phone';
+import Calculator from '@lucide/svelte/icons/calculator';
 
-export type SectionKey = 'profile' | 'alerts' | 'notifications' | 'approvals' | 'rates' | 'banks' | 'thresholds' | 'units' | 'office' | 'users' | 'audit' | 'integrations';
+export type SectionKey = 'profile' | 'alerts' | 'notifications' | 'approvals' | 'landing' | 'rates' | 'banks' | 'thresholds' | 'units' | 'office' | 'users' | 'audit' | 'integrations';
 export interface Section {
   key: SectionKey; label: string; group: 'My account' | 'Alerts' | 'Rules' | 'People & system'; icon: any;
   /** who opens it: a feature, or a rule on the person; none = every signed-in person */
@@ -29,6 +30,8 @@ export const SECTIONS: Section[] = [
   { key: 'alerts', label: 'Alerts', group: 'Alerts', icon: Bell, load: () => import('./Alerts.svelte') },
   { key: 'notifications', label: 'My notifications', group: 'My account', icon: BellRing, load: () => import('./MyNotifications.svelte') },
   { key: 'approvals', label: 'Approvals', group: 'Rules', icon: ShieldCheck, allow: dirOrAdmin, load: () => import('./Approvals.svelte') },
+  // V3-82 (user, 17 Dec): its own section, out of Approvals
+  { key: 'landing', label: 'Landing cost', group: 'Rules', icon: Calculator, allow: dirOrAdmin, load: () => import('./LandingCost.svelte') },
   { key: 'rates', label: 'Exchange rates', group: 'Rules', icon: Coins, allow: (u) => fullAccess(u.roles), load: () => import('./Rates.svelte') },
   { key: 'banks', label: 'Bank accounts', group: 'Rules', icon: Landmark, allow: (u) => fullAccess(u.roles), load: () => import('./BankAccounts.svelte') },
   { key: 'thresholds', label: 'Thresholds', group: 'Rules', icon: Gauge, allow: (u) => fullAccess(u.roles) || u.roles.includes('planner'), load: () => import('./Thresholds.svelte') },
