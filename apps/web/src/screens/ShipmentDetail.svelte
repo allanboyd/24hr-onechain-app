@@ -10,7 +10,7 @@
   const groupView = $derived(company.active === GROUP);
   import { watch } from '../lib/load.svelte';
   import ErrorState from '../components/ErrorState.svelte';
-  import { finance, lookup, ref, settings, shipments, tracking, type Acknowledgement, type Leg, type MoneySettings, type Shipment, type User } from '@btw/api';
+  import { finance, loading, lookup, ref, settings, shipments, tracking, type Acknowledgement, type Leg, type MoneySettings, type Shipment, type User } from '@btw/api';
   import { truckLimits } from '@btw/api/rules';
   import { canAcknowledge, canDispatch, canSendOn, canSplitLeg, canUpdateTrip } from '@btw/api/access';
   import { readQuery, writeQuery } from '../components/page';
@@ -136,8 +136,9 @@
   const overLimit = (truckId: string) => { const max = truckLimits(lookup.truck(truckId), limits).max; return max > 0 && carry > max ? max : 0; };
   const tooSmall = (truckId: string) => overLimit(truckId) > 0;
   async function openLeg() {
-    const [all, ms] = await Promise.all([shipments.list(), settings.money().catch(() => undefined)]); limits = ms;
-    busyTrucks = new Set(all.flatMap((x) => x.legs.filter((l) => !['Acknowledged', 'Cancelled'].includes(l.status)).map((l) => l.truckId)));
+    // busy trucks come from every company (loading.busyTrucks), not only the shipments this person can list
+    const [all, bt, ms] = await Promise.all([shipments.list(), loading.busyTrucks().catch(() => []), settings.money().catch(() => undefined)]); limits = ms;
+    busyTrucks = new Set([...all.flatMap((x) => x.legs.filter((l) => !['Acknowledged', 'Cancelled'].includes(l.status)).map((l) => l.truckId)), ...bt.map((b) => b.truckId)]);
     const free = r.trucks.find((t) => !busyTrucks.has(t.id) && !tooSmall(t.id)) ?? r.trucks[0];
     nl = { routeId: nextRoutes[0]?.id ?? '', truckId: free.id, driverId: free.defaultDriverId ?? r.drivers[0].id }; legErr = '';
     legDlg?.showModal();
