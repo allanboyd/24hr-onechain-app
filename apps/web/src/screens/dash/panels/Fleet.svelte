@@ -3,7 +3,7 @@
   // driver status updates (timeline + last-update badges), border and stop analysis ★4 (route × stop heatmap).
   import type { DashKey, DashResult } from '@btw/api';
   import { DashboardPanel, KanbanBoard, StatusBadge, SEVERITY, STATUS, type KanbanCard } from '../../../components/dashboard';
-  import { BarChart, Heatmap } from '../../../components/charts';
+  import { BarChart, Heatmap, Legend } from '../../../components/charts';
   import { frame, day, dayTime, n0 } from '../fmt.svelte';
   import { ago } from '../../../components/dashboard';
   import StatRow from '../StatRow.svelte';
@@ -111,6 +111,7 @@
 {:else if key === 'border-stops' && hm}
   <DashboardPanel span={span ?? 2} subtitle="average days at each border by route · trips in each cell" decision="Plan extra days on the slowest cells." {...fr} title={r.title} rows={() => [['Route', 'Stop', 'Average days', 'Trips'], ...(d.cells ?? []).map((x: any) => [x.route, x.stop, x.avgDays, x.trips])]} filename="border-stop-heatmap" {drill}>
     <Heatmap label="Average days at each stop by route" rows={hm.routes} cols={hm.stops} values={hm.values} text={hm.text} format={(n) => `${n.toFixed(1)} d`} />
+    <Legend items={[{ name: 'Shorter stay', color: 'var(--seq-2)' }, { name: 'Longer stay', color: 'var(--seq-7)' }]} />
   </DashboardPanel>
 {/if}
 

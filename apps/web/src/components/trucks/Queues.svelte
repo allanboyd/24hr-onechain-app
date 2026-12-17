@@ -6,7 +6,7 @@
   import { loading, lookup, pos, queue as q, ref, shipments, type Loading, type PurchaseOrder, type Shipment, type User, type WaitingEntry } from '@btw/api';
   import { QUEUE_REMOVE_REASONS, seesLoadingPoint } from '@btw/api/rules';
   import { canEditQueue, canRecordLoading } from '@btw/api/access';
-  import { trucksToLoad } from '@btw/api/metrics';
+  import { loadingBoard, trucksToLoad } from '@btw/api/metrics';
   import { waitLabel } from '@btw/api/trucks';
   import { loadBlockShort } from '@btw/api/po-steps';
   import { Badge, fmtDateTime, fmtNum, say } from '@btw/ui';
@@ -63,9 +63,11 @@
 
   const queue = $derived(waiting.filter((x) => x.status === 'Waiting'));
   // docs/18: "trucks to load" = pending lines of live orders (the registry), so the list equals the tile
-  const pending = $derived.by(() => { const live = new Set(trucksToLoad(loadings, poList)); return loadings.filter((l) => live.has(l)); });
+  // V3-83: the same reading as the loader's Home (loadingBoard)
+  const board = $derived(loadingBoard(loadings, poList));
+  const pending = $derived(board.toLoad);
   const done = $derived(loadings.filter((l) => l.status === 'Loaded').slice(-5).reverse());
-  const readyLines = $derived(pending.filter((l) => !l.blocked).length);
+  const readyLines = $derived(board.ready.length);
   const shipmentFor = (l: Loading) => shipList.find((sh) => sh.poId === l.poId && sh.truckNo === l.truckNo);
   const poRef = (id: string) => poList.find((p) => p.id === id)?.ref ?? loadings.find((l) => l.poId === id)?.poRef ?? id;
   const poEntity = (l: { poId: string; entityId?: string }) => l.entityId ?? poList.find((p) => p.id === l.poId)?.entityId;

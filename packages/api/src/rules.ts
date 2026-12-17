@@ -1161,3 +1161,9 @@ export function sortDriverTrips<T extends { leg: Pick<Leg, 'status' | 'departedA
   const rank = (s: LegStatus) => (['Acknowledged', 'Cancelled'].includes(s) ? 2 : ['Planned', 'Loaded'].includes(s) ? 1 : 0);
   return [...list].sort((a, b) => rank(a.leg.status) - rank(b.leg.status) || Date.parse(tripStartOf(b.leg)) - Date.parse(tripStartOf(a.leg)));
 }
+
+// ---- V3-83: a sale price under the suggested price -------------------------------------------------------------------
+/** True when a sale price is under the suggested price (by at least a cent). No suggested price: never under. The sale is
+ *  not refused for it; the New sale form warns and asks once before saving. */
+export const belowSuggested = (price: number, suggested: number | null | undefined) =>
+  !!suggested && suggested > 0 && Number.isFinite(+price) && Math.round(+price * 100) < Math.round(suggested * 100);

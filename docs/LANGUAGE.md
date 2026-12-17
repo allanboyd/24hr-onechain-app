@@ -29,6 +29,12 @@ The screen shows what the person needs to act. It does not explain the page, the
 - Empty states: one short line saying what is missing ("No trucks waiting"), plus the action if there is one.
 - Errors: what is wrong and how to fix it, in one sentence ("Units per case must be at least 1").
 - Confirmations: what will happen, in one sentence, before something that can't be undone.
+- Chart legends: a chart may have a legend next to it (the `Legend` component in `components/charts`): a swatch, line
+  style or symbol and a short name for what the colour or mark means ("▼ Share lost from the stage before",
+  "Behind plan: under 85% of expected"). A legend is a label, not a "how it works" note: no instructions ("Click a
+  stage..."), no links to other pages ("Change in Settings & alerts").
+- Warnings on a value: one short line in the warning colour when a value needs a second look ("Below the suggested
+  USD 17.20").
 
 ## 3. How to write it
 - Plain words a warehouse clerk or a driver understands. No technical words (latitude, longitude, API, geofence,

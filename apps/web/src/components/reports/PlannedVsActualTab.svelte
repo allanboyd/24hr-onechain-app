@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { fullAccess } from '@btw/api/rules';
+  import { planLeftToOrder } from '@btw/api/metrics';
   // Planned vs actual (§8.14 PV-01..PV-07, §10.1): measures, flags, monthly running totals with a "today" marker,
   // plan used per brand, and a line table drilling down to the purchase orders.
   import { lookup, ref, type User } from '@btw/api';
   import { Badge, fmtDate, fmtNum, say } from '@btw/ui';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { ChartCard, Meter, PlotlyChart, StatTile, BarChart, baseLayout, pct, alpha, type Theme } from '../charts';
+  import { ChartCard, Legend, Meter, PlotlyChart, StatTile, BarChart, baseLayout, pct, alpha, type Theme } from '../charts';
   import ErrorState from '../ErrorState.svelte';
   import CompanyMark from '../CompanyMark.svelte';
   import { watch } from '../../lib/load.svelte';
@@ -37,13 +37,14 @@
   const flagCount = (f: PvFlag) => (data?.lines ?? []).filter((l) => l.flag === f).length;
   const lines = $derived((data?.lines ?? []).filter((l) => !flagFilter || l.flag === flagFilter));
   const m = $derived(data?.measures);
+  // V3-83: cases still to order = the shortfall on each plan line (as the planner's Home)
+  const left = $derived(planLeftToOrder(data?.lines ?? []));
   const products = $derived(supplierId ? r.products.filter((p) => p.supplierId === supplierId) : r.products);
   const brandName = (id: string) => { const p = lookup.product(id); return p ? `${p.brand}${p.pack ? ` · ${p.pack}` : ''}` : id; };
   const brandExpected = (pid: string) => (data?.lines ?? []).filter((l) => l.productId === pid).reduce((a, l) => a + l.expectedToDate, 0);
   const toneOf = (f: PvFlag) => (f === 'On track' ? 'success' : f === 'Behind plan' ? 'warning' : f === 'Over plan' ? 'danger' : 'accent') as 'success' | 'warning' | 'danger' | 'accent';
   const key = (l: { lineId: string | null; entityId: string; supplierId: string; productId: string }) => l.lineId ?? `u-${l.entityId}-${l.supplierId}-${l.productId}`;
   const entities = $derived(Object.entries(data?.byEntity ?? {}));
-  const canEditTh = $derived(fullAccess(user.roles)); // directors change them in one place: Settings & alerts → Thresholds
 
   // Running totals by month (single axis: cases), "today" as a vertical marker.
   function runningSpec(t: Theme) {
@@ -51,7 +52,7 @@
     const x = ms.map((k) => `${k.month}-15`);
     const cutoff = today.slice(0, 7);
     const actualX = ms.filter((k) => k.month <= cutoff).map((k) => `${k.month}-15`);
-    const lay = baseLayout(t, { legend: true, height: 300 });
+    const lay = baseLayout(t, { legend: false, height: 300 });
     lay.hovermode = 'x unified';
     lay.xaxis = { ...lay.xaxis, type: 'date', tickformat: '%b %Y', dtick: 'M1' };
     lay.yaxis = { ...lay.yaxis, rangemode: 'tozero', tickformat: '~s', title: { text: 'cases (running total)', font: { color: t.muted, size: 11 } } };
@@ -93,23 +94,23 @@
     <StatTile label="Plan used" value={pct(m.usedPct / 100)} hint="ordered ÷ planned" />
     <StatTile label="Expected to date" value={fmtNum(m.expectedToDate)} hint={`as of ${fmtDate(data.today)}`} />
     <StatTile label="Variance" value={`${m.variance > 0 ? '+' : ''}${fmtNum(m.variance)}`} hint="ordered − planned (cases)" />
-    <StatTile label="Remaining" value={fmtNum(m.remaining)} hint="cases still to order this period" />
+    <StatTile label="Not ordered yet" value={fmtNum(left.cases)} hint={`cases on ${fmtNum(left.lines)} plan ${left.lines === 1 ? 'line' : 'lines'}`} />
   </div>
 
   <div class="flags" role="group" aria-label="Filter by flag">
     {#each FLAGS as f}
       <button class="flag" aria-pressed={flagFilter === f} onclick={() => (flagFilter = flagFilter === f ? '' : f)}><Badge tone={flagTone(f)}>{f}</Badge><strong class="num">{flagCount(f)}</strong></button>
     {/each}
-    <span class="caption th">Behind &lt; {behindPct}% of expected · Over &gt; {overPct}% of plan
-      {#if canEditTh} · <a href="#/system/thresholds">Change in Settings & alerts</a>{/if}</span>
+    <div class="th"><Legend label="Flags" items={[{ name: `Behind plan: under ${behindPct}% of expected`, kind: 'symbol', color: 'var(--warning)' }, { name: `Over plan: over ${overPct}% of plan`, kind: 'symbol', color: 'var(--danger)' }]} /></div>
   </div>
   <div class="charts-grid">
-    <ChartCard title="Running total by month" subtitle="planned vs ordered, cases · dotted line = today" span={2}
+    <ChartCard title="Running total by month" subtitle="planned vs ordered, cases" span={2}
       rows={() => [['Month', 'Planned', 'Ordered', 'Planned (running)', 'Ordered (running)'], ...data!.months.map((k) => [monthLabel(k.month), k.planned, k.ordered, k.cumPlanned, k.cumOrdered])]}>
       {#if data.months.length}<PlotlyChart label="Running total of planned and ordered cases by month" spec={runningSpec} height={300} filename="planned-vs-actual" />
+        <Legend items={[{ name: 'Planned (running)', kind: 'dash', color: 'var(--viz-planned)' }, { name: 'PO issued (running)', kind: 'line', color: 'var(--viz-1)' }, { name: 'Today', kind: 'dot', color: 'var(--text)' }]} />
       {:else}<p class="empty small">No period plan covers this period.</p>{/if}
     </ChartCard>
-    <ChartCard title="Plan used by brand" subtitle="ordered · right figure and tick = expected by today" rows={() => [['Brand', 'Planned', 'Ordered', 'Used %', 'Flag'], ...data!.byBrand.map((b) => [brandName(b.productId), b.planned, b.ordered, Math.round(b.usedPct), b.flag])]}>
+    <ChartCard title="Plan used by brand" subtitle="cases ordered of planned" rows={() => [['Brand', 'Planned', 'Ordered', 'Used %', 'Flag'], ...data!.byBrand.map((b) => [brandName(b.productId), b.planned, b.ordered, Math.round(b.usedPct), b.flag])]}>
       <div class="meters">
         {#each data.byBrand as b (b.productId)}
           <div class="meter-row">
@@ -118,6 +119,7 @@
           </div>
         {:else}<p class="empty small">Nothing planned or ordered in this period.</p>{/each}
       </div>
+      {#if data.byBrand.length}<Legend items={[{ name: 'On track', color: 'var(--success)' }, { name: 'Behind plan', color: 'var(--warning-solid)' }, { name: 'Over plan', color: 'var(--danger)' }, { name: 'Not in the plan', color: 'var(--viz-1)' }, { name: 'Expected by today', kind: 'tick', color: 'var(--text)' }]} />{/if}
     </ChartCard>
     {#if isGroup() && entities.length}
       <ChartCard title="By company" subtitle="planned vs ordered, cases" rows={() => [['Company', 'Planned', 'Ordered', 'Used %'], ...entities.map(([id, x]) => [companyLabel(id), x.planned, x.ordered, Math.round(x.usedPct)])]}>

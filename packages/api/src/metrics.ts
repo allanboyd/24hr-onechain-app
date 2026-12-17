@@ -99,6 +99,18 @@ export function trucksToLoad(loadings: Pick<Loading, 'poId' | 'status'>[], pos?:
 }
 export const ordersToLoad = (loadings: Pick<Loading, 'poId' | 'status'>[], pos?: Pick<PurchaseOrder, 'id' | 'status' | 'supersededById'>[] | null) =>
   new Set(trucksToLoad(loadings, pos).map((l) => l.poId)).size;
+/** V3-83: one reading of a loading point for the Truck desk and the loader's Home. To load = truck lines still to load of
+ *  live orders; ready = those the payments allow now (the loader picks the truck from the queue at Record loading, so a
+ *  line needs no truck to be ready); not ready = waiting for the pro-forma or a payment; loaded today = since midnight. */
+export function loadingBoard<L extends Pick<Loading, 'poId' | 'status' | 'blocked' | 'loadedAt'>>(loadings: L[], pos?: Pick<PurchaseOrder, 'id' | 'status' | 'supersededById'>[] | null, now = Date.now()) {
+  const toLoad = trucksToLoad(loadings, pos) as L[];
+  return {
+    toLoad,
+    ready: toLoad.filter((l) => !l.blocked),
+    notReady: toLoad.filter((l) => !!l.blocked),
+    loadedToday: loadings.filter((l) => l.status === 'Loaded' && t(l.loadedAt) >= dayStartOf(now)),
+  };
+}
 
 // =====================================================================================================================
 // Stock (now)
@@ -257,3 +269,13 @@ export const pricesBelowTarget = <L extends PriceLike>(lines: L[], target: numbe
 // V3-46 (RC-3, PL-2): the low stock rule and the Home lane text are in ./stock-level.ts (small, so the mock in the app
 // entry chunk can use them without this module)
 export { isLow, lowStockCrossed, coverDays, stockLevel, lowLabel, pipelineCases } from './stock-level';
+
+// =====================================================================================================================
+// V3-83: plan lines still to order
+// =====================================================================================================================
+/** What is left to order on the plan: plan lines short of their planned cases (nothing ordered or partly ordered) and the
+ *  cases short on them. A line ordered over its plan does not make up for another line. Unplanned orders are not lines. */
+export function planLeftToOrder(lines: readonly { planId: string | null; planned: number; ordered: number }[]) {
+  const short = lines.filter((l) => l.planId && l.planned > 0 && l.ordered < l.planned);
+  return { lines: short.length, cases: Math.round(short.reduce((a, l) => a + (l.planned - l.ordered), 0)), none: short.filter((l) => l.ordered === 0).length };
+}

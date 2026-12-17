@@ -2,6 +2,7 @@
   // Bridge from a start total through signed steps (and optional subtotals) to an end total — e.g. Sales → costs → Profit.
   // Floating bars (Plotly `base`), signed value labels, dashed connectors. Decreases/increases also carry a sign, never colour alone.
   import PlotlyChart, { type PlotPoint } from './PlotlyChart.svelte';
+  import Legend from './Legend.svelte';
   import { baseLayout } from './theme.svelte';
   import { autoTick, compact } from './scale';
   import { wrapLabel } from './labels';
@@ -57,12 +58,4 @@
   }
 </script>
 <PlotlyChart {spec} {height} {label} {filename} zoom={false} onselect={onselect ? (p: PlotPoint) => onselect(String(p.x)) : undefined} />
-<ul class="legend wf-key" aria-hidden="true">
-  <li><span class="viz-key rect" style:background="var(--viz-1)"></span>Total</li>
-  <li><span class="viz-key rect" style:background="var(--viz-cost)"></span>− What it cost</li>
-  <li><span class="viz-key rect" style:background="var(--viz-good)"></span>Profit</li>
-</ul>
-<style>
-  .wf-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--fs-caption); color: var(--text-muted); }
-  .wf-key li { display: inline-flex; align-items: center; gap: 6px; }
-</style>
+<Legend items={[{ name: 'Total', color: 'var(--viz-1)' }, { name: '− What it cost', color: 'var(--viz-cost)' }, { name: 'Profit', color: 'var(--viz-good)' }]} />

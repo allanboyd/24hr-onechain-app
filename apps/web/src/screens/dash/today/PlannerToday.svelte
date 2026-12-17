@@ -2,6 +2,8 @@
   // V3-41: the purchase planner's Home (Kabonge). Left (60): the plan in force today with planned against actual, five
   // stats of the orders, the map of trucks by purchase order. Right (40): Kabonge's decisions and the loading lanes.
   // Everything comes from Kabonge's own scope (the server cuts it down to his buyer-supplier pairs, when he has any).
+  import { planLeftToOrder } from '@btw/api/metrics';
+  import { fmtDate } from '@btw/ui';
   import { dashboards, pos, shipments, type PurchaseOrder, type DashFilter, type DashResponse, type DashResult, type PeriodPlan, type Shipment } from '@btw/api';
   import { watch } from '../../../lib/load.svelte';
   import { company, GROUP, inScope } from '../../../lib/company.svelte';
@@ -67,24 +69,26 @@
   const waitItems = $derived(stages.filter((s) => s.label === 'Created' || s.label === 'Sent to supplier').flatMap((s) => s.items ?? []));
   const oldestWait = $derived(waitItems.length ? Math.max(...waitItems.map((x) => Math.floor((Date.now() - Date.parse(x.date)) / 864e5))) : null);
   const stuck = $derived(open.filter((r) => r.status === 'bad').length);
-  const week = $derived(data<{ overdue?: number; thisWeek?: number }>('order-this-week'));
+  const week = $derived(data<{ overdue?: number; thisWeek?: number; rows?: { orderBy: string }[] }>('order-this-week'));
+  const nextBy = $derived((week?.rows ?? []).map((x) => x.orderBy).filter(Boolean).sort()[0] ?? null);
   // V3-46 (PL-1): orders of the last 30 days whose loaded trucks took less than ordered (the cases are still to order)
   const shortPos = $derived(orders.filter((p) => (p.notLoaded ?? 0) > 0 && inScope(p.entityId) && Date.parse(p.date) >= Date.now() - 30 * 864e5));
   const short = $derived(shortPos.length);
   const shortCases = $derived(shortPos.reduce((a, p) => a + (p.notLoaded ?? 0), 0));
   const m = $derived(pv?.measures ?? null);
-  // planned against ordered only (no expected-by-today figure): plan lines nothing has been ordered on yet
-  const notOrdered = $derived((pv?.lines ?? []).filter((l) => l.planned > 0 && l.ordered === 0).length);
+  // V3-83: what is really left to order on the plan: lines short of their plan (nothing or part ordered) and their cases,
+  // the same figure as Plan vs actual "Not ordered yet" (planned against ordered only, no expected-by-today figure)
+  const left = $derived(planLeftToOrder(pv?.lines ?? []));
 
   const count = (n: number | null | undefined) => (n == null ? '-' : Math.round(n).toLocaleString('en-US'));
   const pctOf = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
   const sev = (n: number, high: DecisionItem['severity']): DecisionItem['severity'] => (n > 0 ? high : 'low');
   const decisions = $derived<DecisionItem[]>([
     { key: 'overdue', icon: CalendarClock, label: 'Order today', detail: week?.overdue ? 'Stock runs out before a new truck arrives' : 'Nothing overdue', count: week?.overdue ?? null, severity: sev(week?.overdue ?? 0, 'critical'), href: '#/pos/new' },
-    { key: 'plan', icon: TrendingDown, label: 'Plan lines not ordered yet', detail: m ? `${pctOf(m.ordered, m.planned)}% of the plan ordered · ${count(m.ordered)} of ${count(m.planned)} cases` : 'No plan in force today', count: m ? notOrdered : null, severity: sev(m ? notOrdered : 0, 'medium'), href: '#/dashboards/plan-vs-actual' },
+    { key: 'plan', icon: TrendingDown, label: 'Plan not ordered yet', detail: m ? (left.lines ? `${count(left.cases)} cases not ordered · ${count(left.lines)} ${left.lines === 1 ? 'line' : 'lines'}` : 'Every plan line is ordered') : 'No plan in force today', count: m ? left.lines : null, severity: sev(m ? left.lines : 0, 'medium'), href: '#/dashboards/plan-vs-actual' },
     { key: 'notsent', icon: Send, label: 'Not sent to the supplier', detail: notSent ? 'Created, not yet emailed' : 'Every order is sent', count: notSent, severity: sev(notSent, 'high'), href: '#/pos?stage=Created' },
     { key: 'stuck', icon: Hourglass, label: 'Not fully loaded after 7 days', detail: stuck ? `Oldest ${oldest} days since issue` : 'None that old', count: stuck, severity: sev(stuck, 'high'), href: '#/pos' },
-    { key: 'week', icon: CalendarClock, label: 'Order this week', detail: week?.thisWeek ? 'Suggested before stock runs low' : 'Nothing due this week', count: week?.thisWeek ?? null, severity: sev(week?.thisWeek ?? 0, 'medium'), href: '#/pos/new' },
+    { key: 'week', icon: CalendarClock, label: 'Order this week', detail: week?.thisWeek ? 'Suggested before stock runs low' : nextBy ? `Nothing due this week · next by ${fmtDate(nextBy)}` : 'Nothing due this week', count: week?.thisWeek ?? null, severity: sev(week?.thisWeek ?? 0, 'medium'), href: '#/pos/new' },
     { key: 'short', icon: PackageMinus, label: 'Cases not loaded', detail: short ? `${count(shortCases)} cases on ${short === 1 ? shortPos[0].ref : `${short} orders`}: order them again if still needed` : 'Loaded as ordered', count: short, severity: sev(short, 'high'), href: short === 1 ? `#/pos/${shortPos[0].id}` : '#/pos' },
     ...(awaiting ? [{ key: 'approval', icon: ShieldCheck, label: 'Waiting for a director', detail: 'Orders to approve before they go out', count: awaiting, severity: 'medium' as const, href: '#/pos?stage=Awaiting%20approval' }] : []),
   ].sort((a, b) => ['critical', 'high', 'medium', 'low'].indexOf(a.severity) - ['critical', 'high', 'medium', 'low'].indexOf(b.severity)));

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fullAccess, sellsOwnOnly } from '@btw/api/rules';
+  import { belowSuggested, fullAccess, sellsOwnOnly } from '@btw/api/rules';
   // Sales work page (docs/17 Phase 1): opens on the sales list (latest first) with a strip of the registry's sales figures
   // (same numbers as Home · Sales and Today), filters in the address and one "New sale" action. Charts: Home · Sales.
   // No needs-action default: people come here to record and look up sales; overdue balances are one click (the strip) and
@@ -20,6 +20,7 @@
   import { Badge, fmtDateTime, fmtMoney, fmtNum, say } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash-2';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import ExportMenu from '../components/ExportMenu.svelte';
   let { user }: { params?: any; user: User } = $props();
   const r = ref();
@@ -161,8 +162,13 @@
   const sellPrice = (pid: string) => (own ? sellingPriceAny(prices, [scopeEntity() ?? ''], wh, pid) ?? 0 : sellingPriceAny(prices, stock.filter((x) => x.warehouseId === wh && x.productId === pid).map((x) => x.entityId), wh, pid) ?? Math.round(lookup.price(pid) * markup * 100) / 100);
   // V3-67: the price to suggest from the landing cost at this warehouse (landing ÷ (1 − target margin)); prices stay as set
   const suggested = (pid: string) => stock.find((x) => x.warehouseId === wh && x.productId === pid && (!own || x.entityId === scopeEntity()) && x.suggestedPrice)?.suggestedPrice ?? null;
+  // V3-83: a line priced under the suggested price is flagged; Save asks once, listing those lines (the sale is not refused)
+  const under = (l: { productId: string; price: number }) => belowSuggested(l.price, suggested(l.productId));
+  const underLines = $derived(lines.filter((l) => l.qty > 0 && under(l)));
+  const underKey = $derived(underLines.map((l) => `${l.productId}:${l.price}`).join('|'));
+  let confirmedUnder = $state('');
   function addLine() { const p = inStock.find((x) => !lines.some((l) => l.productId === x.productId)) ?? inStock[0]; if (p) lines.push({ productId: p.productId, qty: 0, price: sellPrice(p.productId) }); }
-  function openNew() { wh = warehouses[0]?.id ?? ''; customer = 'Walk-in'; kind = 'Cash'; lines = []; paid = 0; payMethod = 'Cash'; override = false; error = ''; addLine(); dialog?.showModal(); }
+  function openNew() { wh = warehouses[0]?.id ?? ''; customer = 'Walk-in'; kind = 'Cash'; lines = []; paid = 0; payMethod = 'Cash'; override = false; error = ''; confirmedUnder = ''; addLine(); dialog?.showModal(); }
   function changeWh() { lines = []; addLine(); }
   $effect(() => { if (kind === 'Cash') paid = saleTotal; });
   // V3-12 step 2: Record payment on a sale that still owes money (paid amount and status follow; Cash counts it on its date)
@@ -214,6 +220,7 @@
     e.preventDefault(); error = '';
     const ls = lines.filter((l) => l.qty > 0);
     if (!ls.length) { error = 'Enter a quantity on at least one line'; return; }
+    if (underKey && confirmedUnder !== underKey) { confirmedUnder = underKey; return; }
     busy = true;
     try {
       if (customer.trim().length < 1) { error = 'Enter the client'; busy = false; return; }
@@ -267,7 +274,7 @@
 {#snippet lineProduct(l: Line)}<select class="select" style="min-width:180px" aria-label="Brand · Package" bind:value={l.productId} onchange={() => (l.price = sellPrice(l.productId))}>{#each inStock as x}<option value={x.productId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select><span class="caption av-phone">{fmtNum(avail(l.productId))} available</span>{/snippet}
 {#snippet lineAvail(l: Line)}<span class:muted={l.qty <= avail(l.productId)} class:accent-text={l.qty > avail(l.productId)}>{fmtNum(avail(l.productId))}</span>{/snippet}
 {#snippet lineQty(l: Line)}<input class="input num" type="number" min="0" step="1" bind:value={l.qty} style="width:80px" aria-label="Qty" aria-invalid={l.qty > avail(l.productId)} />{/snippet}
-{#snippet linePrice(l: Line)}<div class="pr"><input class="input num" type="number" step="0.01" bind:value={l.price} style="width:84px" aria-label="Price" disabled={!fullAccess(user.roles)} />{#if suggested(l.productId)}<span class="caption sug">Suggested USD {fmtNum(suggested(l.productId)!, 2)}</span>{/if}</div>{/snippet}
+{#snippet linePrice(l: Line)}<div class="pr"><input class="input num" type="number" step="0.01" bind:value={l.price} style="width:84px" aria-label="Price" disabled={!fullAccess(user.roles)} />{#if suggested(l.productId)}{#if under(l)}<span class="caption sug below" role="status"><TriangleAlert size={14} />Below the suggested USD {fmtNum(suggested(l.productId)!, 2)}</span>{:else}<span class="caption sug">Suggested USD {fmtNum(suggested(l.productId)!, 2)}</span>{/if}{/if}</div>{/snippet}
 {#snippet lineRemove(l: Line)}<button type="button" class="btn btn-ghost btn-sm" onclick={() => lines.splice(lines.indexOf(l), 1)} aria-label="Remove"><Trash size={16} /></button>{/snippet}
 
 <dialog class="sheet" bind:this={payDialog} style="width:min(520px,calc(100vw - 32px))" aria-labelledby="pay-h">
@@ -311,7 +318,9 @@
     {#if fullAccess(user.roles)}<label class="row small"><input type="checkbox" bind:checked={override} /> Override stock check (authorised, logged)</label>{/if}
     {#if error}<div class="error" role="alert">{error}</div>{/if}
     {#if own && lines.some((l) => l.qty > 0 && !l.price)}<p class="caption warn">A product without a price cannot be sold: ask a director to set it.</p>{/if}
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Record sale</button></div>
+    {#if underKey && confirmedUnder === underKey}<div class="note-under small" role="alert"><TriangleAlert size={16} /><div><strong>{underLines.length === 1 ? '1 line is' : `${underLines.length} lines are`} below the suggested price</strong>
+      <ul>{#each underLines as l}<li>{lookup.product(l.productId)?.brand} · {lookup.product(l.productId)?.pack}: USD {fmtNum(l.price || 0, 2)}, suggested USD {fmtNum(suggested(l.productId)!, 2)}</li>{/each}</ul></div></div>{/if}
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{underKey && confirmedUnder === underKey ? 'Record sale anyway' : 'Record sale'}</button></div>
   </form>
 </dialog>
 
@@ -341,4 +350,7 @@
   .list li { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); }
   .list li:last-child { border-bottom: 0; }
   .warn { color: var(--warning); }
+  .below { display: inline-flex; align-items: center; gap: 4px; color: var(--warning); font-weight: 500; }
+  .note-under { display: flex; gap: var(--space-2); align-items: flex-start; background: var(--warning-subtle); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+  .note-under :global(svg) { color: var(--warning); flex: none; margin-top: 2px; } .note-under ul { margin: 4px 0 0; padding-left: 18px; }
 </style>

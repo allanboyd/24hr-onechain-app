@@ -1,6 +1,7 @@
 <script lang="ts">
   // Pipeline / funnel stages as columns: count and value per stage, drop-off % between stages. Click a stage → onselect(stage).
   import PlotlyChart, { type PlotPoint } from './PlotlyChart.svelte';
+  import Legend from './Legend.svelte';
   import { baseLayout } from './theme.svelte';
   import { autoTick, compact } from './scale';
   export interface Stage { label: string; count: number; value?: number }
@@ -37,4 +38,4 @@
   }
 </script>
 <PlotlyChart {spec} {height} {label} {filename} zoom={false} onselect={onselect ? (p: PlotPoint) => { const s = stages.find((x) => x.label === String(p.x)); if (s) onselect(s); } : undefined} />
-<p class="caption">▼ = share lost between stages. Click a stage to open its {countLabel}.</p>
+<Legend items={[{ name: 'Share lost from the stage before', kind: 'symbol', symbol: '▼', color: 'var(--text-muted)' }]} />
