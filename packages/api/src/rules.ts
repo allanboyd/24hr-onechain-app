@@ -654,6 +654,9 @@ export function poUpdateBlock(po: Pick<PurchaseOrder, 'status'>, prev: PlanLine[
   for (const b of next) if (!prev.some((a) => a.id === b.id) && loadedTrucks.includes(b.truckNo)) return `Truck ${b.truckNo} is already loaded. Add the goods on another truck`;
   return null;
 }
+/** The "Prepared by" title on the PO letter, from the preparer's roles (the planner prepares most orders). */
+export const preparedByTitle = (roles: readonly string[] = []) =>
+  roles.includes('planner') ? 'Purchase planner' : roles.includes('director') ? 'Director' : roles.includes('admin') ? 'System administrator' : 'Purchase planner';
 /** The audit / letter line of how a PO was approved: "Approved automatically · Kabonge · 26 Oct 2026". */
 export const approvalText = (po: Pick<PurchaseOrder, 'approval' | 'approvedAt'>, name: string) =>
   po.approval === 'director' ? `Approved by ${name} · ${po.approvedAt.slice(0, 10)}`

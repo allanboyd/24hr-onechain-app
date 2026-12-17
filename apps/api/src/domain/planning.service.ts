@@ -4,7 +4,7 @@ import { expectedDays, loadState, stepsState, truckSettings } from './po-steps';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPlanLinks, approvalText, diffPoLines, fullAccess, hasFeature, lineChangeText, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef, truckCasesError, notLoaded } from '@btw/api/rules';
+import { applyPlanLinks, approvalText, diffPoLines, fullAccess, hasFeature, lineChangeText, preparedByTitle, nextRef, nextRevisionNo, planContext, PO_EDITORS, poDeleteBlock, poStage, poUpdateBlock, revisionRef, truckCasesError, notLoaded } from '@btw/api/rules';
 import type { Loading, PeriodPlan, Plan, PlanLine, PoActions, PoDetail, PoInput, PoUpdateInput, PoVersion, PurchaseOrder } from '@btw/api/types';
 import { fail, forbidden, notFound } from '../common/errors';
 import { isUsableImage } from '../common/images';
@@ -486,7 +486,7 @@ export class PlanningService implements OnModuleInit {
       entity: pdfEntity(e), date: po.date, ref: po.ref, title: po.title, version: po.version,
       addressedTo: { section: 'The Export Section', name: s.code, city: s.city, country: s.country }, instruction: po.instruction, currency: po.currency,
       lines: [...plan.lines].sort((a, b) => a.truckNo - b.truckNo).map((l) => ({ truckNo: l.truckNo, brand: product(l.productId)?.brand ?? '', pack: product(l.productId)?.pack ?? '', qty: l.qty, price: l.price })),
-      preparedBy: { name: preparer?.name ?? '', title: 'Operations officer' },
+      preparedBy: { name: preparer?.name ?? '', title: preparedByTitle(preparer?.roles) },
       ...(awaiting ? {} : { approvedBy: { name: po.approval === 'revision' ? `${who || 'Loader'} (at loading)` : who, title: po.approval === 'director' || !po.approval ? (approver && !approver.roles.includes('director') && approver.roles.includes('admin') ? 'System administrator' : 'Director') : po.approval === 'revision' ? 'System revision' : undefined, at: po.approvedAt, signature: po.signature && (po.signature.startsWith('data:') || /^[a-f0-9]{40}\./.test(po.signature)) ? po.signature : undefined } }),
     };
   }

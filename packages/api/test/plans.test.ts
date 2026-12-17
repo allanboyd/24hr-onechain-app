@@ -153,6 +153,7 @@ ok(po0.status === 'Issued' && op.status === 'Approved' && op.history.at(-1)?.act
 const o = { poId: po0.id };
 const issued = (await api.pos.get(po0.id))!;
 ok(issued.po.approval === 'issued' && issued.po.approvedById === 'u-kabonge' && R.planStatusLabel(op) === 'Issued' && R.approvalText(issued.po, 'Kabonge').startsWith('Approved automatically · Kabonge'), 'created PO: approved automatically by the planner, label "Issued"');
+ok(R.preparedByTitle(['planner']) === 'Purchase planner' && R.preparedByTitle(['director']) === 'Director' && R.preparedByTitle(['director', 'planner']) === 'Purchase planner' && R.preparedByTitle(undefined) === 'Purchase planner', 'PO letter: Prepared by shows Purchase planner, not Operations officer');
 await rejects(() => api.pos.decide(po0.id, 'approved', '', 'sig'), 403, 'planner cannot decide');
 // a PO without any covering period plan is issued too
 const free = await api.pos.create({ entityId: 'e-kivu', supplierId: 's-sbl', title: 'Free', date: '2030-01-05', lines: [tl(1, 1000)] });

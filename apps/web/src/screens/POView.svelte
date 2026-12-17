@@ -6,7 +6,7 @@
   import SupplierMoneyCard from '../components/SupplierMoneyCard.svelte';
   let stepsCard = $state<PoStepsCard>(), moneyCard = $state<SupplierMoneyCard>(), payOk = $state(false); // V3-61: Record payment next to the block
   import { amount, lookup, pos, type PlanLine, type PoDetail, type PoVersion, type User } from '@btw/api';
-  import { approvalText, lineChangeText } from '@btw/api/rules';
+  import { approvalText, lineChangeText, preparedByTitle } from '@btw/api/rules';
   import { Badge, SignaturePad, fmtDate, fmtDateTime, fmtNum, router, say } from '@btw/ui';
   import Printer from '@lucide/svelte/icons/printer';
   import Send from '@lucide/svelte/icons/send';
@@ -280,7 +280,7 @@
       <div>
         <div class="overline">Prepared by</div>
         <div>{prepared?.name}</div>
-        <div class="caption">Operations officer</div>
+        <div class="caption">{preparedByTitle(prepared?.roles)}</div>
       </div>
       {#if awaiting}
         <div><div class="overline">Approval</div><div class="caption">Awaiting a director</div></div>
@@ -386,6 +386,8 @@
   .refused { padding: var(--space-3) var(--space-4); }
   .np { margin: calc(-1 * var(--space-3)) 0 0; }
   .rev-note ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+  /* phone: the stamp goes under the names, so it is not cut at the edge of the letter */
+  @media (max-width: 600px) { .sign { grid-template-columns: 1fr 1fr; gap: var(--space-4); } .sign .stamp { grid-column: 1 / -1; } }
   @media print {
     @page { size: A4; margin: 18mm 16mm; }
     :global(.side), :global(.top), :global(.ribbon:not(.letter .ribbon)), .no-print { display: none !important; }
