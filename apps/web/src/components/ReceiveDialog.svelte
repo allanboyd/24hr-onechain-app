@@ -3,7 +3,7 @@
   // everything OK, or something short or damaged (received, damaged, the reason and what happened per line, photos), then
   // the name and a signature (on a computer the typed name may stand for it), confirm. Only good cases go into stock.
   // Lazy chunk: opened from the shipment page and the warehouse Home.
-  import { finance, lookup, shipments, type Leg, type User } from '@btw/api';
+  import { finance, lookup, reexports, shipments, type Leg, type TransferView, type User } from '@btw/api';
   import { can } from '../lib/features';
   import { ACK_REASONS } from '@btw/api/money';
   import { ackProblems, goodCases } from '@btw/api/rules';
@@ -18,7 +18,7 @@
 
   type Line = { productId: string; expected: number; received: number; damaged: number; remarks: string; reason?: string };
   let dlg = $state<HTMLDialogElement>();
-  let step = $state<'check' | 'adjust' | 'sign'>('check');
+  let step = $state<'check' | 'adjust' | 'sign' | 'price'>('check');
   let lines = $state<Line[]>(untrack(() => leg.lines.map((l) => ({ productId: l.productId, expected: l.loadedQty, received: l.loadedQty, damaged: 0, remarks: '' }))));
   let photos = $state<{ id: string; name: string }[]>([]);
   let name = $state(untrack(() => user.name));
@@ -45,6 +45,8 @@
     catch (err) { error = describe(err).message; }
   }
 
+  let priceMod = $state<typeof import('./transfers/TransferPrices.svelte') | null>(null), priceView = $state<TransferView | null>(null);
+  const finish = () => { ondone(good); dlg?.close(); };
   const truck = $derived(lookup.truck(leg.truckId));
   const place = $derived(lookup.checkpoint(leg.toId)?.name?.split(' (')[0] ?? '');
   const expected = $derived(lines.reduce((a, l) => a + l.expected, 0));
@@ -67,6 +69,9 @@
     const out = $state.snapshot(lines).map((l) => (off(l) ? l : { ...l, reason: undefined, remarks: '' }));
     try {
       await shipments.acknowledge(leg.id, { receiverName: name.trim(), lines: out, ...(signature ? { signature } : {}), photos: photos.map((x) => x.id) });
+      // V3-75 (TP-2): goods from another warehouse: the person who sets prices here is asked for them now
+      const tv = costs?.shipmentId && can(user, 're-export') ? await reexports.transfer(costs.shipmentId).catch(() => null) : null;
+      if (tv?.canSetPrice) { [priceMod, priceView] = [await import('./transfers/TransferPrices.svelte'), tv]; step = 'price'; return; }
       ondone(good); dlg?.close();
     } catch (err) { error = describe(err).message; } finally { busy = false; }
   }
@@ -75,7 +80,7 @@
 <dialog class="sheet rcv" bind:this={dlg} aria-labelledby="rcv-t" onclose={onclose}>
   <form class="body stack" onsubmit={confirm}>
     <div>
-      <h3 id="rcv-t">{step === 'sign' ? 'Confirm and sign' : `Receive ${truck?.reg ?? 'the truck'}`}</h3>
+      <h3 id="rcv-t">{step === 'price' ? `Set prices at ${lookup.warehouse(priceView?.toWarehouseId ?? '')?.name ?? place}` : step === 'sign' ? 'Confirm and sign' : `Receive ${truck?.reg ?? 'the truck'}`}</h3>
       <div class="caption">{shipmentRef} · {fmtNum(expected)} cases expected at {place}</div>
     </div>
 
@@ -111,6 +116,9 @@
         <button type="button" class="btn btn-ghost" onclick={() => (step = 'check')}>Back</button>
         <button type="button" class="btn btn-primary" disabled={lineProblems.length > 0} onclick={() => (step = 'sign')}>{lineProblems[0] ?? 'Next'}</button>
       </div>
+    {:else if step === 'price'}
+      <div class="summary"><CircleCheck size={18} aria-hidden="true" /><div><strong>{fmtNum(good)} cases received</strong></div></div>
+      {#if priceMod && priceView}<priceMod.default view={priceView} onsaved={finish} oncancel={finish} />{/if}
     {:else}
       <div class="summary" class:issue>
         {#if issue}<TriangleAlert size={18} aria-hidden="true" />{:else}<CircleCheck size={18} aria-hidden="true" />{/if}
@@ -136,6 +144,7 @@
 
 <style>
   .rcv { width: min(640px, 96vw); }
+  .rcv:has(:global(.tp)) { width: min(760px, 96vw); }
   .cargo { list-style: none; margin: 0; padding: 0; }
   .cargo li { display: flex; justify-content: space-between; padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
   .cargo strong { font-variant-numeric: tabular-nums; }

@@ -1,0 +1,86 @@
+<script lang="ts">
+  // V3-75 (UI-3): load a goods transfer (wide form): the truck on the left (from the list, or a market truck), the cases
+  // loaded per product on the right. No prices: the agreed transport is recorded by the truck follow-up officer.
+  import { lookup, ref, reexports, type ReexportOrder } from '@btw/api';
+  import { fmtNum, say } from '@btw/ui';
+  import { attempt } from '../../lib/load.svelte';
+  let { order, onclose, ondone }: { order: ReexportOrder; onclose: () => void; ondone: () => void } = $props();
+
+  let dlg = $state<HTMLDialogElement>();
+  $effect(() => { dlg?.showModal(); });
+  const trucks = ref().trucks.filter((t) => t.active !== false);
+  const drivers = ref().drivers.filter((d) => d.active !== false);
+  const pname = (id: string) => { const p = lookup.product(id); return p ? `${p.brand} · ${p.pack}` : id; };
+  // svelte-ignore state_referenced_locally
+  const start = order;
+  let mode = $state<'list' | 'market'>('list');
+  let truckId = $state(start.truckId ?? ''); let driverId = $state(start.driverId ?? '');
+  let reg = $state(''); let company = $state(''); let driverName = $state(''); let driverPhone = $state('');
+  let qty = $state<Record<string, number>>(Object.fromEntries(start.lines.map((l) => [l.productId, l.qty])));
+  let err = $state(''); let busy = $state(false);
+  $effect(() => { if (mode === 'list' && truckId && !driverId) driverId = lookup.truck(truckId)?.defaultDriverId ?? ''; });
+  const total = $derived(Object.values(qty).reduce((a, n) => a + (Number(n) || 0), 0));
+
+  async function submit(e: Event) {
+    e.preventDefault(); err = '';
+    if (mode === 'list' && (!truckId || !driverId)) { err = 'Pick the truck and the driver.'; return; }
+    if (mode === 'market' && (!reg.trim() || !driverName.trim())) { err = 'Type the truck registration and the driver name.'; return; }
+    const input = mode === 'market' ? { market: { company, reg, driverName, driverPhone }, loadedQty: qty } : { truckId, driverId, loadedQty: qty };
+    busy = true; err = await attempt(() => reexports.load(order.id, input)); busy = false;
+    if (!err) { say(`${order.ref} loaded. Hand it over to the driver`); ondone(); dlg?.close(); }
+  }
+</script>
+
+<dialog class="sheet form-wide ld" bind:this={dlg} aria-labelledby="ld-t" {onclose}>
+  <form onsubmit={submit}>
+    <div class="fw-head"><h3 id="ld-t">Load {order.ref}</h3><span class="caption">{fmtNum(total)} cases</span></div>
+    <div class="fw-body">
+      <div class="fw-cols">
+        <div class="fw-col">
+          <section class="fw-sec" aria-label="Truck">
+            <h4>Truck</h4>
+            <div class="sel-seg full" role="radiogroup" aria-label="Truck">
+              <label><input class="sr-only" type="radio" value="list" bind:group={mode} />Truck from the list</label>
+              <label><input class="sr-only" type="radio" value="market" bind:group={mode} />Market truck</label>
+            </div>
+            {#if mode === 'list'}
+              <label class="field full"><span>Truck</span><select class="select" bind:value={truckId}><option value="">Pick a truck</option>{#each trucks as t (t.id)}<option value={t.id}>{t.reg} · {lookup.provider(t.providerId)?.name}</option>{/each}</select></label>
+              <label class="field full"><span>Driver</span><select class="select" bind:value={driverId}><option value="">Pick the driver</option>{#each drivers as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</select></label>
+            {:else}
+              <label class="field"><span>Truck registration</span><input class="input" bind:value={reg} placeholder="RAD 123A" /></label>
+              <label class="field"><span>Transporter</span><input class="input" bind:value={company} placeholder="Company or owner" /></label>
+              <label class="field"><span>Driver name</span><input class="input" bind:value={driverName} /></label>
+              <label class="field"><span>Driver phone</span><input class="input" bind:value={driverPhone} placeholder="+250…" /></label>
+            {/if}
+          </section>
+        </div>
+        <div class="fw-col">
+          <section class="cases" aria-label="Cases loaded">
+            <h4>Cases loaded</h4>
+            <div class="cl hd" aria-hidden="true"><span>Product</span><span>Asked</span><span>Loaded</span></div>
+            {#each order.lines as l (l.productId)}
+              <div class="cl"><span class="pn">{pname(l.productId)}</span><span class="num muted">{fmtNum(l.qty)}</span><input class="input num" type="number" min="0" aria-label="Cases of {pname(l.productId)} loaded" bind:value={qty[l.productId]} /></div>
+            {/each}
+          </section>
+        </div>
+      </div>
+      {#if err}<p class="error small" role="alert">{err}</p>{/if}
+    </div>
+    <div class="fw-foot"><button type="button" class="btn btn-ghost" onclick={() => dlg?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Loaded, create the shipment</button></div>
+  </form>
+</dialog>
+
+<style>
+  h4 { margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); font-size: var(--fs-body); }
+  .full { grid-column: 1 / -1; }
+  .sel-seg { justify-self: start; }
+  .sr-only { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+  .sel-seg label:has(> input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .cases { display: flex; flex-direction: column; gap: var(--space-2); }
+  .cl { display: grid; grid-template-columns: minmax(0, 1fr) 72px 104px; gap: var(--space-2); align-items: center; }
+  .cl.hd { font-size: var(--fs-body-sm); color: var(--text-muted); font-weight: 600; }
+  .cl.hd span:not(:first-child), .muted { text-align: right; }
+  .muted { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .pn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .error { color: var(--danger); margin: 0; }
+</style>

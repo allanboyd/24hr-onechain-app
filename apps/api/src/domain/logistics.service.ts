@@ -26,6 +26,8 @@ import { RefService } from './ref.service';
 import { recordDamageExpense } from './damage-expense';
 import { recordTransportDeduction } from './transport-deduction';
 import { loadShipment, loadShipments, map, publicShipment, saveShipment, shipmentIdOfLeg, toIso, type ShipmentRow } from './store';
+import { landingData } from './landing';
+import { transferBaseFor } from '@btw/api/landed';
 
 const ACTIVE = (l: Leg) => !['Acknowledged', 'Cancelled'].includes(l.status);
 
@@ -562,14 +564,15 @@ export class LogisticsService implements InboundHandler {
         if (l.loadedQty > (r?.n ?? 0)) fail(`Only ${r?.n ?? 0} cases of ${bundle.products.find((x) => x.id === l.productId)?.brand ?? l.productId} in stock at ${warehouseName(fromWh!)}`, 422);
       }
       const at = Date.now();
+      const transferBase = transferBaseFor(await landingData(this.ref), fromWh!.id, lines.map((l) => l.productId)); // V3-75: the base at the warehouse it leaves
       await lockShipmentRefs(tx); // V3-47 (QA-13)
       const refs = (await tx.select({ ref: t.shipments.ref }).from(t.shipments)).map((r) => +r.ref.split('-').at(-1)!);
       const sh: ShipmentRow = {
         id: uid('shp'), ref: `SHP-${new Date(at).getFullYear()}-${String(Math.max(40, ...refs) + 1).padStart(4, '0')}`, poId: from.poId, truckNo: from.truckNo,
         receivingCompanyId: toWh!.receivingCompanyId, warehouseId: toWh!.id, legs: [], status: 'Loaded', entityId: from.entityId, loadingPointId: from.loadingPointId,
-        parentShipmentId: from.id, originShipmentId: from.originShipmentId ?? from.id, fromWarehouseId: fromWh!.id,
+        parentShipmentId: from.id, originShipmentId: from.originShipmentId ?? from.id, fromWarehouseId: fromWh!.id, transferBase,
       };
-      await tx.insert(t.shipments).values({ id: sh.id, ref: sh.ref, poId: sh.poId, truckNo: sh.truckNo, receivingCompanyId: sh.receivingCompanyId, warehouseId: sh.warehouseId, status: 'Loaded', entityId: sh.entityId, loadingPointId: sh.loadingPointId, parentShipmentId: sh.parentShipmentId, originShipmentId: sh.originShipmentId, fromWarehouseId: sh.fromWarehouseId });
+      await tx.insert(t.shipments).values({ id: sh.id, ref: sh.ref, poId: sh.poId, truckNo: sh.truckNo, receivingCompanyId: sh.receivingCompanyId, warehouseId: sh.warehouseId, status: 'Loaded', entityId: sh.entityId, loadingPointId: sh.loadingPointId, parentShipmentId: sh.parentShipmentId, originShipmentId: sh.originShipmentId, fromWarehouseId: sh.fromWarehouseId, transferBase });
       const lowKeys = lines.map((l) => ({ entityId: sh.entityId, warehouseId: fromWh!.id, productId: l.productId }));
       const lowBefore = await lowSnap(tx, lowKeys); // V3-46 (RC-3)
       for (const l of lines) await tx.insert(t.stockMoves).values({ entityId: sh.entityId, warehouseId: fromWh!.id, productId: l.productId, kind: 'transferOut', qty: l.loadedQty, at: iso(at), ref: sh.ref });

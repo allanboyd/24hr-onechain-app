@@ -10,11 +10,14 @@ import * as M from '../money';
 import { placedWarehouse, warehouseName } from '../names';
 import { performanceReport, type PerfFilter } from '../performance';
 import { buildMoneyHistory } from './money-history';
+import { transferBaseFor } from '../landed';
+import { productsToPrice, transferPriceLines, transferStages } from '../transfers';
+import { seesPrices } from '../access';
 import { mockSane } from './sanity';
 import type { ReportData } from '../reports';
 import type { Subject } from '../access';
 import type {
-  AckLine, AppConfig, ExpenseFilter, ID, ReexportInput, ReexportLoadInput, ReexportOrder, Role, SellingPrice, SellingPriceInput, Shipment, StockAdjustInput, StockAdjustment, User,
+  AckLine, AppConfig, ExpenseFilter, ID, TransferView, ReexportInput, ReexportLoadInput, ReexportOrder, Role, SellingPrice, SellingPriceInput, Shipment, StockAdjustInput, StockAdjustment, User,
   WarehouseExpense, WarehouseExpenseInput, WarehouseStockRow,
 } from '../types';
 
@@ -167,7 +170,9 @@ const seesOrder = (c: Ctx, o: ReexportOrder) => c.inScope(o.entityId) && M.seesR
 export async function listReexports(c: Ctx): Promise<ReexportOrder[]> {
   start(c); feat(c, 're-export', 'Goods transfers are for Asie, Yonas, the truck follow-up officer and the directors');
   m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
-  return c.wait((m.db.reexports ?? []).filter((o) => seesOrder(c, o)).map(orderOut).reverse());
+  const prices = m.db.sellingPrices ?? [];
+  const toPrice = (o: ReexportOrder) => { const sh = o.shipmentId ? m.db.shipments.find((s) => s.id === o.shipmentId) : undefined; return sh ? { toPrice: productsToPrice(sh, prices) } : {}; }; // V3-75
+  return c.wait((m.db.reexports ?? []).filter((o) => seesOrder(c, o)).map((o) => ({ ...orderOut(o), ...toPrice(o) })).reverse());
 }
 export async function getReexport(c: Ctx, id: ID): Promise<ReexportOrder | null> {
   start(c); feat(c, 're-export');
@@ -237,7 +242,8 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   checkLines(c, o.entityId, o.fromWarehouseId, loaded);
   const to = wh(o.toWarehouseId)!, from = wh(o.fromWarehouseId)!;
   const at = Date.now();
-  const sh: Shipment = { id: m.uid('shp'), entityId: o.entityId, ref: o.ref, poId: o.id, truckNo: 1, receivingCompanyId: to.receivingCompanyId, warehouseId: to.id, legs: [], status: 'Loaded', fromWarehouseId: from.id, parentShipmentId: null, originShipmentId: null };
+  await m.landedReady; const transferBase = transferBaseFor(m.landingData(), from.id, loaded.map((l) => l.productId)); // V3-75: the sending warehouse's landing, recorded
+  const sh: Shipment = { id: m.uid('shp'), entityId: o.entityId, ref: o.ref, poId: o.id, truckNo: 1, receivingCompanyId: to.receivingCompanyId, warehouseId: to.id, legs: [], status: 'Loaded', fromWarehouseId: from.id, parentShipmentId: null, originShipmentId: null, transferBase };
   m.db.shipments.push(sh);
   const low = m.lowStockWatch(loaded.map((l) => ({ entityId: o.entityId, warehouseId: from.id, productId: l.productId }))); // V3-47 (QA-10)
   for (const l of loaded) m.db.stockMoves.push({ entityId: o.entityId, warehouseId: from.id, productId: l.productId, kind: 'transferOut', qty: l.qty, at: new Date(at).toISOString(), ref: o.ref });
@@ -259,6 +265,23 @@ export async function cancelReexport(c: Ctx, id: ID, reason?: string): Promise<R
   c.log('POST', `/reexports/${id}/cancel`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} cancelled` });
   return c.commit(orderOut(o));
 }
+/** V3-75: stages and prices at the receiving warehouse of a transfer (goods transfer or goods sent on), as the server. */
+export async function transferView(c: Ctx, shipmentId: ID): Promise<TransferView> {
+  start(c); feat(c, 're-export');
+  await m.landedReady;
+  const sh = m.db.shipments.find((s) => s.id === shipmentId);
+  if (!sh || !sh.fromWarehouseId || !c.inScope(sh.entityId) || !M.seesReexport(u(c), { fromWarehouseId: sh.fromWarehouseId, toWarehouseId: sh.warehouseId })) throw c.httpErr('Goods transfer not found', 404);
+  sh.status = m.deriveShipmentStatus(sh);
+  const o = (m.db.reexports ?? []).find((x) => x.shipmentId === sh.id) ?? null;
+  const ack = m.db.acks.find((a) => a.id === sh.legs.at(-1)?.ackId) ?? null;
+  const dt = m.landingData(), figures = seesPrices(c.me()), received = sh.status === 'Acknowledged';
+  return c.wait({
+    shipmentId: sh.id, ref: sh.ref, entityId: sh.entityId, fromWarehouseId: sh.fromWarehouseId, toWarehouseId: sh.warehouseId, received, orderId: o?.id ?? null,
+    stages: transferStages(sh, o, ack, (id) => seed.users.find((x) => x.id === id)?.name),
+    lines: transferPriceLines(dt, sh, m.db.sellingPrices ?? [], dt.targetMargin ?? 0.2, figures),
+    canSetPrice: received && M.canSetSellingPrice(u(c), sh.warehouseId), showsLanding: figures, ...(figures ? { targetMargin: dt.targetMargin ?? 0.2 } : {}),
+  });
+}
 const A_isDirector = (c: Ctx) => !!c.current?.roles.some((r) => r === 'director' || r === 'admin');
 
 // ---- B-05 selling prices --------------------------------------------------------------------------------------------------
@@ -268,14 +291,24 @@ export async function listPrices(c: Ctx): Promise<SellingPrice[]> {
   return c.wait((m.db.sellingPrices ?? []).filter((p) => c.inScope(p.entityId) && (!own || !p.warehouseId || c.current!.warehouseIds.includes(p.warehouseId))).slice().sort((a, b) => (a.from < b.from ? 1 : -1)));
 }
 export async function setPrice(c: Ctx, input: SellingPriceInput): Promise<SellingPrice> {
-  start(c); feat(c, 'selling-prices', 'Selling prices are set by the directors');
+  start(c);
+  // V3-75: directors any price; a warehouse manager for their own warehouse only (never company-wide)
+  if (!c.current) throw c.httpErr('Sign in first', 401);
+  if (!R.hasFeature(c.current.roles, 'selling-prices')) { const e = M.sellingPriceAccessError(c.current, input?.warehouseId ?? null); if (e) throw c.httpErr(e, 403); }
   const errs = M.validateSellingPrice(input ?? {}, { productIds: seed.products.map((p) => p.id), warehouseIds: seed.warehouses.map((w) => w.id) });
   if (errs.length) throw c.httpErr(errs.join('; '), 422);
+  let shipmentId: ID | null = null;
+  if (input.shipmentId) {
+    const sh = m.db.shipments.find((s) => s.id === input.shipmentId);
+    if (!sh || !sh.fromWarehouseId || sh.warehouseId !== input.warehouseId || !c.inScope(sh.entityId)) throw c.httpErr('That transfer did not come to this warehouse', 422);
+    shipmentId = sh.id; input = { ...input, entityId: input.entityId ?? sh.entityId };
+  }
   const entityId = c.writeEntity(input.entityId ?? null);
-  const x: SellingPrice = { id: m.uid('sp'), entityId, productId: input.productId, warehouseId: input.warehouseId ?? null, price: Math.round(input.price * 100) / 100, currency: 'USD', from: input.from ?? day(), note: input.note?.trim() || null, byUserId: c.current!.id, at: new Date().toISOString() };
+  const x: SellingPrice = { id: m.uid('sp'), entityId, productId: input.productId, warehouseId: input.warehouseId ?? null, price: Math.round(input.price * 100) / 100, currency: 'USD', from: input.from ?? day(), note: input.note?.trim() || null, byUserId: c.current!.id, at: new Date().toISOString(), shipmentId };
   const before = M.sellingPriceFor(m.db.sellingPrices ?? [], entityId, x.warehouseId, x.productId, x.from);
   (m.db.sellingPrices ??= []).push(x);
-  c.log('POST', '/selling-prices', { recordType: 'selling-price', recordId: `${x.productId}/${x.warehouseId ?? 'all'}`, entityId, summary: `${seed.products.find((p) => p.id === x.productId)?.brand}: USD ${x.price} from ${x.from}`, before: { price: before }, after: { price: x.price, from: x.from } });
+  const rec = typeof input.recommended === 'number' ? `, recommended USD ${input.recommended}` : '', where = x.warehouseId ? ` at ${warehouseName(wh(x.warehouseId)!)}` : '';
+  c.log('POST', '/selling-prices', { recordType: 'selling-price', recordId: `${x.productId}/${x.warehouseId ?? 'all'}`, entityId, summary: `${seed.products.find((p) => p.id === x.productId)?.brand}: USD ${x.price}${where} from ${x.from}${rec}`, before: { price: before }, after: { price: x.price, from: x.from, ...(shipmentId ? { shipmentId } : {}), ...(rec ? { recommended: input.recommended } : {}) } });
   return c.commit(x);
 }
 

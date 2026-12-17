@@ -508,6 +508,8 @@ export const warehouse = {
 export const reexports = {
   list: () => get<ReexportOrder[]>('/reexports'),
   get: (id: ID) => orNull(get<ReexportOrder>(`/reexports/${id}`)),
+  /** V3-75: stages and prices at the receiving warehouse of a transfer, by its shipment */
+  transfer: (shipmentId: ID) => get<import('./types').TransferView>(`/reexports/transfer/${shipmentId}`),
   create: (input: ReexportInput) => mutate(post<ReexportOrder>('/reexports', input, key())),
   load: (id: ID, input: ReexportLoadInput) => mutate(post<ReexportOrder>(`/reexports/${id}/load`, input, key()).then(async (r) => { await loadRef(); return r; })),
   cancel: (id: ID, reason?: string) => mutate(post<ReexportOrder>(`/reexports/${id}/cancel`, { reason })),

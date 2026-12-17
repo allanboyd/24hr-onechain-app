@@ -9,12 +9,14 @@ import { db, schema as t, type Tx } from '../db/client';
 import * as M from '@btw/api/money';
 import { warehouseName } from '@btw/api/names';
 import { performanceReport, type PerfFilter } from '@btw/api/performance';
-import { DEFAULT_SPLIT } from '@btw/api/landed';
-import { moneySettingsNow } from './landing';
+import { DEFAULT_SPLIT, transferBaseFor } from '@btw/api/landed';
+import { landingData, moneySettingsNow } from './landing';
+import { productsToPrice, transferPriceLines, transferStages } from '@btw/api/transfers';
 import { deductionsOf } from './transport-deduction';
 import { hasFeature, normReg, TRUCK_CASES, type StockMove } from '@btw/api/rules';
 import { orderAccess, seesPrices, seesShipment } from '@btw/api/access';
 import { defaultMoneySettings, fxFor } from '@btw/api/rules';
+import type { TransferView } from '@btw/api/types';
 import type { BankAccount, BankAccountInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, MoneySettings, SupplierEntry, SupplierEntryInput, SupplierMoney, ExpenseFilter, FeatureKey, ReexportInput, ReexportLoadInput, ReexportOrder, SellingPrice, SellingPriceInput, StockAdjustInput, StockAdjustment, WarehouseExpense, WarehouseExpenseInput } from '@btw/api/types';
 import { auditNote } from '../common/audit-context';
 import { fail, forbidden, notFound } from '../common/errors';
@@ -173,7 +175,9 @@ export class MoneyService {
     const rows = (await db.select().from(t.reexportOrders).orderBy(desc(t.reexportOrders.createdAt))).map(toOrder).filter((o) => canSeeEntity(p, o.entityId) && M.seesReexport(p, o));
     const ships = new Map((await loadShipments(db, rows.map((o) => o.shipmentId).filter((x): x is string => !!x))).map((s) => [s.id, s]));
     const out = [];
-    for (const o of rows) { const sh = o.shipmentId ? ships.get(o.shipmentId) : undefined; if (sh) await this.logistics.derive(sh); out.push({ ...o, status: M.reexportStatus(o, sh) }); }
+    // V3-75: products received and not priced at the receiving warehouse yet
+    const priced = ships.size ? await db.select({ shipmentId: t.sellingPrices.shipmentId, productId: t.sellingPrices.productId }).from(t.sellingPrices).where(inArray(t.sellingPrices.shipmentId, [...ships.keys()])) : [];
+    for (const o of rows) { const sh = o.shipmentId ? ships.get(o.shipmentId) : undefined; if (sh) await this.logistics.derive(sh); out.push({ ...o, status: M.reexportStatus(o, sh), ...(sh ? { toPrice: productsToPrice(sh, priced) } : {}) }); }
     return out;
   }
   private async order(p: Principal, id: string, q: Q = db) {
@@ -263,8 +267,10 @@ export class MoneyService {
       const stops = bundle.routes.find((x) => x.id === o.routeId)?.stops ?? [];
       if (!stops.length) fail('Route not found');
       const at = Date.now();
-      const sh: ShipmentRow = { id: uid('shp'), ref: o.ref, poId: o.id, truckNo: 1, receivingCompanyId: to.receivingCompanyId, warehouseId: to.id, legs: [], status: 'Loaded', entityId: o.entityId, loadingPointId: o.fromWarehouseId, parentShipmentId: null, originShipmentId: null, fromWarehouseId: o.fromWarehouseId };
-      await tx.insert(t.shipments).values({ id: sh.id, ref: sh.ref, poId: sh.poId, truckNo: 1, receivingCompanyId: sh.receivingCompanyId, warehouseId: sh.warehouseId, status: 'Loaded', entityId: sh.entityId, loadingPointId: sh.loadingPointId, fromWarehouseId: sh.fromWarehouseId });
+      // V3-75: the goods leave at the sending warehouse's landing per case (recorded, so later costs there don't rewrite it)
+      const transferBase = transferBaseFor(await landingData(this.ref), o.fromWarehouseId, loaded.map((l) => l.productId));
+      const sh: ShipmentRow = { id: uid('shp'), ref: o.ref, poId: o.id, truckNo: 1, receivingCompanyId: to.receivingCompanyId, warehouseId: to.id, legs: [], status: 'Loaded', entityId: o.entityId, loadingPointId: o.fromWarehouseId, parentShipmentId: null, originShipmentId: null, fromWarehouseId: o.fromWarehouseId, transferBase };
+      await tx.insert(t.shipments).values({ id: sh.id, ref: sh.ref, poId: sh.poId, truckNo: 1, receivingCompanyId: sh.receivingCompanyId, warehouseId: sh.warehouseId, status: 'Loaded', entityId: sh.entityId, loadingPointId: sh.loadingPointId, fromWarehouseId: sh.fromWarehouseId, transferBase });
       const lowKeys = loaded.map((l) => ({ entityId: o.entityId, warehouseId: o.fromWarehouseId, productId: l.productId }));
       const lowBefore = await lowSnap(tx, lowKeys); // V3-47 (QA-10): a transfer out can bring stock into Low, like a sale
       for (const l of loaded) await tx.insert(t.stockMoves).values({ entityId: o.entityId, warehouseId: o.fromWarehouseId, productId: l.productId, kind: 'transferOut', qty: l.qty, at: iso(at), ref: o.ref, byUserId: p.id });
@@ -294,6 +300,29 @@ export class MoneyService {
     return { ...o, status: 'Cancelled' as const, note };
   }
 
+  /** V3-75: a transfer between warehouses (goods transfer or goods sent on): stages, and per product the recommended price
+   *  at the receiving warehouse and the price in force. Base, transfer costs and landing only for people who see prices. */
+  async transferView(p: Principal, shipmentId: string): Promise<TransferView> {
+    this.feat(p, 're-export');
+    const [sh] = await loadShipments(db, [shipmentId]);
+    if (!sh || !sh.fromWarehouseId || !canSeeEntity(p, sh.entityId) || !M.seesReexport(p, { fromWarehouseId: sh.fromWarehouseId, toWarehouseId: sh.warehouseId })) return notFound('Goods transfer');
+    await this.logistics.derive(sh);
+    const [orderRow] = await db.select().from(t.reexportOrders).where(eq(t.reexportOrders.shipmentId, sh.id));
+    const ackId = sh.legs.at(-1)?.ackId;
+    const [ack] = ackId ? await db.select({ at: t.acks.at, receiverName: t.acks.receiverName }).from(t.acks).where(eq(t.acks.id, ackId)) : [];
+    const users = new Map((await db.select({ id: t.users.id, name: t.users.name }).from(t.users)).map((u) => [u.id, u.name]));
+    const dt = await landingData(this.ref);
+    const prices = (await db.select().from(t.sellingPrices).where(and(eq(t.sellingPrices.entityId, sh.entityId), inArray(t.sellingPrices.productId, (sh.legs[0]?.lines ?? []).map((l) => l.productId).concat(''))))).map(toPrice);
+    const figures = seesPrices(p);
+    const received = sh.status === 'Acknowledged';
+    return {
+      shipmentId: sh.id, ref: sh.ref, entityId: sh.entityId, fromWarehouseId: sh.fromWarehouseId, toWarehouseId: sh.warehouseId, received, orderId: orderRow?.id ?? null,
+      stages: transferStages(sh, orderRow ? toOrder(orderRow) : null, ack ? { at: new Date(ack.at).toISOString(), receiverName: ack.receiverName } : null, (id) => users.get(id)),
+      lines: transferPriceLines({ ...dt, shipments: dt.shipments.map((x) => (x.id === sh.id ? sh : x)) }, sh, prices, dt.targetMargin, figures),
+      canSetPrice: received && M.canSetSellingPrice(p, sh.warehouseId), showsLanding: figures, ...(figures ? { targetMargin: dt.targetMargin } : {}),
+    };
+  }
+
   // ---- B-05 selling prices ------------------------------------------------------------------------------------------------------------
   async prices(p: Principal) {
     // own-warehouse sellers read the prices they sell at: company-wide ones and their warehouses', never other warehouses'
@@ -302,15 +331,25 @@ export class MoneyService {
     return (await db.select().from(t.sellingPrices).where(inArray(t.sellingPrices.entityId, p.scope)).orderBy(desc(t.sellingPrices.from), desc(t.sellingPrices.at))).map(toPrice).filter((x) => !own || !x.warehouseId || p.warehouseIds.includes(x.warehouseId));
   }
   async setPrice(p: Principal, input: SellingPriceInput) {
-    this.feat(p, 'selling-prices', 'Selling prices are set by the directors');
+    // V3-75: directors any price; a warehouse manager for their own warehouse only (never company-wide)
+    if (!hasFeature(p.roles, 'selling-prices')) { const e = M.sellingPriceAccessError(p, typeof input?.warehouseId === 'string' ? input.warehouseId : null); if (e) forbidden(e); }
     const { bundle } = await this.ref.get();
     const errs = M.validateSellingPrice(input ?? {}, { productIds: bundle.products.map((x) => x.id), warehouseIds: bundle.warehouses.map((w) => w.id) });
     if (errs.length) fail(errs.join('; '));
+    // V3-75: a price set on receiving a transfer names it; the transfer must have come to that warehouse
+    let shipmentId: string | null = null;
+    if (input.shipmentId !== undefined && input.shipmentId !== null) {
+      const [sh] = typeof input.shipmentId === 'string' ? await db.select({ id: t.shipments.id, warehouseId: t.shipments.warehouseId, entityId: t.shipments.entityId, fromWarehouseId: t.shipments.fromWarehouseId }).from(t.shipments).where(eq(t.shipments.id, input.shipmentId)) : [];
+      if (!sh || !sh.fromWarehouseId || sh.warehouseId !== input.warehouseId || !canSeeEntity(p, sh.entityId)) fail('That transfer did not come to this warehouse');
+      shipmentId = sh!.id; input.entityId ??= sh!.entityId;
+    }
     const entityId = writeEntity(p, typeof input.entityId === 'string' ? input.entityId : null);
     const all = (await db.select().from(t.sellingPrices).where(and(eq(t.sellingPrices.entityId, entityId), eq(t.sellingPrices.productId, input.productId)))).map(toPrice);
-    const row = { id: uid('sp'), entityId, productId: input.productId, warehouseId: input.warehouseId ?? null, price: Math.round(input.price * 100) / 100, currency: 'USD', from: input.from && DATE.test(input.from) ? input.from : iso().slice(0, 10), note: typeof input.note === 'string' && input.note.trim() ? input.note.trim() : null, byUserId: p.id, at: iso() };
+    const row = { id: uid('sp'), entityId, productId: input.productId, warehouseId: input.warehouseId ?? null, price: Math.round(input.price * 100) / 100, currency: 'USD', from: input.from && DATE.test(input.from) ? input.from : iso().slice(0, 10), note: typeof input.note === 'string' && input.note.trim() ? input.note.trim() : null, byUserId: p.id, at: iso(), shipmentId };
     await db.insert(t.sellingPrices).values(row);
-    auditNote({ recordType: 'selling-price', recordId: `${row.productId}/${row.warehouseId ?? 'all'}`, entityId, summary: `${bundle.products.find((x) => x.id === row.productId)?.brand}: USD ${row.price} from ${row.from}`, before: { price: M.sellingPriceFor(all, entityId, row.warehouseId, row.productId, row.from) }, after: { price: row.price, from: row.from } });
+    const rec = typeof input.recommended === 'number' && Number.isFinite(input.recommended) ? `, recommended USD ${input.recommended}` : '';
+    const where = row.warehouseId ? ` at ${whName(bundle.warehouses.find((w) => w.id === row.warehouseId))}` : '';
+    auditNote({ recordType: 'selling-price', recordId: `${row.productId}/${row.warehouseId ?? 'all'}`, entityId, summary: `${bundle.products.find((x) => x.id === row.productId)?.brand}: USD ${row.price}${where} from ${row.from}${rec}`, before: { price: M.sellingPriceFor(all, entityId, row.warehouseId, row.productId, row.from) }, after: { price: row.price, from: row.from, ...(shipmentId ? { shipmentId } : {}), ...(rec ? { recommended: input.recommended } : {}) } });
     return toPrice(row as typeof t.sellingPrices.$inferSelect);
   }
 

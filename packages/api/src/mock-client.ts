@@ -461,6 +461,7 @@ const shipments0 = {
     if (!A.canSendOn(me(), fromWh?.id ?? '')) throw forbid('Only the truck follow-up officer (or the goods transfer planner of that warehouse) sends goods on');
     (await money()).freeTruck({ httpErr }, input?.truckId); // V3-47 (QA-9)
     const out = m.sendOn(from.id, input, Date.now() + 2 * 36e5);
+    await m.landedReady; out.transferBase = (await import('./landed')).transferBaseFor(m.landingData(), fromWh!.id, out.legs[0].lines.map((l) => l.productId)); // V3-75
     log('POST', `/shipments/${fromShipmentId}/send-on`, { recordType: 'shipment', recordId: out.id, entityId: out.entityId, summary: `${out.ref} from ${fromWh?.name ?? ''}` });
     return commit(out);
   },
@@ -1340,7 +1341,7 @@ export const warehouse = {
   stock: mo('warehouseStock'), adjust: mo('adjust'), adjustments: mo('adjustments'),
 };
 /** Re-export orders Asie → Yonas (B-03). */
-export const reexports = { list: mo('listReexports'), get: mo('getReexport'), create: mo('createReexport'), load: mo('loadReexport'), cancel: mo('cancelReexport') };
+export const reexports = { list: mo('listReexports'), get: mo('getReexport'), create: mo('createReexport'), load: mo('loadReexport'), cancel: mo('cancelReexport'), transfer: mo('transferView') };
 /** Selling prices per product (B-05, directors). */
 export const pricing = { list: mo('listPrices'), set: mo('setPrice') };
 

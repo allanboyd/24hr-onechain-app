@@ -46,7 +46,7 @@ export async function loadShipments(q: Q, ids?: string[]): Promise<ShipmentRow[]
   const shs = ids ? (ids.length ? await q.select().from(t.shipments).where(inArray(t.shipments.id, ids)) : []) : await q.select().from(t.shipments).orderBy(asc(t.shipments.createdAt));
   if (!shs.length) return [];
   const legs = await q.select().from(t.legs).where(inArray(t.legs.shipmentId, shs.map((s) => s.id))).orderBy(asc(t.legs.seq));
-  return shs.map((s) => ({ id: s.id, ref: s.ref, grn: s.grn, poId: s.poId, truckNo: s.truckNo, receivingCompanyId: s.receivingCompanyId, warehouseId: s.warehouseId, status: s.status as Shipment['status'], entityId: s.entityId, loadingPointId: s.loadingPointId, parentShipmentId: s.parentShipmentId, originShipmentId: s.originShipmentId, fromWarehouseId: s.fromWarehouseId, plannedWarehouseId: s.plannedWarehouseId, legs: legs.filter((l) => l.shipmentId === s.id).map(map.leg) }));
+  return shs.map((s) => ({ id: s.id, ref: s.ref, grn: s.grn, poId: s.poId, truckNo: s.truckNo, receivingCompanyId: s.receivingCompanyId, warehouseId: s.warehouseId, status: s.status as Shipment['status'], entityId: s.entityId, loadingPointId: s.loadingPointId, parentShipmentId: s.parentShipmentId, originShipmentId: s.originShipmentId, fromWarehouseId: s.fromWarehouseId, plannedWarehouseId: s.plannedWarehouseId, transferBase: s.transferBase ?? null, legs: legs.filter((l) => l.shipmentId === s.id).map(map.leg) }));
 }
 
 export async function loadShipment(q: Q, id: string, lock = false): Promise<ShipmentRow> {
@@ -69,4 +69,4 @@ export async function saveShipment(q: Q, sh: ShipmentRow) {
 }
 
 /** Strip server-only scope columns before sending a shipment out (the owning company stays: clients group by it). */
-export const publicShipment = ({ loadingPointId: _l, ...s }: ShipmentRow): Shipment => s;
+export const publicShipment = ({ loadingPointId: _l, transferBase: _b, ...s }: ShipmentRow): Shipment => s; // V3-75: the transfer base is a landing figure (A-04), server only

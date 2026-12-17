@@ -40,18 +40,36 @@ export function landingOf(dt: LandingData) {
   for (const c of dt.costs) { const xs = costsOf.get(c.shipmentId); if (xs) xs.push(c); else costsOf.set(c.shipmentId, [c]); }
   const listPrice = (pid: ID) => dt.priceList.find((x) => x.productId === pid)?.price ?? 0;
   const memo = new Map<ID, Map<ID, LandingLine>>();
+  // V3-75: a transfer with no recorded base starts from the sending warehouse's landing (trucks received there before it left)
+  const visiting = new Set<ID>();
+  const when = (iso?: string | null) => (iso ? Date.parse(iso) || 0 : 0);
+  const atWarehouse = (wid: ID, pid: ID, before: number, depth: number) => {
+    let c = 0, v = 0;
+    for (const s of dt.shipments) {
+      if (s.status !== 'Acknowledged' || s.warehouseId !== wid || visiting.has(s.id)) continue;
+      const end = when(s.legs.at(-1)?.passes?.at(-1)?.arrivedAt);
+      if (before && end && end > before) continue;
+      const x = of(s, depth + 1).get(pid);
+      if (x?.cases) { c += x.cases; v += x.cases * x.perCase; }
+    }
+    return c ? v / c : undefined;
+  };
   const of = (sh: Shipment, depth = 0): Map<ID, LandingLine> => {
     const hit = memo.get(sh.id); if (hit) return hit;
+    visiting.add(sh.id);
     const parent = sh.parentShipmentId ? byId.get(sh.parentShipmentId) : undefined;
-    const before = parent && depth < 10 ? of(parent, depth + 1) : null;
+    const rec = sh.transferBase ?? null; // V3-75: recorded when it was loaded
+    const before = !rec && parent && depth < 10 ? of(parent, depth + 1) : null;
+    const fromWh = !rec && !parent && sh.fromWarehouseId && depth < 10 ? sh.fromWarehouseId : null;
+    const left = when(sh.legs[0]?.passes?.[0]?.departedAt ?? sh.legs[0]?.departedAt);
     const plan = planOfPo.get(sh.poId);
-    const base = (pid: ID) => before?.get(pid)?.perCase ?? plan?.lines.find((x) => x.productId === pid)?.price ?? listPrice(pid);
+    const base = (pid: ID) => rec?.[pid] ?? before?.get(pid)?.perCase ?? (fromWh ? atWarehouse(fromWh, pid, left, depth) : undefined) ?? plan?.lines.find((x) => x.productId === pid)?.price ?? listPrice(pid);
     const own = new Map<ID, number>();
     let common = 0;
     for (const c of costsOf.get(sh.id) ?? []) { const usd = c.amountUsd ?? c.amount; if (c.productId) own.set(c.productId, (own.get(c.productId) ?? 0) + usd); else common += usd; }
     const lines = (sh.legs[0]?.lines ?? []).map((l) => ({ productId: l.productId, cases: l.loadedQty, base: base(l.productId) }));
     const out = new Map(landingPerProduct(lines, common, own, dt.split ?? DEFAULT_SPLIT).map((x) => [x.productId, x]));
-    memo.set(sh.id, out);
+    memo.set(sh.id, out); visiting.delete(sh.id);
     return out;
   };
   return of;
@@ -78,4 +96,11 @@ export const suggestedPrice = (landedPerCase: number, targetMargin = 0.2) =>
 export function stockLanding(dt: LandingData & { targetMargin?: number }) {
   const byWh = new Map<string, number>(), all = landedCostMap(dt, byWh);
   return { of: (pid: ID, wid: ID) => byWh.get(`${wid}|${pid}`) ?? all.get(pid), suggest: <R extends { landedCostPerCase: number }>(r: R) => ({ ...r, suggestedPrice: suggestedPrice(r.landedCostPerCase, dt.targetMargin) }) };
+}
+
+/** V3-75: the base of a transfer leaving `warehouseId`: that warehouse's landing per case per product now (as its stock is
+ *  valued: its trucks, cases weighted, else the product's average). Recorded on the new shipment. */
+export function transferBaseFor(dt: LandingData, warehouseId: ID, productIds: ID[]): Record<ID, number> {
+  const st = stockLanding(dt);
+  return Object.fromEntries(productIds.map((pid) => [pid, r2(st.of(pid, warehouseId) ?? 0)]));
 }

@@ -25,6 +25,7 @@
     "./metrics": "./src/metrics.ts",
     "./metric-registry": "./src/metric-registry.ts",
     "./landed": "./src/landed.ts",
+    "./transfers": "./src/transfers.ts",
     "./plan-year": "./src/plan-year.ts",
     "./po-steps": "./src/po-steps.ts",
     "./names": "./src/names.ts"
