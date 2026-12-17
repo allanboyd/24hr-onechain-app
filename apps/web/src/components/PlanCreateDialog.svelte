@@ -2,7 +2,7 @@
   // New period plan, one form over the list. Month and year, then the length.
   // The end date is the start month plus the length (a quarter from January 2027 ends 31 March 2027).
   import type { User } from '@btw/api';
-  import { router, say } from '@btw/ui';
+  import { dayMonYear, router, say } from '@btw/ui';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import FormSelect from './FormSelect.svelte';
   import ReplaceDialog from './ReplaceDialog.svelte';
@@ -59,7 +59,7 @@
   const label = $derived(valid ? periodLabel({ ...period, periodKind: kind }) : '-');
   const monthCount = $derived(valid ? monthsOf(period.from, period.to).length : 0);
   const canCreate = $derived(canEditPeriodPlans(user));
-  const day = (iso: string) => iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '-';
+  const day = (iso: string) => iso ? dayMonYear(`${iso.slice(0, 10)}T00:00:00Z`, 'UTC') : '-';
 
   $effect(() => {
     if (!dlg) return;

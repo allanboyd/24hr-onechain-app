@@ -6,7 +6,9 @@ import type { Config } from '../../config/config';
 import type { AckPdfData, FilesPort, PdfPort, PoLetterData } from '../ports';
 
 const TZ = 'Africa/Nairobi';
-const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'long', year: 'numeric', timeZone: TZ }).format(new Date(d));
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "17 Dec 2026", the same as the web (docs/LANGUAGE.md). */
+const fmtDate = (d: string) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: TZ }).formatToParts(new Date(d)).map((x) => [x.type, x.value])); return `${Number(p.day)} ${MON[Number(p.month) - 1]} ${p.year}`; };
 const fmtDateTime = (d: string) => `${fmtDate(d)}, ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(d))} EAT`;
 const num = (n: number, dp = 0) => new Intl.NumberFormat('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }).format(n);
 const MIME_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };

@@ -1,7 +1,13 @@
-// Display formatting. Times shown in East Africa Time; dates as DD Month YYYY (§12 Localisation).
+// Display formatting. Times shown in East Africa Time; dates as 17 Dec 2026 (§12 Localisation).
 // Unknown values show "-" (house rule for empty cells; V3-49 UI-A6, was an em dash).
 const TZ = 'Africa/Nairobi';
-export const fmtDate = (d?: string | number) => (d == null ? '-' : new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'long', year: 'numeric', timeZone: TZ }).format(new Date(d)));
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "17 Dec 2026" (docs/LANGUAGE.md, asked 17 Dec): day without a leading zero, 3-letter month, in `tz` (East Africa by default). */
+export function dayMonYear(d: string | number | Date, tz = TZ): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: tz }).formatToParts(new Date(d)).map((x) => [x.type, x.value]));
+  return `${Number(p.day)} ${MON[Number(p.month) - 1]} ${p.year}`;
+}
+export const fmtDate = (d?: string | number) => (d == null ? '-' : dayMonYear(d));
 export const fmtShortDate = (d?: string | number) => (d == null ? '-' : new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: TZ }).format(new Date(d)));
 export const fmtTime = (d?: string | number) => (d == null ? '-' : new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ }).format(new Date(d)));
 export const fmtDateTime = (d?: string | number) => (d == null ? '-' : `${fmtShortDate(d)}, ${fmtTime(d)}`);

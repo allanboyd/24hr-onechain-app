@@ -33,7 +33,7 @@
   let now = $state(new Date());
   $effect(() => { const t = setInterval(() => (now = new Date()), 60_000); return () => clearInterval(t); });
   const hour = $derived(now.getHours());
-  const dateLine = $derived(now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/^(\w+) /, '$1, '));
+  const dateLine = $derived(now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^(\w+) /, '$1, '));
 </script>
 
 <div class="page-head">

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { lookup, reports, type QuarterlyReport, type ReportFilter } from '@btw/api';
+  import { dayMonYear } from '@btw/ui';
   import { BarChart, ChartCard, StatTile, downloadCsv, usd } from '../charts';
   import { drill } from '../../lib/tab';
   import { watch } from '../../lib/load.svelte';
@@ -57,7 +58,7 @@
     <header class="qr-head">
       <div class="overline">Quarterly review</div>
       <h2>{r.label}{#if !r.complete} · in progress ({Math.round(r.elapsedPct * 100)}% of the quarter){/if}</h2>
-      <p class="caption">{new Date(r.range.from).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} – {new Date(Date.parse(r.range.to) - 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}{#if !r.complete} · compared with the same number of days in earlier quarters{/if}</p>
+      <p class="caption">{dayMonYear(r.range.from)} – {dayMonYear(Date.parse(r.range.to) - 1)}{#if !r.complete} · compared with the same number of days in earlier quarters{/if}</p>
     </header>
 
     <div class="tiles">
