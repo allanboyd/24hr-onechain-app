@@ -62,14 +62,34 @@ const REF = 'SHP-2026-0044'; // Gisenyi → Goma, on its way, no trip costs yet
     await cs.getByRole('button', { name: 'Cancel' }).click();
   }
 
-  // ---- Settings: how common costs are shared, and the target margin ---------------------------------------------------
+  // ---- Settings → Landing cost (V3-82: its own section): how common costs are shared, and the target margin -------------
   await p.goto(`${base}#/system/approvals`); await p.waitForTimeout(1000);
-  const split = p.getByLabel('Common trip costs on each product'); await split.waitFor({ timeout: 10000 }); ok(await split.count() === 1 && await split.inputValue() === 'cases', 'Settings: common trip costs, by cases by default (V3-72)');
-  ok((await split.locator('option').allInnerTexts()).join() === 'By cases,Full on each product,By value,Equally', 'the four ways, by cases first');
+  ok(await p.getByRole('radio').count() === 0 && await p.getByText('Target margin').count() === 0, 'Approvals no longer holds the landing cost');
+  await p.goto(`${base}#/system/landing`); await p.waitForTimeout(1000);
+  const tiles = p.getByRole('radiogroup', { name: 'Common trip costs on each product' }); await tiles.waitFor({ timeout: 10000 });
+  const radios = tiles.getByRole('radio'); const checked = async () => (await radios.evaluateAll((xs) => xs.filter((x) => x.checked).map((x) => x.value))).join();
+  ok(await checked() === 'cases', 'Settings → Landing cost: common trip costs, by cases by default (V3-72)');
+  const tileText = (await tiles.locator('label').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+  ok(tileText.map((x) => x.replace(/ USD.*/, '')).join() === 'By cases,Full on each product,By value,Equally', 'the four ways, by cases first', tileText);
+  ok(tileText.join('|') === 'By cases USD 11.40|Full on each product USD 12.20|By value USD 11.29|Equally USD 11.20', 'each way shows the landing cost per case of the example', tileText);
+  const worked = async () => (await p.getByLabel('Example').innerText()).replace(/\s+/g, ' ').trim();
+  ok(await worked() === 'Example PO price 10.00 + (common 300 + transport 900) / 1,000 cases + product costs 120 / 600 cases = USD 11.40 a case', 'one worked line: PO price + (common + transport) / all cases + product costs / product cases', await worked());
+  const margin = p.getByLabel('Target margin for suggested prices (%)');
+  ok(await margin.inputValue() === '20' && /Suggested price at USD 11\.40\s*USD 14\.25/.test(await p.locator('.sug').innerText()), 'target margin 20% by default, suggested price of the example USD 14.25');
   await shot(p, 'settings-landing');
-  await split.selectOption('full'); await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2000);
-  ok(await p.getByLabel('Common trip costs on each product').inputValue() === 'full', 'the choice is kept');
-  await p.getByLabel('Common trip costs on each product').selectOption('cases'); await p.waitForTimeout(600);
+  await p.setViewportSize({ width: 390, height: 900 }); await p.waitForTimeout(500); await shot(p, 'settings-landing-390'); await p.setViewportSize({ width: 1440, height: 950 });
+  await tiles.getByText('Full on each product').click(); await p.waitForTimeout(800);
+  ok(/\/ 600 cases \+ product costs 120 \/ 600 cases = USD 12\.20 a case$/.test(await worked()), 'the worked line follows the choice (full: common over the product\'s cases)', await worked());
+  await margin.fill('25'); await margin.press('Tab'); await p.waitForTimeout(800);
+  await p.reload(); await p.waitForTimeout(2000);
+  ok(await checked() === 'full' && await p.getByLabel('Target margin for suggested prices (%)').inputValue() === '25', 'the choice and the margin are kept');
+  ok(/USD 16\.27/.test(await p.locator('.sug').innerText()), 'the suggested price follows the margin (12.20 / 0.75 = 16.27)');
+  await p.goto(`${base}#/system/audit`); await p.waitForTimeout(2000);
+  const audit = await p.locator('main').innerText();
+  ok(/Common trip costs on each product: full on each product/.test(audit) && /Target margin: 25%/.test(audit), 'both changes are in the audit log');
+  await p.goto(`${base}#/system/landing`); await p.waitForTimeout(1200);
+  await p.getByRole('radiogroup').getByText('By cases').click(); await p.waitForTimeout(600);
+  await p.getByLabel('Target margin for suggested prices (%)').fill('20'); await p.getByLabel('Target margin for suggested prices (%)').press('Tab'); await p.waitForTimeout(600);
   await p.close();
 }
 // ---- the person selling sees a suggested price next to the price ----------------------------------------------------------
