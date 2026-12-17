@@ -340,7 +340,7 @@ async function hardeningChecks(env: Env, tok: Partial<Record<Who, string>>) {
       'V3-51 LP-3 pages: the Google Maps origins (script, images, data, fonts) and the free map tiles', csp);
     ok(/https:\/\/photon\.komoot\.io/.test(d('connect-src')) && !/photon/.test(d('script-src')), 'V3-52 MD-1 pages: the free place search (Photon) for data only', csp); }
   ok(page('/management/report.html', 'text/html')['X-Frame-Options'] === 'SAMEORIGIN', 'the management report may be framed by this site only');
-  ok(cacheControlFor('/srv/apps/web/dist/assets/index-BVaqhIhC.js') === 'public, max-age=31536000, immutable' && cacheControlFor('/srv/apps/field/dist/assets/Driver-a1B2c3D4.css') === 'public, max-age=31536000, immutable', 'hashed build files: cached a year, immutable');
+  ok(cacheControlFor('/srv/apps/web/dist/assets/index-BVaqhIhC.js') === 'public, max-age=31536000, immutable' && cacheControlFor('/srv/apps/web/dist/assets/DriverShell-a1B2c3D4.css') === 'public, max-age=31536000, immutable', 'hashed build files: cached a year, immutable');
   ok(cacheControlFor('/srv/apps/web/dist/index.html') === 'no-cache' && cacheControlFor('/srv/apps/web/dist/sw.js') === 'no-cache' && cacheControlFor('/srv/apps/web/dist/manifest.webmanifest') === 'no-cache', 'index.html, sw.js and the manifest: checked on every visit');
 }
 

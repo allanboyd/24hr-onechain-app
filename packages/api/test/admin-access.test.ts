@@ -12,7 +12,7 @@ ok(canRecordPayment({ roles: ['admin'] } as never) && !canRecordPayment({ roles:
 const root = path.resolve(import.meta.dirname, '../../..');
 const files = (dir: string): string[] => readdirSync(path.join(root, dir)).flatMap((f) => { const p = path.join(dir, f); return statSync(path.join(root, p)).isDirectory() ? (/node_modules|dist/.test(f) ? [] : files(p)) : /\.(ts|svelte)$/.test(f) ? [p] : []; });
 const bad: string[] = [];
-for (const f of ['packages/api/src', 'apps/api/src', 'apps/web/src', 'apps/field/src'].flatMap(files)) readFileSync(path.join(root, f), 'utf8').split('\n').forEach((l, i) => {
+for (const f of ['packages/api/src', 'apps/api/src', 'apps/web/src'].flatMap(files)) readFileSync(path.join(root, f), 'utf8').split('\n').forEach((l, i) => {
   if (/includes\('director'\)|has\([^)]*'director'|hasRole\([^)]*'director'|=== 'director'/.test(l) && !/admin|approval === 'director'|kind === 'director'|who may be emailed/.test(l)) bad.push(`${f}:${i + 1}`);
 });
 ok(!bad.length, 'no director-only check left', bad);
