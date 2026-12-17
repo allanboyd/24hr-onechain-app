@@ -47,7 +47,7 @@ export async function dashboards(c: DashCtx, keys: DashKey[], f: DashFilter = {}
   c.ensure(); fill();
   const u = c.current;
   if (!u) throw c.httpErr('Sign in first', 401);
-  if (!dashboardsFor(u).length) throw c.httpErr('Dashboards are not part of your work, use the field app', 403);
+  if (!dashboardsFor(u).length) throw c.httpErr('Dashboards are not part of your work', 403);
   const bad = invalidKeys(u, keys);
   if (bad.length) throw c.httpErr(`Not available for your role: ${bad.join(', ')}`, 403);
   if (f.entityId && !c.scopeIds().includes(f.entityId)) throw c.httpErr('That belongs to another company', 403);

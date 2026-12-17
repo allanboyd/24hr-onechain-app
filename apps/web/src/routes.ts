@@ -145,9 +145,10 @@ export function bottomFor(u: User | null): BottomPlace[] {
 /** Home page: every web user starts on their own dashboards (docs/15, C-05). */
 export function homeOf(_u: User | null): string { return '/'; }
 
-/** Field-only accounts (drivers): the web app shows them their trip only (V3-69, driver/DriverShell.svelte). */
-export const FIELD_ONLY: Role[] = ['driver'];
-export const isFieldOnly = (roles: Role[]) => roles.length > 0 && roles.every((r) => FIELD_ONLY.includes(r));
+/** Driver-only accounts: the web app shows them My trip only (V3-69, driver/DriverShell.svelte). Every other role gets the
+ *  office shell, on a phone too (the separate phone app was removed in V3-71). */
+export const DRIVER_ONLY: Role[] = ['driver'];
+export const isDriverOnly = (roles: Role[]) => roles.length > 0 && roles.every((r) => DRIVER_ONLY.includes(r));
 
 /** Who may open a path: the feature of its nav entry (detail pages inherit from their list, e.g. /pos/:id → Purchase orders).
  *  The dashboard and notifications are open to every web user; the dashboard adapts to the features. */

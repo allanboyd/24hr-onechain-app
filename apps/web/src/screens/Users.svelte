@@ -5,7 +5,7 @@
   // PIN reset and remote sign-out of lost phones (MA-08).
   import { lookup, ref, type User } from '@btw/api';
   import Tabs from '../components/page/Tabs.svelte';
-  const GROUP_LABEL = { all: 'Active', field: 'Field app', office: 'Office', inactive: 'Deactivated' } as const;
+  const GROUP_LABEL = { all: 'Active', field: 'Field', office: 'Office', inactive: 'Deactivated' } as const;
   import { Badge, ago, say } from '@btw/ui';
   import { users, FIELD_ROLES, OFFICE_ROLES, isNotAvailable, type AdminUser, type Device, type UserInput } from '../lib/admin';
   import { watch, attempt } from '../lib/load.svelte';
@@ -74,7 +74,7 @@
     e.preventDefault(); busy = true;
     formError = await attempt(async () => { await users.save($state.snapshot(form) as UserInput); });
     busy = false;
-    if (!formError) { dlg?.close(); say(editing ? 'User updated' : 'User created. Open them and set a PIN so they can use the field app.'); w.retry(); }
+    if (!formError) { dlg?.close(); say(editing ? 'User updated' : 'User created. Open them and set a PIN so they can sign in on a phone.'); w.retry(); }
   }
   async function resetPin() {
     if (!editing) return;
@@ -125,10 +125,10 @@
     <div class="row between"><h3>{editing ? editing.name : 'New user'}</h3>{#if editing && !editing.active}<Badge tone="danger">Deactivated</Badge>{/if}</div>
     <div class="form-grid">
       <label class="field"><span>Full name</span><input class="input" id="u-name" bind:value={form.name} required /></label>
-      <label class="field"><span>Phone (sign-in for the field app)</span><input class="input mono" id="u-phone" bind:value={form.phone} inputmode="tel" placeholder="+254712345678" disabled={!!editing} /></label>
+      <label class="field"><span>Phone (sign-in with a PIN)</span><input class="input mono" id="u-phone" bind:value={form.phone} inputmode="tel" placeholder="+254712345678" disabled={!!editing} /></label>
     </div>
 
-    <fieldset><legend class="label">Field app role</legend>
+    <fieldset><legend class="label">Field role</legend>
       <div class="chips">{#each FIELD_ROLES as fr}<label class="chip" title={fr.hint}><input type="checkbox" checked={form.roles.includes(fr.role)} onchange={() => (form.roles = toggle(form.roles, fr.role) as typeof form.roles)} />{fr.label}</label>{/each}</div>
     </fieldset>
     <fieldset><legend class="label">Office roles (web app)</legend>

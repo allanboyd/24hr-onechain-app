@@ -8,9 +8,7 @@
   import LogIn from '@lucide/svelte/icons/log-in';
   import Eye from '@lucide/svelte/icons/eye';
   import EyeOff from '@lucide/svelte/icons/eye-off';
-  import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Smartphone from '@lucide/svelte/icons/smartphone';
-  import Copy from '@lucide/svelte/icons/copy';
   import Truck from '@lucide/svelte/icons/truck';
   import { allCompanies, companyLabel } from '../lib/companies';
   import { canGroup } from '../lib/company.svelte';
@@ -33,11 +31,6 @@
     { id: null as string | null, title: 'Group · all three companies', users: office.filter(isGroupUser) },
     ...companies.map((c) => ({ id: c.id as string | null, title: c.name, users: office.filter((u) => !isGroupUser(u) && u.entityIds[0] === c.id) })),
 ].filter((g) => g.users.length));
-  const fieldUrl = import.meta.env.VITE_FIELD_URL || `${location.origin}${location.pathname.replace(/\/$/, '')}/app/`;
-  const appHref = (phone: string) => {
-    const base = fieldUrl.endsWith('/') ? fieldUrl : `${fieldUrl}/`;
-    return `${base}?phone=${encodeURIComponent(phone)}`;
-  };
   const uname = (u: User) => u.id.replace(/^u-/, '');
   // V3-27: the server says whether test mode is on; then the accounts replace the form (its own chunk)
   let test = $state<{ on: boolean; needsKey: boolean; until: string | null } | null>(null);
@@ -51,7 +44,6 @@
   let busy = $state<string | null>(null);
   // V3-6: the sign-in form always comes first; the demo accounts sit below it (demo mode only)
   let showPass = $state(false);
-  let copied = $state(false);
 
   async function go(id: string, user: string, pass: string) {
     busy = id; error = '';
@@ -63,9 +55,6 @@
     e.preventDefault();
     if (!username.trim() || !password) { error = 'Enter your username or phone number and your password.'; return; }
     go('form', username, password);
-  }
-  async function copy() {
-    try { await navigator.clipboard.writeText(fieldUrl); copied = true; setTimeout(() => (copied = false), 1800); } catch { /* select fallback below */ }
   }
   // V3-32: what the truck in the scene is doing, in words, on the same clock
   const STEPS = [['Loading at the supplier', 'Cases are counted onto the truck against the order.'], ['On the road', 'Check-ins at every stop, and how late or early it is.'], ['At the border', 'Papers are checked, then the truck goes through.'], ['On the road', 'The warehouse sees when it arrives.'], ['Unloading at the warehouse', 'Goods are counted and go into stock.']];
@@ -100,7 +89,7 @@
    </div>
     {#if office.length && !test}
       <section aria-labelledby="demo-h">
-        <div class="row between head"><span id="demo-h" class="overline">Or try a demo account</span><span class="caption">web {DEMO_PASSWORD} · app PIN 1234</span></div>
+        <div class="row between head"><span id="demo-h" class="overline">Or try a demo account</span><span class="caption">password {DEMO_PASSWORD} · PIN 1234</span></div>
         {#each groups as g (g.title)}
           <div class="ghead"><CompanyMark entityId={g.id} size={20} /><span class="small"><strong>{g.title}</strong></span></div>
           <div class="list">
@@ -110,7 +99,6 @@
                 <span class="grow"><strong>{u.name}</strong><span class="caption">{roleText(u.roles)}{u.loadingPointIds.includes('s-gbi') && u.roles.includes('truck_planner') ? ' · loads at GBI Mombasa' : ''}{g.id ? ` · ${u.entityIds.map((e) => companyLabel(e)).join(' + ')}${u.entityIds.length === 1 ? ' only' : ''}` : ''}<br /><span class="mono">{uname(u)} · {u.phone}</span></span></span>
                 <span class="acts">
                   <button type="button" class="btn btn-primary btn-sm" onclick={() => go(u.id, u.phone, DEMO_PASSWORD)} disabled={!!busy} aria-label="Sign in to the web as {u.name}">{busy === u.id ? 'Signing in…' : 'Web'}</button>
-                  <a class="btn btn-secondary btn-sm" href={appHref(u.phone)}>App</a>
                 </span>
               </div>
             {/each}
@@ -122,18 +110,14 @@
 
     {#if field.length && !test}
       <section class="fieldapp" aria-labelledby="field-h">
-        <div class="row"><Smartphone size={22} /><h2 id="field-h">Field · drivers, loaders &amp; receivers</h2></div>
-        <p class="small muted">Phone app PIN 1234 · web password {DEMO_PASSWORD}. App opens with that phone ready; Web signs in here (drivers get their trip screen).</p>
-        <div class="url"><code>{fieldUrl}</code><button type="button" class="btn btn-ghost btn-sm" onclick={copy} aria-label="Copy field app link"><Copy size={16} />{copied ? 'Copied' : 'Copy'}</button></div>
-        <a class="btn btn-accent btn-lg btn-block" href={fieldUrl}>Open the field app <ArrowRight size={18} /></a>
+        <div class="row"><Smartphone size={22} /><h2 id="field-h">Drivers, loaders &amp; receivers</h2></div>
         <div class="list in-card">
           {#each field as u (u.id)}
             <div class="acct">
               <span class="avatar" aria-hidden="true">{u.name.slice(0, 1)}</span>
               <span class="grow"><strong>{u.name}</strong><span class="caption">{roleText(u.roles)}<br /><span class="mono">{u.phone}</span></span></span>
               <span class="acts">
-                <button type="button" class="btn btn-ghost btn-sm" onclick={() => go(u.id, u.phone, DEMO_PASSWORD)} disabled={!!busy} aria-label="Sign in to the web as {u.name}">{busy === u.id ? '…' : 'Web'}</button>
-                <a class="btn btn-primary btn-sm" href={appHref(u.phone)}>App</a>
+                <button type="button" class="btn btn-primary btn-sm" onclick={() => go(u.id, u.phone, DEMO_PASSWORD)} disabled={!!busy} aria-label="Sign in to the web as {u.name}">{busy === u.id ? '…' : 'Web'}</button>
               </span>
             </div>
           {/each}
@@ -250,8 +234,6 @@
   .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--text-on-primary); font: 700 16px var(--ff-display); flex: none; }
   .input.big { height: 52px; font-size: 16px; }
   .fieldapp { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent); }
-  .url { display: flex; align-items: center; gap: var(--space-2); background: var(--surface-sunken); border-radius: var(--radius-md); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); min-width: 0; }
-  .url code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
   .in-card { border: 1px solid var(--border); }
   .center { text-align: center; }
 </style>

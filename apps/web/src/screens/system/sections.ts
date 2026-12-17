@@ -14,8 +14,9 @@ import Coins from '@lucide/svelte/icons/coins';
 import Landmark from '@lucide/svelte/icons/landmark';
 import Gauge from '@lucide/svelte/icons/gauge';
 import Ruler from '@lucide/svelte/icons/ruler';
+import Phone from '@lucide/svelte/icons/phone';
 
-export type SectionKey = 'profile' | 'alerts' | 'notifications' | 'approvals' | 'rates' | 'banks' | 'thresholds' | 'units' | 'users' | 'audit' | 'integrations';
+export type SectionKey = 'profile' | 'alerts' | 'notifications' | 'approvals' | 'rates' | 'banks' | 'thresholds' | 'units' | 'office' | 'users' | 'audit' | 'integrations';
 export interface Section {
   key: SectionKey; label: string; group: 'My account' | 'Alerts' | 'Rules' | 'People & system'; icon: any;
   /** who opens it: a feature, or a rule on the person; none = every signed-in person */
@@ -33,6 +34,8 @@ export const SECTIONS: Section[] = [
   { key: 'thresholds', label: 'Thresholds', group: 'Rules', icon: Gauge, allow: (u) => fullAccess(u.roles) || u.roles.includes('planner'), load: () => import('./Thresholds.svelte') },
   // V3-65 (UM-1): units goods sizes are entered in
   { key: 'units', label: 'Units of measure', group: 'Rules', icon: Ruler, allow: (u) => fullAccess(u.roles), load: () => import('./SizeUnits.svelte') },
+  // V3-71: the number drivers call from My trip
+  { key: 'office', label: 'Office phone', group: 'Rules', icon: Phone, allow: (u) => fullAccess(u.roles), load: () => import('./OfficePhone.svelte') },
   { key: 'users', label: 'Users & access', group: 'People & system', icon: UsersIcon, feature: 'users', load: () => import('../Users.svelte') },
   { key: 'audit', label: 'Audit log', group: 'People & system', icon: ScrollText, feature: 'audit', load: () => import('../Audit.svelte') },
   { key: 'integrations', label: 'Integrations', group: 'People & system', icon: PlugZap, feature: 'integrations', load: () => import('../Integrations.svelte') },

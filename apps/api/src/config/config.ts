@@ -20,7 +20,7 @@ const Env = z.object({
   LOGIN_IP_EXEMPT: z.string().default(process.env.NODE_ENV === 'production' ? '' : '127.0.0.1,::1,::ffff:127.0.0.1'),
   // Proxies whose X-Forwarded-For is believed (Caddy on the same host or the docker network), for the address above.
   TRUST_PROXY: z.string().default('loopback,linklocal,uniquelocal'),
-  CORS_ORIGINS: z.string().default('http://localhost:5173,http://localhost:5174,capacitor://localhost,http://localhost'),
+  CORS_ORIGINS: z.string().default('http://localhost:5173,http://localhost'),
   FILES_DIR: z.string().default('./var/files'),
   SMTP_URL: z.string().default('smtp://localhost:11025'),
   MAIL_FROM: z.string().default('BTW Supply Chain <no-reply@btw.local>'),

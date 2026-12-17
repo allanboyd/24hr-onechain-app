@@ -1,4 +1,4 @@
-// BTW Office service worker (generated into dist/sw.js by the `pwa` plugin in vite.config.ts; do not copy by hand).
+// BTW service worker (generated into dist/sw.js by the `pwa` plugin in vite.config.ts; do not copy by hand).
 // Makes the office web app installable and quick to open. It never caches the API (/v1): the office always sees
 // live numbers, and when offline the app says so instead of showing old figures (docs/23 §6).
 const VERSION = '__VERSION__';

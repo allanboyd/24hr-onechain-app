@@ -1033,7 +1033,7 @@ export const field = {
     ensure(); const u = current; const d = u ? ref().drivers.find((x) => x.phone === u.phone) : undefined;
     if (!d) return wait({ driver: null, trips: [] });
     m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
-    return wait({ driver: d, trips: m.db.shipments.flatMap((s) => s.legs.filter((l) => l.driverId === d.id && ACTIVE(l)).map((l) => legView(s, l))) });
+    return wait({ officePhone: m.db.moneySettings?.officePhone ?? '', driver: d, trips: m.db.shipments.flatMap((s) => s.legs.filter((l) => l.driverId === d.id && ACTIVE(l)).map((l) => legView(s, l))) });
   },
   async giver(): Promise<GiverWork> {
     ensure(); const u = current!;
@@ -1384,8 +1384,9 @@ export const settings = {
     if (s.advanceApproval !== undefined && typeof s.advanceApproval !== 'boolean') throw Object.assign(new Error('Choose on or off'), { status: 422 });
     if (s.maxTruckCases !== undefined) { const e = R.maxTruckCasesError(s.maxTruckCases); if (e) throw Object.assign(new Error(e), { status: 422 }); }
     const MO = await import('./money'); MO.landingSettingsError(s, true); // V3-67
+    { const e = R.officePhoneError(s.officePhone); if (e) throw Object.assign(new Error(e), { status: 422 }); } // V3-71
     const before = { ...R.defaultMoneySettings, ...m.db.moneySettings };
-    const next = { ...before, ...MO.landingPatch(s), ...(s.advanceApproval !== undefined ? { advanceApproval: s.advanceApproval } : {}), ...(s.maxTruckCases !== undefined ? { maxTruckCases: Number(s.maxTruckCases) } : {}), ...(s.minTruckCases !== undefined ? { minTruckCases: Number(s.minTruckCases) } : {}) };
+    const next = { ...before, ...MO.landingPatch(s), ...(s.officePhone !== undefined ? { officePhone: R.normOfficePhone(s.officePhone) } : {}), ...(s.advanceApproval !== undefined ? { advanceApproval: s.advanceApproval } : {}), ...(s.maxTruckCases !== undefined ? { maxTruckCases: Number(s.maxTruckCases) } : {}), ...(s.minTruckCases !== undefined ? { minTruckCases: Number(s.minTruckCases) } : {}) };
     // V3-46 (TF-1): the default minimum, never above the default maximum
     if (s.minTruckCases !== undefined || s.maxTruckCases !== undefined) { const e = R.truckLimitsError(s.minTruckCases ?? next.minTruckCases, next.maxTruckCases); if (e) throw Object.assign(new Error(e), { status: 422 }); }
     m.db.moneySettings = next;

@@ -107,7 +107,7 @@
     <header><h3 id="pf-s">Sign-in and security</h3></header>
     {#if kinds.length}
       {#if kinds.length > 1}
-        <div class="seg" role="group" aria-label="What to change">{#each kinds as k (k)}<button type="button" class:on={kind === k} aria-pressed={kind === k} onclick={() => { kind = k; sErr = ''; }}>{k === 'pin' ? 'Field-app PIN' : 'Web password'}</button>{/each}</div>
+        <div class="seg" role="group" aria-label="What to change">{#each kinds as k (k)}<button type="button" class:on={kind === k} aria-pressed={kind === k} onclick={() => { kind = k; sErr = ''; }}>{k === 'pin' ? 'PIN' : 'Password'}</button>{/each}</div>
       {/if}
       <form class="grid" onsubmit={changeSecret}>
         <label class="field"><span>Current {kind === 'pin' ? 'PIN' : 'password'}</span><input class="input" type="password" bind:value={sf.current} autocomplete="current-password" inputmode={kind === 'pin' ? 'numeric' : undefined} required /></label>
@@ -122,7 +122,7 @@
     <ul class="devs">
       {#each devices as d (d.id)}
         <li>{#if d.platform === 'web'}<Monitor size={18} aria-hidden="true" />{:else}<Smartphone size={18} aria-hidden="true" />{/if}
-          <span class="grow"><strong>{d.platform === 'web' ? 'Web browser' : d.platform === 'app' ? 'Field app' : d.platform}</strong>{#if d.current} <span class="badge-here">this device</span>{/if}
+          <span class="grow"><strong>{d.platform === 'web' ? 'Web browser' : d.platform === 'app' ? 'Phone app (old)' : d.platform}</strong>{#if d.current} <span class="badge-here">this device</span>{/if}
             <span class="caption">{d.appVersion ? `version ${d.appVersion} · ` : ''}last seen {ago(d.lastSeenAt)}</span></span>
           {#if !d.current}<button class="btn btn-ghost btn-sm" onclick={() => askOut(d)}>Sign out this device</button>{/if}</li>
       {:else}<li class="caption">No devices recorded yet.</li>{/each}

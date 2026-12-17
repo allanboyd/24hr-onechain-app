@@ -14,9 +14,9 @@
     <button type="button" class="btn btn-primary btn-sm" onclick={() => location.reload()}>Update</button>
   </div>
 {:else if pwa.canInstall}
-  <div class="pwa" role="region" aria-label="Install BTW Office">
+  <div class="pwa" role="region" aria-label="Install BTW">
     <MonitorDown size={18} aria-hidden="true" />
-    <span class="grow">Install <b>BTW Office</b> to open it like an app.</span>
+    <span class="grow">Install <b>BTW</b> to open it like an app.</span>
     <button type="button" class="btn btn-ghost btn-sm" onclick={dismissInstall}>Not now</button>
     <button type="button" class="btn btn-primary btn-sm" onclick={install}>Install</button>
   </div>

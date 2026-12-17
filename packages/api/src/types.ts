@@ -241,6 +241,8 @@ export interface MoneySettings {
   commonSplit?: CommonSplit;
   /** V3-67: target margin behind the suggested selling price (0.2 = 20 %; 0 = sell at the landing cost). */
   targetMargin?: number;
+  /** V3-71: the office phone number drivers call from My trip ('' = none). */
+  officePhone?: string;
 }
 export type CommonSplit = 'full' | 'cases' | 'value' | 'equal';
 /** V3-12: how a director hears about money records. In-app always; email and SMS when they turn them on. */
@@ -592,7 +594,7 @@ export interface LegView {
   eta: EtaInfo; dwell: { checkpointId: ID; hours: number; plannedDwellHours: number; over: boolean } | null;
   overdue: { checkpointId: ID; expectedAt: ISODate; hours: number } | null;
 }
-export interface DriverWork { driver: Driver | null; trips: LegView[] }
+export interface DriverWork { driver: Driver | null; trips: LegView[]; /** V3-71: Settings → Office phone ('' = none) */ officePhone?: string }
 export interface GiverWork { loadingPoints: Supplier[]; waiting: WaitingEntry[]; toLoad: (Loading & { poRef: string; poTitle: string })[]; handover: LegView[] }
 export interface ReceiverWork { warehouses: Warehouse[]; incoming: LegView[] }
 

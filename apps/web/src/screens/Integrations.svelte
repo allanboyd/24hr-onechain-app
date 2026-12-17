@@ -36,7 +36,7 @@
   const PLANNED = [
     ['SMS / USSD', "Africa's Talking: driver check-ins by SMS, alerts, PINs"],
     ['Email', 'SMTP: PO letters to supplier export sections, digests'],
-    ['Push', 'Firebase Cloud Messaging: field app alerts'],
+    ['Push', 'Firebase Cloud Messaging: phone alerts'],
     ['PDF', 'Typst: PO letter and acknowledgement PDFs'],
     ['Files', 'Document store: photos, signatures, PDFs'],
     ['Routing', 'OSRM: drive times that seed checkpoint plans'],
