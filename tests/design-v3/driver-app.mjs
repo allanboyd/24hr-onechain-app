@@ -61,7 +61,7 @@ await p.evaluate((ph) => {
 await p.reload(); await p.locator('.drv').waitFor({ timeout: 15_000 }); await wait(1200);
 ok(/#\/trip$/.test(p.url()), `opens on #/trip (${p.url()})`);
 ok(await p.locator('nav.tabbar a').count() === 4, 'four tabs: Trip, My trips, Map, Profile');
-ok((await p.locator('nav.tabbar').innerText()).replace(/\s+/g, ' ').trim() === 'Trip My trips Map Profile', 'tab names');
+ok((await p.locator('nav.tabbar .lb').allInnerTexts()).join() === 'Trip,My trips,Map,Profile', 'tab names');
 ok(!(await p.locator('button[aria-label="Menu"]').count()), 'no menu button: its items moved to Profile and Settings');
 ok(await overflow() <= 0, '390 px: no sideways scroll');
 const stops = await p.evaluate(() => [...document.querySelectorAll('.stops li[data-cp]')].map((li) => ({ id: li.getAttribute('data-cp'), name: li.querySelector('.nm')?.firstChild?.textContent?.trim(), lat: Number(li.getAttribute('data-lat')), lng: Number(li.getAttribute('data-lng')), pin: li.hasAttribute('data-lat') })));

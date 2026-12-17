@@ -21,14 +21,17 @@
     const mod = await import('leaflet');
     // @ts-ignore CSS side-effect import
     await import('leaflet/dist/leaflet.css');
+    if (gone) return;
     L = ((mod as { default?: typeof import('leaflet') }).default ?? mod) as typeof import('leaflet');
-    map = L.map(el, { zoomControl: false, zoomSnap: tall ? 0.25 : 1, attributionControl: true, scrollWheelZoom: false }).setView([-1.3, 33], 6);
+    map = L.map(el, { zoomControl: false, fadeAnimation: false, zoomAnimation: false, markerZoomAnimation: false, zoomSnap: tall ? 0.25 : 1, attributionControl: true, scrollWheelZoom: false }).setView([-1.3, 33], 6);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
     layer = L.layerGroup().addTo(map);
     ready = true;
   }
   $effect(() => { init(); });
-  onDestroy(() => map?.remove());
+  // V3-74: switching tabs while the map moves threw "_leaflet_pos"; no animations, and stop before removing
+  let gone = false;
+  onDestroy(() => { gone = true; const m = map; map = null; ready = false; try { m?.stop(); m?.off(); m?.remove(); } catch { /* already gone */ } });
 
   $effect(() => {
     const pts = stops, tr = truck, my = me;
@@ -55,8 +58,8 @@
     if (key === fitted) return;
     fitted = key;
     map.invalidateSize();
-    if (all.length === 1) map.setView(all[0], 10);
-    else if (all.length) map.fitBounds(L.latLngBounds(all), tall ? { paddingTopLeft: [16, 150], paddingBottomRight: [16, 110], maxZoom: 11 } : { padding: [28, 28], maxZoom: 11 });
+    if (all.length === 1) map.setView(all[0], 10, { animate: false });
+    else if (all.length) map.fitBounds(L.latLngBounds(all), tall ? { paddingTopLeft: [16, 150], paddingBottomRight: [16, 110], maxZoom: 11, animate: false } : { padding: [28, 28], maxZoom: 11, animate: false });
   });
 </script>
 
