@@ -978,11 +978,11 @@ export async function driverWeb(ctx) {
     const next = await label(); must(next && next !== l, `the action did not move on: ${l} → ${next}`);
     return `${l} → ${next}`;
   });
-  await step('the driver menu has “Call the office” with the office phone', d, async () => {
-    await d.page.click('button[aria-label="Menu"]');
+  await step('Profile has “Call the office” with the office phone (V3-74: the menu moved to the Profile tab)', d, async () => {
+    await d.page.locator('nav.tabbar a', { hasText: 'Profile' }).click();
     const call = d.page.locator(`a[href="tel:${OFFICE}"]`, { hasText: 'Call the office' });
-    await until(() => call.count(), 'no “Call the office” link in the menu', 20000);
-    await d.page.keyboard.press('Escape'); await sleep(400);
+    await until(() => call.count(), 'no “Call the office” link on Profile', 20000);
+    await d.page.locator('nav.tabbar a', { hasText: 'Trip' }).first().click(); await d.page.locator('footer.act').waitFor({ timeout: 10000 }); await sleep(400);
   });
   await step('location: “Location on”, a position is stored; at the next stop a check-in by location (Undo window) is sent, source geofence', d, async () => {
     const page = d.page;
@@ -1027,6 +1027,49 @@ export async function driverWeb(ctx) {
     const ps = await passes(); const last = ps.at(-1);
     must(last.arrivedAt && last.source === 'driver', `last stop on the server ${JSON.stringify(last)}`);
     return seen.join(' → ');
+  });
+  // V3-74: the tabs. Dawit is also given a finished (received) trip of another driver, so My trips has a past trip.
+  let pastId = '';
+  await step('V3-74 My trips: the trip just driven first, then his finished trip; another driver\'s trips never show', d, async () => {
+    pastId = sql(`select l.id from legs l where l.status = 'Acknowledged' and l.driver_id not in ('d1','d3','d6','${DAWIT.driverId}') and exists (select 1 from acks a where a.leg_id = l.id) order by l.planned_arrival desc limit 1`).trim();
+    must(pastId, 'no finished trip to give to Dawit');
+    sql(`update legs set driver_id = '${DAWIT.driverId}' where id = '${pastId}'`);
+    await d.page.locator('nav.tabbar a', { hasText: 'My trips' }).click();
+    await d.page.locator('a.trip').first().waitFor({ timeout: 15000 });
+    const n = Number(sql(`select count(*) from legs where driver_id = '${DAWIT.driverId}'`));
+    const rows = await d.page.locator('a.trip').count();
+    must(rows === n, `My trips shows ${rows}, the database has ${n} trips for Dawit`);
+    must((await d.page.locator('a.trip').first().getAttribute('data-leg')) === legId, 'the trip just driven is not first');
+    const api = await apiGet(await apiLogin({ phone: DAWIT.phone, pin }), '/field/driver/trips');
+    must(api.trips.every((t) => t.leg.driverId === DAWIT.driverId), 'the API lists another driver\'s trip');
+    const o = await overflow(d.page); must(!o.over, `sideways scroll at 390 px: ${o.culprits.join(', ')}`);
+    return `${rows} trips`;
+  });
+  await step('V3-74 a finished trip opens read-only: stops with who recorded each one, time on the road, the receipt', d, async () => {
+    await d.page.locator(`a.trip[data-leg="${pastId}"]`).click();
+    await d.page.locator('.stops').waitFor({ timeout: 15000 });
+    const t = await text(d.page);
+    must(/Received/.test(t) && /Signed by/.test(t) && /On the road/.test(t), `no receipt or road time: ${t.slice(0, 300)}`);
+    const by = await d.page.locator('.stops .by').allInnerTexts();
+    must(by.length && by.every((x) => ['You', 'Location', 'Office', 'SMS', 'GPS'].includes(x.trim())), `who recorded: ${by.join(',')}`);
+    must(!(await d.page.locator('footer.act').count()), 'an action on a finished trip');
+    await d.page.getByRole('button', { name: 'Back' }).click(); await d.page.waitForURL(/#\/trips$/, { timeout: 5000 });
+    return [...new Set(by)].join(', ');
+  });
+  await step('V3-74 Map tab: the trip full screen; Profile: trips done; Settings: location on, nothing waiting', d, async () => {
+    await d.page.locator('nav.tabbar a', { hasText: 'Map' }).click();
+    await d.page.locator('.trip-map.tall').waitFor({ timeout: 15000 });
+    await d.page.locator('nav.tabbar a', { hasText: 'Profile' }).click();
+    await waitText(d.page, /Trips done/);
+    await d.page.getByRole('link', { name: /Settings/ }).click();
+    await waitText(d.page, /Waiting to send/);
+    const set = await d.page.locator('main').innerText();
+    must(/Nothing waiting/.test(set), `data still waiting: ${set.slice(0, 200)}`);
+    must(/On/.test(await d.page.locator('section[aria-label=Location]').innerText()), 'location not on in Settings');
+  });
+  await step('V3-74 the office cannot open My trips (403)', null, async () => {
+    const r = await fetch(`${API}/field/driver/trips`, { headers: { authorization: `Bearer ${await apiLogin({ username: 'kabonge', password: PASS })}` } });
+    must(r.status === 403, `planner got ${r.status}`);
   });
   await d.ctx.close();
 }

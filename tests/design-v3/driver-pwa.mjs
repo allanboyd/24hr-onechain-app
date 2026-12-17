@@ -80,10 +80,10 @@ for (let i = 0; i < 40; i++) {
     ok(/Offline · 1 saved/.test(t), `offline: check-in kept on the phone (${t.match(/Offline[^A-Z]*/)?.[0] ?? 'no pill'})`);
     ok(/Leave /.test((await label()) ?? ''), 'offline: the next action shows at once');
     await shot('offline-saved');
-    await p.locator('button[aria-label="Menu"]').click(); await wait(400);
-    ok(/Check-in/.test(await p.locator('[role=dialog]').innerText()), 'menu lists the check-in waiting to send');
+    await p.evaluate(() => (location.hash = '#/profile/settings')); await wait(600); // V3-74: the menu moved to Settings
+    ok(/Check-in/.test(await p.locator('main').innerText()), 'Settings lists the check-in waiting to send');
     await shot('menu-offline');
-    await p.keyboard.press('Escape'); await wait(300);
+    await p.evaluate(() => (location.hash = '#/trip')); await wait(500);
     await ctx.setOffline(false); await p.evaluate(() => dispatchEvent(new Event('online'))); await wait(1500);
     ok(/Online/.test(await p.locator('.sync').innerText()), 'back online: sent');
     offlineDone = true;
@@ -98,7 +98,7 @@ ok(/Waiting for the receiver to sign/.test(await body()), 'at the destination: w
 ok(!(await label()), 'at the destination: no more actions');
 ok(/You/.test(await p.locator('.stops').innerText()), 'stops say who recorded them');
 await shot('arrived');
-await p.locator('button[aria-label="Menu"]').click(); await wait(400);
+await p.evaluate(() => (location.hash = '#/profile')); await wait(1200);
 await shot('menu');
 await p.getByRole('button', { name: 'Sign out' }).click(); await wait(800);
 ok(await p.locator('#login-user').count() === 1, 'Sign out returns to sign-in');
@@ -171,17 +171,17 @@ ok(await p.evaluate(() => document.querySelector('meta[name=apple-mobile-web-app
   // a position with no signal is kept on the phone, then sent
   await c3.setOffline(true); await q.evaluate(() => dispatchEvent(new Event('offline'))); await qwait(200);
   await c3.setGeolocation({ latitude: -1.2921, longitude: 36.8219 }); await qwait(1200);
-  await q.locator('button[aria-label="Menu"]').click(); await qwait(400);
-  const menuText = await q.locator('[role=dialog]').innerText();
+  await q.evaluate(() => (location.hash = '#/profile/settings')); await qwait(600);
+  const menuText = await q.locator('main').innerText();
   ok(/Location/.test(menuText), 'offline: the position waits to be sent');
-  ok(/Call the office/.test(menuText) && await q.locator('[role=dialog] a[href="tel:+254700123456"]').count() === 1, 'menu: Call the office (tel: link)');
+  ok(/Call the office/.test(menuText) && await q.locator('main a[href="tel:+254700123456"]').count() === 1, 'Settings: Call the office (tel: link)');
   await qshot('22-menu-location-call');
-  await q.keyboard.press('Escape'); await qwait(300);
+  await q.evaluate(() => (location.hash = '#/trip')); await qwait(500);
   ok(!/Offline · \d+ saved/.test(await q.locator('.sync').innerText()), 'a waiting position is not counted as a saved check-in');
   await c3.setOffline(false); await q.evaluate(() => dispatchEvent(new Event('online'))); await qwait(1500);
-  await q.locator('button[aria-label="Menu"]').click(); await qwait(400);
-  ok(/Nothing waiting/.test(await q.locator('[role=dialog]').innerText()), 'back online: the position was sent');
-  await q.keyboard.press('Escape'); await qwait(300);
+  await q.evaluate(() => (location.hash = '#/profile/settings')); await qwait(600);
+  ok(/Nothing waiting/.test(await q.locator('main').innerText()), 'back online: the position was sent');
+  await q.evaluate(() => (location.hash = '#/trip')); await qwait(500);
 
   // check-in by location: at the next stop the Undo starts by itself; Undo cancels and it is not offered again there
   let stop = await nextPinned();

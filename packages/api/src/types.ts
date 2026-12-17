@@ -595,6 +595,10 @@ export interface LegView {
   overdue: { checkpointId: ID; expectedAt: ISODate; hours: number } | null;
 }
 export interface DriverWork { driver: Driver | null; trips: LegView[]; /** V3-71: Settings → Office phone ('' = none) */ officePhone?: string }
+/** V3-74: what the receiver signed for, in cases (no prices, no photos): shown on a finished trip in My trips. */
+export interface DriverReceipt { at: ISODate; receiverName: string; expected: number; received: number; damaged: number }
+/** V3-74: every trip the signed-in driver drove (any company), newest first, finished ones with their receipt. */
+export interface DriverTrips { driver: Driver | null; trips: (LegView & { receipt?: DriverReceipt | null })[] }
 export interface GiverWork { loadingPoints: Supplier[]; waiting: WaitingEntry[]; toLoad: (Loading & { poRef: string; poTitle: string })[]; handover: LegView[] }
 export interface ReceiverWork { warehouses: Warehouse[]; incoming: LegView[] }
 

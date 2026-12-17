@@ -70,3 +70,21 @@ export function when(iso: string | undefined, fmtTime: (d: string) => string, fm
   const day = (t: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Nairobi', day: '2-digit', month: '2-digit', year: 'numeric' }).format(t);
   return day(Date.parse(iso)) === day(now) ? fmtTime(iso) : fmtDateTime(iso);
 }
+
+// ---- V3-74: the map of a trip (Trip card, Map tab), shared with My trips
+type Pin = { id: string; lat?: number | null; lng?: number | null };
+const pinned = <C extends Pin>(c: C | undefined): c is C & { lat: number; lng: number } => !!c && typeof c.lat === 'number' && typeof c.lng === 'number';
+/** The stops that have a place on the map, with their state (passed, here, next, later). */
+export function mapStopsOf<C extends Pin>(leg: Leg, cps: Map<string, C>, name: (id: string) => string) {
+  return leg.passes.flatMap((p, i) => { const c = cps.get(p.checkpointId); return pinned(c) ? [{ id: c.id, lat: c.lat, lng: c.lng, label: name(c.id), state: stopState(leg, i) }] : []; });
+}
+/** Where the truck is: the newer of its last position and its last check-in (a stop with a place). */
+export function truckAtOf<C extends Pin>(leg: Leg, cps: Map<string, C>, reg: string | undefined, late = false) {
+  if (!reg) return null;
+  let k = -1, t = 0;
+  leg.passes.forEach((p, i) => { const x = Date.parse(p.departedAt ?? p.arrivedAt ?? ''); if (p.arrivedAt && x >= t) { k = i; t = x; } });
+  const pingAt = leg.lastPing && (k < 0 || Date.parse(leg.lastPing.at) > t) ? leg.lastPing : null;
+  const c = leg.passes.slice(0, Math.max(0, k) + 1).reverse().map((p) => cps.get(p.checkpointId)).find(pinned);
+  const pos = pingAt ?? c;
+  return pos ? { lat: pos.lat as number, lng: pos.lng as number, label: reg, late } : null;
+}

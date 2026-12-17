@@ -5,7 +5,7 @@ import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H, queueAddError, truckLimits, notLoaded, notLoadedText } from '@btw/api/rules';
+import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H, queueAddError, truckLimits, notLoaded, notLoadedText, driverReceipt, sortDriverTrips } from '@btw/api/rules';
 import { partLoadReasonOk, PART_LOAD_REASONS, ackInputError, discrepancyText, eventDateError, onTripError, partLoadText, withMissingLines, type BusyTruck } from '@btw/api/checks';
 import { editShipment, type ShipmentEditInput } from '@btw/api/shipment-edit';
 import { canAcknowledge, canEditShipment, warehouseManagers, discrepancyRecipients, pairPlanners, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
@@ -351,7 +351,7 @@ export class LogisticsService implements InboundHandler {
     });
     const driver = bundle.drivers.find((d) => d.id === input.driverId);
     const dest = bundle.checkpoints.find((c) => c.id === result.legs[0].toId);
-    void this.notify.pushToDriver(input.driverId, 'Loaded, trip assigned', `${truck.reg} · ${result.ref} to ${dest?.name ?? ''}. Slide “I’m leaving” when you depart.`, `#/trip/${result.legs[0].id}`);
+    void this.notify.pushToDriver(input.driverId, 'Loaded, trip assigned', `${truck.reg} · ${result.ref} to ${dest?.name ?? ''}. Open My trip and tap Start trip when you leave.`, `#/trip/${result.legs[0].id}`);
     if (driver?.phone && !driver.hasApp) {
       const first = bundle.checkpoints.find((c) => c.id === result.legs[0].passes[1]?.checkpointId);
       await this.notify.smsTo(driver.phone, `BTW: ${truck.reg} loaded for ${result.ref}. At each checkpoint SMS: ARR ${first?.code ?? 'PLACE'} ${truck.reg.replace(/\s/g, '')} (DEP when leaving).`);
@@ -581,7 +581,7 @@ export class LogisticsService implements InboundHandler {
       await this.notify.notify(tx, 'Goods sent on', `${sh.ref}: ${await this.ref.truckReg(input.truckId)} from ${warehouseName(fromWh!)} to ${warehouseName(toWh!)} (after ${from.ref})`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'loader', 'receiver'], { entityId: sh.entityId });
       return sh;
     });
-    void this.notify.pushToDriver(input.driverId, 'Trip assigned', `${await this.ref.truckReg(input.truckId)} · ${result.ref}. Slide “I’m leaving” when you depart.`, `#/trip/${result.legs[0].id}`);
+    void this.notify.pushToDriver(input.driverId, 'Trip assigned', `${await this.ref.truckReg(input.truckId)} · ${result.ref}. Open My trip and tap Start trip when you leave.`, `#/trip/${result.legs[0].id}`);
     return publicShipment(result);
   }
 
@@ -818,6 +818,21 @@ export class LogisticsService implements InboundHandler {
     const [ms] = await db.select().from(t.settings).where(eq(t.settings.key, 'money'));
     const officePhone = String((ms?.value as { officePhone?: string } | undefined)?.officePhone ?? '');
     return { officePhone, driver: bundle.drivers.find((d) => d.id === p.driverId) ?? null, trips: trips.sort((a, b) => (a.leg.status === 'Planned' ? 1 : 0) - (b.leg.status === 'Planned' ? 1 : 0)) };
+  }
+  /** V3-74: My trips. Every leg this driver drove, finished and cancelled ones too, in every company the driver drove for
+   *  (the leg names the driver, so the company scope of the account does not hide them). Other accounts: 403. */
+  async driverTrips(p: Principal) {
+    if (!p.driverId || !has(p, 'driver')) forbidden('My trips is for drivers');
+    const all = (await loadShipments(db)).filter((sh) => sh.legs.some((l) => l.driverId === p.driverId));
+    const legIds = all.flatMap((sh) => sh.legs.filter((l) => l.driverId === p.driverId).map((l) => l.id));
+    const acks = legIds.length ? (await db.select().from(t.acks).where(inArray(t.acks.legId, legIds))).map(map.ack) : [];
+    const trips = [];
+    for (const sh of all) {
+      await this.derive(sh);
+      for (const leg of sh.legs) if (leg.driverId === p.driverId) trips.push({ ...(await this.legView(sh, leg)), receipt: driverReceipt(acks.filter((a) => a.legId === leg.id)) });
+    }
+    const { bundle } = await this.ref.get();
+    return { driver: bundle.drivers.find((d) => d.id === p.driverId) ?? null, trips: sortDriverTrips(trips) };
   }
   async giverWork(p: Principal) {
     const { bundle } = await this.ref.get();

@@ -14,7 +14,7 @@ const rp = () => import('./reports');
 import * as PO from './mock/po';
 import type { LandingLine } from './landed';
 import type {
-  AckLine, AppConfig, AuditFilter, AuditPage, BulkInput, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
+  AckLine, AppConfig, AuditFilter, AuditPage, BulkInput, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, DriverTrips, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
   ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, TripPayManyInput, TripPayManyResult, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, CommonSplit, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
@@ -404,6 +404,8 @@ export const loading = {
     ld.documents = input.documents.map((n) => ({ id: m.uid('doc'), kind: 'delivery-note', name: n }));
     const sh = m.completeLoading(ld, input.truckId, input.driverId, price);
     (await money()).loadNotices(po, ld, truck.reg, rev, check); // V3-46 (PL-1) / V3-47 (QA-14): the planner of the pair is told
+    { const dp = m.db.drivers.find((x) => x.id === input.driverId)?.phone; const to = adminUsers().filter((u) => u.roles.includes('driver') && u.phone === dp).map((u) => u.id); // V3-74: the driver's notice, as the server
+      if (to.length) m.notifyUsers(to, 'Loaded, trip assigned', `${truck.reg} · ${sh.ref}. Open My trip and tap Start trip when you leave.`, '#/trip'); }
     m.notify('Truck loaded', `${truck.reg} · ${check.loaded} cases · ${sh.ref}${price === null ? ' · agreed price not recorded yet' : ''}`, `#/shipments/${sh.id}`, ['operations', 'fleet', 'director', 'truck_planner'], sh.entityId);
     log('POST', `/loadings/${id}/confirm`, { recordType: 'loading', recordId: id, entityId: ld.entityId, summary: `${truck.reg} loaded · ${sh.ref}${price === null ? '' : ` · agreed ${ld.transportCurrency} ${price}${priceNote}`}` });
     return commit(sh);
@@ -1034,6 +1036,14 @@ export const field = {
     if (!d) return wait({ driver: null, trips: [] });
     m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
     return wait({ officePhone: m.db.moneySettings?.officePhone ?? '', driver: d, trips: m.db.shipments.flatMap((s) => s.legs.filter((l) => l.driverId === d.id && ACTIVE(l)).map((l) => legView(s, l))) });
+  },
+  /** V3-74: My trips, as the server: this driver's legs only (any company, finished ones too), newest first; others 403. */
+  async trips(): Promise<DriverTrips> {
+    ensure(); const u = current; const d = u && u.roles.includes('driver') ? ref().drivers.find((x) => x.phone === u.phone) : undefined;
+    if (!d) throw httpErr('My trips is for drivers', 403);
+    m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
+    const trips = m.db.shipments.flatMap((s) => s.legs.filter((l) => l.driverId === d.id).map((l) => ({ ...legView(s, l), receipt: R.driverReceipt(m.db.acks.filter((a) => a.legId === l.id)) })));
+    return wait({ driver: d, trips: R.sortDriverTrips(trips) });
   },
   async giver(): Promise<GiverWork> {
     ensure(); const u = current!;
