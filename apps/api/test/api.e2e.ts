@@ -265,7 +265,7 @@ async function main() {
     const nudH = { ...dirH, 'x-entity-id': 'e-nud' };
     const pps = (await raw('GET', '/period-plans', undefined, nudH)).body as PeriodPlan[];
     const nudLive = pps.find((x) => x.status === 'Active')!;
-    ok(nudLive?.ref === 'NUD-PP-2026-0001' && pps.every((x) => x.entityId === 'e-nud') && nudLive.lines.every((l) => Object.values(l.months ?? {}).reduce((a, b) => a + b, 0) === l.cases), 'seeded: active NUD plan with a monthly split (company-scoped)');
+    ok(nudLive?.ref === `NUD-PP-${nudLive?.from.slice(0, 4)}-0001` && pps.every((x) => x.entityId === 'e-nud') && nudLive.lines.every((l) => Object.values(l.months ?? {}).reduce((a, b) => a + b, 0) === l.cases), 'seeded: active NUD plan with a monthly split (company-scoped)');
     const pvN = await raw('GET', '/reports/planned-vs-actual', undefined, nudH);
     ok(pvN.status === 200 && pvN.body.lines.some((l: { flag: string }) => l.flag === 'Over plan') && pvN.body.lines.some((l: { flag: string }) => l.flag === 'Unplanned'), 'PV (NUD): over plan + unplanned from the seeded cycle (Active plans)');
     // the note sits on the last NUD order of the period, which moves with today (BUG-1 in the mock), so find it, not plan-2
@@ -276,11 +276,16 @@ async function main() {
     const kH = { ...(await tok('kabonge')), 'x-entity-id': 'e-kivu' };
     const kD = { ...dirH, 'x-entity-id': 'e-kivu' };
     const range = { from: nudLive.to.slice(0, 8) + '01', to: nudLive.to };
+    // BUG-25: the seeded plans run from two months back to the end of this month, so the test's own plans are set from
+    // that, not on fixed dates: M = the second month after the running plan (Feb 2027 when it ran Oct to Dec 2026)
+    const kLive = ((await raw('GET', '/period-plans', undefined, kH)).body as PeriodPlan[]).find((x) => x.status === 'Active')!;
+    const mo = (n: number, day = 1) => new Date(Date.UTC(Number(kLive.to.slice(0, 4)), Number(kLive.to.slice(5, 7)) - 1 + n, day)).toISOString().slice(0, 10);
+    const M = { from: mo(2), to: mo(3, 0) }, M1 = { from: mo(3), to: mo(4, 0) };
     let np = await raw('POST', '/period-plans', { periodKind: 'month', ...range, title: 'Kivu top-up month' }, kH);
-    ok(np.status === 409 && np.body.conflicts?.some((x: { ref: string }) => x.ref === 'KVD-PP-2026-0001'), 'a month inside the running Kivu plan → 409 with the conflicting ref', np.body);
+    ok(np.status === 409 && np.body.conflicts?.some((x: { ref: string }) => x.ref === kLive.ref), 'a month inside the running Kivu plan → 409 with the conflicting ref', np.body);
     const ov = await raw('POST', '/period-plans/overlaps', { entityId: 'e-kivu', ...range }, kH);
-    ok(ov.status === 200 && ov.body.some((x: PeriodPlan) => x.ref === 'KVD-PP-2026-0001'), 'overlaps preview reports the running Kivu plan');
-    np = await raw('POST', '/period-plans', { periodKind: 'month', from: '2027-02-01', to: '2027-02-28', title: 'Kivu Feb 2027' }, kH);
+    ok(ov.status === 200 && ov.body.some((x: PeriodPlan) => x.ref === kLive.ref), 'overlaps preview reports the running Kivu plan');
+    np = await raw('POST', '/period-plans', { periodKind: 'month', ...M, title: `Kivu ${M.from.slice(0, 7)}` }, kH);
     ok(np.status === 201 && /^KVD-PP-\d{4}-\d{4}$/.test(np.body.ref) && np.body.status === 'Active', `planner creates a period plan ${np.body.ref} (Active, no approval)`);
     const pid = np.body.id;
     np = await raw('PUT', `/period-plans/${pid}`, { ...np.body, lines: [{ supplierId: 's-sbl', productId: 'p-e330', cases: 1200, price: 13.1, destinationId: 'w-kgl' }] }, kH);
@@ -288,11 +293,11 @@ async function main() {
     ok((await raw('PUT', `/period-plans/${pid}`, { title: 'Director edit' }, kD)).body.title === 'Director edit', 'directors edit plans directly');
     const vers = await raw('GET', `/period-plans/${pid}/versions`, undefined, kH);
     ok(vers.status === 200 && vers.body.some((v: { version: number }) => v.version === 1), 'earlier versions kept (edit history)');
-    let cpy = await raw('POST', `/period-plans/${pid}/copy`, { from: '2027-02-15', to: '2027-03-31' }, kH);
+    let cpy = await raw('POST', `/period-plans/${pid}/copy`, { from: mo(2, 15), to: M1.to }, kH);
     ok(cpy.status === 409, 'copy onto a covered period → 409');
-    cpy = await raw('POST', `/period-plans/${pid}/copy`, { from: '2027-03-01', to: '2027-03-31' }, kH);
+    cpy = await raw('POST', `/period-plans/${pid}/copy`, M1, kH);
     ok(cpy.status === 201 && cpy.body.copiedFromId === pid && cpy.body.status === 'Active' && cpy.body.lines.length === 1, 'copy into the next period (PL-11)');
-    const rep = await raw('POST', '/period-plans', { periodKind: 'custom', from: '2027-02-20', to: '2027-03-10', title: 'Kivu bridge', replace: true }, kH);
+    const rep = await raw('POST', '/period-plans', { periodKind: 'custom', from: mo(2, 20), to: mo(3, 10), title: 'Kivu bridge', replace: true }, kH);
     const repd = (await raw('GET', '/period-plans?all=1', undefined, kH)).body as PeriodPlan[];
     ok(rep.status === 201 && repd.filter((x) => x.replacedById === rep.body.id).length === 2 && !((await raw('GET', '/period-plans', undefined, kH)).body as PeriodPlan[]).some((x) => x.id === pid), 'replace: true → both overlapped plans Replaced (kept, hidden by default)');
     ok((await raw('POST', `/period-plans/${pid}/submit`, {}, kH)).status === 404, 'no period-plan submit/approval any more');
@@ -303,7 +308,7 @@ async function main() {
     ok(sub.status === 201 && sub.body.status === 'Issued', 'over-plan PO without a reason is issued on create (plans gate nothing)', sub.body);
     const ko = (await raw('GET', `/plans/${sub.body.planId}`, undefined, kH)).body;
     const kc = (await raw('GET', `/plans/${sub.body.planId}/plan-context`, undefined, kH)).body;
-    ok(kc[0].periodPlanRef === 'KVD-PP-2026-0001' && kc[0].planned > 0 && kc.at(-1).exception === 'over' && ko.lines.at(-1).exception === 'over', 'PO lines linked to the plan; planned / ordered / remaining; over marked');
+    ok(kc[0].periodPlanRef === kLive.ref && kc[0].planned > 0 && kc.at(-1).exception === 'over' && ko.lines.at(-1).exception === 'over', 'PO lines linked to the plan; planned / ordered / remaining; over marked');
     // planned vs actual + thresholds + feature gates
     const pvK = (await raw('GET', '/reports/planned-vs-actual', undefined, kD)).body;
     ok(pvK.measures.planned === pvK.lines.reduce((a: number, l: { planned: number }) => a + l.planned, 0) && pvK.months.at(-1).cumPlanned === pvK.measures.planned && pvK.today, 'PV measures, running totals, today marker');
