@@ -601,7 +601,7 @@ export async function fullChain(ctx) {
     await d.locator('input[type=file]').setInputFiles(PHOTO);
     await until(async () => /damage-photo\.jpg/.test(await d.innerText()), async () => `photo not uploaded ${await d.locator('.error').innerText().catch(() => '')}`);
     await d.getByRole('button', { name: 'Next' }).click();
-    await until(async () => /6 short or damaged/.test(await d.innerText()), 'summary does not say 6 short or damaged');
+    await until(async () => /6 damaged · 0 short/.test(await d.innerText()), 'summary does not say 6 damaged · 0 short');
     await signReceipt(asie, d);
     return cleared.length ? `signed first for ${cleared.join(', ')}` : '';
   });
