@@ -35,6 +35,26 @@ for (const w of [390, 1440]) {
   ok(m.scrollers.length === 0 && m.dlgSW <= m.dlgW + 1, `RL-390 Record loading at ${w} px: nothing scrolls sideways`, m);
   await p.context().close();
 }
+// ---- LD-1: a loader records loading on a phone; the shipment carries the cases loaded and the desk counts move ----
+{
+  const p = await as('eric', 390);
+  await p.goto(`${base}#/trucks`); await p.waitForTimeout(3000);
+  const tiles0 = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
+  await p.getByRole('tab', { name: /To load/ }).first().click(); await p.waitForTimeout(1500);
+  await p.getByRole('button', { name: /Record loading/ }).first().click(); await p.waitForTimeout(1500);
+  const D = p.locator('dialog[open]').first();
+  const ordered = +(await D.locator('.caption.phone').first().innerText()).replace(/\D/g, '');
+  await D.getByRole('spinbutton').first().fill(String(ordered - 10)); await p.waitForTimeout(400);
+  await D.getByRole('button', { name: 'Confirm loading' }).click(); await p.waitForTimeout(3000);
+  const sh = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
+  await p.screenshot({ path: `${out}/loading-done-390.png`, fullPage: true });
+  ok(p.url().includes('#/shipments/') && sh.includes(`${(ordered - 10).toLocaleString('en-US')}`), 'LD-1 loading confirmed opens the shipment with the cases loaded', { url: p.url(), sh: sh.slice(0, 300), tiles0: tiles0.slice(0, 200) });
+  await p.goto(`${base}#/trucks`); await p.waitForTimeout(3000);
+  const t = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
+  ok(/Loaded today\s*1/.test(t) && /Trucks waiting\s*2/.test(t), 'LD-1 truck desk: loaded today 1, one truck fewer waiting', t.slice(0, 300));
+  await p.context().close();
+}
+
 // ---- NS-1: New sale lines fit the dialog at 1440 and 390 ----
 for (const w of [1440, 390]) {
   const p = await as('yonas', w);
@@ -52,6 +72,16 @@ for (const w of [1440, 390]) {
     const after = +(await p.locator('dialog[open] .av-phone').first().innerText()).replace(/\D/g, '');
     ok(after === before - 10, 'NS-1 a sale of 10 cases on a phone takes 10 cases off the stock', { before, after });
   }
+  await p.context().close();
+}
+
+// ---- ST-1: on a phone a chosen summary tile shows its whole figure (expenses, stock) ----
+for (const [u, path] of [['yonas', '/warehouse-expenses'], ['daniel', '/stock']]) {
+  const p = await as(u, 390);
+  await p.goto(`${base}#${path}`); await p.waitForTimeout(4000);
+  const cut = await p.evaluate(() => [...document.querySelectorAll('.val')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  await p.screenshot({ path: `${out}/tiles-390-${u}.png` });
+  ok(cut.length === 0, `ST-1 ${path} at 390 px: no summary figure is cut`, cut);
   await p.context().close();
 }
 
