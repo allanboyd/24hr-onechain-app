@@ -2,7 +2,9 @@
   // V3-66: change a shipment's truck, driver or route. A route ending at another warehouse reroutes it (the new
   // warehouse receives it). Only routes through where the truck is are offered; trucks and drivers on another trip are
   // marked. The server checks the same rule (shipment-edit.ts) and its message shows here.
-  import { loading, lookup, ref, shipments, type ID, type Shipment } from '@btw/api';
+  // V3-72: a truck is marked only above its cases limit (Settings, or its own maximum), as at loading; not by capacity.
+  import { loading, lookup, ref, settings, shipments, type ID, type MoneySettings, type Shipment } from '@btw/api';
+  import { truckLimits } from '@btw/api/rules';
   import { say } from '@btw/ui';
   import Pencil from '@lucide/svelte/icons/pencil';
   import { attempt } from '../lib/load.svelte';
@@ -13,6 +15,7 @@
   let truckId = $state(''), driverId = $state(''), routeId = $state('');
   let busyTrucks = $state<Map<ID, string>>(new Map()), busyDrivers = $state<Set<ID>>(new Set());
   let busy = $state(false), err = $state('');
+  let limits = $state<Partial<MoneySettings> | undefined>(undefined);
   let done: ((saved: Shipment | null) => void) | null = null;
   const r = ref();
   const leg = $derived(sh ? activeLeg(sh) : null);
@@ -29,13 +32,15 @@
   const newWh = $derived.by(() => { const rt = r.routes.find((x) => x.id === routeId); return rt ? whAt(rt.stops.at(-1)!.checkpointId)?.id ?? sh?.warehouseId : sh?.warehouseId; });
   const rerouted = $derived(!!sh && !!newWh && newWh !== sh.warehouseId);
   const changed = $derived(!!leg && (truckId !== leg.truckId || driverId !== leg.driverId || routeId !== leg.routeId));
-  const tooSmall = (id: ID) => (lookup.truck(id)?.capacityCases ?? Infinity) < carry;
+  /** the cases limit the truck is over with this load, else 0 */
+  const overLimit = (id: ID) => { const max = truckLimits(lookup.truck(id), limits).max; return max > 0 && carry > max ? max : 0; };
 
   /** Resolves with the saved shipment, or null when closed. */
   export async function open(s: Shipment): Promise<Shipment | null> {
     sh = s; const l = activeLeg(s); truckId = l.truckId; driverId = l.driverId; routeId = l.routeId; err = '';
     dlg?.showModal();
-    const [bt, all] = await Promise.all([loading.busyTrucks().catch(() => []), shipments.list().catch(() => [])]);
+    const [bt, all, ms] = await Promise.all([loading.busyTrucks().catch(() => []), shipments.list().catch(() => []), settings.money().catch(() => undefined)]);
+    limits = ms;
     busyTrucks = new Map(bt.filter((b) => b.truckId !== l.truckId).map((b) => [b.truckId, b.place]));
     busyDrivers = new Set(all.flatMap((x) => x.legs.filter((g) => g.id !== l.id && g.status !== 'Acknowledged' && g.status !== 'Cancelled').map((g) => g.driverId)));
     return new Promise((res) => { done = res; });
@@ -59,7 +64,7 @@
     <div><h3 id="esd-title">Edit shipment {sh?.ref ?? ''}</h3>{#if leg}<div class="caption">{lookup.truck(leg.truckId)?.reg} · {carry.toLocaleString('en-US')} cases · now at {lookup.checkpoint(here)?.name?.split(' (')[0] ?? '-'}</div>{/if}</div>
     <label class="field"><span>Truck</span>
       <select class="select" name="truck" bind:value={truckId} onchange={() => { const d = lookup.truck(truckId)?.defaultDriverId; if (d && !busyDrivers.has(d)) driverId = d; }}>
-        {#each r.trucks.filter((t) => t.active !== false || t.id === leg?.truckId) as t (t.id)}<option value={t.id} disabled={busyTrucks.has(t.id) || (t.id !== leg?.truckId && tooSmall(t.id))}>{t.reg} · {lookup.provider(t.providerId)?.name} · {t.capacityCases.toLocaleString('en-US')} cases{busyTrucks.has(t.id) ? ` (${busyTrucks.get(t.id)})` : t.id !== leg?.truckId && tooSmall(t.id) ? ' (too small)' : ''}</option>{/each}
+        {#each r.trucks.filter((t) => t.active !== false || t.id === leg?.truckId) as t (t.id)}<option value={t.id} disabled={busyTrucks.has(t.id) || (t.id !== leg?.truckId && !!overLimit(t.id))}>{t.reg} · {lookup.provider(t.providerId)?.name} · {t.capacityCases.toLocaleString('en-US')} cases{busyTrucks.has(t.id) ? ` (${busyTrucks.get(t.id)})` : t.id !== leg?.truckId && overLimit(t.id) ? ` (over the ${overLimit(t.id).toLocaleString('en-US')}-case limit)` : ''}</option>{/each}
       </select></label>
     <label class="field"><span>Driver</span>
       <select class="select" name="driver" bind:value={driverId}>

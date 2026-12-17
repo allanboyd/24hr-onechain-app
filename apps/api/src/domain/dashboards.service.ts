@@ -63,7 +63,7 @@ export class DashboardsService {
       clientPayments: cps.map((r): ClientPayment => ({ id: r.id, entityId: r.entityId, saleId: r.saleId, saleRef: '', clientId: r.clientId ?? undefined, customer: '', warehouseId: r.warehouseId, amount: r.amount, currency: r.currency as ClientPayment['currency'], amountUsd: r.amountUsd, at: iso(r.at)!, method: (r.method as ClientPayment['method']) ?? null, reference: r.reference ?? undefined })),
       people: people.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, roles: u.roles as Role[], warehouseIds: u.warehouseIds, loadingPointIds: u.loadingPointIds, pairs: u.pairs })),
       fees, users: users ? (users.map((u) => ({ ...u, lastLoginAt: iso(u.lastLoginAt) })) as unknown as UserAdmin[]) : null,
-      config: appConfig, commonSplit: (await moneySettingsNow()).commonSplit ?? 'full', // V3-70: performance shares trip costs as the landing cost
+      config: appConfig, commonSplit: (await moneySettingsNow()).commonSplit ?? 'cases', // V3-70: performance shares trip costs as the landing cost
     }, { ...p, id: p.id, name: p.name }, want, f);
   }
 }

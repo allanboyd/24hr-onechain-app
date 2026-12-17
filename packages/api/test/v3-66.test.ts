@@ -48,9 +48,18 @@ if (!('error' in r)) {
   ok(r.changes.some((c) => c.field === 'destination' && c.from === 'Asie Gisenyi' && c.to === 'Yonas Juba') && r.fromWarehouseId === 'w-gis' && r.toWarehouseId === 'w-jub', 'SE-5 the change names the old and new warehouse', r.changes);
   ok(/rerouted to Yonas Juba \(was Asie Gisenyi\)/.test(r.summary) && r.before.destination === 'Asie Gisenyi' && r.after.destination === 'Yonas Juba', 'SE-5 audit summary, before and after', r.summary);
 }
+// V3-72: the truck's usual capacity no longer stops it; the cases limit (Settings, or the truck's own maximum) does
+r = editShipment(ship(-1), { truckId: 't3' }, ctx());
+ok(!('error' in r), 'V3-72 ES-1 a truck of 500 usual capacity takes 1,800 cases (within the 5,000 default limit)', r);
+r = editShipment(ship(-1), { truckId: 't3' }, ctx({ limits: { maxTruckCases: 1500 } }));
+ok('error' in r && r.error === 'KBX 3 carries at most 1,500 cases; this shipment carries 1,800. Pick another truck' && r.status === 422, 'V3-72 ES-1 above the Settings limit is refused', r);
+r = editShipment(ship(-1), { truckId: 't3' }, ctx({ limits: { maxTruckCases: 0 } }));
+ok(!('error' in r), 'V3-72 ES-1 no limit in Settings (0): any free truck', r);
+r = editShipment(ship(-1), { truckId: 't3' }, ctx({ trucks: ctx().trucks.map((t) => (t.id === 't3' ? { ...t, maxCases: 1000 } : t)), limits: { maxTruckCases: 0 } }));
+ok('error' in r && /KBX 3 carries at most 1,000 cases/.test(r.error), "V3-72 ES-1 the truck's own maximum wins over Settings", r);
+r = editShipment(ship(-1), { driverId: 'd2' }, ctx({ limits: { maxTruckCases: 100 } }));
+ok(!('error' in r), 'V3-72 ES-1 the truck that carries it now is never refused (only a driver change)', r);
 sh = ship(-1);
-r = editShipment(sh, { routeId: 'r-jub', truckId: 't3' }, ctx());
-ok('error' in r && /KBX 3 holds 500 cases; this shipment carries 1,800/.test(r.error), 'SE-4 a truck too small is refused', r);
 r = editShipment(sh, { routeId: 'r-jub', driverId: 'd2' }, ctx());
 ok(!('error' in r) && sh.legs[0].passes.length === 5 && !sh.legs[0].passes.some((p) => p.arrivedAt) && sh.legs[0].driverId === 'd2' && sh.warehouseId === 'w-jub', 'SE-3 before departure: the whole route is replaced, driver changed (a driver of a received trip is free)', sh.legs[0]);
 ok(!('error' in r) && r.changes.map((c) => c.field).join() === 'driver,route,destination', 'SE-3 driver, route and destination listed', !('error' in r) && r.changes);

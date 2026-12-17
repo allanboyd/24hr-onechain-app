@@ -4,8 +4,8 @@
 //
 //   goods cost      = cases loaded × PO price (onward / re-exported goods: the landed cost per case at the warehouse they left)
 //   truck cost      = every trip cost of the shipment (transport, duties, clearing, loading, storage, other — all legs),
-//                     V3-70: common costs reach each product as Settings says (landed.ts landingPerProduct, default
-//                     full on each product), plus the product's own costs; without a split (old callers) by cases or value,
+//                     V3-70: common costs reach each product as Settings says (landed.ts landingPerProduct, V3-72 default
+//                     by cases), plus the product's own costs; without a split (old callers) by cases or value,
 //                     config [costs] allocation, which also splits the warehouse share
 //   warehouse share = the warehouse's expenses of the month ÷ what it received that month (good cases, or value), × the line's share
 //   quantity received = received − damaged (short cases are never received)
