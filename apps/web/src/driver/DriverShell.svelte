@@ -259,7 +259,8 @@
   const loadProfile = () => import('./Profile.svelte');
   const loadSettings = () => import('./Settings.svelte');
   // the tabs load once the trip shows, so they open with no signal too (the app worker keeps them)
-  $effect(() => { const t = setTimeout(() => { for (const f of [loadTrips, loadDetail, loadMapTab, loadProfile, loadSettings, loadMap]) f().catch(() => {}); }, 1500); return () => clearTimeout(t); });
+  let fetched = false;
+  $effect(() => { if (trips && !fetched) { fetched = true; setTimeout(() => { for (const f of [loadTrips, loadDetail, loadMapTab, loadProfile, loadSettings, loadMap]) f().catch(() => { fetched = false; }); }, 0); } });
   const share = () => { asked = true; };
   // Back on a past trip or Settings: the page before when the driver came from inside the app, else its list.
   let moved = false, lastPath = router.path;
