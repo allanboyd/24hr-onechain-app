@@ -603,6 +603,7 @@ export class LogisticsService implements InboundHandler {
         trucks: bundle.trucks.map((x) => ({ ...x, inactive: inactiveTruck(bundle, x) })),
         checkpointName: (c) => bundle.checkpoints.find((x) => x.id === c)?.name ?? c,
         queued: queued.map((q) => ({ truckId: q.truckId, place: bundle.suppliers.find((s) => s.id === q.lp)?.city ?? '' })),
+        limits: await truckSettings(), // V3-72: the cases limit of Settings, as at loading
       });
       if ('error' in out) fail(out.error, out.status, out.status === 409 ? 'state' : undefined);
       const ok = out as Exclude<typeof out, { error: string }>;

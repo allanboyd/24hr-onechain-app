@@ -297,7 +297,7 @@ export async function fees(c: Ctx) {
 export async function performance(c: Ctx, f: PerfFilter = {}) {
   start(c); feat(c, 'performance', 'The combined performance report is for the directors');
   if (f.entityId && !c.inScope(f.entityId)) throw c.httpErr('That belongs to another company', 403);
-  return c.wait(performanceReport({ ...c.reportData(), expenses: m.db.expenses ?? [], sellingPrices: m.db.sellingPrices ?? [], allocation: c.config.costs?.allocation ?? 'quantity', split: m.db.moneySettings?.commonSplit ?? 'full' }, f)); // V3-70: the landing cost split
+  return c.wait(performanceReport({ ...c.reportData(), expenses: m.db.expenses ?? [], sellingPrices: m.db.sellingPrices ?? [], allocation: c.config.costs?.allocation ?? 'quantity', split: m.db.moneySettings?.commonSplit ?? 'cases' }, f)); // V3-70: the landing cost split
 }
 
 /** V3-47 (UI-A1, FA-2): trucks in a queue or on a trip in any company, only where they are (the API's GET /trucks/busy). */

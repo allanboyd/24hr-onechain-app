@@ -1,15 +1,17 @@
 // V3-66: change a shipment's truck, driver or route after loading (the API and the in-browser demo use this one rule).
 // A route that ends at another warehouse reroutes the shipment: the destination and the receiving company change, the
 // checkpoints the truck has passed stay in the history and the rest come from the new route.
-import { H } from './rules';
-import type { ID, Leg, RouteStop, Shipment } from './types';
+import { H, truckLimits } from './rules';
+import type { ID, Leg, MoneySettings, RouteStop, Shipment } from './types';
 
 export interface ShipmentEditInput { truckId?: ID; driverId?: ID; routeId?: ID }
 export interface ShipmentEditCtx {
   routes: { id: ID; name: string; stops: RouteStop[] }[];
   warehouses: { id: ID; name: string; town?: string; checkpointId: ID; receivingCompanyId: ID; active?: boolean }[];
-  /** `inactive`: the truck or its transporter is deactivated */
-  trucks: { id: ID; reg: string; capacityCases?: number; inactive?: boolean }[];
+  /** `inactive`: the truck or its transporter is deactivated. V3-72: `maxCases` its own limit (else `limits`) */
+  trucks: { id: ID; reg: string; capacityCases?: number; inactive?: boolean; minCases?: number | null; maxCases?: number | null }[];
+  /** V3-72: Settings → Cases per truck (the default limit); absent = the default of rules.defaultMoneySettings */
+  limits?: Partial<Pick<MoneySettings, 'maxTruckCases' | 'minTruckCases'>>;
   drivers: { id: ID; name: string; active?: boolean }[];
   checkpointName: (id: ID) => string;
   /** every leg of every shipment, in any company (this shipment's legs are skipped) */
@@ -29,6 +31,13 @@ const short = (name: string) => name.split(' (')[0];
 export const editableLeg = (sh: Pick<Shipment, 'legs'>): Leg | undefined => sh.legs.find((l) => BUSY(l.status));
 /** Where the truck is now: the last checkpoint it reached (index into the passes, -1 = still at the loading point). */
 const lastReached = (leg: Leg) => leg.passes.reduce((a, p, k) => (p.arrivedAt ? k : a), -1);
+/** V3-72: the cases limit a truck is over with `cases` (its own maximum, else Settings; as at loading), else 0. Its usual
+ *  capacity is not a limit (V3-41: small packs fit more cases). */
+export const overTruckLimit = (truck: { minCases?: number | null; maxCases?: number | null } | undefined, cases: number, limits?: ShipmentEditCtx['limits']) => {
+  const { max } = truckLimits(truck, limits);
+  return max > 0 && cases > max ? max : 0;
+};
+const fmt = (n: number) => n.toLocaleString('en-US');
 /** Whether a shipment can be edited at all (the buttons); the reason when not. */
 export function shipmentLocked(sh: Pick<Shipment, 'legs' | 'status'>): string | undefined {
   const leg = editableLeg(sh);
@@ -56,7 +65,9 @@ export function editShipment(sh: Shipment, input: ShipmentEditInput, ctx: Shipme
     if (others.some((l) => l.truckId === truckId)) return err(`${truck.reg} is on another trip. Pick a free truck`, 409);
     const q = ctx.queued?.find((x) => x.truckId === truckId);
     if (q) return err(`${truck.reg} is waiting to load at ${q.place}. Take it off the queue first`, 409);
-    if (truck.capacityCases !== undefined && truck.capacityCases < cases) return err(`${truck.reg} holds ${truck.capacityCases.toLocaleString('en-US')} cases; this shipment carries ${cases.toLocaleString('en-US')}. Pick a bigger truck`);
+    // V3-72: the same cases limit as loading (Settings, or the truck's own maximum), not the usual capacity
+    const max = overTruckLimit(truck, cases, ctx.limits);
+    if (max) return err(`${truck.reg} carries at most ${fmt(max)} cases; this shipment carries ${fmt(cases)}. Pick another truck`);
   }
   const driver = ctx.drivers.find((x) => x.id === driverId);
   if (driverId !== leg.driverId) {

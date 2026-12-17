@@ -3,13 +3,15 @@
 // V3-67: trip costs are common (product empty) or belong to one product. Each product of a truck gets its own landing
 // cost per case: the price per case before this trip (PO price, or the landing cost at the previous warehouse) plus
 // (its share of the common costs + its own costs) ÷ its cases on the truck. The share follows the Settings choice.
+// V3-72 (user, 17 Dec): the default is by cases, so per case: price + (common lines + agreed transport) ÷ all cases on the
+// truck + its own costs ÷ its cases. The agreed transport is a trip cost without a product, so it is common.
 import type { CommonSplit, ID, Plan, PriceListItem, Product, PurchaseOrder, Shipment, TripCost } from './types';
 
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** How the common costs of a truck reach each product (money.ts COMMON_SPLITS). Default: each carries all of it. */
-export const DEFAULT_SPLIT: CommonSplit = 'full';
+/** How the common costs of a truck reach each product (money.ts COMMON_SPLITS). V3-72: default by cases (the user's formula). */
+export const DEFAULT_SPLIT: CommonSplit = 'cases';
 
 export interface LandingIn { productId: ID; cases: number; /** price per case before this trip */ base: number }
 export interface LandingLine extends LandingIn { /** its share of the common costs */ common: number; /** its own costs */ own: number; /** landing cost per case */ perCase: number }

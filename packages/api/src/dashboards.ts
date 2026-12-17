@@ -381,7 +381,7 @@ const out = (data: unknown, o: { definition: string; freshness: string | null; e
 /** Performance report (landed cost v2) for a period — directors only (money). */
 function perf(c: Ctx, from: number, to: number, level: 'product' | 'company' | 'warehouse' = 'product'): PerformanceReport | null {
   if (c.src.pricesHidden || !c.src.sales.length && !c.src.costs.length) return null;
-  return memo(c, `perf|${from}|${to}|${level}`, () => performanceReport({ ...c.src, expenses: c.src.expenses ?? [], sellingPrices: c.src.sellingPrices ?? [], allocation: c.raw.config?.costs?.allocation ?? 'quantity', split: c.raw.commonSplit ?? 'full' },
+  return memo(c, `perf|${from}|${to}|${level}`, () => performanceReport({ ...c.src, expenses: c.src.expenses ?? [], sellingPrices: c.src.sellingPrices ?? [], allocation: c.raw.config?.costs?.allocation ?? 'quantity', split: c.raw.commonSplit ?? 'cases' },
     { from: iso(from), to: iso(to), entityId: c.f.entityId, warehouseId: c.f.warehouseId, productId: c.f.productId, level }));
 }
 const months = (now: number, n: number) => {

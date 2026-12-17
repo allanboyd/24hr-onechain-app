@@ -52,7 +52,7 @@
     <header><h3 id="ap-lc">Landing cost</h3></header>
     <div class="row-set">
       <label class="grow lbl" for="ap-split">Common trip costs on each product</label>
-      <select id="ap-split" class="select" style="width:220px;flex:none" value={money.commonSplit ?? 'full'} disabled={busy} onchange={(e) => saveLanding({ commonSplit: (e.currentTarget as HTMLSelectElement).value as MoneySettings['commonSplit'] }, 'Common trip costs saved')}>
+      <select id="ap-split" class="select" style="width:220px;flex:none" value={money.commonSplit ?? 'cases'} disabled={busy} onchange={(e) => saveLanding({ commonSplit: (e.currentTarget as HTMLSelectElement).value as MoneySettings['commonSplit'] }, 'Common trip costs saved')}>
         {#each COMMON_SPLITS as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
       </select>
     </div>

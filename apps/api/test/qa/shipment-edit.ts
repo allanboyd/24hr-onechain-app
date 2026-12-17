@@ -20,7 +20,6 @@ export async function shipmentEditSuite(env: Env) {
   const queued = new Set((await env.sql`select truck_id from waiting_entries where status in ('Waiting', 'Assigned')`).map((x) => x.truck_id));
   const cases = leg.lines.reduce((a: number, l: any) => a + l.loadedQty, 0);
   const free = ref.trucks.find((t: any) => !busy.has(t.id) && !queued.has(t.id) && t.active !== false && t.capacityCases >= cases);
-  const small = ref.trucks.find((t: any) => !busy.has(t.id) && !queued.has(t.id) && t.active !== false && t.capacityCases < cases);
   const busyTruck = ref.trucks.find((t: any) => t.id !== leg.truckId && busy.has(t.id));
   const busyDriver = ref.drivers.find((d: any) => d.id !== leg.driverId && busy.has(d.id));
   const freeDriver = ref.drivers.find((d: any) => !busy.has(d.id) && d.active !== false);
@@ -29,7 +28,7 @@ export async function shipmentEditSuite(env: Env) {
   ok(r.status === 409 && /is on another trip/.test(r.body?.detail), 'a truck on another trip is refused (409)', r);
   r = await req('PATCH', `/shipments/${sh.id}`, T.tf, { driverId: busyDriver.id });
   ok(r.status === 409 && /driving another trip/.test(r.body?.detail), 'a driver on another trip is refused (409)', r);
-  if (small) { r = await req('PATCH', `/shipments/${sh.id}`, T.tf, { truckId: small.id }); ok(r.status === 422 && /Pick a bigger truck/.test(r.body?.detail), 'a truck too small is refused', r); }
+  // V3-72: a truck below the load's usual capacity is no longer refused; the cases limit is (QA group V3-72)
   r = await req('PATCH', `/shipments/${sh.id}`, T.tf, { routeId: 'r-kla-kgl' });
   ok(r.status === 422 && /where the truck is now/.test(r.body?.detail), 'a route not through where the truck is is refused', r);
   expectStatus(await req('PATCH', `/shipments/${sh.id}`, T.tf, { routeId: 'nope' }), 422, 'an unknown route is refused');

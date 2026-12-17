@@ -1,6 +1,6 @@
 // V3-67: landing cost per product. The cost sheet has a Common section and Product costs per product on a truck with two
 // products or more, with the landing cost per case of each; receiving waits for the trip costs; the split is a setting;
-// the sale form suggests a price. Run: node tests/design-v3/landing-cost.mjs http://localhost:5333/ <outDir> (demo build)
+// the sale form suggests a price. V3-72: by cases by default, the totals show the formula per case. Run: node tests/design-v3/landing-cost.mjs http://localhost:5333/ <outDir> (demo build)
 import { chromium } from 'playwright';
 const [base, out = '.'] = process.argv.slice(2); let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
 const b = await chromium.launch();
@@ -49,21 +49,27 @@ const REF = 'SHP-2026-0044'; // Gisenyi → Goma, on its way, no trip costs yet
     const sec = cs.locator('.ln.grp').nth(1); const name = (await sec.innerText()).split('·')[0].trim();
     const mine = cs.locator(`.ln.grp:has-text("${name}") ~ .ln`).first(); await mine.locator('input.it').fill('Tax on this product'); await mine.locator('input.num').nth(0).fill('1'); await mine.locator('input.num').nth(1).fill('5000');
     await p.waitForTimeout(300); const lc1 = await cs.locator('.sum .lc').allInnerTexts();
-    const val = (s) => Number(s.replace(/.*USD\s*/s, '').replace(/,/g, ''));
+    const val = (s) => Number(s.trim().split(/\s+/).at(-1).replace(/,/g, '')); // V3-72: the last cell, landing per case
     const i = lc1.findIndex((x) => x.includes(name));
     ok(i >= 0 && val(lc1[i]) > val(lc0[i]) && lc1.every((x, k) => k === i || val(x) === val(lc0[k])), `a product cost moves only that product's landing per case (${lc0.map(val)} → ${lc1.map(val)})`);
+    // V3-72: the parts of the formula per case: price + common costs + product costs = landing cost
+    const heads = (await cs.locator('.lcs th').allInnerTexts()).map((x) => x.trim());
+    ok(heads.join('|') === 'Per case (USD)|Price|Common costs|Product costs|Landing cost', `the totals show the formula per case (${heads.join(', ')})`);
+    const cells = await cs.locator('.lcs tr.lc').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => Number(td.textContent.replace(/,/g, '')) || 0)));
+    ok(cells.length >= 2 && cells.every((c) => Math.abs(c[1] + c[2] + c[3] - c[4]) < 0.02), 'each row: price + common + product costs = landing cost', cells);
+    ok(new Set(cells.map((c) => c[2].toFixed(2))).size === 1, 'by cases: the common costs per case are the same for every product', cells.map((c) => c[2]));
     void last; await shot(p, 'cost-sheet-products');
     await cs.getByRole('button', { name: 'Cancel' }).click();
   }
 
   // ---- Settings: how common costs are shared, and the target margin ---------------------------------------------------
   await p.goto(`${base}#/system/approvals`); await p.waitForTimeout(1000);
-  const split = p.getByLabel('Common trip costs on each product'); await split.waitFor({ timeout: 10000 }); ok(await split.count() === 1 && await split.inputValue() === 'full', 'Settings: common trip costs, full on each product by default');
-  ok((await split.locator('option').allInnerTexts()).join() === 'Full on each product,By cases,By value,Equally', 'the four ways');
-  await split.selectOption('cases'); await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2000);
-  ok(await p.getByLabel('Common trip costs on each product').inputValue() === 'cases', 'the choice is kept');
+  const split = p.getByLabel('Common trip costs on each product'); await split.waitFor({ timeout: 10000 }); ok(await split.count() === 1 && await split.inputValue() === 'cases', 'Settings: common trip costs, by cases by default (V3-72)');
+  ok((await split.locator('option').allInnerTexts()).join() === 'By cases,Full on each product,By value,Equally', 'the four ways, by cases first');
   await shot(p, 'settings-landing');
-  await p.getByLabel('Common trip costs on each product').selectOption('full'); await p.waitForTimeout(600);
+  await split.selectOption('full'); await p.waitForTimeout(800); await p.reload(); await p.waitForTimeout(2000);
+  ok(await p.getByLabel('Common trip costs on each product').inputValue() === 'full', 'the choice is kept');
+  await p.getByLabel('Common trip costs on each product').selectOption('cases'); await p.waitForTimeout(600);
   await p.close();
 }
 // ---- the person selling sees a suggested price next to the price ----------------------------------------------------------
