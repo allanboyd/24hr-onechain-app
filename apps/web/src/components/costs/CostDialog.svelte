@@ -1,6 +1,6 @@
 <script lang="ts">
   // Record dialog of the Transport costs page: the agreed transport price (Testfie, directors), a trip expense per trip /
-  // leg (Testfie, directors, fleet), or a payment (directors; above the threshold it waits for a director's approval).
+  // leg (Testfie, directors, fleet), or a payment (directors, Testfie; above the threshold it waits for a director's approval).
   // Opened on a trip (row / drawer) or from the header action, where the trip is picked first. Every save goes through
   // withUnusualConfirm (amount sanity check) and the currency is always shown and chosen explicitly.
   import { withUnusualConfirm } from '@btw/api/amounts';
@@ -11,8 +11,9 @@
   import { companyLabel } from '../../lib/companies';
   import { EXPENSE_KINDS, PAY_THRESHOLD, routeName, truckReg, type CostAct, type TripRef } from './costs';
 
-  let { open = $bindable(false), kind, trips, shipmentId = '' }: {
+  let { open = $bindable(false), kind, trips, shipmentId = '', onmany }: {
     open?: boolean;
+    /** V3-80 (PB-1): a payment opened from the header offers "Several trucks" (the pay-many dialog) */ onmany?: () => void;
     kind: CostAct;
     /** trips the action can be recorded on (already filtered for this action and company) */ trips: TripRef[];
     /** preselected trip ('' = pick one) */ shipmentId?: string;
@@ -51,6 +52,7 @@
     else if (!open && dlg.open) dlg.close();
   });
   function choose(id: string) { pick = id; reset(); }
+  function many() { open = false; dlg?.close(); onmany?.(); }
   const payUsd = $derived(payCost && amount ? amount / (payCost.fxRate ?? 1) : 0);
 
   async function save(e: Event) {
@@ -81,6 +83,9 @@
 <dialog class="sheet" bind:this={dlg} onclose={() => (open = false)} aria-labelledby="cost-dlg-title">
   <form class="body stack" onsubmit={save}>
     <h3 id="cost-dlg-title">{TITLE[kind]}</h3>
+    {#if kind === 'pay' && onmany && !shipmentId}
+      <div class="sel-seg how" role="group" aria-label="Trucks to pay"><button type="button" aria-pressed="true">One truck</button><button type="button" aria-pressed="false" onclick={many}>Several trucks</button></div>
+    {/if}
     {#if !shipmentId}
       <label class="field"><span>Trip</span>
         <select class="select" value={pick} onchange={(e) => choose(e.currentTarget.value)} aria-label="Trip">
@@ -120,6 +125,7 @@
 
 <style>
   .error { color: var(--danger); margin: 0; }
+  .how { align-self: flex-start; }
   .money { grid-column: 1 / -1; }
   .cur-amt { display: flex; gap: var(--space-2); } .cur-amt .cur { flex: 0 0 96px; width: 96px; } .cur-amt .input { flex: 1; min-width: 0; }
   .note.warn { background: var(--warning-subtle); color: var(--warning); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }

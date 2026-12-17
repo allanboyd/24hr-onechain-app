@@ -31,7 +31,7 @@ The client's request: *"a role that will purely work on truck planning: they onb
 | `logistics` | ✓ | Waiting lists and loadings at their loading points; shipments, tracking map and issues of their companies |
 | `trucks` (new) | ✓ | Truck desk. Also given to director, planner, fleet and operations |
 | `master-data.transport` (new) | ✓ | Providers, trucks and drivers: add, edit, deactivate. Also admin, director, planner and fleet. Full `master-data` (products, prices, users) is **not** included |
-| `finance` | ✓ read + add expense | Trip costs, payments and transport owed. May add a trip expense. **Cannot** record payments (accounts and directors) or approve them (`finance.approve`, directors only) |
+| `finance` | ✓ read + add expense | Trip costs, payments and transport owed. May add a trip expense. Records transport payments, one truck or several (V3-80, 17 Dec 2026); **cannot** approve them (`finance.approve`, directors only) |
 | Reports | logistics only | `REPORT_FEATURES.logistics = ['reports', 'trucks']`. The finance report (sales margins) now needs `reports` |
 | POs, period plans, sales, inventory, users, dashboard | ✗ | `GET /plans` and `GET /pos` return `[]`; `POST /plans` → 403. No sales or stock lists |
 
@@ -81,7 +81,7 @@ All of this is enforced in both places, identically:
 - **Expenses tab:**
   - **Per provider and per truck:** agreed transport, extra costs, payments made, payments waiting for approval, balance owed, and trip cost per case.
   - Uses the same pure functions as the team app: `packages/api/src/trucks.ts`.
-- **Trip expense:** "Trip expense" adds a cost to a trip (`finance.addCost`). Accounts then record the payment, and payments above the limit wait for a director, as before.
+- **Trip expense:** "Trip expense" adds a cost to a trip (`finance.addCost`). The truck follow-up officer, a director or accounts then record the payment (V3-80), and payments above the limit wait for a director, as before.
 - **Export:** CSV of the filtered trucks, or of the cost tables.
 
 ## 6. Team app (PWA, `apps/field/src/team`)

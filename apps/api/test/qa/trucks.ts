@@ -30,12 +30,12 @@ export async function trucksSuite(env: Env) {
   expectStatus(await c.req('POST', `/finance/payments/${pending.id}/approve`, { token: T.tp }), 403, 'cannot approve a payment');
   const paidTrip = trips.find((x) => x.payments.length && x.costs.some((k: any) => k.kind === 'Transport' && x.payments.some((p: any) => p.costId === k.id)));
   const tcost = paidTrip.costs.find((x: any) => x.kind === 'Transport');
-  expectStatus(await c.req('POST', '/finance/payments', { token: T.tp, body: { shipmentId: paidTrip.shipment.id, costId: tcost.id, amount: 1, reference: 'qa' } }), 403, 'cannot record a payment');
   const btwTrip = trips.find((x) => x.shipment.entityId === 'e-btw');
   const addCost = await c.req('POST', '/finance/costs', { token: T.tp, body: { shipmentId: btwTrip.shipment.id, kind: 'Other', amount: 40, currency: 'USD', docRef: 'QA police fine' } });
   ok(addCost.status === 201 && addCost.body.entityId === 'e-btw' && addCost.body.amountUsd === 40, 'adds a truck expense (goes into the trip costs)', addCost);
   const nudTrip = trips.find((x) => x.shipment.entityId === 'e-nud');
   expectStatus(await c.req('POST', '/finance/costs', { token: T.tp, headers: { 'x-entity-id': 'e-btw' }, body: { shipmentId: nudTrip.shipment.id, kind: 'Other', amount: 5, currency: 'USD' } }), [403, 404], 'BTW active: cannot add an expense to a Nihna trip');
+  expectStatus(await c.req('POST', '/finance/payments', { token: T.tp, headers: { 'x-entity-id': 'e-btw' }, body: { shipmentId: nudTrip.shipment.id, costId: tcost.id, amount: 1, reference: 'qa' } }), [403, 404], 'V3-80: BTW active: cannot pay a Nihna trip');
   ok(new Set(((await get('/shipments')) as any[]).map((s) => s.entityId)).size === 3, 'follows the shipments of all three companies');
   ok(((await get('/sales')) as any[]).length === 0 && ((await get('/stock')) as any[]).length === 0, 'sees no sales and no stock');
   expectStatus(await c.req('GET', '/reports/finance', { token: T.tp }), 403, 'finance report (sales margins) refused');

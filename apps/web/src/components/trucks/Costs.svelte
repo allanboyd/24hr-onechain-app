@@ -31,7 +31,7 @@
 
   // ---- who sees what (rules.transportMoney, the same rules the server checks) ----
   const m = $derived(transportMoney(features(user)));
-  const canPay = $derived(canRecordPayment(user)); // directors (and accounts); big ones wait for approval
+  const canPay = $derived(canRecordPayment(user)); // directors, the truck follow-up officer (V3-80) and accounts; big ones wait for approval
   const cfg = feesConfig(ref().config);
 
   // ---- lists (?by=) ----

@@ -55,7 +55,7 @@ F = view + change · O = own scope only · V = read only · — = no access.
 
 ¹ Asie's "Own" purchase plans, purchase orders and loading are her **re-export orders** (Rwanda → Juba), built in workstream B. Today she sees the orders delivering to her (View) and moves goods on with *Send on* from her own warehouses (Dispatch: Own).
 ² Hooks only (`warehouse-expenses`, `warehouse-stock`, `performance`, `selling-prices`, `re-export`, `transport-fees` feature keys) — built in workstream B.
-³ Testfie reads the **transport side** of trip financials for her truck expenses (agreed price, expenses, payments against references) without goods value or landed cost; she cannot record or approve payments.
+³ Testfie reads the **transport side** of trip financials for her truck expenses (agreed price, expenses, payments against references) without goods value or landed cost. Since V3-80 (17 Dec 2026) she **records transport payments**, one truck or several at once, in the companies she works in; a payment over the approval limit (USD 500) still waits for a director, and she cannot approve. Supplier payments on purchase orders stay with the planner and the directors.
 ⁴ Receivers' own report today is their incoming-deliveries working set; their dashboards come with workstream C. The inventory report shows stock values and is not open to receivers.
 
 **Rules worth knowing**
@@ -150,7 +150,7 @@ The demo seed (mock and server, same snapshot) uses the new roster, ids and rout
 |---|---|---|
 | Q2 | Nihna–GBI orders raised by a director; SBL loading by a placeholder "SBL loader" | Who raises Nihna–GBI POs; who loads at SBL Tanzania? |
 | Q3 | Rwanda → Juba re-export trucks followed by Testfie (she follows every truck) | Who follows them up? |
-| Q4 | Payments recorded and approved by the directors; sales and trip financials directors-only | Who approves truck payments, handles sales and trip financials? |
+| Q4 | Transport payments recorded by the directors and Testfie (answered 17 Dec 2026), approved by the directors; sales and trip financials directors-only | Who approves truck payments, handles sales and trip financials? |
 | Q10 | Spellings Testfie and Yonas; Daniel and Michael identical | Correct? Same access? |
 | Q11 | Queue order by both Testfie (all points) and Kabonge (his pairs' points) | Testfie, Kabonge or both? |
 | §10 | Kabonge maintains companies, suppliers, goods and receiving companies ("proposed") | Confirm |

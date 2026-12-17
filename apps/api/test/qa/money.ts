@@ -122,7 +122,7 @@ export async function moneySuite(env: Env) {
   r = await req('POST', '/finance/costs', T.tf, { shipmentId: nr.shipmentId, legId: fr.legs[0].id, kind: 'Taxes & duties', amount: 210, currency: 'USD', docRef: 'RRA-QA' });
   ok(r.status === 201 && r.body.legId === fr.legs[0].id, 'Testfie adds a truck expense on a leg', r.body);
   const tcost = fr.costs.find((x: any) => x.kind === 'Transport');
-  expectStatus(await req('POST', '/finance/payments', T.tf, { shipmentId: nr.shipmentId, costId: tcost.id, amount: 100, reference: 'X' }), 403, 'Testfie cannot record payments');
+  expectStatus(await req('POST', '/finance/payments', T.kab, { shipmentId: nr.shipmentId, costId: tcost.id, amount: 100, reference: 'X' }), 403, 'Kabonge cannot record transport payments (V3-80: Testfie can, see the V3-80 group)');
   expectStatus(await req('POST', '/finance/payments', T.dir, { shipmentId: nr.shipmentId, costId: tcost.id, amount: 400, reference: 'MPESA QA1' }), 201, 'a director records a payment against a reference');
   fr = (await req('GET', '/finance/fees', T.dir)).body.find((f: any) => f.shipmentId === nr.shipmentId);
   // V3-70: the 2 short cases of this receipt are charged to the provider (taken off the balance)
@@ -142,7 +142,7 @@ export async function moneySuite(env: Env) {
     const body = (groups: any[], extra: any = {}) => ({ reference: 'TT QA-BULK', method: 'Bank transfer', paidOn: today, note: 'QA', confirmUnusual: true, groups, ...extra });
     const g1 = { providerId: p1, lines: [{ shipmentId: a[0].id, amount: a[0].bal }, { shipmentId: a[1].id, amount: Math.round(a[1].bal / 2 * 100) / 100 }] }, g2 = { providerId: p2, lines: [{ shipmentId: b[0].id, amount: b[0].bal }] };
     const count = async () => (await env.sql`select count(*)::int n from trip_payments where reference = 'TT QA-BULK'`)[0].n;
-    expectStatus(await req('POST', '/finance/payments/bulk', T.tf, body([g1])), 403, 'Testfie cannot record payments in one go (same as a single payment)');
+    expectStatus(await req('POST', '/finance/payments/bulk', T.asie, body([g1])), 403, 'Asie cannot record payments in one go (same as a single payment)');
     expectStatus(await req('POST', '/finance/payments/bulk', T.kab, body([g1])), 403, 'Kabonge cannot either');
     let r = await req('POST', '/finance/payments/bulk', T.dir, body([g1, { providerId: p2, lines: [{ shipmentId: b[0].id, amount: b[0].bal + 50 }] }]));
     ok(r.status === 422 && r.body.shipmentId === b[0].id && /more than the balance/.test(r.body.title), 'over-payment on one truck: 422, the truck named', r.body);

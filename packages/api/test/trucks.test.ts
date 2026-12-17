@@ -49,13 +49,13 @@ ok(trips.length > 0 && new Set(trips.map((x) => (x.shipment as { entityId: strin
 ok(trips.every((x) => x.goods === undefined && x.landing === undefined), 'no goods value or landed cost (trip financials are the directors\')');
 const pending = trips.flatMap((x) => x.payments).find((x) => x.status === 'Pending approval');
 await rejects(api.finance.approve(pending!.id), /director|403/, 'cannot approve a payment');
-await rejects(api.finance.pay(trips[0].shipment.id, trips[0].costs[0].id, 1, 'qa'), /directors|403/, 'cannot record a payment');
 api.entities.setActive('e-btw');
 const btwTrip = trips.find((x) => (x.shipment as { entityId: string }).entityId === 'e-btw')!;
 const cost = await api.finance.addCost({ shipmentId: btwTrip.shipment.id, kind: 'Other', amount: 35, currency: 'USD', docRef: 'Police fine (receipt)' });
 ok(cost.amountUsd === 35 && cost.entityId === 'e-btw', 'adds a truck expense to a BTW trip');
 const nudTrip = trips.find((x) => (x.shipment as { entityId: string }).entityId === 'e-nud')!;
 await rejects(api.finance.addCost({ shipmentId: nudTrip.shipment.id, kind: 'Other', amount: 5, currency: 'USD' }), /another company|403/, 'BTW active: cannot add an expense to a Nihna trip');
+await rejects(api.finance.pay(nudTrip.shipment.id, nudTrip.costs[0]?.id ?? 'x', 1, 'qa'), /another company|403/, 'V3-80: BTW active: cannot pay a Nihna trip');
 api.entities.setActive(null);
 // agreed transport price after loading (A-04): the Kivu truck was loaded without one
 const missing = trips.find((x) => x.agreedRecorded === false && !x.shipment.fromWarehouseId)!;

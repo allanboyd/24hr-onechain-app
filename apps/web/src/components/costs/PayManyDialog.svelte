@@ -12,7 +12,10 @@
   import SearchSelect from '../SearchSelect.svelte';
   import { inScope } from '../../lib/company.svelte';
   import { PAY_THRESHOLD, providerName, providerOfTruck, routeName, tripLoadedAt, truckReg, type Trip } from './costs';
-  let { trips, fees }: { trips: Trip[] | null; fees: TransportFeeRow[] | null } = $props();
+  let { trips, fees, onone }: {
+    trips: Trip[] | null; fees: TransportFeeRow[] | null;
+    /** V3-80 (PB-1): back to one truck (the single payment dialog) */ onone?: () => void;
+  } = $props();
 
   // ---- what can be paid (the trips' own payments when there is a trips list, else the fee rows) ----
   const payable = $derived<PayableTrip[]>(payableTrips(trips
@@ -109,7 +112,8 @@
 
 <dialog class="sheet form-wide pm" bind:this={dlg} aria-labelledby="pm-title">
   <form onsubmit={save} novalidate>
-    <div class="fw-head"><h3 id="pm-title">Record payments</h3></div>
+    <div class="fw-head"><h3 id="pm-title">Record payment</h3>
+      {#if onone}<div class="sel-seg" role="group" aria-label="Trucks to pay"><button type="button" aria-pressed="false" onclick={() => { dlg?.close(); onone?.(); }}>One truck</button><button type="button" aria-pressed="true">Several trucks</button></div>{/if}</div>
     <div class="fw-body">
       {#each blocks as b, bi (b.key)}
         {@const ts = tripsOf(b)}
@@ -182,6 +186,7 @@
 
 <style>
   dialog.pm { width: min(1080px, calc(100vw - 32px)); }
+  .pm .fw-head { flex-wrap: wrap; align-items: center; }
   .blk { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); }
   .bh { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
   .bh .prov { flex: 1 1 280px; min-width: 0; } .bh .cur { flex: 0 0 110px; } .bh .amt { flex: 0 0 200px; } .rm { margin-bottom: 2px; }
