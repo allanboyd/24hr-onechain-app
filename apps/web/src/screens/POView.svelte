@@ -6,7 +6,7 @@
   import SupplierMoneyCard from '../components/SupplierMoneyCard.svelte';
   let stepsCard = $state<PoStepsCard>(), moneyCard = $state<SupplierMoneyCard>(), payOk = $state(false); // V3-61: Record payment next to the block
   import { amount, lookup, pos, type PlanLine, type PoDetail, type PoVersion, type User } from '@btw/api';
-  import { approvalText, lineChangeText } from '@btw/api/rules';
+  import { approvalText, lineChangeText, preparedByTitle } from '@btw/api/rules';
   import { Badge, SignaturePad, fmtDate, fmtDateTime, fmtNum, router, say } from '@btw/ui';
   import Printer from '@lucide/svelte/icons/printer';
   import Send from '@lucide/svelte/icons/send';
@@ -280,7 +280,7 @@
       <div>
         <div class="overline">Prepared by</div>
         <div>{prepared?.name}</div>
-        <div class="caption">Operations officer</div>
+        <div class="caption">{preparedByTitle(prepared?.roles)}</div>
       </div>
       {#if awaiting}
         <div><div class="overline">Approval</div><div class="caption">Awaiting a director</div></div>

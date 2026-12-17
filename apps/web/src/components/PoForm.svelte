@@ -102,7 +102,7 @@
   const problems = $derived.by(() => {
     const out: string[] = [];
     if (!form) return out;
-    if (!form.title.trim()) out.push('Add a title, e.g. “October ’26 Order”.');
+    if (!form.title.trim()) out.push('Add an order name, e.g. “October ’26 Order”.');
     if (!form.lines.length) out.push('Add at least one truck.');
     if (form.lines.some((l) => !(Number(l.qty) > 0))) out.push('Every line needs a quantity above zero.');
     { const e = truckCasesError(form.lines, maxCases, editing ? original : undefined, minCases); if (e) out.push(...e.split('; ').map((x) => `${x}.`)); }

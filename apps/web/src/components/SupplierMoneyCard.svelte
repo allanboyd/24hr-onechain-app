@@ -97,7 +97,7 @@
         <button class="btn btn-ghost btn-sm" onclick={() => open('proforma')}>Add pro-forma</button>
         <button class="btn btn-ghost btn-sm" onclick={() => open('credit-note')}>Record credit note</button>
         {#if m.po.bankOpen > 0}<button class="btn btn-ghost btn-sm" onclick={() => open('bank-settle')}>Pay bank credit</button>{/if}
-        <button class="btn btn-primary btn-sm" onclick={() => open('advance')} disabled={!m.po.proforma}>Record payment</button>
+        <button class="btn btn-primary btn-sm" onclick={() => open('advance')} disabled={!m.po.proforma} title={m.po.proforma ? undefined : 'Add the pro-forma first'}>Record payment</button>
       </div>
     {/if}
   </header>
@@ -146,7 +146,7 @@
 
 <style>
   .note { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--info-subtle); color: var(--info); font-weight: 600; }
-  .supplier-money { display: flex; flex-direction: column; gap: var(--space-3); }
+  .supplier-money { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-4); }
   .acts { gap: 6px; flex-wrap: wrap; }
   .entries :global(.dt-table) { font-size: var(--fs-body-sm); line-height: var(--lh-body-sm); }
   .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
