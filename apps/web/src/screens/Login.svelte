@@ -45,10 +45,20 @@
   // V3-6: the sign-in form always comes first; the demo accounts sit below it (demo mode only)
   let showPass = $state(false);
 
-  async function go(id: string, user: string, pass: string) {
+  async function go(id: string, user: string, pass: string, name = '') {
     busy = id; error = '';
     try { await signIn(user, pass); }
-    catch (err) { const d = describe(err); error = d.kind === 'auth' || d.kind === 'rule' ? 'Wrong username or password.' : d.message; }
+    catch (err) {
+      const d = describe(err);
+      error = d.kind === 'auth' || d.kind === 'rule' ? 'Wrong username or password.' : d.message;
+      // An account made in Users has its own password or PIN, not the demo one: fill it in above and ask for it,
+      // where it can be seen (the error used to sit at the top while the button clicked was far below).
+      if (id !== 'form' && (d.kind === 'auth' || d.kind === 'rule')) {
+        username = user; password = '';
+        error = `${name || 'This account'} has its own password or PIN. Enter it here.`;
+        requestAnimationFrame(() => { const el = document.getElementById('login-pass') as HTMLInputElement | null; el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus(); });
+      }
+    }
     finally { busy = null; }
   }
   function submit(e: Event) {
@@ -98,7 +108,7 @@
                 <span class="avatar" aria-hidden="true">{u.name.slice(0, 1)}</span>
                 <span class="grow"><strong>{u.name}</strong><span class="caption">{roleText(u.roles)}{u.loadingPointIds.includes('s-gbi') && u.roles.includes('truck_planner') ? ' · loads at GBI Mombasa' : ''}{g.id ? ` · ${u.entityIds.map((e) => companyLabel(e)).join(' + ')}${u.entityIds.length === 1 ? ' only' : ''}` : ''}<br /><span class="mono">{uname(u)} · {u.phone}</span></span></span>
                 <span class="acts">
-                  <button type="button" class="btn btn-primary btn-sm" onclick={() => go(u.id, u.phone, DEMO_PASSWORD)} disabled={!!busy} aria-label="Sign in to the web as {u.name}">{busy === u.id ? 'Signing in…' : 'Web'}</button>
+                  <button type="button" class="btn btn-primary btn-sm" onclick={() => go(u.id, u.phone, DEMO_PASSWORD, u.name)} disabled={!!busy} aria-label="Sign in to the web as {u.name}">{busy === u.id ? 'Signing in…' : 'Web'}</button>
                 </span>
               </div>
             {/each}
@@ -117,7 +127,7 @@
               <span class="avatar" aria-hidden="true">{u.name.slice(0, 1)}</span>
               <span class="grow"><strong>{u.name}</strong><span class="caption">{roleText(u.roles)}<br /><span class="mono">{u.phone}</span></span></span>
               <span class="acts">
-                <button type="button" class="btn btn-primary btn-sm" onclick={() => go(u.id, u.phone, DEMO_PASSWORD)} disabled={!!busy} aria-label="Sign in to the web as {u.name}">{busy === u.id ? '…' : 'Web'}</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick={() => go(u.id, u.phone, DEMO_PASSWORD, u.name)} disabled={!!busy} aria-label="Sign in to the web as {u.name}">{busy === u.id ? '…' : 'Web'}</button>
               </span>
             </div>
           {/each}
