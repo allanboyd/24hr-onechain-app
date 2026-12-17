@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
-const DIRS = ['apps/web/src', 'apps/field/src'];
+const DIRS = ['apps/web/src'];
 // Package files whose strings reach the screen (dashboard definitions, errors, alerts).
 const EXTRA_FILES = [
   'packages/api/src/dashboards.ts',

@@ -43,9 +43,4 @@ await s.go('/', 3000);
 await shot(s, 'H13-web-group-phone', 'Group view on a phone', 'Switcher, league table and charts at 390 px.');
 await finish(s);
 
-for (const [user, id, title] of [['u-drv1', 'H14', 'Field · driver trip with company'], ['u-asie', 'H15', 'Field · receiver sees each truck’s company']]) {
-  s = await open({ app: 'field', user, outDir: out });
-  await w(s, 2500);
-  await shot(s, `${id}-field-${user === 'u-drv1' ? 'driver' : 'receiver'}-company`, title, 'The company of the shipment (logo + name) is shown on the trip, hand-over and receipt; receivers handle trucks for all three companies.');
-  await finish(s);
-}
+// V3-71: the phone app is gone; drivers see the company on My trip in the web app (tests/design-v3/driver-pwa.mjs)

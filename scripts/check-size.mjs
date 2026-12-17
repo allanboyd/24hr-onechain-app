@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 
-const BUDGET = { web: 130, field: 90 }; // raised +10 KB each on 25 Oct 2026 (user decision) — KB gzipped, entry chunk (lazy chunks such as the map are excluded)
+const BUDGET = { web: 130 }; // raised +10 KB on 25 Oct 2026 (user decision) — KB gzipped, entry chunk (lazy chunks such as the map are excluded). The phone app's budget went with the app (V3-71).
 
 /** Gzipped KB of the entry chunk: the module script in index.html (several index-*.js chunks may exist). */
 function entryKb(dist) {

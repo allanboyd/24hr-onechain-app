@@ -11,7 +11,7 @@
 | `design-system/preview.html` | Visual preview, light and dark (`python3 design-system/build_preview.py` to rebuild) | — |
 | `03-mvp-plan.md` | Research findings, stack decision, architecture, checkpoint tracking design, offline sync, MVP scope and milestones | Proposal, waiting for sign-off (§9) |
 | `api/openapi.yaml` | API contract (draft) the backend implements and the apps call | Draft |
-| `../apps/web`, `../apps/field` | Clickable prototype: every workflow screen, mock data, no backend | See root `README.md` |
+| `../apps/web` | Clickable prototype: every workflow screen, mock data, no backend | See root `README.md` |
 | `09-plans-po-revisions.md` | Period plans as suggestions (Active / Replaced, no overlaps), PO approval switch in `apps/api/config.toml`, loading allowance and automatic PO revisions | Built (demo) |
 | `10-truck-planner-role.md` | Truck planner role: features, onboarding providers/trucks/drivers, queues, Truck desk, demo logins | Built (demo) |
 | `11-roles-and-dashboards-plan.md` | Plan from the updated roles document and the 56-dashboard proposal: real users, access matrix, warehouse money, landed cost v2, chart types, P1 dashboards | Agreed; built through workstream E |
@@ -29,4 +29,4 @@
 | `architecture/` → `BTW-Platform-Architecture.html/.pdf/.docx` | Architecture & processes pack, 10 pages: named roster in the process, access scopes, warehouse money, re-exports, dashboards endpoint, migrations 0009 / 0010, landed cost v2 data flow (`python3 build.py`, `node pdf.mjs`, `python3 build_docx.py`) | v1.2, 25 Oct 2026 |
 
 **Settings:** business switches (PO approval, loading allowance ±%, alternatives, revision suffix) live in `apps/api/config.toml` — see `09-plans-po-revisions.md` §2.
-**Demo logins (25 Oct):** `daniel`, `michael`, `kabonge`, `testfie`, `joel`, `eric`, `moses`, `asie`, `yonas` — web password `demo1234`; on a phone (field app or team PWA at `/app/`) the phone number and PIN `1234`. Full list in `12-roles-access.md` §1. The old made-up users (`btw-plan`, `btw-acc`, `btw-trucks`, …) are retired.
+**Demo logins (25 Oct):** `daniel`, `michael`, `kabonge`, `testfie`, `joel`, `eric`, `moses`, `asie`, `yonas` — web password `demo1234`; on a phone the same web app, phone number and PIN `1234` (the phone app at `/app/` was removed on 17 Dec 2026). Full list in `12-roles-access.md` §1. The old made-up users (`btw-plan`, `btw-acc`, `btw-trucks`, …) are retired.

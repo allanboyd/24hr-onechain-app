@@ -1,9 +1,9 @@
-// Daily work loop: backend + both frontends (hot reload), live API.
-//   pnpm work            office web :5173 · field :5174 · API :3101
+// Daily work loop: backend + the web app (hot reload), live API. Drivers use the same web app on their phone (V3-71).
+//   pnpm work            web :5173 · API :3101
 //   pnpm work -y         same, plus a public ngrok URL for the office web app
 //   pnpm work --reset    fresh demo seed first
-//   pnpm work --mock     also start in-browser mock copies (web :5183, field :5184)
-//   pnpm work --stop     stop the frontends + ngrok started by this script
+//   pnpm work --mock     also start an in-browser mock copy (web :5183)
+//   pnpm work --stop     stop the web app + ngrok started by this script
 //   pnpm work --stop --all  also stop the API on :3101 (Docker db stays up)
 import { spawn, spawnSync, execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -42,6 +42,7 @@ const ngrokBin = () => {
 };
 
 if (stopOnly) {
+  // 5174 / 5184: the phone app's old ports (removed in V3-71), still stopped so an old copy left running goes away
   const ports = [5173, 5174, 5183, 5184, 4040, ...(stopAll ? [3101] : [])];
   const pids = [...new Set(ports.flatMap(pidsOn))];
   if (!pids.length) console.log('Nothing to stop (frontends and ngrok are not running).');
@@ -92,28 +93,22 @@ else {
   if (!(await wait('http://localhost:3101/health'))) { console.error('✗ API did not start on :3101'); stop(); }
 }
 
-step('2. Frontends (hot reload, live API)');
-if (await up('http://localhost:5173/')) console.log('  office web already on :5173 — reusing it');
+step('2. Web app (hot reload, live API)');
+if (await up('http://localhost:5173/')) console.log('  web already on :5173 — reusing it');
 else run('web', 'pnpm', ['--filter', '@btw/web', 'run', 'dev:live', '--', '--host', '--strictPort']);
-if (await up('http://localhost:5174/')) console.log('  field app already on :5174 — reusing it');
-else run('field', 'pnpm', ['--filter', '@btw/field', 'run', 'dev:live', '--', '--host', '--strictPort']);
 
 if (mock) {
   step('Mock copies (in-browser, no API) — compare while updating');
   if (await up('http://localhost:5183/')) console.log('  mock web already on :5183 — reusing it');
   else run('mock-web', 'pnpm', ['--filter', '@btw/web', 'exec', 'vite', '--port', '5183', '--strictPort', '--host']);
-  if (await up('http://localhost:5184/')) console.log('  mock field already on :5184 — reusing it');
-  else run('mock-ph', 'pnpm', ['--filter', '@btw/field', 'exec', 'vite', '--port', '5184', '--strictPort', '--host']);
 }
 
 const webOk = await wait('http://localhost:5173/');
-const fieldOk = await wait('http://localhost:5174/');
-if (!webOk) console.error('✗ office web did not start on :5173');
-if (!fieldOk) console.error('✗ field app did not start on :5174');
+if (!webOk) console.error('✗ web did not start on :5173');
 
 let publicUrl = '';
 if (ngrokOn) {
-  step('3. ngrok (office web :5173)');
+  step('3. ngrok (web :5173)');
   const bin = ngrokBin();
   if (!bin) {
     console.error('ngrok is not installed: https://ngrok.com/download');
@@ -141,8 +136,7 @@ if (ngrokOn) {
 }
 
 const mockLine = mock ? `
-  │ Mock web (compare)  http://localhost:5183/                       │
-  │ Mock field          http://localhost:5184/                       │` : '';
+  │ Mock web (compare)  http://localhost:5183/                       │` : '';
 const publicLine = publicUrl ? `
   │ PUBLIC (ngrok)      ${(publicUrl + '/').padEnd(42)}│
   │                     first visit: click "Visit Site" on ngrok     │` : (ngrokOn ? `
@@ -154,8 +148,8 @@ console.log(`
   │ WORK STACK  (hot reload · live API)                              │
   │                                                                  │
   │ 1 Backend   API          http://localhost:3101/v1                │
-  │ 2 Frontend  Office web   http://localhost:5173/                  │
-  │             Field app    http://localhost:5174/                  │${mockLine}${publicLine}
+  │ 2 Frontend  Web app      http://localhost:5173/                  │
+  │             Drivers      same address on the phone (My trip)     │${mockLine}${publicLine}
   │                                                                  │
   │ Home dashboard tabs — walk these in order as we update:          │
   │   My dashboards     http://localhost:5173/#/                     │
@@ -170,7 +164,7 @@ console.log(`
   │   Alerts & admin    http://localhost:5173/#/dashboards/admin     │
   │   Companies         http://localhost:5173/#/overview             │
   │                                                                  │
-  │ Web: daniel / demo1234 · Field PIN 1234                          │
+  │ Web: daniel / demo1234 · drivers: phone number + PIN 1234        │
   │ Stop: Ctrl+C  or  pnpm work --stop                               │
   └──────────────────────────────────────────────────────────────────┘
 `);

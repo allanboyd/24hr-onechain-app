@@ -20,10 +20,10 @@ cd ../btw-gd-<ID> && pnpm install
 ```
 - `<base>` is the **base branch named in your board section** (`design-v3` for V3 rows, `main` for UI rows). Claim, rebase and merge against that branch, not `main`.
 - Never work on `main` directly, and never in another agent's worktree.
-- **The main checkout runs the shared stack** (`pnpm work`: API :3101, web :5173, field :5174). Don't stop it.
+- **The main checkout runs the shared stack** (`pnpm work`: API :3101, web :5173; drivers use the same web app). Don't stop it.
 - To see your branch, run its web app on **your own port** against the shared API (the `/v1` proxy goes to :3101):
   `VITE_API=http VITE_API_URL=/v1 pnpm --filter @btw/web exec vite --port <port> --strictPort`
-  Ports: UI-0 5210 · UI-1 5211 · UI-2 5212 · UI-3 5213 · UI-4 5214 · UI-5 5215 · UI-6 5216 (field app: 5220 + n).
+  Ports: UI-0 5210 · UI-1 5211 · UI-2 5212 · UI-3 5213 · UI-4 5214 · UI-5 5215 · UI-6 5216.
 - UI streams don't change the API or the database. If you need to, ask on the board (Requests).
 
 ## 3. Own your files
