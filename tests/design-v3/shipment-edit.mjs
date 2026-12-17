@@ -37,12 +37,16 @@ await shot('se-tabs');
 
 // ---- SE-2 row actions --------------------------------------------------------------------------------------------
 const row0 = p.locator('section.dt tbody tr').first();
-ok(await row0.getByRole('link', { name: /^Open / }).count() === 1 && await row0.getByRole('button', { name: /^Edit / }).count() === 1 && await row0.getByRole('link', { name: /on the map$/ }).count() === 1 && await row0.getByRole('link', { name: /^Trip costs/ }).count() === 1, 'each row: Open, Edit, Map, Trip costs');
+// V3-76: the ref opens the shipment (the row too); the eye button is gone
+ok(await row0.getByRole('link', { name: /^SHP-/ }).count() === 1 && await row0.getByRole('button', { name: /^Edit / }).count() === 1 && await row0.getByRole('link', { name: /on the map$/ }).count() === 1 && await row0.getByRole('link', { name: /^Trip costs/ }).count() === 1, 'each row: the ref opens it, Edit, Map, Trip costs');
 ok(await p.locator('section.dt tbody tr').getByRole('button', { name: 'Check in' }).count() > 0, 'a truck on the road has Check in on its row');
 
 // ---- SE-3 reroute Gisenyi to Juba ---------------------------------------------------------------------------------
 await p.goto(`${base}#/shipments?view=list&show=road`); await p.waitForTimeout(1200);
-const gis = p.locator('section.dt tbody tr', { hasText: 'Nairobi → Rwanda (Gisenyi)' });
+// V3-76: the Route filter above the list picks the trucks on the Gisenyi route
+await p.getByRole('combobox', { name: 'Route' }).selectOption({ label: 'Nairobi → Rwanda (Gisenyi)' }); await p.waitForTimeout(600);
+ok(/[?&]route=/.test(p.url()), 'the route is kept in the address');
+const gis = p.locator('section.dt tbody tr');
 let picked = null;
 for (let i = 0; i < await gis.count() && !picked; i++) {
   await gis.nth(i).getByRole('button', { name: /^Edit / }).click();
@@ -71,14 +75,22 @@ await p.screenshot({ path: `${out}/se-edit-dialog.png` });
 await p.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/se-edit-dialog-dark.png` }); await p.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
 await d.getByRole('button', { name: 'Reroute shipment' }).click(); await p.waitForTimeout(1500);
 ok(await p.locator('dialog.esd[open]').count() === 0, 'the dialog closes after saving');
+await p.getByRole('combobox', { name: 'Route' }).selectOption(''); await p.waitForTimeout(600);
 const row = p.locator('section.dt tbody tr', { hasText: picked });
-ok(/Juba/.test(await row.textContent()) && /Nairobi → Juba/.test(await row.textContent()), 'the row shows the Juba route and destination');
+ok(/Nairobi → Juba/.test(await row.textContent()), 'the row shows it goes from Nairobi to Juba');
 
 // ---- the open shipment and the map panel ---------------------------------------------------------------------------
-await row.getByRole('link', { name: /^Open / }).click(); await p.waitForTimeout(1800);
-ok(/Delivered to .*Juba/.test(await p.locator('.page-head').textContent()), 'the open shipment says it goes to Juba');
+await row.getByRole('link', { name: /^SHP-/ }).click(); await p.waitForTimeout(1800);
+ok(/→ .*Juba/.test(await p.locator('.page-head').textContent()), 'the open shipment says it goes to Juba');
 const head = p.locator('.page-head');
-ok(await head.getByRole('button', { name: 'Edit' }).count() === 1 && await head.getByRole('link', { name: 'Map' }).count() === 1 && await head.getByRole('button', { name: 'Check in' }).count() === 1, 'the open shipment: Check in, Edit and Map buttons');
+ok(await head.getByRole('button', { name: 'Edit' }).count() === 1 && await head.getByRole('link', { name: 'Map' }).count() === 1 && await head.getByRole('button', { name: 'Check in' }).count() === 1 && await head.getByRole('link', { name: 'Trip costs' }).count() === 1, 'the open shipment: Map, Trip costs, Edit and Check in, in one group');
+ok((await head.getByRole('link', { name: 'Trip costs' }).getAttribute('href')).includes('q=SHP-'), 'Trip costs opens the costs of this shipment');
+// V3-76 (SC-5): the key facts at the top, before the journey
+const facts = p.getByRole('region', { name: 'Shipment facts' });
+const ft = (await facts.textContent()) ?? '';
+ok(['Now', 'Next stop', 'ETA', 'Truck · driver', 'Goods', 'Costs', 'Receipt'].every((w) => ft.includes(w)) && /[\d,]+ cases/.test(ft), 'the facts: now, next stop, ETA, truck and driver, goods, costs, receipt');
+const fy = (await facts.boundingBox()).y, jy = (await p.getByRole('region', { name: 'Journey' }).boundingBox()).y;
+ok(fy < jy && fy < 400, `the facts are at the top (y ${Math.round(fy)}), above the journey`);
 ok(/Nairobi → Juba/.test(await p.locator('.card .overline', { hasText: 'Leg 1' }).textContent()), 'the leg shows the new route');
 await shot('se-detail');
 await head.getByRole('link', { name: 'Map' }).click(); await p.waitForTimeout(2500);
@@ -102,6 +114,9 @@ await y.screenshot({ path: `${out}/se-yonas.png` });
 const yn = await y.locator('section.dt tbody tr', { hasText: picked }).count();
 ok(yn >= 1, `Yonas now sees the rerouted shipment (${yn})`);
 ok(await y.locator('section.dt tbody').getByRole('button', { name: /^Edit / }).count() === 0, 'Yonas (warehouse manager) has no Edit');
+// V3-76 (SC-6): a warehouse manager has no Trip costs on the shipment (he can't open them)
+await y.locator('section.dt tbody tr', { hasText: picked }).first().getByRole('link', { name: /^SHP-/ }).click(); await y.waitForTimeout(1800);
+ok(await y.locator('.page-head').getByRole('link', { name: 'Trip costs' }).count() === 0 && /Receipt/.test(await y.getByRole('region', { name: 'Shipment facts' }).textContent()) && !/Costs/.test(await y.getByRole('region', { name: 'Shipment facts' }).textContent()), 'Yonas: no Trip costs and no Costs fact, the receipt is there');
 
 // ---- V3-72 ES-1: a director sets the cases limit; a truck over it is marked and the server refuses it ----------------
 await y.getByRole('button', { name: 'Sign out' }).first().click(); await y.waitForTimeout(1000); await y.close();

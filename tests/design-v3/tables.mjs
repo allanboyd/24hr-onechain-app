@@ -84,9 +84,11 @@ ok(await p.getByRole('combobox', { name: 'Status' }).count() === 1, 'one Status 
 async function screen(path, word, filterLegend, chipLabel, param) {
   await p.goto(`${base}#${path}`); await p.locator('.dt-table tbody tr, .dt-cards .dt-card').first().waitFor({ timeout: 15_000 }).catch(() => {}); await p.waitForTimeout(800);
   const n0 = await rowsShown();
-  ok(await p.locator('.dt-search input').count() === 1, `${path}: search box in the table`);
+  // V3-76: Shipments has one search above the list for all its views (role=search), not in the table
+  const sbox = p.locator('.dt-search input, [role=search] input[type=search]');
+  ok(await sbox.count() === 1, `${path}: one search box`);
   if (word) {
-    await p.locator('.dt-search input').fill(word); await p.waitForTimeout(500);
+    await sbox.fill(word); await p.waitForTimeout(500);
     const n1 = await rowsShown();
     ok(n1 > 0 && n1 <= n0, `${path}: search "${word}" ${n0} → ${n1}`);
     await p.getByRole('button', { name: 'Clear the search' }).click(); await p.waitForTimeout(300);
@@ -129,7 +131,9 @@ ok(await rowsShown() === lvlCount && lvlCount < allLines && stripText.includes(`
 await p.locator('.dt-chips').getByRole('button', { name: 'Clear all' }).click(); await p.waitForTimeout(300);
 // the Shipments map uses the same filtered rows
 await p.goto(`${base}#/shipments?show=all&q=KBL&view=map`); await p.waitForTimeout(2500);
-ok(/\d+ of \d+/.test((await p.locator('.filter-note').first().textContent()) ?? ''), 'Shipments map: the strip counts the searched rows');
+// V3-76: the tab counts follow the search (the summary strip there is the shared figures, not a filter)
+const allTab = Number(await p.locator('[aria-label="Shipments by state"] [role=tab]', { hasText: 'All' }).locator('.n').textContent());
+ok(allTab > 0 && allTab < 113 && await p.locator('[role=search] input[type=search]').inputValue() === 'KBL', `Shipments map: the search is kept and the tabs count the searched rows (${allTab})`);
 
 // phone: cards + search still there
 await p.setViewportSize({ width: 390, height: 844 }); await p.goto(`${base}#/pos?stage=all`); await p.waitForTimeout(1800);
