@@ -807,7 +807,7 @@ export const finance = {
     log('POST', '/finance/costs', { recordType: 'cost', recordId: x.id, entityId: x.entityId, summary: `${x.kind} ${x.currency} ${x.amount}${note}`, after: { kind: x.kind, amount: x.amount, currency: x.currency } }); return commit(x);
   },
   async pay(shipmentId: ID, costId: ID, amount: number, reference: string, threshold = 500, opts: { confirmUnusual?: boolean } & TripPayInfo = {}) {
-    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only the directors record payments', 403);
+    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the truck follow-up officer record transport payments', 403);
     const info = { kind: opts.kind, method: opts.method, paidOn: opts.paidOn || undefined, clearedOn: opts.clearedOn || undefined };
     const bad = (await import('./money')).payInfoError(info, new Date().toISOString().slice(0, 10)); if (bad) throw httpErr(bad, 422);
     const sh = m.db.shipments.find((x) => x.id === shipmentId); assertScope(sh?.entityId);
@@ -828,13 +828,13 @@ export const finance = {
   },
   /** PM-1 PM-2: several transport payments at once, one per truck, all or none (the same checks as the API). */
   async payMany(input: TripPayManyInput, threshold = 500): Promise<TripPayManyResult> {
-    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only the directors record payments', 403);
+    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the truck follow-up officer record transport payments', 403);
     return (await admin()).payMany(adminCtx(), input, threshold, (sh) => seesSh(sh), (e) => assertScope(e));
   },
   /** docs/14 B-04: each trip's transport fee — paid / part paid / unpaid against references, with its age (Testfie, directors). */
   fees: mo('fees'),
   async clear(paymentId: ID, clearedOn: string | null) {
-    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only the directors record payments', 403);
+    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the truck follow-up officer record transport payments', 403);
     const p = m.db.payments.find((x) => x.id === paymentId); if (!p) throw httpErr('Payment not found', 404); assertScope(p.entityId);
     const M = await import('./money'); const bad = clearedOn ? M.payInfoError({ paidOn: M.paidDay(p), clearedOn }, new Date().toISOString().slice(0, 10)) : null; if (bad) throw httpErr(bad, 422);
     p.clearedOn = clearedOn ?? undefined; log('POST', `/finance/payments/${p.id}/cleared`, { recordType: 'payment', recordId: p.id, entityId: p.entityId, summary: `${p.reference}: ${clearedOn ? `cleared ${clearedOn}` : 'clearing date removed'}` });

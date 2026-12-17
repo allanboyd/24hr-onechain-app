@@ -1,6 +1,6 @@
 // QA suite: security, cross-company isolation, business rules, offline sync, integrations and a light load test against
 // isolated databases (btw_qa_*) and API processes (:3290–3298). Never touches the `btw` database or :3101.
-// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,V3-74,V3-75,load]  (needs `docker compose up -d`)
+// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,V3-74,V3-75,V3-80,load]  (needs `docker compose up -d`)
 import { boot, summary } from './qa/harness';
 import { JWT_SECRET, productionSuite, securitySuite, webhookSecretSuite } from './qa/security';
 import { rulesSuite } from './qa/rules';
@@ -27,6 +27,7 @@ import { driverWebSuite } from './qa/driver-web';
 import { driverTripsSuite } from './qa/driver-trips';
 import { landingFormulaSuite } from './qa/landing-formula';
 import { transferLandingSuite } from './qa/transfer-landing';
+import { payOfficerSuite } from './qa/pay-officer';
 import path from 'node:path';
 
 /** config.toml for the approval-flow suites: director approval on, ±5 % allowance, no alternatives. */
@@ -78,6 +79,8 @@ async function main() {
   if (want('V3-72') || want('landing-formula')) { const e = await boot('btw_qa_v372lf', 3279, { JWT_SECRET }); try { await landingFormulaSuite(e); } finally { await e.stop(); } }
   // V3-75: transfers start from the sending warehouse's landing; the receiving warehouse manager sets the price there
   if (want('V3-75') || want('transfer-landing')) { const e = await boot('btw_qa_v375tl', 3279, { JWT_SECRET }); try { await transferLandingSuite(e); } finally { await e.stop(); } }
+  // V3-80: the truck follow-up officer records transport payments (single and bulk); over the limit they wait for a director
+  if (want('V3-80') || want('pay-officer')) { const e = await boot('btw_qa_v380po', 3279, { JWT_SECRET }); try { await payOfficerSuite(e); } finally { await e.stop(); } }
   if (want('trucks')) { const e = await boot('btw_qa_trucks', 3288, { JWT_SECRET }); try { await trucksSuite(e); } finally { await e.stop(); } }
   if (want('security')) {
     const prod = await boot('btw_qa_prod', 3292, { JWT_SECRET, NODE_ENV: 'production', WEBHOOK_SECRET: '' });

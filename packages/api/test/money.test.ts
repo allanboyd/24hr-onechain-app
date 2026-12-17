@@ -227,11 +227,17 @@ ok(nr2.status === 'Unpaid' && nr2.agreedUsd === 1800, 'after the agreed price: u
 const legId = nr2.legs[0].id;
 await api.finance.addCost({ shipmentId: nr.shipmentId, legId, kind: 'Taxes & duties', amount: 200, currency: 'USD', docRef: 'RRA-9' } as never);
 ok((await api.finance.fees()).find((f) => f.shipmentId === nr.shipmentId)!.costs.some((c) => c.legId === legId && c.kind === 'Taxes & duties'), 'Testfie adds a truck expense on a leg');
-await rejects(api.finance.pay(nr.shipmentId, nr2.costs.find((c) => c.kind === 'Transport')!.id, 100, 'X'), /403/, 'Testfie cannot record payments');
-await as('u-daniel');
-await api.finance.pay(nr.shipmentId, nr2.costs.find((c) => c.kind === 'Transport')!.id, 400, 'MPESA QA1');
+// V3-80 (PB-2): the truck follow-up officer records transport payments; over the limit it waits for a director
+const p1 = await api.finance.pay(nr.shipmentId, nr2.costs.find((c) => c.kind === 'Transport')!.id, 400, 'MPESA QA1');
+ok(p1.status === 'Paid', 'V3-80: Testfie pays $400 (under the limit: paid)');
 const nr3 = (await api.finance.fees()).find((f) => f.shipmentId === nr.shipmentId)!;
-ok(nr3.status === 'Part paid' && nr3.paidUsd === 400 && nr3.references.includes('MPESA QA1'), 'a director pays $400 against a reference: part paid');
+ok(nr3.status === 'Part paid' && nr3.paidUsd === 400 && nr3.references.includes('MPESA QA1'), 'Testfie pays $400 against a reference: part paid');
+const p2 = await api.finance.pay(nr.shipmentId, nr2.costs.find((c) => c.kind === 'Transport')!.id, 600, 'MPESA QA2');
+ok(p2.status === 'Pending approval', 'V3-80: Testfie pays $600: over the limit, it waits for a director');
+await rejects(api.finance.approve(p2.id), /403/, 'V3-80: Testfie cannot approve it');
+await as('u-kabonge'); await rejects(api.finance.pay(nr.shipmentId, nr2.costs.find((c) => c.kind === 'Transport')!.id, 1, 'X'), /403/, 'V3-80: Kabonge (planner) still cannot record payments');
+await as('u-daniel'); await api.finance.approve(p2.id);
+ok((await api.finance.fees()).find((f) => f.shipmentId === nr.shipmentId)!.paidUsd === 1000, 'a director approves: paid 1,000');
 for (const who of ['u-kabonge', 'u-asie']) { await as(who); await rejects(api.finance.fees(), /403/, `${who}: no transport fees`); }
 
 // ---- PM-1 PM-2 several payments at once (mock, same rules as the API) ---------------------------------------------------------------
@@ -247,14 +253,15 @@ await as('u-daniel');
   const body = (groups: { providerId: string; lines: { shipmentId: string; amount: number }[] }[], ref = 'BULK-1') => ({ reference: ref, method: 'Bank transfer' as const, paidOn: new Date().toISOString().slice(0, 10), groups, confirmUnusual: true });
   const g1 = { providerId: p1, lines: Object.entries(sp.shares).map(([shipmentId, amount]) => ({ shipmentId, amount })) }, g2 = { providerId: p2, lines: [{ shipmentId: b[0].shipmentId, amount: b[0].balance }] };
   const n0 = (await api.finance.trips()).reduce((x, t) => x + t.payments.length, 0);
-  await as('u-testfie'); await rejects(api.finance.payMany(body([g1])), /403/, 'PM-1: Testfie cannot record payments in one go either');
-  await as('u-daniel');
+  await as('u-asie'); await rejects(api.finance.payMany(body([g1])), /403/, 'PM-1: a warehouse manager cannot record payments in one go');
+  await as('u-kabonge'); await rejects(api.finance.payMany(body([g1])), /403/, 'PM-1: nor the planner');
+  await as('u-testfie');
   await rejects(api.finance.payMany(body([g1, { providerId: p2, lines: [{ shipmentId: a[1].shipmentId, amount: 1 }] }])), /twice/, 'PM-2: the same truck twice is refused');
   await rejects(api.finance.payMany(body([g2, { providerId: p2, lines: [{ shipmentId: a[0].shipmentId, amount: 1 }] }])), /not .*'s/, 'PM-1: a truck of another provider is refused');
   await rejects(api.finance.payMany(body([g1, { providerId: p2, lines: [{ shipmentId: b[0].shipmentId, amount: b[0].balance + 1 }] }])), /more than the balance/, 'PM-1: more than a balance is refused');
   ok((await api.finance.trips()).reduce((x, t) => x + t.payments.length, 0) === n0, 'PM-1: refused: nothing recorded (all or none)');
   const r = await api.finance.payMany(body([g1, g2]));
-  ok(r.payments.length === 3 && r.payments.every((p) => p.reference === 'BULK-1' && p.method === 'Bank transfer') && r.payments.find((p) => p.shipmentId === a[0].shipmentId)!.amount === a[0].balance, 'PM-1 PM-2: three payments recorded, the oldest paid in full, one reference', r.payments.map((p) => p.amount));
+  ok(r.payments.length === 3 && r.payments.every((p) => p.reference === 'BULK-1' && p.method === 'Bank transfer') && r.payments.find((p) => p.shipmentId === a[0].shipmentId)!.amount === a[0].balance, 'PM-1 PM-2 V3-80: Testfie records three payments, the oldest paid in full, one reference', r.payments.map((p) => p.amount));
   const after = (await api.finance.trips()).find((t) => t.shipment.id === a[1].shipmentId)!;
   ok(after.payments.some((p) => p.reference === 'BULK-1' && Math.abs(p.amount - sp.shares[a[1].shipmentId]) < 0.01), 'PM-1: the next one gets the rest as a part payment');
   await rejects(api.finance.payMany(body([{ providerId: p1, lines: [{ shipmentId: a[0].shipmentId, amount: 1 }] }])), /already paid/, 'PM-1: a paid truck is refused');

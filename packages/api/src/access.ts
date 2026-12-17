@@ -135,5 +135,6 @@ export function discrepancyRecipients<U extends Person>(users: U[], entityId: ID
 export const seesWarehouseStock = (u: Subject, wh: ID) => isDirector(u) || has(u, 'accounts', 'fleet', 'operations') || (has(u, 'receiver', 'sales') && u.warehouseIds.includes(wh)) || (has(u, 'sales') && !u.warehouseIds.length);
 /** Record a sale: directors (sales, selling prices and trip financials are directors-only, §7); the unassigned sales/accounts roles. */
 export const canSell = (u: Subject, wh: ID) => (has(u, 'receiver') && u.warehouseIds.includes(wh)) || isDirector(u) || has(u, 'accounts') || (has(u, 'sales') && (!u.warehouseIds.length || u.warehouseIds.includes(wh)));
-/** Record / approve payments of trip costs: directors (the unassigned accounts role records). */
-export const canRecordPayment = (u: Subject) => has(u, 'director', 'admin', 'accounts');
+/** Record payments of trip costs (transport): directors, the truck follow-up officer (V3-80, 17 Dec) and the unassigned
+ *  accounts role, in their own companies. Approving one above the limit stays with the directors ('finance.approve'). */
+export const canRecordPayment = (u: Subject) => has(u, 'director', 'admin', 'accounts', 'truck_planner');
