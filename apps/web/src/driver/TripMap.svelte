@@ -22,7 +22,7 @@
     // @ts-ignore CSS side-effect import
     await import('leaflet/dist/leaflet.css');
     L = ((mod as { default?: typeof import('leaflet') }).default ?? mod) as typeof import('leaflet');
-    map = L.map(el, { zoomControl: false, attributionControl: true, scrollWheelZoom: false }).setView([-1.3, 33], 6);
+    map = L.map(el, { zoomControl: false, zoomSnap: tall ? 0.25 : 1, attributionControl: true, scrollWheelZoom: false }).setView([-1.3, 33], 6);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
     layer = L.layerGroup().addTo(map);
     ready = true;
@@ -56,7 +56,7 @@
     fitted = key;
     map.invalidateSize();
     if (all.length === 1) map.setView(all[0], 10);
-    else if (all.length) map.fitBounds(L.latLngBounds(all), tall ? { paddingTopLeft: [32, 150], paddingBottomRight: [32, 170], maxZoom: 11 } : { padding: [28, 28], maxZoom: 11 });
+    else if (all.length) map.fitBounds(L.latLngBounds(all), tall ? { paddingTopLeft: [16, 150], paddingBottomRight: [16, 110], maxZoom: 11 } : { padding: [28, 28], maxZoom: 11 });
   });
 </script>
 

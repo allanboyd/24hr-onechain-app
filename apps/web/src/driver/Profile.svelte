@@ -27,7 +27,6 @@
 </div>
 
 <dl class="card details">
-  <div><dt>Phone</dt><dd class="mono">{phone}</dd></div>
   <div><dt>{companies.length > 1 ? 'Companies' : 'Company'}</dt><dd class="cos">{#each companies as c (c.id)}<span class="co"><CompanyMark entityId={c.id} size={18} />{c.name}</span>{:else}-{/each}</dd></div>
   <div><dt>Usual truck</dt><dd class="mono">{truck ? truck.reg : '-'}</dd></div>
   {#if driver?.licence}<div><dt>Licence</dt><dd class="mono">{driver.licence}</dd></div>{/if}

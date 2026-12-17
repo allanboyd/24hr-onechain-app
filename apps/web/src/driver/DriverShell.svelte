@@ -258,6 +258,8 @@
   const loadMapTab = () => import('./MapTab.svelte');
   const loadProfile = () => import('./Profile.svelte');
   const loadSettings = () => import('./Settings.svelte');
+  // the tabs load once the trip shows, so they open with no signal too (the app worker keeps them)
+  $effect(() => { const t = setTimeout(() => { for (const f of [loadTrips, loadDetail, loadMapTab, loadProfile, loadSettings, loadMap]) f().catch(() => {}); }, 1500); return () => clearTimeout(t); });
   const share = () => { asked = true; };
   // Back on a past trip or Settings: the page before when the driver came from inside the app, else its list.
   let moved = false, lastPath = router.path;
@@ -266,6 +268,10 @@
   const showAction = $derived(!!leg && (route.tab === 'trip' || route.tab === 'map' || !!pending));
   const TITLES: Record<string, string> = { trip: 'My trip', trips: 'My trips', 'trip-detail': 'Trip', profile: 'Profile', settings: 'Settings' };
 </script>
+
+{#snippet noChunk()}
+  <div class="card empty"><WifiOff size={28} /><h2>No connection</h2><p class="muted">This page opens when the phone is online.</p><button class="btn btn-secondary btn-lg" onclick={() => location.reload()}>Try again</button></div>
+{/snippet}
 
 <div class="drv" class:mapview={route.tab === 'map'}>
   {#if route.tab !== 'map'}
@@ -340,6 +346,7 @@
   {:else if route.tab === 'map'}
     {#await loadMapTab() then M}
       <M.default trip={current ?? null} {leg} history={mine?.trips ?? null} {namer} me={loc === 'on' && me ? { lat: me.lat, lng: me.lng } : null} {loc} onshare={share} />
+    {:catch}<main class="body">{@render noChunk()}</main>
     {/await}
   {:else}
     <main class="body">
@@ -348,17 +355,17 @@
           {#if historyFailed}<div class="card empty"><WifiOff size={28} /><h2>No connection</h2><p class="muted">Your trips show when the phone is online.</p><button class="btn btn-secondary btn-lg" onclick={loadHistory}>Try again</button></div>
           {:else}<div class="skeleton" style="height:96px"></div><div class="skeleton" style="height:96px"></div><div class="skeleton" style="height:96px"></div>{/if}
         {:else if route.tab === 'trips'}
-          {#await loadTrips() then M}<M.default trips={mine.trips} {namer} />{/await}
+          {#await loadTrips() then M}<M.default trips={mine.trips} {namer} />{:catch}{@render noChunk()}{/await}
         {:else if route.tab === 'trip-detail'}
           {@const legId = route.legId}
           {@const t = mine.trips.find((x) => x.leg.id === legId)}
-          {#if t}{#await loadDetail() then M}<M.default trip={t} {namer} />{/await}
+          {#if t}{#await loadDetail() then M}<M.default trip={t} {namer} />{:catch}{@render noChunk()}{/await}
           {:else}<div class="card empty"><History size={28} /><h2>Trip not found</h2><a class="btn btn-secondary" href="#/trips">My trips</a></div>{/if}
         {:else}
-          {#await loadProfile() then M}<M.default {user} driver={mine.driver ?? driver} trips={mine.trips} {officePhone} {onlogout} />{/await}
+          {#await loadProfile() then M}<M.default {user} driver={mine.driver ?? driver} trips={mine.trips} {officePhone} {onlogout} />{:catch}{@render noChunk()}{/await}
         {/if}
       {:else if route.tab === 'settings'}
-        {#await loadSettings() then M}<M.default {sync} {offline} {officePhone} {loc} {perm} {geo} onshare={share} sms={SMS_NUMBER && smsText ? { number: SMS_NUMBER, text: smsText } : null} />{/await}
+        {#await loadSettings() then M}<M.default {sync} {offline} {officePhone} {loc} {perm} {geo} onshare={share} sms={SMS_NUMBER && smsText ? { number: SMS_NUMBER, text: smsText } : null} />{:catch}{@render noChunk()}{/await}
       {/if}
     </main>
   {/if}
