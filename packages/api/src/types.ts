@@ -400,6 +400,8 @@ export interface Shipment {
   plannedWarehouseId?: ID | null;
   /** FX-4: goods received note number, typed on the cost sheet */ grn?: string | null;
   /** V3-46 (PL-1), computed on GET /shipments/:id: cases of this truck's order lines that were not loaded */ notLoaded?: number;
+  /** V3-75: a transfer between warehouses: the sending warehouse's landing per case per product when it was loaded (USD;
+   *  server and demo only, never sent to the screens) */ transferBase?: Record<ID, number> | null;
 }
 export interface TruckIssue { id: ID; at: ISODate; checkpointId?: ID; place: string; reason: string; fixedAt?: ISODate; newDueDate?: ISODate }
 export interface EtaInfo { state: 'Early' | 'On time' | 'Late'; hours: number; eta: ISODate; nextCheckpointId?: ID }
@@ -556,13 +558,26 @@ export interface ReexportOrder {
   truckId?: ID | null; driverId?: ID | null; shipmentId?: ID | null; note?: string | null;
   createdById: ID; createdAt: ISODate; loadedById?: ID | null; loadedAt?: ISODate | null; deliveredAt?: ISODate | null;
   /** follow-up owner — "to confirm" (Q3); Testfie for now */ followUpById?: ID | null;
+  /** V3-75 (list): products received and not priced at the receiving warehouse for this transfer */ toPrice?: number;
 }
 export interface ReexportInput { entityId?: ID; fromWarehouseId: ID; toWarehouseId?: ID; routeId?: ID; lines: { productId: ID; qty: number }[]; note?: string; truckId?: ID; driverId?: ID }
 /** Hand-over of a re-export (like the loader's, no prices): a truck from the list or a market truck. */
 export interface ReexportLoadInput { truckId?: ID; driverId?: ID; market?: { company?: string; reg: string; trailer?: string; driverName: string; driverPhone?: string; capacityCases?: number }; loadedQty?: Record<ID, number>; documents?: string[] }
 /** B-05: selling price per product, per warehouse (warehouseId) or company-wide (warehouseId null), from an effective date. */
-export interface SellingPrice { id: ID; entityId: ID; productId: ID; warehouseId: ID | null; price: number; currency: Currency; /** YYYY-MM-DD */ from: string; note?: string | null; byUserId: ID; at: ISODate }
-export interface SellingPriceInput { entityId?: ID; productId: ID; warehouseId?: ID | null; price: number; from?: string; note?: string }
+export interface SellingPrice { id: ID; entityId: ID; productId: ID; warehouseId: ID | null; price: number; currency: Currency; /** YYYY-MM-DD */ from: string; note?: string | null; byUserId: ID; at: ISODate; /** V3-75: set on receiving this transfer */ shipmentId?: ID | null }
+export interface SellingPriceInput { entityId?: ID; productId: ID; warehouseId?: ID | null; price: number; from?: string; note?: string; /** V3-75: the transfer received (the receiving warehouse manager) */ shipmentId?: ID | null; /** V3-75: the recommended price shown, for the audit */ recommended?: number | null }
+/** V3-75: a goods transfer step, with when and by whom. */
+export interface TransferStage { key: 'raised' | 'loaded' | 'road' | 'received'; label: string; at: ISODate | null; byName?: string | null }
+/** V3-75: one product of a transfer at the receiving warehouse. `base`, `transferCosts`, `landing` only for people who see prices. */
+export interface TransferPriceLine {
+  productId: ID; cases: number; recommended: number | null; price: number | null; priceById?: ID | null; priceAt?: ISODate | null; /** the price in force was set for this transfer */ setHere: boolean;
+  base?: number; transferCosts?: number; landing?: number;
+}
+/** V3-75: GET /reexports/transfer/:shipmentId: stages and prices of a transfer (goods transfer or send on). */
+export interface TransferView {
+  shipmentId: ID; ref: string; entityId: ID; fromWarehouseId: ID; toWarehouseId: ID; received: boolean; stages: TransferStage[]; lines: TransferPriceLine[];
+  /** the person may set prices at the receiving warehouse now */ canSetPrice: boolean; showsLanding: boolean; targetMargin?: number; orderId?: ID | null;
+}
 export type FeeStatus = 'Not recorded' | 'Unpaid' | 'Part paid' | 'Paid';
 export type FeeFlag = 'ok' | 'amber' | 'red' | 'none';
 /** B-04: one trip's transport fee — agreed price vs payments against document references, with its age since loading. */

@@ -164,6 +164,8 @@ export const shipments = pgTable('shipments', {
   parentShipmentId: text('parent_shipment_id'), originShipmentId: text('origin_shipment_id'), fromWarehouseId: text('from_warehouse_id'), plannedWarehouseId: text('planned_warehouse_id'),
   /** FX-4: goods received note number. */
   grn: text('grn'),
+  /** V3-75: a transfer between warehouses: the sending warehouse's landing per case per product when it was loaded (USD). */
+  transferBase: jsonb('transfer_base').$type<Record<string, number>>(),
 }, (t) => [index('shipments_entity_idx').on(t.entityId, t.createdAt)]);
 export const legs = pgTable('legs', {
   id: text('id').primaryKey(), shipmentId: text('shipment_id').notNull(), seq: integer('seq').notNull(), routeId: text('route_id').notNull(),
@@ -279,6 +281,8 @@ export const sellingPrices = pgTable('selling_prices', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), productId: text('product_id').notNull(), warehouseId: text('warehouse_id'),
   price: doublePrecision('price').notNull(), currency: text('currency').notNull().default('USD'), from: text('from').notNull(), note: text('note'),
   byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
+  /** V3-75: set when this transfer was received (the receiving warehouse manager). */
+  shipmentId: text('shipment_id'),
 }, (t) => [index('selling_prices_idx').on(t.entityId, t.productId, t.from)]);
 /** B-03: re-export orders (Asie, Rwanda → Juba). Loading creates a shipment with the same ref. */
 export const reexportOrders = pgTable('reexport_orders', {

@@ -50,7 +50,11 @@ export * from './warehouse-routes';
 export const seesReexport = (u: U, o: Pick<ReexportOrder, 'fromWarehouseId' | 'toWarehouseId'>) =>
   isDirector(u) || has(u, 'truck_planner', 'fleet', 'operations') || (has(u, 'receiver', 'reexport') && (u.warehouseIds.includes(o.fromWarehouseId) || u.warehouseIds.includes(o.toWarehouseId)));
 /** Selling prices and the combined performance report: directors only (§7, until someone else is named — Q6). */
-export const canSetSellingPrice = (u: { roles: Role[] }) => isDirector(u);
+export const canSetSellingPrice = (u: { roles: Role[]; warehouseIds?: ID[] }, warehouseId?: ID | null) =>
+  isDirector(u) || (!!warehouseId && has(u as U, 'receiver') && !!u.warehouseIds?.includes(warehouseId)); // V3-75: a warehouse manager, own warehouse only
+/** V3-75: why a price may not be set (null = may). */
+export const sellingPriceAccessError = (u: { roles: Role[]; warehouseIds?: ID[] }, warehouseId?: ID | null) =>
+  canSetSellingPrice(u, warehouseId) ? null : isDirector(u) ? null : has(u as U, 'receiver') ? 'You set prices for your own warehouse only' : 'Selling prices are set by the directors';
 /** Transport fees: Testfie and the directors see them; payments are recorded / approved by the directors. */
 export const seesTransportFees = (u: { roles: Role[] }) => isDirector(u) || has(u, 'truck_planner', 'fleet', 'operations', 'accounts');
 
