@@ -182,7 +182,8 @@ export async function securitySuite(env: Env) {
       note: 'counts / adjustments: workstream B (docs/14) — probed in the money suite' },
     { feature: 'Warehouse expenses', levels: L('F', '-', '-', '-', '-', 'O', 'O', '-'), view: () => feat('warehouse-expenses'), note: 'built in workstream B (docs/14) — Own / Full probed in the money suite' },
     { feature: 'Sales, selling prices and trip financials', levels: L('F', '-', '-', '-', '-', 'V', 'V', '-'), // V3-24: managers sell from their own warehouses (own-sales.e2e.ts); trip payments stay closed
-      view: () => ({ method: 'GET', path: '/sales' }), write: () => ({ method: 'POST', path: '/finance/payments', body: { shipmentId: kda.id, costId: 'none', amount: 1, reference: 'qa' } }) },
+      // V3-80: Testfie records transport payments (the V3-80 group), so her probe is a sale
+      view: () => ({ method: 'GET', path: '/sales' }), write: (w) => (w === 'testfie' ? { method: 'POST', path: '/sales', body: { warehouseId: 'w-kgl', lines: [] } } : { method: 'POST', path: '/finance/payments', body: { shipmentId: kda.id, costId: 'none', amount: 1, reference: 'qa' } }) },
     { feature: 'Report of each feature', levels: L('F', 'O', 'O', '-', '-', 'O', 'O', '-'),
       view: (w) => (w === 'asie' || w === 'yonas' ? { method: 'GET', path: '/field/receiver' } : w === 'kabonge' ? { method: 'GET', path: '/reports/planned-vs-actual' } : { method: 'GET', path: '/reports/logistics' }),
       write: (w) => (w === 'dir' || w === 'admin' ? { method: 'GET', path: '/reports/finance' } : null), other: (w) => (w === 'dir' || w === 'admin' ? null : { method: 'GET', path: '/reports/finance' }),
