@@ -622,22 +622,23 @@ Tiles show missing prices and prices below the target margin.
 
 ## 14. Transport payments
 
-**Who:** directors pay and approve; Testfie records agreed prices and costs but does not pay. **Where:** Logistics → Truck desk → **Costs**. Lists: Fees, Trips, Other costs, By provider, By truck.
+**Who:** directors and Testfie (truck follow-up officer) record agreed prices, costs and payments; only directors approve. **Where:** Logistics → Truck desk → **Costs**. Lists: Fees, Trips, Other costs, By provider, By truck.
 
 ![Costs by trip](process-guide/img/14-costs-trips.jpg)
 
 ### One payment
-**Record payment** on a trip: amount, reference, method, date. The trip's balance goes down.
+**Record payment**, then **One truck**: the trip, amount, reference, method, date. The trip's balance goes down.
+**Pay** on a trip row, or **Record payment** in the trip, opens it on that trip.
 
 ### Several payments, oldest first
-1. **Record payments**.
+1. **Record payment**, then **Several trucks** (**One truck** goes back).
 2. Pick the transport provider (it shows how many trucks and how much is owed).
 3. Type the **Amount paid**. It is spread over the provider's trucks, oldest first: each truck is paid in full before the next one.
 4. Untick a truck or change an amount if needed; **Add another provider** for more.
 5. Reference, deposit or payment, paid by, date, once for all.
 6. **Save N payments**. All are saved, or none.
 
-![Record payments](process-guide/img/14-record-payments.jpg)
+![Several trucks](process-guide/img/14-record-payments.jpg)
 
 **Checks:** a provider; at least one truck; a reference; not more than what is owed.
 

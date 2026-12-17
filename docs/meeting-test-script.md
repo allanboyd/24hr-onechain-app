@@ -82,7 +82,7 @@ A click-through of the whole platform for the client meeting. Each step says who
 | 42 | Yonas | Sales → **New sale**, a product, 10 cases | The price is filled and locked; "Suggested USD x" under it; **Record sale** reduces stock |
 | 43 | Yonas | New sale with more cases than in stock | "Only N cases of … in stock" |
 | 44 | Asie | Warehouse expenses → **Record an expense**: Offloading, 200 USD, Tax 16 | Net USD 200.00, Tax USD 32.00, Total USD 232.00; **Record expense** |
-| 45 | Michael | Truck desk → Costs → **Record payments**, a provider, an amount | The amount fills the oldest trucks first; **Save N payments** |
+| 45 | Michael | Truck desk → Costs → **Record payment** → **Several trucks**, a provider, an amount | The amount fills the oldest trucks first; **Save N payments** |
 | 46 | Michael | A payment over USD 500 | It waits for approval; "Payment needs approval" in Alerts; **Approve** on the trip statement |
 
 ## Part G. Transfers, master data, reports (5 min)
