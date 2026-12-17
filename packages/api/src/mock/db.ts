@@ -114,6 +114,12 @@ function makePasses(routeId: ID, departedAt: number): CheckpointPass[] {
   return R.makePasses(routeStops(routeId), departedAt);
 }
 
+/** V3-78: the demo queue keeps its order and spacing, the last truck arriving an hour ago (not "waiting 72 days"). */
+export function queueNow(list: typeof seed.waitingList, now: number) {
+  const last = Math.max(...list.map((w) => Date.parse(w.arrivedAt)));
+  return list.map((w) => ({ ...w, arrivedAt: iso(Date.parse(w.arrivedAt) - last + now - 3600_000) }));
+}
+
 function initial(): DB {
   const now = Date.now();
   const trucks = [...seed.trucks, { id: 't8', providerId: 'pr-x', reg: 'RAE 551F', trailer: 'RL 0102', capacityCases: 2200, defaultDriverId: 'd5' },
@@ -126,7 +132,7 @@ function initial(): DB {
   // V3-21: the other roads between warehouses, made of the two above
   routes.push(...warehouseRoutes(routes.find((r) => r.id === 'r-kgl-juba')!, routes.find((r) => r.id === 'r-kgl-goma')!));
   const d: DB = {
-    plans: structuredClone(seed.plans), pos: [], waiting: structuredClone(seed.waitingList), loadings: [], shipments: [],
+    plans: structuredClone(seed.plans), pos: [], waiting: queueNow(seed.waitingList, now), loadings: [], shipments: [],
     acks: [], sales: seed.seedSales(now), costs: [], payments: [], notifications: [], stockMoves: [], trucks, routes, fxRates: seed.seedFxRates(now),
     providers: structuredClone(seed.providers), drivers: structuredClone(seed.drivers),
   };
