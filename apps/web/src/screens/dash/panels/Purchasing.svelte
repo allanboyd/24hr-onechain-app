@@ -54,7 +54,7 @@
   ]} />
   <DashboardPanel span={span ?? 'full'} subtitle="suggested trucks so stock does not run out" decision="Raise the overdue lines today; hold anything already on the road." {...fr} title={r?.title ?? ''} rows={() => [['Urgency', 'Warehouse', 'Product', 'Supplier', 'Cases', 'Trucks', 'Order by', 'Arrive by', 'Stock-out', ...(hidden ? [] : [`Est. value (${currency.code})`])], ...(d.rows ?? []).map((x: any) => [x.urgency, x.warehouse, x.product, x.supplier, x.cases, x.trucks, x.orderBy, x.arriveBy, x.stockOutDate ?? '', ...(hidden ? [] : [cvRow(x.estValue)])])]} filename="order-this-week" drill={{ label: 'Raise a purchase order', href: '#/pos/new' }} emptyText="No suggested order this week">
     <DataTable plain label="Suggested orders" rows={d.rows ?? []} columns={orderCols} rowKey={idx} onrowclick={() => (location.hash = '/pos/new')} />
-    {#if d.byLane?.length}<p class="caption">By lane: {d.byLane.map((l: any) => `${l.lane} ${n0(l.trucks)} truck${l.trucks === 1 ? '' : 's'} · order from ${l.firstOrderBy}`).join(' · ')}.</p>{/if}
+    {#if d.byLane?.length}<p class="caption">By lane: {d.byLane.map((l: any) => `${l.lane} ${n0(l.trucks)} truck${l.trucks === 1 ? '' : 's'} · order from ${day(l.firstOrderBy)}`).join(' · ')}.</p>{/if}
   </DashboardPanel>
 {:else if key === 'po-pipeline'}
   <DashboardPanel span={span ?? 1} subtitle="click a stage for its orders" decision="Chase the stage with the most value stuck." {...fr} title={r?.title ?? ''} rows={stageRows} filename="po-pipeline" {drill} filterText={stage ? `Stage: ${stage}` : ''}>
@@ -113,7 +113,7 @@
 {/if}
 
 {#snippet productCell(x: any)}<b>{x.product}</b><div class="caption">{x.supplier} · {x.lane}</div>{/snippet}
-{#snippet orderByCell(x: any)}<StatusBadge status={x.urgency === 'overdue' ? 'bad' : x.urgency === 'this week' ? 'warn' : 'none'} label={x.orderBy} />{/snippet}
+{#snippet orderByCell(x: any)}<StatusBadge status={x.urgency === 'overdue' ? 'bad' : x.urgency === 'this week' ? 'warn' : 'none'} label={day(x.orderBy)} />{/snippet}
 {#snippet casesCell(x: any)}{n0(x.cases)}{#if x.trucks > 1}<span class="caption"> · {x.trucks} trucks</span>{/if}{/snippet}
 {#snippet refCell(x: any)}<b>{x.ref}</b>{/snippet}
 {#snippet waitCell(x: any)}<div class="age"><span class="bar" style:width="{Math.min(100, x.days * 7)}%" class:bad={x.status === 'bad'} class:warn={x.status === 'warn'}></span></div><StatusBadge status={x.status} label="{x.days} d · {tone(x.status)}" />{/snippet}

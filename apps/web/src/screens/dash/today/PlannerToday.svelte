@@ -59,7 +59,7 @@
   const awaiting = $derived(of('Awaiting approval'));
   const notSent = $derived(of('Created'));
   const moving = $derived((trips ?? []).filter((s) => s.status !== 'Acknowledged' && s.status !== 'Cancelled'));
-  const late = $derived(moving.filter((s) => truckStanding(s) !== 'On time').length);
+  const late = $derived(moving.filter((s) => truckStanding(s) === 'Delayed').length);
   const onMap = $derived(moving.slice(0, 12));
   const open = $derived(data<{ rows?: { days: number; status: string }[] }>('open-orders')?.rows ?? []);
   const oldest = $derived(open.length ? Math.max(...open.map((r) => r.days)) : null);

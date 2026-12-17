@@ -386,6 +386,8 @@
   .refused { padding: var(--space-3) var(--space-4); }
   .np { margin: calc(-1 * var(--space-3)) 0 0; }
   .rev-note ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+  /* phone: the stamp goes under the names, so it is not cut at the edge of the letter */
+  @media (max-width: 600px) { .sign { grid-template-columns: 1fr 1fr; gap: var(--space-4); } .sign .stamp { grid-column: 1 / -1; } }
   @media print {
     @page { size: A4; margin: 18mm 16mm; }
     :global(.side), :global(.top), :global(.ribbon:not(.letter .ribbon)), .no-print { display: none !important; }

@@ -135,7 +135,7 @@
           <tr class="clickable" onclick={() => (open[key(l)] = !open[key(l)])}>
             <td><button class="btn btn-ghost btn-sm chev" class:on={open[key(l)]} aria-expanded={!!open[key(l)]} aria-label="Show purchase orders for {brandName(l.productId)}"><ChevronRight size={16} /></button></td>
             {#if isGroup()}<td><span class="row" style="gap:6px"><CompanyMark entityId={l.entityId} size={16} />{companyLabel(l.entityId)}</span></td>{/if}
-            <td class="small nowrap">{#if l.planId}<a href="#/period-plans/{l.planId}" class="mono" onclick={(e) => e.stopPropagation()}>{l.planRef}</a>{:else}<span class="muted">none</span>{/if}</td>
+            <td class="small nowrap">{#if l.planId}<a href="#/period-plans/{l.planId}" class="mono" onclick={(e) => e.stopPropagation()}>{l.planRef}</a>{:else}<span class="muted">-</span>{/if}</td>
             <td class="small">{lookup.supplier(l.supplierId)?.code}</td>
             <td>{brandName(l.productId)}</td>
             <td class="small">{l.destinationId ? destinationLabel(l.destinationId) : '-'}</td>

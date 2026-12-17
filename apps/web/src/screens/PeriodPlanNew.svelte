@@ -1,7 +1,7 @@
 <script lang="ts">
   // New period plan (PL-06, PL-11): pick the period, optionally start from an earlier plan.
   import type { User } from '@btw/api';
-  import { router, say } from '@btw/ui';
+  import { fmtDate, router, say } from '@btw/ui';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import RecordFor from '../components/RecordFor.svelte';
@@ -74,7 +74,7 @@
     {:else}
       <label class="field"><span>{kind === 'month' ? 'Month' : 'Starting in'}</span><input class="input" type="month" bind:value={startMonth} /></label>
     {/if}
-    <div class="summary"><strong>{label}</strong><span class="caption">{period.from} → {period.to} · {valid ? monthsOf(period.from, period.to).length : 0} month(s)</span></div>
+    <div class="summary"><strong>{label}</strong><span class="caption">{#if valid}{fmtDate(period.from)} to {fmtDate(period.to)} · {monthsOf(period.from, period.to).length === 1 ? '1 month' : `${monthsOf(period.from, period.to).length} months`}{:else}-{/if}</span></div>
 
     <label class="field"><span>Title (optional)</span><input class="input" bind:value={title} placeholder={`${co?.shortName ?? 'Company'} ${label}`} /></label>
     <label class="field"><span>Start from an earlier plan (optional)</span>
@@ -87,33 +87,21 @@
       <div class="card flag-warning warn" role="alert">
         <div class="row" style="gap:var(--space-2)"><TriangleAlert size={18} /><strong>This period overlaps {overlaps.length} existing plan{overlaps.length === 1 ? '' : 's'}</strong></div>
         <ul>{#each overlaps as o (o.id)}<li><a href="#/period-plans/{o.id}" class="mono">{o.ref}</a> · {periodLabel(o)} · {planTotals(o).cases.toLocaleString()} cases</li>{/each}</ul>
-        <p class="caption">Plans never overlap: creating this one will ask to replace {overlaps.length === 1 ? 'it' : 'them'} (kept for history, no longer counted).</p>
+        <p class="caption">Creating this plan replaces {overlaps.length === 1 ? 'it' : 'them'}. The old plan is kept for history.</p>
       </div>
     {/if}
     {#if !canCreate}<p class="error">Only planners, directors and admins create period plans.</p>{/if}
     <div class="row"><button class="btn btn-primary" disabled={busy || !canCreate || !entityId || !valid}>{copyFrom ? 'Copy into a new plan' : 'Create plan'} <ArrowRight size={16} /></button><a class="btn btn-ghost" href="#/period-plans">Cancel</a></div>
   </form>
-  <aside class="card stack-sm">
-    <div class="overline">How period plans work</div>
-    <ol class="small steps">
-      <li>Add lines: supplier, brand · package, planned cases, price, destination.</li>
-      <li>Optionally spread each line over the months.</li>
-      <li>Save: the plan is in force at once (no approval); every save is kept in the edit history.</li>
-      <li>One plan per period: a new plan over an existing period replaces it (the old one is kept for history).</li>
-      <li>Purchase orders show planned, already ordered and remaining for information, a plan never blocks an order.</li>
-    </ol>
-  </aside>
 </div>
 <ReplaceDialog bind:this={replaceDialog} />
 
 <style>
-  .wrap { grid-template-columns: minmax(0, 640px) minmax(0, 340px); align-items: start; }
-  @media (max-width: 1100px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+  .wrap { grid-template-columns: minmax(0, 640px); align-items: start; }
   .co { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-left: 4px solid var(--company-accent, var(--accent)); border-radius: var(--radius-md); background: var(--surface); }
   .kinds { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .kinds legend { margin-bottom: var(--space-2); }
   .kind { height: var(--control-md); padding: 0 14px; font-size: 14px; } /* .sel-chip: filled + tick when chosen */
   .summary { display: flex; flex-direction: column; padding: var(--space-3); background: var(--surface-sunken); border-radius: var(--radius-md); }
   .warn { padding: var(--space-3) var(--space-4); } .warn ul { margin: var(--space-2) 0; padding-left: var(--space-4); }
-  .steps { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
 </style>
