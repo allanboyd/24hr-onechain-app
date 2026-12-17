@@ -43,3 +43,7 @@ export function transferPriceLines(dt: LandingData, sh: Shipment, prices: Sellin
  *  (no recorded base) are not asked for. */
 export const productsToPrice = (sh: Pick<Shipment, 'id' | 'status' | 'legs' | 'transferBase'>, prices: Pick<SellingPrice, 'shipmentId' | 'productId'>[]) =>
   sh.status !== 'Acknowledged' || !sh.transferBase ? 0 : new Set((sh.legs[0]?.lines ?? []).filter((l) => l.loadedQty > 0 && !prices.some((p) => p.shipmentId === sh.id && p.productId === l.productId)).map((l) => l.productId)).size;
+
+/** V3-84: the shipment left a warehouse (a goods transfer, or goods sent on), so the receiving warehouse is asked for its
+ * prices after the receipt. A truck from the supplier has no transfer view (the server answers 404). */
+export const isTransfer = (sh: Pick<Shipment, 'fromWarehouseId'> | null | undefined) => !!sh?.fromWarehouseId;

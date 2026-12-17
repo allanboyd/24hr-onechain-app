@@ -7,6 +7,7 @@
   import { can } from '../lib/features';
   import { ACK_REASONS } from '@btw/api/money';
   import { ackProblems, goodCases } from '@btw/api/rules';
+  import { isTransfer } from '@btw/api/transfers';
   import { fmtNum, SignaturePad } from '@btw/ui';
   import { tick, untrack } from 'svelte';
   import FileDrop from './FileDrop.svelte';
@@ -14,7 +15,7 @@
   import { describe } from '../lib/errors';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  let { leg, user, shipmentRef, isFinal, ondone, onclose }: { leg: Leg; user: User; shipmentRef: string; /** the shipment ends at this warehouse */ isFinal: boolean; ondone: (good: number) => void; onclose: () => void } = $props();
+  let { leg, user, shipmentRef, fromWarehouseId = null, isFinal, ondone, onclose }: { leg: Leg; user: User; shipmentRef: string; /** V3-84: the warehouse the goods left (a transfer); null for a truck from the supplier */ fromWarehouseId?: string | null; /** the shipment ends at this warehouse */ isFinal: boolean; ondone: (good: number) => void; onclose: () => void } = $props();
 
   type Line = { productId: string; expected: number; received: number; damaged: number; remarks: string; reason?: string };
   let dlg = $state<HTMLDialogElement>();
@@ -73,7 +74,8 @@
     try {
       await shipments.acknowledge(leg.id, { receiverName: name.trim(), lines: out, ...(signature ? { signature } : {}), photos: photos.map((x) => x.id) });
       // V3-75 (TP-2): goods from another warehouse: the person who sets prices here is asked for them now
-      const tv = costs?.shipmentId && can(user, 're-export') ? await reexports.transfer(costs.shipmentId).catch(() => null) : null;
+      // V3-84: only a transfer has prices to set (a truck from the supplier has no transfer view on the server)
+      const tv = costs?.shipmentId && isTransfer({ fromWarehouseId }) && can(user, 're-export') ? await reexports.transfer(costs.shipmentId).catch(() => null) : null;
       if (tv?.canSetPrice) { [priceMod, priceView] = [await import('./transfers/TransferPrices.svelte'), tv]; step = 'price'; return; }
       ondone(good); dlg?.close();
     } catch (err) { error = describe(err).message; } finally { busy = false; }
