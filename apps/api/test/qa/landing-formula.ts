@@ -10,7 +10,7 @@ export async function landingFormulaSuite(env: Env) {
   const req = (m: string, p: string, token: string, body?: unknown) => c.req(m, p, { token, body });
 
   section('V3-72 · LF-2 stored "full" switches to by cases unless a director chose it');
-  const migration = fs.readFileSync(path.resolve(__dirname, '../../drizzle/0038_landing_by_cases.sql'), 'utf8');
+  const migration = fs.readFileSync(path.resolve(__dirname, '../../drizzle/0037_landing_by_cases.sql'), 'utf8');
   const split = async () => (await env.sql`select value->>'commonSplit' as s from settings where key = 'money'`)[0]?.s ?? null;
   const store = async (s: string) => { const value = { advanceApproval: false, maxTruckCases: 5000, minTruckCases: 0, commonSplit: s };
     await env.sql`insert into settings (key, value) values ('money', ${env.sql.json(value)}) on conflict (key) do update set value = ${env.sql.json(value)}`; };
