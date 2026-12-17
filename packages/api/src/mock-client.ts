@@ -14,7 +14,7 @@ const rp = () => import('./reports');
 import * as PO from './mock/po';
 import type { LandingLine } from './landed';
 import type {
-  AckLine, AppConfig, AuditFilter, AuditPage, BulkInput, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
+  AckLine, AppConfig, AuditFilter, AuditPage, BulkInput, Checkpoint, EntityInput, PriceListItem, Product, ProductBulkInput, ProductInput, ReceivingCompany, ReceivingCompanyInput, Supplier, SupplierInput, UserPair, LoadingAlternative, PeriodPlanLine, PurchaseOrder, CheckpointPass, Device, DriverWork, DriverTrips, Entity, FeatureKey, FxRate, GiverWork, ID, Leg, LegView, PeriodKind, PeriodPlan, Plan, PlanLine,
   ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, TripPayManyInput, TripPayManyResult, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, CommonSplit, MoneySettings, NotifyPrefs, PlanLineContext, PoDetail, PoInput, PoUpdateInput, PvThresholds, ReceiverWork, Role, RouteStop, Sale, Shipment, StoredFile, SyncResult, TripCost, TruckIssue, User, UserAdmin, Warehouse, WarehouseInput,
   Driver, DriverInput, Provider, ProviderInput, SavedDriver, Truck, TruckInput,
 } from './types';
@@ -1034,6 +1034,14 @@ export const field = {
     if (!d) return wait({ driver: null, trips: [] });
     m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
     return wait({ officePhone: m.db.moneySettings?.officePhone ?? '', driver: d, trips: m.db.shipments.flatMap((s) => s.legs.filter((l) => l.driverId === d.id && ACTIVE(l)).map((l) => legView(s, l))) });
+  },
+  /** V3-74: My trips, as the server: this driver's legs only (any company, finished ones too), newest first; others 403. */
+  async trips(): Promise<DriverTrips> {
+    ensure(); const u = current; const d = u && u.roles.includes('driver') ? ref().drivers.find((x) => x.phone === u.phone) : undefined;
+    if (!d) throw httpErr('My trips is for drivers', 403);
+    m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
+    const trips = m.db.shipments.flatMap((s) => s.legs.filter((l) => l.driverId === d.id).map((l) => ({ ...legView(s, l), receipt: R.driverReceipt(m.db.acks.filter((a) => a.legId === l.id)) })));
+    return wait({ driver: d, trips: R.sortDriverTrips(trips) });
   },
   async giver(): Promise<GiverWork> {
     ensure(); const u = current!;

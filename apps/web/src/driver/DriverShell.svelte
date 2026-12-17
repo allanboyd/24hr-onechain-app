@@ -2,15 +2,18 @@
   // V3-69: drivers use the web app on their phone (PWA). One task on one screen: the trip, its stops, one big action.
   // No sidebar. Loaded on its own (App.svelte, dynamic import) so the office entry does not grow. Same rules as the field
   // app's driver screen; writes go through the outbox, so check-ins and problem reports are kept on the phone with no signal.
-  import { field, mode, demo, onChange, ref, configure, type LegView, type User, type Driver } from '@btw/api';
+  // V3-74: a bottom tab bar (Trip, My trips, Map, Profile) with hash routes so back works; the menu sheet is gone (its
+  // items are on Profile and Settings). The trip, the Undo and the location watch live here, so they go on in every tab.
+  // My trips, a past trip, Map, Profile and Settings are lazy chunks.
+  import { field, onChange, ref, configure, type LegView, type User, type Driver, type DriverTrips, type Checkpoint } from '@btw/api';
   import { outbox, type OutboxState } from '@btw/api/outbox';
-  import { Badge, fmtDateTime, fmtTime, hoursLabel, say, ago } from '@btw/ui';
+  import { Badge, fmtDateTime, fmtTime, hoursLabel, say, ago, router } from '@btw/ui';
   import { untrack } from 'svelte';
   import Sheet from '../components/phone/Sheet.svelte';
   import CompanyMark from '../components/CompanyMark.svelte';
-  import { theme, type Theme } from '../lib/theme.svelte';
-  import { pwa, install } from '../pwa/index.svelte';
-  import { currentTrip, withQueued, nextIndex, atDestination as atDest, actionOf, stopState, sourceOf, short, when, type Kind } from './trip';
+  import Stops from './Stops.svelte';
+  import { currentTrip, withQueued, nextIndex, atDestination as atDest, actionOf, short, when, mapStopsOf, truckAtOf, type Kind } from './trip';
+  import { routeOf } from './trips';
   import { makeTracker, fenceAction, near, FENCE_AHEAD, type Fence, type Fix, type LocationState, type TrackEvent } from './location';
   import { hasPin } from '@btw/api/rules';
   import type { MapStop } from './TripMap.svelte';
@@ -26,14 +29,15 @@
   import Shield from '@lucide/svelte/icons/shield';
   import Wifi from '@lucide/svelte/icons/wifi';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
-  import Menu from '@lucide/svelte/icons/menu';
-  import LogOut from '@lucide/svelte/icons/log-out';
-  import Download from '@lucide/svelte/icons/download';
-  import MessageSquare from '@lucide/svelte/icons/message-square';
   import Truck from '@lucide/svelte/icons/truck';
+  import Navigation from '@lucide/svelte/icons/navigation';
+  import History from '@lucide/svelte/icons/history';
+  import MapIcon from '@lucide/svelte/icons/map';
+  import UserIcon from '@lucide/svelte/icons/user-round';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import MapPinOff from '@lucide/svelte/icons/map-pin-off';
   import Phone from '@lucide/svelte/icons/phone';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
   let { user, onlogout }: { user: User; onlogout: () => void } = $props();
 
@@ -48,7 +52,6 @@
   let sync = $state<OutboxState>({ online: true, pending: [], syncing: false });
   let picked = $state<string | null>(null);
   let now = $state(Date.now());
-  let menu = $state(false);
   let problemOpen = $state(false);
   let problem = $state({ reason: '', note: '', due: '' });
   let pending = $state<{ kind: Kind; checkpointId: string; legId: string; done: string; left: number; source: 'driver' | 'geofence' } | null>(null);
@@ -199,17 +202,9 @@
       if ((r.result as { events?: unknown[] } | undefined)?.events?.length) load();
     } catch { /* a position the server refuses is dropped */ }
   }
-  const mapStops = $derived<MapStop[]>(leg ? leg.passes.flatMap((p, i) => { const c = cps.get(p.checkpointId); return hasPin(c) ? [{ id: c.id, lat: c.lat, lng: c.lng, label: nameOf(c.id), state: stopState(leg, i) }] : []; }) : []);
+  const mapStops = $derived<MapStop[]>(leg ? mapStopsOf(leg, cps, nameOf) : []);
   /** the truck: the newer of its last position and its last check-in */
-  const truckAt = $derived.by(() => {
-    if (!leg || !truck) return null;
-    let k = -1, t = 0;
-    leg.passes.forEach((p, i) => { const x = Date.parse(p.departedAt ?? p.arrivedAt ?? ''); if (p.arrivedAt && x >= t) { k = i; t = x; } });
-    const pingAt = leg.lastPing && (k < 0 || Date.parse(leg.lastPing.at) > t) ? leg.lastPing : null;
-    const c = leg.passes.slice(0, Math.max(0, k) + 1).reverse().map((p) => cps.get(p.checkpointId)).find(hasPin);
-    const pos = pingAt ?? c;
-    return pos ? { lat: pos.lat, lng: pos.lng, label: truck.reg, late: eta?.state === 'Late' } : null;
-  });
+  const truckAt = $derived(leg ? truckAtOf(leg, cps, truck?.reg, eta?.state === 'Late') : null);
   const loadMap = () => import('./TripMap.svelte');
   const onBoard = $derived(leg ? leg.lines.reduce((a, l) => a + (l.loadedQty ?? 0), 0) : 0);
   function openProblem() { problem = { reason: arrived ? 'Waiting to offload' : '', note: '', due: '' }; problemOpen = true; }
@@ -229,26 +224,65 @@
     { reason: 'Police or weighbridge', icon: Scale },
     { reason: 'Accident', icon: Siren },
   ];
-  const opLabel: Record<string, string> = { 'leg.pass': 'Check-in', 'leg.issue': 'Problem report', 'issue.fix': 'Moving again', positions: 'Location' };
   // SMS fallback (same build setting as the field app): with no number set, the SMS help is not shown.
   const SMS_NUMBER = ((import.meta.env.VITE_SMS_NUMBER as string | undefined) ?? '').trim();
   const smsText = $derived(action && truck ? `${action.kind === 'departed' ? 'DEP' : 'ARR'} ${cps.get(action.checkpointId)?.code ?? nameOf(action.checkpointId).split(' ')[0].toUpperCase()} ${truck.reg.replace(/\s/g, '')}` : '');
   const first = $derived(user.name.split(/\s+/)[0]);
-  const initial = $derived(user.name.slice(0, 1).toUpperCase());
-  const themes: { v: Theme; label: string }[] = [{ v: 'light', label: 'Light' }, { v: 'dark', label: 'Dark' }, { v: '', label: 'Phone' }];
+
+  // ---- V3-74: tabs and routes (#/trip, #/trips, #/trips/<id>, #/map, #/profile, #/profile/settings)
+  $effect(() => { if (!/^\/(trip|trips|map|profile)(\/|$|\?)/.test(router.path)) location.replace('#/trip'); });
+  const route = $derived(routeOf(router.path));
+  const tab = $derived(route.tab === 'trip-detail' ? 'trips' : route.tab === 'settings' ? 'profile' : route.tab);
+  const TABS = [
+    { id: 'trip', href: '#/trip', label: 'Trip', icon: Navigation },
+    { id: 'trips', href: '#/trips', label: 'My trips', icon: History },
+    { id: 'map', href: '#/map', label: 'Map', icon: MapIcon },
+    { id: 'profile', href: '#/profile', label: 'Profile', icon: UserIcon },
+  ] as const;
+  /** My trips: every trip this driver drove (any company), loaded when a tab needs it and kept while offline. */
+  let mine = $state<DriverTrips | null>(null);
+  let historyFailed = $state(false);
+  async function loadHistory() {
+    try { mine = await field.trips(); historyFailed = false; } catch { if (!mine) historyFailed = true; }
+  }
+  const needsHistory = $derived(route.tab !== 'trip' && (route.tab !== 'map' || !current));
+  $effect(() => { if (needsHistory) { untrack(loadHistory); return onChange(loadHistory); } });
+  /** Stop names for any trip: destination warehouses by town, other stops by their short name. */
+  const namer = (list: Map<string, Checkpoint>) => (id?: string) => {
+    if (!id) return '-';
+    const w = ref().warehouses.find((x) => x.checkpointId === id);
+    return w?.town ? w.town : short(list.get(id)?.name ?? id);
+  };
+  const loadTrips = () => import('./Trips.svelte');
+  const loadDetail = () => import('./TripDetail.svelte');
+  const loadMapTab = () => import('./MapTab.svelte');
+  const loadProfile = () => import('./Profile.svelte');
+  const loadSettings = () => import('./Settings.svelte');
+  const share = () => { asked = true; };
+  // Back on a past trip or Settings: the page before when the driver came from inside the app, else its list.
+  let moved = false, lastPath = router.path;
+  $effect(() => { if (router.path !== lastPath) { lastPath = router.path; moved = true; } });
+  const back = () => { if (moved) history.back(); else location.hash = route.tab === 'settings' ? '#/profile' : '#/trips'; };
+  const showAction = $derived(!!leg && (route.tab === 'trip' || route.tab === 'map' || !!pending));
+  const TITLES: Record<string, string> = { trip: 'My trip', trips: 'My trips', 'trip-detail': 'Trip', profile: 'Profile', settings: 'Settings' };
 </script>
 
-<div class="drv">
-  <header class="top">
-    <div class="hello"><span class="caption">Hi {first}</span><h1>My trip</h1></div>
-    <span class="sync" class:off={offline} role="status" aria-live="polite">
-      {#if offline}<WifiOff size={16} />Offline{#if queued}{' · '}{queued} saved{/if}
-      {:else if queued}<Clock size={16} />Sending {queued}
-      {:else}<Wifi size={16} />Online{/if}
-    </span>
-    <button class="av" onclick={() => (menu = true)} aria-label="Menu"><span aria-hidden="true">{initial}</span><Menu size={16} /></button>
-  </header>
+<div class="drv" class:mapview={route.tab === 'map'}>
+  {#if route.tab !== 'map'}
+    <header class="top">
+      {#if route.tab === 'trip-detail' || route.tab === 'settings'}
+        <button class="ibtn" onclick={back} aria-label="Back"><ArrowLeft size={20} /></button>
+      {/if}
+      <div class="hello">{#if route.tab === 'trip'}<span class="caption">Hi {first}</span>{/if}<h1>{TITLES[route.tab]}</h1></div>
+      <a class="sync" class:off={offline} class:wait={!offline && queued} href="#/profile/settings"><span class="pill" role="status" aria-live="polite">
+        {#if offline}<WifiOff size={16} />Offline{#if queued}{' · '}{queued} saved{/if}
+        {:else if queued}<Clock size={16} />Sending {queued}
+        {:else}<Wifi size={16} />Online{/if}
+      </span></a>
+    </header>
+  {/if}
 
+  {#if route.tab === 'trip'}
   {#if trips && trips.length > 1}
     <div class="tabs" role="tablist" aria-label="Trips">
       {#each trips as t (t.leg.id)}
@@ -267,7 +301,7 @@
     {:else if !driver}
       <div class="card empty"><Truck size={28} /><h2>Phone not linked</h2><p class="muted">Ask the office to add your phone number to your driver record.</p></div>
     {:else if !current || !leg}
-      <div class="card empty"><Check size={28} /><h2>No trip right now</h2><p class="muted">You're all clear.</p></div>
+      <div class="card empty"><Check size={28} /><h2>No trip right now</h2><p class="muted">You're all clear.</p><a class="btn btn-secondary" href="#/trips">My trips</a></div>
     {:else}
       <section class="card trip" aria-label="Trip">
         <div class="meta">
@@ -281,8 +315,8 @@
           {#if arrived}<Badge tone="success">Arrived</Badge><span class="caption">{at(pass?.arrivedAt)}</span>
           {:else if eta}<Badge status={eta.state}>{eta.state}{eta.state !== 'On time' ? ` ${hoursLabel(eta.hours)}` : ''}</Badge><span class="caption">Arrives {at(eta.eta)}</span>{/if}
           {#if loc === 'on'}<span class="loc on" role="status"><MapPin size={16} />Location on</span>
-          {:else if loc === 'denied' || loc === 'none'}<span class="loc" role="status"><MapPinOff size={16} />Location off</span>
-          {:else if loc === 'ask'}<button class="btn btn-secondary btn-sm loc-ask" onclick={() => (asked = true)}><MapPin size={16} />Share location</button>{/if}
+          {:else if loc === 'denied' || loc === 'none'}<a class="loc" href="#/profile/settings"><MapPinOff size={16} />Location off</a>
+          {:else if loc === 'ask'}<button class="btn btn-secondary btn-sm loc-ask" onclick={share}><MapPin size={16} />Share location</button>{/if}
         </div>
       </section>
 
@@ -297,34 +331,40 @@
       {/if}
 
       {#if mapStops.length}
-        {#await loadMap() then M}<M.default stops={mapStops} truck={truckAt} me={loc === 'on' && me ? { lat: me.lat, lng: me.lng } : null} />{/await}
+        <a class="mapcard" href="#/map" aria-label="Open the map">{#await loadMap() then M}<M.default stops={mapStops} truck={truckAt} me={loc === 'on' && me ? { lat: me.lat, lng: me.lng } : null} />{/await}</a>
       {/if}
 
-      <section class="card stops" aria-label="Stops">
-        <div class="head"><h2>Stops</h2><span class="caption">{done} of {leg.passes.length} done</span></div>
-        <ol>
-          {#each leg.passes as p, i (p.checkpointId)}
-            {@const st = stopState(leg, i)}
-            {@const c = cps.get(p.checkpointId)}
-            <li class={st} data-cp={p.checkpointId} data-lat={hasPin(c) ? c.lat : undefined} data-lng={hasPin(c) ? c.lng : undefined}>
-              <span class="mark" aria-hidden="true">{#if st === 'done'}<Check size={14} strokeWidth={3} />{/if}</span>
-              <div class="grow">
-                <div class="nm">{nameOf(p.checkpointId)}{#if st === 'next'}<span class="tag">Next</span>{:else if st === 'here'}<span class="tag here">Here</span>{/if}</div>
-                <div class="caption">
-                  {#if p.arrivedAt}In {at(p.arrivedAt)}{#if p.departedAt}{' · '}Out {at(p.departedAt)}{/if}{' · '}{sourceOf(p)}
-                  {:else if p.departedAt}Out {at(p.departedAt)}{' · '}{sourceOf(p)}
-                  {:else}Expected {at(p.plannedAt)}{/if}
-                </div>
-              </div>
-            </li>
-          {/each}
-        </ol>
-      </section>
+      <Stops {leg} {cps} name={nameOf} {at} />
     {/if}
   </main>
+  {:else if route.tab === 'map'}
+    {#await loadMapTab() then M}
+      <M.default trip={current ?? null} {leg} history={mine?.trips ?? null} {namer} me={loc === 'on' && me ? { lat: me.lat, lng: me.lng } : null} {loc} onshare={share} />
+    {/await}
+  {:else}
+    <main class="body">
+      {#if route.tab === 'trips' || route.tab === 'trip-detail' || route.tab === 'profile'}
+        {#if !mine}
+          {#if historyFailed}<div class="card empty"><WifiOff size={28} /><h2>No connection</h2><p class="muted">Your trips show when the phone is online.</p><button class="btn btn-secondary btn-lg" onclick={loadHistory}>Try again</button></div>
+          {:else}<div class="skeleton" style="height:96px"></div><div class="skeleton" style="height:96px"></div><div class="skeleton" style="height:96px"></div>{/if}
+        {:else if route.tab === 'trips'}
+          {#await loadTrips() then M}<M.default trips={mine.trips} {namer} />{/await}
+        {:else if route.tab === 'trip-detail'}
+          {@const legId = route.legId}
+          {@const t = mine.trips.find((x) => x.leg.id === legId)}
+          {#if t}{#await loadDetail() then M}<M.default trip={t} {namer} />{/await}
+          {:else}<div class="card empty"><History size={28} /><h2>Trip not found</h2><a class="btn btn-secondary" href="#/trips">My trips</a></div>{/if}
+        {:else}
+          {#await loadProfile() then M}<M.default {user} driver={mine.driver ?? driver} trips={mine.trips} {officePhone} {onlogout} />{/await}
+        {/if}
+      {:else if route.tab === 'settings'}
+        {#await loadSettings() then M}<M.default {sync} {offline} {officePhone} {loc} {perm} {geo} onshare={share} sms={SMS_NUMBER && smsText ? { number: SMS_NUMBER, text: smsText } : null} />{/await}
+      {/if}
+    </main>
+  {/if}
 
-  {#if leg}
-    <footer class="act">
+  {#if showAction && leg}
+    <footer class="act" class:float={route.tab === 'map'}>
       {#if openIssue}
         <button class="btn btn-primary btn-lg btn-block big" onclick={moving} disabled={busy}>{arrived ? 'Sorted, the problem is fixed' : 'Fixed, moving again'}</button>
       {:else if pending}
@@ -336,11 +376,17 @@
       {:else if action}
         <button class="btn btn-primary btn-lg btn-block big" onclick={() => start()} disabled={busy}>{action.label}</button>
       {/if}
-      {#if !openIssue && !pending}
+      {#if !openIssue && !pending && route.tab === 'trip'}
         <button class="btn btn-ghost btn-block problem" onclick={openProblem}><Triangle size={18} />{arrived ? 'Waiting to offload' : 'Report a problem'}</button>
       {/if}
     </footer>
   {/if}
+
+  <nav class="tabbar" aria-label="Driver">
+    {#each TABS as t (t.id)}{@const I = t.icon}{@const on = tab === t.id}
+      <a href={t.href} class:on aria-current={on ? 'page' : undefined}><span class="ic"><I size={21} aria-hidden="true" />{#if t.id === 'trip' && leg && !arrived}<span class="pip" aria-hidden="true"></span>{/if}</span><span class="lb">{t.label}</span></a>
+    {/each}
+  </nav>
 </div>
 
 <Sheet bind:open={problemOpen} label="Report a problem">
@@ -359,44 +405,16 @@
   </div>
 </Sheet>
 
-<Sheet bind:open={menu} label="Menu">
-  <div class="sheet">
-    <div class="me"><span class="avatar" aria-hidden="true">{initial}</span><div class="grow"><strong>{user.name}</strong><div class="caption">Driver{user.phone ? ` · ${user.phone}` : ''}</div></div></div>
-    {#if officePhone}<a class="btn btn-primary btn-block call" href="tel:{officePhone}"><Phone size={18} />Call the office</a>{/if}
-
-    <section class="block">
-      <div class="row"><h3>Waiting to send</h3>{#if sync.lastSync}<span class="caption">Sent {ago(sync.lastSync)}</span>{/if}</div>
-      {#if sync.pending.length}
-        <ul class="queue">{#each sync.pending as it (it.idempotencyKey)}<li><span>{opLabel[it.op] ?? it.op}</span><span class="caption">{ago(it.createdAt)}{#if it.error}{' · '}<span class="err">{it.error}</span>{/if}</span></li>{/each}</ul>
-        <button class="btn btn-secondary btn-block" onclick={() => outbox.flush()} disabled={offline || sync.syncing}>{offline ? 'Waiting for signal' : 'Send now'}</button>
-      {:else}<p class="muted small">Nothing waiting</p>{/if}
-    </section>
-
-    {#if smsText && SMS_NUMBER}
-      <section class="block"><h3><MessageSquare size={16} /> No data?</h3><p class="small">SMS <a href="sms:{SMS_NUMBER}?body={encodeURIComponent(smsText)}"><strong>{SMS_NUMBER}</strong></a>:</p><code>{smsText}</code></section>
-    {/if}
-
-    <section class="block">
-      <div class="row"><h3>Theme</h3>
-        <div class="seg" role="radiogroup" aria-label="Theme">{#each themes as t (t.v)}<button role="radio" aria-checked={theme.value === t.v} onclick={() => (theme.value = t.v)}>{t.label}</button>{/each}</div>
-      </div>
-    </section>
-
-    {#if pwa.canInstall}<button class="btn btn-secondary btn-block" onclick={install}><Download size={18} />Install the app</button>{/if}
-    <button class="btn btn-secondary btn-block" onclick={onlogout}><LogOut size={18} />Sign out</button>
-    {#if mode === 'mock'}<button class="btn btn-ghost btn-sm" onclick={() => { demo.reset(); say('Demo data reset'); menu = false; }}>Reset demo data</button>{/if}
-  </div>
-</Sheet>
-
 <style>
-  .drv { min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); max-width: 560px; margin: 0 auto; }
+  .drv { --tabbar-h: calc(64px + env(safe-area-inset-bottom)); min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); max-width: 560px; margin: 0 auto; padding-bottom: var(--tabbar-h); }
   .top { display: flex; align-items: center; gap: var(--space-3); padding: calc(env(safe-area-inset-top) + 14px) var(--space-4) var(--space-2); }
   .hello { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .hello h1 { font: 700 var(--fs-h2) / var(--lh-h2) var(--ff-display); margin: 0; }
-  .sync { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-caption); font-weight: 600; color: var(--success); background: var(--success-subtle); border-radius: var(--radius-full); padding: 4px 10px; white-space: nowrap; }
-  .sync.off { color: var(--warning); background: var(--warning-subtle); }
-  .av { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 10px 0 4px; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); color: var(--text); cursor: pointer; }
-  .av span { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--text-on-primary); font: 700 15px var(--ff-display); }
+  .ibtn { flex: none; width: 40px; height: 40px; margin-left: -8px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; }
+  .ibtn:hover { background: var(--surface-sunken); }
+  .sync { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-caption); font-weight: 600; color: var(--success); background: var(--success-subtle); border-radius: var(--radius-full); padding: 4px 10px; white-space: nowrap; text-decoration: none; }
+  .pill { display: contents; }
+  .sync.off, .sync.wait { color: var(--warning); background: var(--warning-subtle); }
   .tabs { display: flex; gap: var(--space-2); padding: 0 var(--space-4) var(--space-2); overflow-x: auto; }
   .tabs button { flex: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: var(--radius-full); padding: 6px 12px; font: 600 var(--fs-body-sm) var(--ff-mono); cursor: pointer; }
   .tabs button[aria-selected='true'] { background: var(--primary); color: var(--text-on-primary); border-color: var(--primary); }
@@ -412,7 +430,7 @@
   .route { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--space-2); margin: 0; font: 700 22px/1.2 var(--ff-display); text-wrap: balance; }
   .route :global(svg) { color: var(--text-muted); flex: none; }
   .eta { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-  .loc { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
+  .loc { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); text-decoration: none; }
   .loc.on { color: var(--success); }
   .loc-ask { margin-left: auto; gap: 6px; }
   .call { gap: 8px; }
@@ -421,21 +439,11 @@
   .note.late { background: var(--danger-subtle); } .note.late :global(svg) { color: var(--danger); }
   .note.warn { background: var(--warning-subtle); } .note.warn :global(svg) { color: var(--warning); }
   .note.ok { background: var(--success-subtle); } .note.ok :global(svg) { color: var(--success); }
-  .stops .head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--space-2); }
-  .stops h2 { font-size: var(--fs-h4); margin: 0; }
-  ol { list-style: none; margin: 0; padding: 0; }
-  li { position: relative; display: flex; gap: var(--space-3); padding: 8px 0; }
-  li:not(:last-child)::before { content: ''; position: absolute; left: 11px; top: 32px; bottom: -6px; width: 2px; background: var(--border); }
-  li.done:not(:last-child)::before { background: var(--success); }
-  .mark { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border-strong, var(--border)); background: var(--surface); display: grid; place-items: center; color: var(--text-on-primary); }
-  li.done .mark { background: var(--success); border-color: var(--success); }
-  li.here .mark { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--accent-subtle); }
-  li.next .mark { border-color: var(--accent); }
-  .nm { font-weight: 600; display: flex; align-items: center; gap: var(--space-2); }
-  li.later .nm { color: var(--text-muted); font-weight: 500; }
-  .tag { font-size: var(--fs-caption); font-weight: 700; color: var(--accent-text, var(--accent)); background: var(--accent-subtle); border-radius: var(--radius-full); padding: 1px 8px; }
-  .grow { flex: 1; min-width: 0; }
-  .act { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4) calc(env(safe-area-inset-bottom) + var(--space-3)); background: var(--bg); border-top: 1px solid var(--border); }
+  .mapcard { display: block; color: inherit; text-decoration: none; border-radius: var(--radius-lg); }
+  .act { position: sticky; bottom: var(--tabbar-h); z-index: 5; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--bg); border-top: 1px solid var(--border); }
+  .act.float { position: fixed; left: 0; right: 0; max-width: 560px; margin: 0 auto; z-index: 500; border-top: 0; background: transparent; padding-bottom: var(--space-3); }
+  .act.float .big:not(.btn-secondary) { box-shadow: var(--elevation-3, 0 6px 20px rgb(0 0 0 / .2)); }
+  .act.float .undo { background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-3); box-shadow: var(--elevation-3, 0 6px 20px rgb(0 0 0 / .2)); }
   .big { min-height: 56px; font-size: 17px; }
   .problem { color: var(--danger); gap: 8px; }
   .undo { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -447,20 +455,14 @@
   .reasons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
   .reason { min-height: 88px; border-radius: var(--radius-lg); border: 2px solid var(--border); background: var(--surface); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font: 600 15px var(--ff-body); cursor: pointer; text-align: center; padding: 8px; }
   .reason[aria-pressed='true'] { border-color: var(--sel-line); background: var(--sel-bg); color: var(--sel-ink, var(--text)); }
-  .me { display: flex; align-items: center; gap: var(--space-3); }
-  .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: var(--text-on-primary); display: grid; place-items: center; font: 700 18px var(--ff-display); }
-  .block { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-  .block h3 { font-size: var(--fs-h4); margin: 0; display: flex; align-items: center; gap: 6px; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-  .queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-  .queue li { display: flex; justify-content: space-between; padding: 0; }
-  .queue li::before { display: none; }
-  .err { color: var(--danger); }
-  code { display: block; font: 700 17px var(--ff-mono); background: var(--surface-sunken); padding: 10px 12px; border-radius: var(--radius-md); }
-  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-full); overflow: hidden; }
-  .seg button { border: 0; background: transparent; color: var(--text); padding: 6px 12px; font: 600 var(--fs-body-sm) var(--ff-body); cursor: pointer; }
-  .seg button[aria-checked='true'] { background: var(--primary); color: var(--text-on-primary); }
-  /* messages sit above the action bar, never on the button */
-  :global(body.driver-shell .toast) { bottom: calc(env(safe-area-inset-bottom) + 132px); }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / .06); }
+  .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: 12px; color: var(--text-muted); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  .tabbar .ic { position: relative; display: grid; place-items: center; width: 56px; height: 30px; border-radius: 99px; transition: background .15s; }
+  .tabbar .on { color: var(--primary); } .tabbar .on .ic { background: var(--primary-subtle); }
+  .tabbar .lb { font-size: 11px; font-weight: 600; letter-spacing: .01em; }
+  .tabbar .pip { position: absolute; top: 3px; right: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
+  .tabbar a:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  /* messages sit above the action bar and the tabs, never on the button */
+  :global(body.driver-shell .toast) { bottom: calc(env(safe-area-inset-bottom) + 196px); }
   :global(body.driver-shell .pwa) { top: calc(env(safe-area-inset-top) + 12px); bottom: auto; left: 16px; right: 16px; width: auto; }
 </style>

@@ -311,6 +311,7 @@ export class ShipmentsController {
   @Post('positions') @HttpCode(202) positions(@Me() p: Principal, @Body() b: Parameters<LogisticsService['positions']>[1], @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'positions', () => this.logistics.positions(p, b)).then((r) => r.result); }
   // Field app working sets (offline cache per role)
   @Get('field/driver') driver(@Me() p: Principal) { return this.logistics.driverWork(p); }
+  @Get('field/driver/trips') driverTrips(@Me() p: Principal) { return this.logistics.driverTrips(p); }
   @Get('field/giver') giver(@Me() p: Principal) { return this.logistics.giverWork(p); }
   @Get('field/receiver') receiver(@Me() p: Principal) { return this.logistics.receiverWork(p); }
 }

@@ -5,7 +5,7 @@ import * as R from './rules';
 import * as RP from './reports';
 import { placedWarehouse } from './names';
 import type {
-  AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
+  AckLine, Acknowledgement, CheckpointPass, Device, DriverWork, DriverTrips, Entity, Flag, FxRate, GiverWork, ID, JourneyStep, Leg, Loading, Notification, PeriodKind, PeriodPlan, Plan, PlanLine, PoDetail, PoInput, PoUpdateInput,
   ExpectedDays, PoConfirmationInput, PoStepsView, BankAccount, BankAccountInput, TripPayInfo, TripPayManyInput, TripPayManyResult, DriverPaper, DriverPaperInput, TestAccount, TestLoginStatus, MyDevice, MyProfile, MySecretInput, CashEntry, CashOpeningInput, CashOverview, CashTransferInput, SupplierEntry, SupplierEntryInput, SupplierMoney, Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, MoneySettings, NotifyPrefs, PlanLineContext, PvThresholds,
   PurchaseOrder, ReceiverWork, Role, RouteStop, Sale, Shipment, StockRow, StoredFile, SyncResult, CostSheetInput, TripCost, TripPayment,
   Route, TruckIssue, User, UserAdmin, VelocityRow, WaitingEntry, Warehouse, WarehouseInput,
@@ -372,6 +372,7 @@ export const tracking = {
 };
 export const field = {
   driver: () => get<DriverWork>('/field/driver'),
+  trips: () => get<DriverTrips>('/field/driver/trips'),
   giver: () => get<GiverWork>('/field/giver'),
   receiver: () => get<ReceiverWork>('/field/receiver'),
 };

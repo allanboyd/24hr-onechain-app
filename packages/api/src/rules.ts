@@ -1142,3 +1142,19 @@ export const cleanPack = (pack: string | null | undefined) => { const t = (pack 
 export function registerSizeUnits(list?: readonly { code: string; factor: number }[] | null) {
   for (const u of list ?? []) if (u?.code && u.factor > 0) ML_PER[u.code] = +u.factor;
 }
+
+// ---- V3-74: My trips on the driver's phone -----------------------------------------------------------------------------
+/** The receipt on a driver's finished trip, in cases only (no prices, no photos). Several receipts on one leg add up. */
+export function driverReceipt(acks: readonly Pick<Acknowledgement, 'at' | 'receiverName' | 'lines'>[]): { at: string; receiverName: string; expected: number; received: number; damaged: number } | null {
+  if (!acks.length) return null;
+  const last = [...acks].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+  const sum = (k: 'expected' | 'received' | 'damaged') => acks.reduce((s, a) => s + a.lines.reduce((x, l) => x + (Number(l[k]) || 0), 0), 0);
+  return { at: last.at, receiverName: last.receiverName, expected: sum('expected'), received: sum('received'), damaged: sum('damaged') };
+}
+/** When a trip started: it left its first stop, else the leg's departure, else the planned arrival (not left yet). */
+export const tripStartOf = (leg: Pick<Leg, 'departedAt' | 'plannedArrival' | 'passes'>) => leg.passes[0]?.departedAt ?? leg.departedAt ?? leg.plannedArrival;
+/** Trips still on the go first (on the road before loaded), then the newest first. */
+export function sortDriverTrips<T extends { leg: Pick<Leg, 'status' | 'departedAt' | 'plannedArrival' | 'passes'> }>(list: readonly T[]): T[] {
+  const rank = (s: LegStatus) => (['Acknowledged', 'Cancelled'].includes(s) ? 2 : ['Planned', 'Loaded'].includes(s) ? 1 : 0);
+  return [...list].sort((a, b) => rank(a.leg.status) - rank(b.leg.status) || Date.parse(tripStartOf(b.leg)) - Date.parse(tripStartOf(a.leg)));
+}

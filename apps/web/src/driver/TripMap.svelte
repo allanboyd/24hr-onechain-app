@@ -7,7 +7,7 @@
   // the next one in orange, the truck at its last position, and the phone's own position when location is on.
   // Leaflet loads with this chunk only (My trip loads it on its own). With no tiles (offline) the stops still show.
   import { onDestroy } from 'svelte';
-  let { stops = [], truck = null, me = null }: { stops?: MapStop[]; truck?: MapDot | null; me?: { lat: number; lng: number } | null } = $props();
+  let { stops = [], truck = null, me = null, tall = false }: { stops?: MapStop[]; truck?: MapDot | null; me?: { lat: number; lng: number } | null; /** V3-74: fills its box (Map tab) */ tall?: boolean } = $props();
 
   let el: HTMLDivElement;
   let L: typeof import('leaflet') | null = null;
@@ -54,15 +54,17 @@
     const key = pts.map((p) => p.id).join(',');
     if (key === fitted) return;
     fitted = key;
+    map.invalidateSize();
     if (all.length === 1) map.setView(all[0], 10);
-    else if (all.length) map.fitBounds(L.latLngBounds(all), { padding: [28, 28], maxZoom: 11 });
+    else if (all.length) map.fitBounds(L.latLngBounds(all), tall ? { paddingTopLeft: [32, 150], paddingBottomRight: [32, 170], maxZoom: 11 } : { padding: [28, 28], maxZoom: 11 });
   });
 </script>
 
-<div class="trip-map" bind:this={el} role="img" aria-label="Map of the trip"></div>
+<div class="trip-map" class:tall bind:this={el} role="img" aria-label="Map of the trip"></div>
 
 <style>
   .trip-map { height: 200px; border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-sunken); border: 1px solid var(--card-border, var(--border)); z-index: 0; }
+  .trip-map.tall { height: 100%; border-radius: 0; border: 0; }
   :global(.trip-map .leaflet-control-attribution) { font-size: 10px; }
   :global(:root[data-theme='dark'] .trip-map .leaflet-tile-pane) { filter: brightness(.62) contrast(1.15) saturate(.6) hue-rotate(180deg) invert(1); }
   @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light']) .trip-map .leaflet-tile-pane) { filter: brightness(.62) contrast(1.15) saturate(.6) hue-rotate(180deg) invert(1); } }
