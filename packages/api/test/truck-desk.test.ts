@@ -67,5 +67,12 @@ ok(rows.filter((x) => laneOf(x.state) === null).every((x) => x.state === 'Idle')
 ok(waitLabel(61 * 24 + 23.6) === '62 d' && waitLabel(61 * 24 + 23.4) === '61 d 23 h' && waitLabel(47.4) === '47 h' && waitLabel(47.6) === '2 d' && waitLabel(undefined) === '-', 'wait label rolls over (62 d, never 61 d 24 h) and shows "-" when unknown');
 ok(loadBlockShort("This order cannot be loaded yet: the supplier's pro-forma is not recorded") === 'Waiting for pro-forma' && loadBlockShort('This order cannot be loaded yet: the payment is waiting for a director') === 'Payment to approve', 'blocked lines get a short badge');
 
+// V3-78: the demo queue arrives relative to today (an hour ago for the last truck), not on the fixed seed dates
+{
+  const now = Date.parse('2026-12-17T12:00:00Z');
+  const q = db.queueNow([{ arrivedAt: '2026-10-05T09:00:00Z' }, { arrivedAt: '2026-10-06T13:05:00Z' }] as any, now);
+  ok(q[1].arrivedAt === '2026-12-17T11:00:00.000Z' && q[0].arrivedAt === '2026-12-16T06:55:00.000Z', 'demo queue: last truck an hour ago, spacing kept', q);
+}
+
 console.log(failed ? `\n${failed} FAILED` : '\nall truck desk checks passed');
 if (failed) process.exit(1);

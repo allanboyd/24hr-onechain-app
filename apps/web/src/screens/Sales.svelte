@@ -178,12 +178,12 @@
   let lineN = 0;
   const lineKey = (l: Line) => { let k = lineIds.get(l); if (!k) lineIds.set(l, (k = String(++lineN))); return k; };
   const lineCols: Column<Line>[] = [
-    { key: 'product', label: 'Brand · Package', sortable: false, cell: lineProduct },
-    { key: 'avail', label: 'Available', align: 'right', sortable: false, cell: lineAvail },
-    { key: 'qty', label: 'Qty', align: 'right', sortable: false, cell: lineQty },
-    { key: 'price', label: 'Price', align: 'right', sortable: false, cell: linePrice },
-    { key: 'amount', label: 'Amount', align: 'right', sortable: false, value: (l) => fmtNum(amount(l.qty || 0, l.price || 0), 2), total: () => fmtNum(saleTotal, 2) },
-    { key: 'remove', label: '', sortable: false, cell: lineRemove },
+    { key: 'product', class: 'c-product', label: 'Brand · Package', sortable: false, cell: lineProduct },
+    { key: 'avail', class: 'c-avail', label: 'Available', align: 'right', sortable: false, cell: lineAvail },
+    { key: 'qty', class: 'c-qty', label: 'Qty', align: 'right', sortable: false, cell: lineQty },
+    { key: 'price', class: 'c-price', label: 'Price', align: 'right', sortable: false, cell: linePrice },
+    { key: 'amount', class: 'c-amount', label: 'Amount', align: 'right', sortable: false, value: (l) => fmtNum(amount(l.qty || 0, l.price || 0), 2), total: () => fmtNum(saleTotal, 2) },
+    { key: 'remove', class: 'c-remove', label: '', sortable: false, cell: lineRemove },
   ];
   const balanceOf = (s: Sale) => Math.max(0, Math.round((total(s) - s.paid) * 100) / 100);
   const canPay = (s: Sale) => open(s) && user.roles.some((r) => r === 'director' || r === 'accounts' || r === 'sales' || r === 'admin' || (r === 'receiver' && user.warehouseIds.includes(s.warehouseId)));
@@ -264,7 +264,7 @@
 {#snippet statusCell(s: Sale)}<Badge status={s.status} />{/snippet}
 {#snippet payCell(s: Sale)}{#if canPay(s)}<button class="btn btn-ghost btn-sm nowrap" onclick={(e) => { e.stopPropagation(); openPay(s); }} aria-label="Record payment for {s.ref}">Record payment</button>{/if}{/snippet}
 
-{#snippet lineProduct(l: Line)}<select class="select" style="min-width:180px" aria-label="Brand · Package" bind:value={l.productId} onchange={() => (l.price = sellPrice(l.productId))}>{#each inStock as x}<option value={x.productId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select>{/snippet}
+{#snippet lineProduct(l: Line)}<select class="select" style="min-width:180px" aria-label="Brand · Package" bind:value={l.productId} onchange={() => (l.price = sellPrice(l.productId))}>{#each inStock as x}<option value={x.productId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select><span class="caption av-phone">{fmtNum(avail(l.productId))} available</span>{/snippet}
 {#snippet lineAvail(l: Line)}<span class:muted={l.qty <= avail(l.productId)} class:accent-text={l.qty > avail(l.productId)}>{fmtNum(avail(l.productId))}</span>{/snippet}
 {#snippet lineQty(l: Line)}<input class="input num" type="number" min="0" step="1" bind:value={l.qty} style="width:80px" aria-label="Qty" aria-invalid={l.qty > avail(l.productId)} />{/snippet}
 {#snippet linePrice(l: Line)}<div class="pr"><input class="input num" type="number" step="0.01" bind:value={l.price} style="width:84px" aria-label="Price" disabled={!fullAccess(user.roles)} />{#if suggested(l.productId)}<span class="caption sug">Suggested USD {fmtNum(suggested(l.productId)!, 2)}</span>{/if}</div>{/snippet}
@@ -290,7 +290,7 @@
   {/if}
 </dialog>
 
-<dialog class="sheet" bind:this={dialog} style="width:min(720px,calc(100vw - 32px))">
+<dialog class="sheet" bind:this={dialog} style="width:min(820px,calc(100vw - 32px))">
   <form class="body stack" onsubmit={save}>
     <h3>New sale</h3>
     <div class="form-grid">
@@ -300,7 +300,7 @@
       <label class="field"><span>Type</span><select class="select" bind:value={kind}><option>Cash</option><option>Credit</option></select></label>
     </div>
     <datalist id="clients">{#each pickable as c (c.id)}<option value={c.name}></option>{/each}</datalist>
-    <DataTable plain label="Sale lines" rows={lines} columns={lineCols} rowKey={lineKey} totalLabel="Total (USD)" />
+    <div class="sl"><DataTable plain label="Sale lines" rows={lines} columns={lineCols} rowKey={lineKey} totalLabel="Total (USD)" /></div>
     <div class="row between">
       <button type="button" class="btn btn-ghost btn-sm" onclick={addLine} disabled={!inStock.length}><Plus size={16} />Add line</button>
       <div class="row">
@@ -316,6 +316,19 @@
 </dialog>
 
 <style>
+  /* V3-78: on a phone each sale line is a small card: the goods on top, then qty, price and amount with their labels */
+  .av-phone { display: none; }
+  @media (max-width: 519px) {
+    .sl :global(thead), .sl :global(td.c-avail) { display: none; }
+    .sl :global(tfoot tr) { display: flex; justify-content: space-between; } .sl :global(tfoot td:not(:first-child):not(:nth-last-child(2))) { display: none; } .sl :global(tfoot td:first-child) { flex: 1; }
+    .sl :global(tbody tr) { display: grid; grid-template-columns: 1fr 1.4fr 1fr auto; align-items: end; border-bottom: 1px solid var(--border); }
+    .sl :global(td) { display: block; border: 0; padding: 6px 4px; min-width: 0; height: auto; }
+    .sl :global(td.c-product) { grid-column: 1 / -1; } .sl :global(td.c-product select) { min-width: 0 !important; width: 100%; }
+    .sl :global(tbody td.c-qty)::before { content: 'Qty'; } .sl :global(tbody td.c-price)::before { content: 'Price'; } .sl :global(tbody td.c-amount)::before { content: 'Amount'; }
+    .sl :global(tbody td)::before { display: block; font-size: 12px; color: var(--text-muted); text-align: left; }
+    .sl :global(td input) { width: 100% !important; }
+    .av-phone { display: block; } .sl :global(.pr) { align-items: stretch; } .sl :global(.sug) { white-space: normal; text-align: left; }
+  }
   .spans { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3); margin-bottom: var(--space-3); }
   .spans label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
   .spans input { width: auto; height: 32px; background-image: none; }

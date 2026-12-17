@@ -66,13 +66,13 @@
       </div>
       <!-- QA: the queue fills the left column, so the stats do not sit over an empty band -->
       <div class="hb-map">
-        <TodayCard title="The queue" caption="First in line at the top" empty={!queue.length} emptyText="No truck waiting" drill={{ label: 'Open the queues', href: '#/trucks?tab=queues' }} fill>
+        <TodayCard title="The queue" empty={!queue.length} emptyText="No truck waiting" drill={{ label: 'Open the queues', href: '#/trucks?tab=queues' }} fill>
           <ol class="q">{#each [...queue].sort((a, b) => a.position - b.position).slice(0, 8) as x (x.id)}<li><span class="pos">{x.position}</span><span class="who"><b>{x.truck}</b><small>{[x.driver, x.loadingPoint].filter(Boolean).join(' · ') || '-'}</small></span><span class="wait">{waited(x.since)}</span></li>{/each}</ol>
         </TodayCard>
       </div>
     </div>
     <div class="hb-right">
-      <TodayCard title="To do" tone="attention" caption="In this order"><DecisionList items={todo} /></TodayCard>
+      <TodayCard title="To do" tone="attention"><DecisionList items={todo} /></TodayCard>
       <Lanes title="Loading, truck by truck" link={{ label: 'Open the truck desk', href: '#/trucks?tab=queues' }} {lanes} />
     </div>
   </div>

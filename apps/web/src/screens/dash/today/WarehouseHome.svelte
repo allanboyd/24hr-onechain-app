@@ -96,13 +96,13 @@
         {:else}<StatCard href="#/dashboards/deliveries" tone={wt && wt.losses.damaged + wt.losses.short ? 'danger' : 'success'} icon={PackageMinus} label="Damaged or short" value={count(wt ? wt.losses.damaged + wt.losses.short : null)} unit={per(wt ? wt.losses.damaged + wt.losses.short : null, 'case', 'cases')} sub="Last 30 days" />{/if}
       </div>
       <div class="hb-map">
-        <TodayCard title="Trucks coming in" caption="Press a truck to see its order" empty={!coming.length} emptyText="No truck on the way to you" drill={{ label: 'Open shipments', href: '#/shipments' }} fill>
+        <TodayCard title="Trucks coming in" empty={!coming.length} emptyText="No truck on the way to you" drill={{ label: 'Open shipments', href: '#/shipments' }} fill>
           <TruckMap items={coming} />
         </TodayCard>
       </div>
     </div>
     <div class="hb-right">
-      <TodayCard title="Decisions" tone="attention" caption="Yours to clear" rows={decRows} filename="warehouse-decisions"><DecisionList items={decisions} /></TodayCard>
+      <TodayCard title="Decisions" tone="attention" rows={decRows} filename="warehouse-decisions"><DecisionList items={decisions} /></TodayCard>
       <Lanes title="Arrivals" link={{ label: 'Open shipments', href: '#/shipments' }} {lanes} />
     </div>
   </div>

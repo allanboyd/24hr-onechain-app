@@ -136,5 +136,7 @@
     .val { font-size: 20px; line-height: 26px; }
     /* V3-49 (UI-A22): the caption wraps on phones instead of being cut ("out, low or ov...") */
     .sub { white-space: normal; flex-wrap: wrap; } .muted { overflow: visible; }
+    /* V3-78: the "Showing" tag goes under the figure rather than cutting it ("USD ...") */
+    .vrow { flex-wrap: wrap; justify-content: flex-start; }
   }
 </style>

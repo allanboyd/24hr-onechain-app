@@ -117,7 +117,7 @@
     <StatCard href={'#/sales'} tone={'info'} icon={ShoppingCart} label={'Sales'} value={d.sales.value == null ? '-' : full(d.sales.value)} unit={currency.code} sub={'This period'} />
   </div>
   <div class="map-slot">
-    <TodayCard title="Trucks" caption="Where they are now" updatedAt={res?.freshness ?? null} rows={truckRows} filename="trucks-now" empty={!onMap.length} emptyText="No trucks on the road" drill={{ label: 'Open shipments', href: '#/shipments' }} viewToggle fill>
+    <TodayCard title="Trucks" updatedAt={res?.freshness ?? null} rows={truckRows} filename="trucks-now" empty={!onMap.length} emptyText="No trucks on the road" drill={{ label: 'Open shipments', href: '#/shipments' }} viewToggle fill>
       {#snippet tableView()}
         <DataTable plain label="Trucks on the road" rows={onMap} columns={tripCols} rowKey={(sh) => sh.id} />
       {/snippet}
@@ -128,7 +128,7 @@
 
   <div class="graphs">
     <div class="wide">
-      <TodayCard title="Decisions" tone="attention" caption="Six things to clear" updatedAt={res?.freshness ?? null} rows={decRows} filename="decisions-today" viewToggle>
+      <TodayCard title="Decisions" tone="attention" updatedAt={res?.freshness ?? null} rows={decRows} filename="decisions-today" viewToggle>
         {#snippet tableView()}
           <DataTable plain label="Decisions" rows={d.decisions} columns={decCols} rowKey={(x) => x.key} />
         {/snippet}

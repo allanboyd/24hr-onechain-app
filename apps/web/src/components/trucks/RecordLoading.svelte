@@ -70,9 +70,9 @@
   const qtyRows = $derived<QRow[]>(cur ? [...cur.lines.map((x) => ({ key: `l-${x.planLineId}`, kind: 'line' as const, x })), ...alts.map((a, i) => ({ key: `a-${i}`, kind: 'alt' as const, a, i })), { key: 'total', kind: 'total' as const }] : []);
   const qtyCols: Column<QRow>[] = [
     { key: 'product', label: 'Brand · Package', sortable: false, cell: productCell },
-    { key: 'ordered', label: 'Ordered', align: 'right', sortable: false, cell: orderedCell },
+    { key: 'ordered', label: 'Ordered', align: 'right', sortable: false, cell: orderedCell, hideBelow: 440 }, // V3-78: on a phone, under the goods
     { key: 'loaded', label: 'Loaded', align: 'right', sortable: false, cell: loadedCell },
-    { key: 'variance', label: 'Variance', align: 'right', sortable: false, cell: varianceCell },
+    { key: 'variance', label: 'Variance', align: 'right', sortable: false, cell: varianceCell, hideBelow: 440 },
   ];
   async function confirm() {
     recErr = '';
@@ -87,7 +87,7 @@
 </script>
 
 {#snippet productCell(r: QRow)}
-  {#if r.kind === 'line'}{lookup.product(r.x.productId)?.brand} · {lookup.product(r.x.productId)?.pack}
+  {#if r.kind === 'line'}{@const v = (+qty[r.x.planLineId] || 0) - r.x.orderedQty}{lookup.product(r.x.productId)?.brand} · {lookup.product(r.x.productId)?.pack}<div class="caption phone">Ordered {fmtNum(r.x.orderedQty)}{#if v} · <span class:warn={v < 0}>{v > 0 ? '+' : ''}{fmtNum(v)}</span>{/if}</div>
   {:else if r.kind === 'alt'}{lookup.product(r.a.productId)?.brand} · {lookup.product(r.a.productId)?.pack} <Badge tone="accent">alternative</Badge>{#if r.a.replacesPlanLineId}<div class="caption">instead of {lookup.product(cur?.lines.find((x) => x.planLineId === r.a.replacesPlanLineId)?.productId ?? '')?.brand}</div>{/if}
   {:else}Total {#if cap && total > cap}<Badge tone="warning">Above the usual {fmtNum(cap)} cases</Badge>{/if}{/if}
 {/snippet}
@@ -95,9 +95,9 @@
 {#snippet loadedCell(r: QRow)}
   {#if r.kind === 'line'}{@const x = r.x}<div class="stepper">
       <button class="btn btn-ghost btn-sm" aria-label="10 fewer cases" onclick={() => step(x.planLineId, -10)}><Minus size={14} /></button>
-      <input class="input num" type="number" min="0" aria-label="Loaded cases of {lookup.product(x.productId)?.brand}" bind:value={qty[x.planLineId]} style="width:96px" />
+      <input class="input num" type="number" min="0" aria-label="Loaded cases of {lookup.product(x.productId)?.brand}" bind:value={qty[x.planLineId]} />
       <button class="btn btn-ghost btn-sm" aria-label="10 more cases" onclick={() => step(x.planLineId, 10)}><Plus size={14} /></button></div>
-  {:else if r.kind === 'alt'}<input class="input num" type="number" min="1" aria-label="Alternative cases" bind:value={r.a.qty} style="width:96px" />
+  {:else if r.kind === 'alt'}<input class="input num qin" type="number" min="1" aria-label="Alternative cases" bind:value={r.a.qty} />
   {:else}{fmtNum(total)}{/if}
 {/snippet}
 {#snippet varianceCell(r: QRow)}
@@ -174,6 +174,10 @@
   dialog.wide { width: min(720px, calc(100vw - 32px)); }
   /* V3-44: the stepper ends at the cell edge, under the right-aligned Loaded header */
   .stepper { display: flex; justify-content: flex-end; align-items: center; gap: 2px; margin-right: -6px; }
+  .stepper .input, .qin { width: 96px; }
+  .caption.phone { display: none; } .caption.phone .warn { color: var(--warning); font-weight: 600; }
+  /* V3-78: on a phone the table keeps goods and loaded cases; ordered and the difference go under the goods */
+  @media (max-width: 519px) { .caption.phone { display: block; } .stepper .input, .qin { width: 64px; padding-inline: 6px; appearance: textfield; } .stepper .input::-webkit-inner-spin-button, .qin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; } .stepper .btn { padding-inline: 4px; } }
   .alt { padding: var(--space-3) var(--space-4); background: var(--surface-sunken); }
   .meter { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-sunken); }
   .meter p { margin: 0; }

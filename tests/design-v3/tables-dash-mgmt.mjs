@@ -9,7 +9,7 @@ const T = [
   { name: 'fees-payments', path: '/dashboards/fees', th: 'Paid of agreed' },
   { name: 'fleet-delayed', path: '/dashboards/fleet', th: 'Days late' },
   { name: 'fleet-issues', path: '/dashboards/fleet', th: 'What · where' },
-  { name: 'today-trucks', path: '/', th: 'Standing', prep: async (p) => { await p.locator('.tc', { hasText: 'Where they are now' }).locator('button[aria-label="Show table"]').first().click().catch(() => p.locator('button[aria-label="Show table"]').first().click()); await p.waitForTimeout(600); } },
+  { name: 'today-trucks', path: '/', th: 'Standing', prep: async (p) => { await p.locator('.tc', { has: p.locator('h3', { hasText: /^Trucks$/ }) }).locator('button[aria-label="Show table"]').first().click().catch(() => p.locator('button[aria-label="Show table"]').first().click()); await p.waitForTimeout(600); } },
   { name: 'today-decisions', path: '/', th: 'Owner', prep: async (p) => { await p.locator('.tc.attention button[aria-label="Show table"]').first().click(); await p.waitForTimeout(600); } },
   { name: 'mgmt-clients-terms', path: '/management/clients', th: 'Credit days' },
   { name: 'mgmt-exec', path: '/management/exec', th: 'Profit per case' },

@@ -144,7 +144,7 @@
         </div>
       </TodayCard>
 
-      <TodayCard title="Data quality" caption="Records and master data" drill={{ label: 'Open master data', href: '#/master' }} rows={() => [['Check', 'Missing', 'Of', 'Detail'], ...(dc?.checks ?? []).map((x) => [x.label, x.count, x.of, x.detail]), ...a.master.map((x) => [x.label, x.count, x.of, list(x.names)])]} filename="data-quality">
+      <TodayCard title="Data quality" drill={{ label: 'Open master data', href: '#/master' }} rows={() => [['Check', 'Missing', 'Of', 'Detail'], ...(dc?.checks ?? []).map((x) => [x.label, x.count, x.of, x.detail]), ...a.master.map((x) => [x.label, x.count, x.of, list(x.names)])]} filename="data-quality">
           <ul class="checks cols">
             {#each dc?.checks ?? [] as x (x.key)}<li><StatusBadge status={x.status} label={x.of ? `${x.count} of ${x.of}` : 'No data yet'} /><span><a href={x.href}>{x.label}</a><span class="dt">{x.detail}</span></span></li>{/each}
             {#each a.master as x (x.key)}<li><StatusBadge status={status(x)} label={x.of ? `${x.count} of ${x.of}` : 'No data yet'} /><span><a href={x.href}>{x.label}</a><span class="dt">{x.count ? list(x.names) : 'Complete'}</span></span></li>{/each}
@@ -154,8 +154,8 @@
 
     <div class="hb-right">
       <!-- on phones the actions come right after the stat cards -->
-      <div class="act"><TodayCard title="To act on" tone="attention" caption="Yours to clear" rows={decRows} filename="admin-actions"><DecisionList items={decisions} /></TodayCard></div>
-      <TodayCard title="System" caption="Services the platform runs on" drill={canOpen('/integrations', user) ? { label: 'Open integrations', href: '#/integrations' } : undefined}>
+      <div class="act"><TodayCard title="To act on" tone="attention" rows={decRows} filename="admin-actions"><DecisionList items={decisions} /></TodayCard></div>
+      <TodayCard title="System" drill={canOpen('/integrations', user) ? { label: 'Open integrations', href: '#/integrations' } : undefined}>
         <ul class="svc">
           <li><span>API</span><StatusBadge status={w.error ? 'bad' : 'good'} label={w.error ? 'Not answering' : apiMs == null ? 'Answering' : `Answered in ${apiMs} ms`} /></li>
           {#each services ?? [] as s (s.name)}<li><span title={s.detail}>{s.name}</span><StatusBadge status={s.mode === 'real' ? 'good' : 'warn'} label={s.mode === 'real' ? 'Connected' : 'Local stand-in'} /></li>{/each}
