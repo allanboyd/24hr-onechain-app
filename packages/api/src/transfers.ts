@@ -39,6 +39,7 @@ export function transferPriceLines(dt: LandingData, sh: Shipment, prices: Sellin
   });
 }
 
-/** Products received on a transfer with no price set for it at the receiving warehouse yet. */
-export const productsToPrice = (sh: Pick<Shipment, 'id' | 'status' | 'legs'>, prices: Pick<SellingPrice, 'shipmentId' | 'productId'>[]) =>
-  sh.status !== 'Acknowledged' ? 0 : new Set((sh.legs[0]?.lines ?? []).filter((l) => l.loadedQty > 0 && !prices.some((p) => p.shipmentId === sh.id && p.productId === l.productId)).map((l) => l.productId)).size;
+/** Products received on a transfer with no price set for it at the receiving warehouse yet. Transfers loaded before V3-75
+ *  (no recorded base) are not asked for. */
+export const productsToPrice = (sh: Pick<Shipment, 'id' | 'status' | 'legs' | 'transferBase'>, prices: Pick<SellingPrice, 'shipmentId' | 'productId'>[]) =>
+  sh.status !== 'Acknowledged' || !sh.transferBase ? 0 : new Set((sh.legs[0]?.lines ?? []).filter((l) => l.loadedQty > 0 && !prices.some((p) => p.shipmentId === sh.id && p.productId === l.productId)).map((l) => l.productId)).size;

@@ -83,7 +83,7 @@ const data = (shipments: Shipment[], costs: TripCost[] = [...nCosts, ...tCosts])
   const [s] = transferPriceLines(dt, sh, set, 0.2, false, '2026-12-17T08:00:00Z');
   ok(s.price === 15.5 && s.priceById === 'u-gis' && s.setHere, 'the manager\'s price for Gisenyi is in force there, with who set it', s);
   ok(priceInForce(set, 'e', 'w-juba', 'A', '2026-12-17T08:00:00Z')?.price === 14, 'Juba keeps the company-wide price');
-  ok(productsToPrice(sh, prices) === 1 && productsToPrice(sh, set) === 0 && productsToPrice({ ...sh, status: 'In transit' }, []) === 0, 'products to price: received and not priced for this transfer');
+  ok(productsToPrice(sh, prices) === 1 && productsToPrice(sh, set) === 0 && productsToPrice({ ...sh, status: 'In transit' }, []) === 0 && productsToPrice({ ...sh, transferBase: null }, []) === 0, 'products to price: received and not priced for this transfer (not older transfers)');
   const st = transferStages(sh, { createdAt: '2026-12-09T08:00:00Z', createdById: 'u1', loadedAt: '2026-12-10T07:00:00Z', loadedById: 'u1' }, { at: '2026-12-12T09:00:00Z', receiverName: 'Gisenyi manager' }, () => 'Yonas');
   ok(st.map((x) => x.key).join() === 'raised,loaded,road,received' && st.every((x) => x.at) && st[3].byName === 'Gisenyi manager', 'stages: raised, loaded, on the road, received', st);
   ok(transferStages(sh, null, null, () => null).map((x) => x.key).join() === 'loaded,road,received', 'goods sent on: no raised step');
