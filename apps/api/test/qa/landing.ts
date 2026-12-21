@@ -72,5 +72,5 @@ export async function landingSuite(env: Env) {
   const money = (await req('GET', '/settings/money', T.dir)).body;
   ok(near(row.suggestedPrice, row.landedCostPerCase / (1 - (money.targetMargin ?? 0.2)), 0.02), 'suggested price = landing ÷ (1 − target margin)', { row, tm: money.targetMargin });
   const mine = ((await req('GET', '/stock', T.asie)).body as any[]).find((x) => x.warehouseId === sh.warehouseId && x.productId === pa && x.entityId === sh.entityId);
-  ok(mine && mine.landedCostPerCase === undefined && near(mine.suggestedPrice, row.suggestedPrice), 'the warehouse manager sees the suggested price, not the landing cost', mine);
+  ok(mine && near(mine.landedCostPerCase, row.landedCostPerCase) && near(mine.suggestedPrice, row.suggestedPrice), 'the warehouse manager sees the landing cost and the suggested price on their warehouse (V3-86)', mine);
 }

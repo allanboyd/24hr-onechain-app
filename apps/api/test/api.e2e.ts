@@ -211,7 +211,7 @@ async function main() {
     const asieH = { authorization: `Bearer ${(await raw('POST', '/auth/login', { username: 'asie', password: 'demo1234' })).body.accessToken}` };
     ok((await raw('GET', `/reports/sales?from=${yr}&to=${nw}`, undefined, asieH)).status === 403, 'receiver: no sales report (sales are the directors\', §7)');
     const ast = (await raw('GET', '/stock', undefined, asieH)).body as { warehouseId: string; landedCostPerCase?: number }[];
-    ok(ast.length > 0 && ast.every((r) => ['w-kgl', 'w-goma'].includes(r.warehouseId) && r.landedCostPerCase === undefined), 'receiver: own warehouses only, no landed cost (A-04)');
+    ok(ast.length > 0 && ast.every((r) => ['w-kgl', 'w-goma'].includes(r.warehouseId) && r.landedCostPerCase !== undefined), 'receiver: own warehouses only, with the landing per case (V3-86)');
     ok((await raw('GET', '/reports/dashboard', undefined, dh)).status === 403, 'driver cannot open reports (403)');
 
     // ---- companies (tenants): per-company scope, Group, intercompany, FX ----

@@ -104,7 +104,8 @@ export async function accessSuite(env: Env) {
   const ypo = (await req('GET', '/pos/po-1', T.yonas)).body;
   ok(ypo.versions?.every((v: any) => v.lines.every((l: any) => l.deliveredToId === 'rc-yonas' && l.price === undefined)) && !ypo.actions.update && !ypo.actions.delete, 'receiver: versions show only her lines, no prices; no update / delete');
   ok(((await req('GET', '/field/giver', T.joel)).body.toLoad as any[]).every((l) => !('agreedTransport' in l)), 'loader working set: no agreed transport price');
-  ok(((await req('GET', '/stock', T.asie)).body as any[]).every((r0) => r0.landedCostPerCase === undefined), 'receiver stock: no landed cost per case');
+  ok(((await req('GET', '/stock', T.asie)).body as any[]).every((r0) => r0.landedCostPerCase !== undefined), 'receiver stock: the landing per case on their own warehouses (V3-86)');
+  { const lj = await req('GET', '/stock', T.joel); ok(lj.status >= 400 || (lj.body as any[]).every((r0) => r0.landedCostPerCase === undefined), 'loader stock: no landing per case', lj.status); }
   const sumA = (await req('GET', '/analytics/summary', T.asie)).body;
   ok(sumA.stockValue === 0 && sumA.sales30 === 0 && sumA.stockCases > 0, 'receiver summary: cases, no money', sumA);
   ok(((await req('GET', '/ref', T.drv1)).body.priceList as any[]).length === 0, 'driver reference data: no price list');

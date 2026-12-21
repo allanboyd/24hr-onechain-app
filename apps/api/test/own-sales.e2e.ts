@@ -33,7 +33,7 @@ let fails = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fa
   const pr = (await req('GET', '/selling-prices', { token: T.yonas })).body as any[]; ok(pr.length > 0 && pr.every((x) => !x.warehouseId || x.warehouseId === 'w-juba') && (await req('POST', '/selling-prices', { ...Y, body: { productId: row.productId, warehouseId: 'w-kgl', price: 1 } })).status === 403, 'reads the Juba prices, cannot set another warehouse\'s (V3-75: own warehouse only)');
   for (const p of ['/reports/sales', '/reports/inventory', '/performance', '/dashboards?keys=sales-summary', '/dashboards?keys=mgmt-clients', '/dashboards?keys=profit-margin']) { const r = await req('GET', p, { token: T.yonas }); ok(r.status >= 400, `closed: ${p} (${r.status})`); }
   const dash = await req('GET', '/dashboards?keys=warehouse-today', { token: T.yonas }); ok(!/revenue|landed|margin|profit/i.test(JSON.stringify(dash.body.results)), 'no money in the dashboards');
-  ok(!('landedCostPerCase' in ((await req('GET', '/inventory/stock', { token: T.yonas })).body[0] ?? {})), 'no landed cost in the stock');
+  ok(((await req('GET', '/inventory/stock', { token: T.yonas })).body as any[]).every((r) => r.landedCostPerCase !== undefined), 'the landing per case on his own stock (V3-86)');
   ok((await sale({}, { token: T.joel })).status === 403 && (await sale({}, { token: T.kabonge, headers: { 'x-entity-id': 'e-btw' } })).status === 403, 'loaders and planners still cannot sell');
   // ---- driver papers (WA-34) ----
   const dr = (await e.sql`select id from drivers limit 1`)[0].id;

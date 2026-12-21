@@ -479,7 +479,7 @@ function tripLeg(legId: ID) { const x = m.findLeg(legId); if (!seesSh(x.sh)) thr
 // ---- Inventory & sales (IN-*, SL-*) ---------------------------------------
 /** Stock of a warehouse (same rule as the API, access.seesWarehouseStock): directors; receivers their own warehouses. */
 const seesWh = (wh: ID) => !current || A.seesWarehouseStock(me(), wh);
-const stockOut = (r: import('./types').StockRow) => (A.seesPrices(me()) ? r : { ...r, landedCostPerCase: undefined as unknown as number });
+const stockOut = (r: import('./types').StockRow) => (A.seesStockLanding(me(), r.warehouseId) ? r : { ...r, landedCostPerCase: undefined as unknown as number, suggestedPrice: undefined, landingEstimated: undefined });
 export const inventory = {
   async stock() { ensure(); await m.landedReady; return wait(m.stock().filter((r) => inScope(r.entityId) && seesWh(r.warehouseId)).map(stockOut)); },
   async ledger(warehouseId: ID, productId: ID) { ensure(); if (!seesWh(warehouseId)) throw httpErr('Not available for your role', 403); return wait(m.db.stockMoves.filter((x) => inScope(x.entityId) && x.warehouseId === warehouseId && x.productId === productId).slice(-50).reverse()); },

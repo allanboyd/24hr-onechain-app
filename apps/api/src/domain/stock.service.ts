@@ -4,7 +4,7 @@ import { db, schema as t, type Tx } from '../db/client';
 type Q = typeof db | Tx;
 import { amount, canSetCreditDays, fxFor, paymentError, saleBalance, cleanClientName, clientKey, validTermsDays, betweenCompanies, computeStock, computeVelocity, DAY, flagsFrom, hasFeature, saleStatus, toUsdSoft, type StockMove, type Thresholds } from '@btw/api/rules';
 import { fxRates } from './companies';
-import { canSell, seesPrices, seesShipment } from '@btw/api/access';
+import { canSell, seesPrices, seesShipment, seesStockLanding } from '@btw/api/access';
 import { sellingPriceFor } from '@btw/api/money';
 import { maySell, ownSaleError, saleKindError, sellsOwnOnly } from '@btw/api/rules';
 import { eventDateError, saleCurrencyError, salePaidError } from '@btw/api/checks';
@@ -39,11 +39,11 @@ export class StockService {
     const ld = await landingData(this.ref, shipments);
     const byWh = new Map<string, number>(), landed = landedCostMap(ld, byWh);
     const rows = computeStock(moves, shipments, await this.ref.priceOf(), now, (pid, wid) => byWh.get(`${wid}|${pid}`) ?? landed.get(pid))
-      .map((r) => ({ ...r, suggestedPrice: suggestedPrice(r.landedCostPerCase, ld.targetMargin) }));
+      .map((r) => ({ ...r, landingEstimated: !byWh.has(`${r.warehouseId}|${r.productId}`), suggestedPrice: suggestedPrice(r.landedCostPerCase, ld.targetMargin) }));
     if (!p) return rows;
     const mine = rows.filter((r) => canSeeEntity(p, r.entityId) && canSeeWarehouse(p, r.warehouseId));
-    // A-04: receivers see quantities, not purchase prices / landed cost
-    return seesPrices(p) ? mine : mine.map((r) => { const { landedCostPerCase: _x, ...rest } = r; return rest as typeof r; });
+    // A-04: no landed cost for roles without prices; V3-86: warehouse managers see it (and the suggested price) on their own warehouses
+    return mine.map((r) => { if (seesStockLanding(p, r.warehouseId)) return r; const { landedCostPerCase: _x, suggestedPrice: _s, landingEstimated: _e, ...rest } = r; return rest as typeof r; });
   }
   async ledger(p: Principal, warehouseId: string, productId: string) {
     if (!warehouseId || !productId) fail('warehouseId and productId are required', 400, 'bad-request');
