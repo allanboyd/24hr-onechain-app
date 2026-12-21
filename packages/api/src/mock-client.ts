@@ -772,7 +772,7 @@ export const finance = {
   async trips() {
     ensure(); if (!tripsAllowed()) throw roleError();
     const full = R.hasFeature(current!.roles, 'finance');
-    const tl = (await import('./money')).tripLanding(m.landingData());
+    const MO = await import('./money'), tl = MO.tripLanding(m.landingData()), lands = MO.seesTransferLanding(current!);
     return wait(m.db.shipments.filter((s) => inScope(s.entityId) && seesSh(s)).map((s) => {
       const costs = m.db.costs.filter((c) => c.shipmentId === s.id).map((c) => ({ ...c, amountUsd: c.amountUsd ?? c.amount }));
       const pays = m.db.payments.filter((p) => p.shipmentId === s.id);
@@ -785,7 +785,7 @@ export const finance = {
       const expenses = costs.reduce((a, c) => a + c.amountUsd, 0);
       const agreedRecorded = costs.some((c) => c.kind === 'Transport');
       const row = { shipment: s, costs, payments: pays, deductions, deductedUsd, transport, paid, balance: transport - deductedUsd - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded };
-      return full ? { ...row, ...tl(s.id) } : { ...row, goods: undefined as unknown as number, landing: undefined as unknown as number, perCase: undefined as unknown as number } as typeof row & { landingLines?: LandingLine[]; commonSplit?: CommonSplit };
+      return full ? { ...row, ...tl(s.id) } : { ...row, goods: undefined as unknown as number, landing: undefined as unknown as number, perCase: undefined as unknown as number, ...(lands ? tl(s.id) : {}) } as typeof row & { landingLines?: LandingLine[]; commonSplit?: CommonSplit }; // V3-85: the officer sees the per-case landing
     }));
   },
   /** V3-67: are the trip costs of the truck on this leg entered? (receiving waits for them) */
@@ -1341,7 +1341,7 @@ export const warehouse = {
   stock: mo('warehouseStock'), adjust: mo('adjust'), adjustments: mo('adjustments'),
 };
 /** Re-export orders Asie → Yonas (B-03). */
-export const reexports = { list: mo('listReexports'), get: mo('getReexport'), create: mo('createReexport'), load: mo('loadReexport'), cancel: mo('cancelReexport'), transfer: mo('transferView') };
+export const reexports = { list: mo('listReexports'), get: mo('getReexport'), create: mo('createReexport'), load: mo('loadReexport'), cancel: mo('cancelReexport'), transfer: mo('transferView'), truck: mo('assignReexportTruck') };
 /** Selling prices per product (B-05, directors). */
 export const pricing = { list: mo('listPrices'), set: mo('setPrice') };
 

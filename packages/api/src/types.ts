@@ -576,7 +576,9 @@ export interface TransferPriceLine {
 /** V3-75: GET /reexports/transfer/:shipmentId: stages and prices of a transfer (goods transfer or send on). */
 export interface TransferView {
   shipmentId: ID; ref: string; entityId: ID; fromWarehouseId: ID; toWarehouseId: ID; received: boolean; stages: TransferStage[]; lines: TransferPriceLine[];
-  /** the person may set prices at the receiving warehouse now */ canSetPrice: boolean; showsLanding: boolean; targetMargin?: number; orderId?: ID | null;
+  /** the person may set prices at the receiving warehouse now (V3-85: from loading) */ canSetPrice: boolean; showsLanding: boolean; targetMargin?: number; orderId?: ID | null;
+  /** V3-85: base and transfer costs per case shown (directors, truck follow-up officer); `showsLanding` alone = landing per case only */ showsBuildUp?: boolean;
+  /** V3-85: the trip costs of the truck are entered (or it is marked "No extra costs") */ costsEntered?: boolean;
 }
 export type FeeStatus = 'Not recorded' | 'Unpaid' | 'Part paid' | 'Paid';
 export type FeeFlag = 'ok' | 'amber' | 'red' | 'none';

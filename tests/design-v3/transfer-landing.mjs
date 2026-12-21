@@ -38,21 +38,21 @@ await nd.getByRole('button', { name: 'Raise transfer' }).click(); await asie.wai
 ok(/#\/re-exports\/rx/.test(asie.url()), 'raised: the transfer page opens', asie.url());
 const rxUrl = asie.url();
 ok(await asie.locator('main h1').innerText().then((t) => /RX-/.test(t)), 'title is the transfer ref');
-ok((await asie.locator('.track li').count()) === 4 && (await asie.locator('.track li.done').count()) === 1, 'progress: raised done, three to go');
+ok((await asie.locator('ol li[data-step]').count()) === 7 && (await asie.locator('ol li[data-step].done').count()) === 1, 'steps (V3-85): raised done, six to go');
 await shot(asie, 'after-detail-open');
-await asie.getByRole('button', { name: 'Load', exact: true }).click();
+await asie.getByRole('button', { name: 'Load on a truck' }).first().click();
 const ld = asie.locator('dialog.ld[open]'); await ld.waitFor(); await asie.waitForTimeout(300);
 await ld.getByText('Market truck').click();
 await ld.getByLabel('Truck registration').fill('RAD 375T'); await ld.getByLabel('Transporter').fill('Rubavu Movers'); await ld.getByLabel('Driver name').fill('Eric Nkusi');
 await shot(asie, 'after-load', ld);
 await ld.getByRole('button', { name: 'Loaded, create the shipment' }).click(); await asie.waitForTimeout(1500);
-ok(await asie.locator('dialog.ld[open]').count() === 0 && (await asie.locator('.track li.done').count()) === 2, 'loaded: two steps done');
+ok(await asie.locator('dialog.ld[open]').count() === 0 && /done/.test(await asie.locator('li[data-step="loaded"]').getAttribute('class')), 'loaded: the Loaded step is done');
 const shipHref = await asie.locator('main a', { hasText: 'Open shipment' }).getAttribute('href');
 ok(!!shipHref, 'the shipment is linked', shipHref);
 await asie.goto(`${base}${shipHref}`); await asie.waitForTimeout(2000);
 await asie.getByRole('button', { name: 'Check in' }).first().click(); await asie.waitForTimeout(1200); // the truck leaves Gisenyi
 await asie.goto(rxUrl); await asie.waitForTimeout(2000);
-ok((await asie.locator('.track li.done').count()) === 3, 'on the road: three steps done');
+ok(/done/.test(await asie.locator('li[data-step="road"]').getAttribute('class')), 'on the road: done');
 
 // ---- a director enters the transfer's trip costs, and sees how the price at Juba is built -------------------------------------
 const mike = await page('Michael');
@@ -79,7 +79,7 @@ await yd.getByRole('button', { name: 'Everything arrived OK' }).click(); await y
 await yd.getByRole('button', { name: 'Confirm receipt' }).click(); await yon.waitForTimeout(2000);
 ok(/Set prices at .*Juba/.test(await yd.locator('h3').innerText()), 'after receiving, the manager is asked for the prices at Juba');
 const yh = (await yd.locator('.tp th').allTextContents()).map((x) => x.trim().replace(/\s+/g, ' '));
-ok(yh.join('|') === 'Product|Cases|Recommended|Price at South Sudan – Juba', `the manager sees the recommended price only, no landing (${yh.join(', ')})`);
+ok(yh.join('|') === 'Product|Cases|Landing here|Recommended (20 %)|Price at South Sudan – Juba', `V3-85: the manager sees the landing here and the recommended price, not the trip costs (${yh.join(', ')})`);
 ok(num(await yd.locator('.tp input.price').first().inputValue()) === recC, 'the price starts at the recommended price');
 await shot(yon, 'after-receive-price', yd);
 await yd.getByRole('button', { name: 'Later' }).click(); await yon.waitForTimeout(800);
@@ -87,14 +87,14 @@ await yon.goto(`${base}#/re-exports`); await yon.waitForTimeout(2500);
 ok(/Prices to set ?1/.test((await yon.locator('main [role=tab][aria-selected=true]').innerText()).replace(/\s+/g, ' ')), 'the list opens on Prices to set (1)');
 await shot(yon, 'after-list-to-price');
 await yon.goto(rxUrl); await yon.waitForTimeout(2500);
-ok((await yon.locator('.track li.done').count()) === 4, 'all four steps done');
+ok(/done/.test(await yon.locator('li[data-step="received"]').getAttribute('class')), 'received: done');
 const own = recC + 0.75;
 await yon.locator('main .tp input.price').first().fill(String(own));
 ok(await yon.locator('main .tp button.use').count() === 1, 'a typed price can go back to the recommended one');
 await shot(yon, 'after-detail-manager');
 await yon.getByRole('button', { name: 'Save prices' }).click(); await yon.waitForTimeout(1500);
-c = await cells(yon); c[3] = await yon.locator('main .tp input.price').first().inputValue();
-ok(num(c[3]) === own && /Price set by Yonas/.test(c[0]), `the price in force at Juba is Yonas's (${c.join(' / ')})`, c);
+c = await cells(yon); c[4] = await yon.locator('main .tp input.price').first().inputValue();
+ok(num(c[4]) === own && /Price set by Yonas/.test(c[0]), `the price in force at Juba is Yonas's (${c.join(' / ')})`, c);
 
 // ---- the director sees who set it --------------------------------------------------------------------------------------------------
 await page('Michael'); await mike.goto(rxUrl); await mike.waitForTimeout(2500);

@@ -15,10 +15,12 @@ const iso = (t: number) => new Date(t).toISOString();
 export const GROUP_ROLES: Role[] = ['director', 'admin'];
 /** Which companies a user may work in. Directors/admins: all three. Drivers with no company list drive for any
  *  company (their own trips scope them). Everyone else: exactly their `entityIds`. */
-export function entityAccess(u: { roles: Role[]; entityIds: ID[] }, allEntityIds: ID[]) {
+export function entityAccess(u: { roles: Role[]; entityIds: ID[]; warehouseIds?: ID[] | null }, allEntityIds: ID[]) {
   const group = u.roles.some((r) => GROUP_ROLES.includes(r));
   const driverOnly = u.roles.length > 0 && u.roles.every((r) => r === 'driver');
-  const allowedEntityIds = group || (driverOnly && !u.entityIds.length) ? [...allEntityIds] : u.entityIds.filter((e) => allEntityIds.includes(e));
+  // V3-85: warehouse people with no company on the profile work for every company (their warehouses still limit them)
+  const warehouseAll = !u.entityIds.length && (u.roles.some((r) => r === 'receiver' || r === 'reexport') || (u.roles.includes('loader') && !!u.warehouseIds?.length));
+  const allowedEntityIds = group || warehouseAll || (driverOnly && !u.entityIds.length) ? [...allEntityIds] : u.entityIds.filter((e) => allEntityIds.includes(e));
   return { allowedEntityIds, canGroup: group };
 }
 /** Effective company scope of one request: the active company (must be allowed), or every allowed company
@@ -403,7 +405,7 @@ export const FEATURES: Record<FeatureKey, Role[]> = {
   'warehouse-expenses': ['director', 'admin', 'receiver'],
   'warehouse-stock': ['director', 'admin', 'receiver'],
   // re-export orders: Asie raises and loads (reexport); Yonas sees what comes to Juba; Testfie follows up (Q3, to confirm)
-  're-export': ['director', 'admin', 'reexport', 'receiver', 'truck_planner'],
+  're-export': ['director', 'admin', 'reexport', 'receiver', 'truck_planner', 'loader'], // V3-85: loaders load from their warehouse
   'transport-fees': ['director', 'admin', 'truck_planner'],
 };
 export const featuresFor = (roles: Role[]): FeatureKey[] => (Object.keys(FEATURES) as FeatureKey[]).filter((k) => FEATURES[k].some((r) => roles.includes(r)));

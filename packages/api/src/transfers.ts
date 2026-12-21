@@ -29,12 +29,13 @@ export function priceInForce(prices: SellingPrice[], entityId: ID, warehouseId: 
 
 /** Per product on the transfer: cases, base (sending warehouse), transfer costs per case, landing at the receiving warehouse,
  *  recommended price (landing ÷ (1 − target margin)) and the price in force. `figures` false leaves the costs out (A-04). */
-export function transferPriceLines(dt: LandingData, sh: Shipment, prices: SellingPrice[], targetMargin: number, figures: boolean, now?: string): TransferPriceLine[] {
+export function transferPriceLines(dt: LandingData, sh: Shipment, prices: SellingPrice[], targetMargin: number, figures: boolean | 'full' | 'landing' | 'none', now?: string): TransferPriceLine[] {
   const lines = [...landingOf(dt)(sh).values()];
   return lines.map((x) => {
     const p = priceInForce(prices, sh.entityId, sh.warehouseId, x.productId, now);
     const out: TransferPriceLine = { productId: x.productId, cases: x.cases, recommended: suggestedPrice(x.perCase, targetMargin), price: p?.price ?? null, priceById: p?.byUserId ?? null, priceAt: p?.at ?? null, setHere: !!p && p.shipmentId === sh.id };
-    if (figures) Object.assign(out, { base: r2(x.base), transferCosts: r2(x.perCase - x.base), landing: r2(x.perCase) });
+    if (figures === true || figures === 'full') Object.assign(out, { base: r2(x.base), transferCosts: r2(x.perCase - x.base), landing: r2(x.perCase) });
+    else if (figures === 'landing') out.landing = r2(x.perCase); // V3-85: the receiving warehouse's managers, landing per case only
     return out;
   });
 }
@@ -47,3 +48,32 @@ export const productsToPrice = (sh: Pick<Shipment, 'id' | 'status' | 'legs' | 't
 /** V3-84: the shipment left a warehouse (a goods transfer, or goods sent on), so the receiving warehouse is asked for its
  * prices after the receipt. A truck from the supplier has no transfer view (the server answers 404). */
 export const isTransfer = (sh: Pick<Shipment, 'fromWarehouseId'> | null | undefined) => !!sh?.fromWarehouseId;
+
+// ---- V3-85: the steps of a goods transfer, as the purchase order steps: raised → truck → loaded → on the road → trip costs →
+// received → prices. Each step done or not; the first one not done is the next one. Who may press its button is the screen's.
+export type TransferStepKey = 'raised' | 'truck' | 'loaded' | 'road' | 'costs' | 'received' | 'prices';
+export interface TransferStep { key: TransferStepKey; label: string; state: 'done' | 'now' | 'todo'; at: string | null; by: string | null }
+type StepOrder = Pick<ReexportOrder, 'status' | 'createdAt' | 'createdById' | 'truckId' | 'driverId' | 'loadedAt' | 'loadedById' | 'deliveredAt'>;
+type StepView = { stages: TransferStage[]; received: boolean; costsEntered?: boolean; lines: Pick<TransferPriceLine, 'setHere' | 'priceAt' | 'priceById'>[] };
+export const TRANSFER_STEP_LABEL: Record<TransferStepKey, string> = { raised: 'Raised', truck: 'Truck assigned', loaded: 'Loaded', road: 'On the road', costs: 'Trip costs entered', received: 'Received', prices: 'Prices set' };
+export function transferSteps(o: StepOrder, v: StepView | null, name: (userId: ID) => string | null | undefined = () => null, truck: (truckId: ID) => string | null | undefined = () => null): TransferStep[] {
+  const st = (k: TransferStage['key']) => v?.stages.find((s) => s.key === k);
+  const loaded = o.status !== 'Open' && o.status !== 'Cancelled';
+  const priced = !!v && v.lines.length > 0 && v.lines.every((l) => l.setHere);
+  const lastPrice = priced ? v!.lines.map((l) => l.priceAt ?? '').sort().at(-1) || null : null;
+  const steps: Omit<TransferStep, 'state'>[] = [
+    { key: 'raised', label: TRANSFER_STEP_LABEL.raised, at: o.createdAt, by: name(o.createdById) ?? null },
+    { key: 'truck', label: TRANSFER_STEP_LABEL.truck, at: null, by: o.truckId ? truck(o.truckId) ?? null : null },
+    { key: 'loaded', label: TRANSFER_STEP_LABEL.loaded, at: o.loadedAt ?? null, by: o.loadedById ? name(o.loadedById) ?? null : null },
+    { key: 'road', label: TRANSFER_STEP_LABEL.road, at: st('road')?.at ?? null, by: null },
+    { key: 'costs', label: TRANSFER_STEP_LABEL.costs, at: null, by: null },
+    { key: 'received', label: TRANSFER_STEP_LABEL.received, at: st('received')?.at ?? o.deliveredAt ?? null, by: st('received')?.byName ?? null },
+    { key: 'prices', label: TRANSFER_STEP_LABEL.prices, at: lastPrice, by: priced ? name(v!.lines.find((l) => l.priceAt === lastPrice)?.priceById ?? '') ?? null : null },
+  ];
+  const done: Record<TransferStepKey, boolean> = {
+    raised: true, truck: !!o.truckId || loaded, loaded, road: o.status === 'In transit' || o.status === 'Delivered' || !!st('road')?.at,
+    costs: !!v?.costsEntered, received: o.status === 'Delivered' || !!v?.received, prices: priced,
+  };
+  const now = o.status === 'Cancelled' ? -1 : steps.findIndex((s) => !done[s.key]);
+  return steps.map((s, i) => ({ ...s, state: done[s.key] ? 'done' : i === now ? 'now' : 'todo' }));
+}

@@ -1,7 +1,8 @@
 <script lang="ts">
-  // V3-75 (TP-2, TM-1): per product of a transfer, the price at the receiving warehouse. Directors see how it is built
-  // (base at the sending warehouse → transfer costs → landing here → recommended); the receiving warehouse manager sees the
-  // recommended price only (A-04) and sets the price for their warehouse: accept it or type another.
+  // V3-75 (TP-2, TM-1): per product of a transfer, the price at the receiving warehouse. Directors and the truck follow-up
+  // officer see how it is built (base at the sending warehouse → transfer costs → landing here → recommended); V3-85: the
+  // receiving warehouse manager sees the landing here and the recommended price, and sets the price for their warehouse
+  // from loading on: accept it or type another.
   import { lookup, pricing, type TransferView } from '@btw/api';
   import { fmtDate, fmtNum, say } from '@btw/ui';
   import { attempt } from '../../lib/load.svelte';
@@ -36,7 +37,7 @@
       <thead>
         <tr>
           <th>Product</th><th class="num">Cases</th>
-          {#if view.showsLanding}<th class="num">Base</th><th class="num">Transfer costs</th><th class="num">Landing here</th>{/if}
+          {#if view.showsBuildUp ?? view.showsLanding}<th class="num">Base</th><th class="num">Transfer costs</th>{/if}{#if view.showsLanding}<th class="num">Landing here</th>{/if}
           <th class="num">{view.targetMargin !== undefined ? `Recommended (${Math.round(view.targetMargin * 100)} %)` : 'Recommended'}</th><th class="num">{editing ? `Price at ${where}` : 'Price in force'}</th>
         </tr>
       </thead>
@@ -45,7 +46,7 @@
           <tr>
             <td><strong>{pname(l.productId)}</strong>{#if l.priceById}<div class="caption">Price set by {who(l.priceById)}{l.priceAt ? `, ${fmtDate(l.priceAt)}` : ''}</div>{/if}</td>
             <td class="num">{fmtNum(l.cases)}</td>
-            {#if view.showsLanding}<td class="num">{usd(l.base)}</td><td class="num">+ {usd(l.transferCosts)}</td><td class="num"><strong>{usd(l.landing)}</strong></td>{/if}
+            {#if view.showsBuildUp ?? view.showsLanding}<td class="num">{usd(l.base)}</td><td class="num">+ {usd(l.transferCosts)}</td>{/if}{#if view.showsLanding}<td class="num"><strong>{usd(l.landing)}</strong></td>{/if}
             <td class="num rec">
               {#if editing && l.recommended !== null && prices[l.productId] !== l.recommended}<button type="button" class="btn btn-ghost btn-sm use" onclick={() => (prices[l.productId] = l.recommended)} aria-label="Use the recommended price for {pname(l.productId)}">USD {usd(l.recommended)}</button>
               {:else}<span class="pill">USD {usd(l.recommended)}</span>{/if}

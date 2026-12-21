@@ -21,7 +21,7 @@ export const users = {
     if (!input.name.trim()) throw rule('Name is required.');
     if (!/^\+\d{9,15}$/.test(phone)) throw rule('Phone must be in international format, e.g. +254712345678.');
     if (!input.roles.length) throw rule('Pick at least one role.');
-    if (input.roles.includes('loader') && !input.loadingPointIds.length) throw rule('A loading-point user needs at least one loading point.');
+    if (input.roles.includes('loader') && !input.loadingPointIds.length && !input.warehouseIds.length) throw rule('A loader needs at least one loading point or warehouse.'); // V3-85: warehouse loaders
     if (input.roles.includes('receiver') && !input.warehouseIds.length) throw rule('A receiver needs at least one warehouse.');
     const { id, ...rest } = input;
     if (input.pairs.some((p) => !input.entityIds.includes(p.entityId)) && !fullAccess(input.roles)) throw rule('Every buyer–supplier pair must be for one of the user’s companies.');

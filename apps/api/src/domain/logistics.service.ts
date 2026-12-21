@@ -92,7 +92,7 @@ export class LogisticsService implements InboundHandler {
   /** V3-47 (UI-A1, FA-2): trucks that may not join a queue, across every company: in a queue or on a trip. Only the
    *  truck and where it is (a queue's loading point, or the place the trip goes), never another company's goods or refs. */
   async busyTrucks(p: Principal): Promise<BusyTruck[]> {
-    if (!hasFeature(p.roles, 'loading') && !hasFeature(p.roles, 'trucks')) return [];
+    if (!hasFeature(p.roles, 'loading') && !hasFeature(p.roles, 'trucks') && !hasFeature(p.roles, 're-export')) return []; // V3-85: the transfer truck picker
     const { bundle } = await this.ref.get();
     const out = new Map<string, BusyTruck>();
     const legs = await db.select({ truckId: t.legs.truckId, status: t.legs.status, toId: t.legs.toId }).from(t.legs).where(sql`${t.legs.status} not in ('Acknowledged', 'Cancelled')`);

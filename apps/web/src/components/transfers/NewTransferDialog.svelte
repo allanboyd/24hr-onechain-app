@@ -1,9 +1,9 @@
 <script lang="ts">
   // V3-75 (UI-2): a new goods transfer in the wide form (V3-55): the route on the left, the goods with the stock there on
   // the right. Lazy chunk, opened from Goods transfers.
-  import { lookup, ref, reexports, type User, type WarehouseStockRow } from '@btw/api';
+  import { loading, lookup, ref, reexports, settings, type MoneySettings, type User, type WarehouseStockRow } from '@btw/api';
   import { fmtNum, say } from '@btw/ui';
-  import { ESTIMATED_ROUTES, canRaiseReexport, transferRoute } from '@btw/api/money';
+  import { ESTIMATED_ROUTES, canRaiseReexport, transferRoute, transferTruckError } from '@btw/api/money';
   import { attempt } from '../../lib/load.svelte';
   import { companyLabel } from '../../lib/companies';
   import Plus from '@lucide/svelte/icons/plus';
@@ -30,6 +30,16 @@
   const road = $derived.by(() => { const a = whs.find((x) => x.id === from), b = whs.find((x) => x.id === to); return a && b ? transferRoute(ref().routes, a, b) ?? null : undefined; });
   const total = $derived(lines.reduce((a, l) => a + (Number(l.qty) || 0), 0));
   const over = (l: { productId: string; qty: number | null }) => !!l.qty && l.qty > heldOf(l.productId);
+  // V3-85: the truck and driver now, or later from the transfer's steps (same rules as the other truck pickers)
+  let truckId = $state(''); let driverId = $state('');
+  let onTrip = $state<Map<string, string>>(new Map()); let limits = $state<Partial<MoneySettings> | undefined>(undefined);
+  $effect(() => {
+    loading.busyTrucks().then((b) => (onTrip = new Map(b.filter((x) => x.why === 'trip').map((x) => [x.truckId, x.place])))).catch(() => {});
+    settings.money().then((m) => (limits = m)).catch(() => {});
+  });
+  const trucks = ref().trucks.filter((t) => t.active !== false), drivers = ref().drivers.filter((d) => d.active !== false);
+  const truckWhy = (id: string) => { const t = lookup.truck(id); return t ? transferTruckError(t, total, onTrip.has(id), limits) : undefined; };
+  function pickTruck(id: string) { truckId = id; const d = lookup.truck(id)?.defaultDriverId; if (d) driverId = d; else if (!id) driverId = ''; }
 
   function startAt(w: string) {
     from = w; if (to === w) to = '';
@@ -46,10 +56,12 @@
     const out = lines.filter((l) => l.productId && l.qty).map((l) => ({ productId: l.productId, qty: Number(l.qty) }));
     if (!out.length) { err = 'Add the cases to send.'; return; }
     if (lines.some(over)) { err = 'Some products have fewer cases in stock.'; return; }
+    if (truckId && !driverId) { err = 'Pick the driver of the truck.'; return; }
+    if (truckId && truckWhy(truckId)) { err = `${truckWhy(truckId)}.`; return; }
     busy = true; let id = '';
-    err = await attempt(async () => { id = (await reexports.create({ fromWarehouseId: from, toWarehouseId: to, entityId, lines: out, note: note.trim() || undefined })).id; });
+    err = await attempt(async () => { id = (await reexports.create({ fromWarehouseId: from, toWarehouseId: to, entityId, lines: out, note: note.trim() || undefined, ...(truckId ? { truckId, driverId } : {}) })).id; });
     busy = false;
-    if (!err) { say('Goods transfer raised. Load it when the truck is there'); ondone(id); dlg?.close(); }
+    if (!err) { say(truckId ? 'Goods transfer raised. Load it when the truck is there' : 'Goods transfer raised. Assign the truck, then load it'); ondone(id); dlg?.close(); }
   }
 </script>
 
@@ -74,6 +86,11 @@
             <h4>Details</h4>
             <label class="field full"><span>Whose stock</span><select class="select" value={entityId} onchange={(e) => pickCompany(e.currentTarget.value)}>{#each companies as c (c)}<option value={c}>{companyLabel(c)}</option>{/each}</select></label>
             <label class="field full"><span>Note</span><input class="input" bind:value={note} maxlength="500" placeholder="What it is for" /></label>
+          </section>
+          <section class="fw-sec" aria-label="Truck">
+            <h4>Truck</h4>
+            <label class="field"><span>Truck</span><select class="select" value={truckId} onchange={(e) => pickTruck(e.currentTarget.value)}><option value="">Later</option>{#each trucks as t (t.id)}{@const w = truckWhy(t.id)}<option value={t.id} disabled={!!w}>{t.reg} · {lookup.provider(t.providerId)?.name ?? '-'}{onTrip.has(t.id) ? ` (${onTrip.get(t.id)})` : w ? ' (over its cases limit)' : ''}</option>{/each}</select></label>
+            <label class="field"><span>Driver</span><select class="select" bind:value={driverId} disabled={!truckId}><option value="">{truckId ? 'Pick the driver' : 'Later'}</option>{#each drivers as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</select></label>
           </section>
         </div>
         <div class="fw-col">

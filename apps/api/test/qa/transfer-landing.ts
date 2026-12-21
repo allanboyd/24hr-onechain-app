@@ -35,13 +35,13 @@ export async function transferLandingSuite(env: Env) {
 
   section('V3-75 · TM-1 the transfer view: stages, figures for directors only');
   let v = (await req('GET', `/reexports/transfer/${shId}`, T.dir)).body;
-  ok(v.shipmentId === shId && v.fromWarehouseId === 'w-kgl' && v.toWarehouseId === 'w-juba' && v.orderId === o.id && !v.received && !v.canSetPrice, 'director: the transfer, not received yet', v);
+  ok(v.shipmentId === shId && v.fromWarehouseId === 'w-kgl' && v.toWarehouseId === 'w-juba' && v.orderId === o.id && !v.received && v.canSetPrice, 'director: the transfer, not received yet (V3-85: prices can be set from loading)', v);
   ok(v.stages?.map((s: any) => s.key).join() === 'raised,loaded,road,received' && v.stages[0].at && v.stages[0].byName === 'Asie' && !v.stages[3].at, 'stages: raised by Asie, loaded, on the road, received (not yet)', v.stages);
   const d0 = v.lines?.find((l: any) => l.productId === P);
   ok(near(d0?.base, base) && near(d0?.transferCosts, 3) && near(d0?.landing, base + 3) && near(d0?.recommended, (base + 3) / 0.8, 0.02), `director: base ${base} → transfer costs 3.00 → landing at Juba ${d0?.landing} → recommended ${d0?.recommended} (20 %)`, d0);
   let m = (await req('GET', `/reexports/transfer/${shId}`, T.yonas)).body;
   const m0 = m.lines?.find((l: any) => l.productId === P);
-  ok(m.showsLanding === false && near(m0?.recommended, d0?.recommended) && !('base' in m0) && !('landing' in m0) && !('transferCosts' in m0) && !('targetMargin' in m), 'Yonas (receiver): the recommended price only, no landing figures (A-04)', m);
+  ok(m.showsLanding === true && m.showsBuildUp === false && near(m0?.recommended, d0?.recommended) && !('base' in m0) && near(m0?.landing, d0?.landing) && !('transferCosts' in m0), 'Yonas (receiver at Juba): the recommended price and the landing per case, not the trip costs (V3-85)', m);
   expectStatus(await req('GET', `/reexports/transfer/${shId}`, T.kab), 403, 'a planner without goods transfers: no view');
   expectStatus(await req('GET', '/reexports/transfer/nope', T.dir), 404, 'unknown transfer: 404');
 

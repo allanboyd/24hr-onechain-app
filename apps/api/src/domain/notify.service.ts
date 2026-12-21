@@ -25,7 +25,7 @@ export class NotifyService {
     const roles = [...new Set<Role>([...forRoles, 'director'])];
     const all = (await db.select({ id: t.entities.id }).from(t.entities)).map((e) => e.id);
     const users = (await db.select().from(t.users).where(arrayOverlaps(t.users.roles, roles)))
-      .filter((u) => !entityId || entityAccess({ roles: u.roles as Role[], entityIds: u.entityIds }, all).allowedEntityIds.includes(entityId));
+      .filter((u) => !entityId || entityAccess({ roles: u.roles as Role[], entityIds: u.entityIds, warehouseIds: u.warehouseIds }, all).allowedEntityIds.includes(entityId));
     if (!users.length) return;
     const devs = await db.select().from(t.devices).where(and(inArray(t.devices.userId, users.map((u) => u.id)), isNotNull(t.devices.pushToken), isNull(t.devices.revokedAt)));
     if (devs.length) {
@@ -49,7 +49,7 @@ export class NotifyService {
   private async deliverMoney(title: string, body: string, link: string | undefined, entityId: string | null) {
     const all = (await db.select({ id: t.entities.id }).from(t.entities)).map((e) => e.id);
     const users = (await db.select().from(t.users).where(arrayOverlaps(t.users.roles, ['director'])))
-      .filter((u) => !entityId || entityAccess({ roles: u.roles as Role[], entityIds: u.entityIds }, all).allowedEntityIds.includes(entityId));
+      .filter((u) => !entityId || entityAccess({ roles: u.roles as Role[], entityIds: u.entityIds, warehouseIds: u.warehouseIds }, all).allowedEntityIds.includes(entityId));
     const to = moneyRecipients(users.map((u) => ({ ...u, roles: u.roles as Role[] })));
     if (!to.inApp.length) return;
     const devs = await db.select().from(t.devices).where(and(inArray(t.devices.userId, to.inApp), isNotNull(t.devices.pushToken), isNull(t.devices.revokedAt)));

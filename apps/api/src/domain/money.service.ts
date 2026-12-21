@@ -113,9 +113,9 @@ export class MoneyService {
 
   // ---- B-02 warehouse inventory (quantities only) --------------------------------------------------------------------------
   async stock(p: Principal, f: { warehouseId?: string; from?: string; to?: string }) {
-    this.feat(p, 'warehouse-stock', 'Warehouse inventory is for the receivers and the directors');
-    if (f.warehouseId && !M.seesWarehouse(p, f.warehouseId)) forbidden('Not your warehouse');
-    const whs = f.warehouseId ? [f.warehouseId] : await this.myWarehouses(p);
+    if (!p.roles.includes('truck_planner')) this.feat(p, 'warehouse-stock', 'Warehouse inventory is for the receivers and the directors'); // V3-85: the officer raises transfers
+    if (f.warehouseId && !M.readsTransferStock(p, f.warehouseId)) forbidden('Not your warehouse');
+    const whs = f.warehouseId ? [f.warehouseId] : (await this.ref.get()).bundle.warehouses.filter((w) => M.readsTransferStock(p, w.id)).map((w) => w.id);
     if (!whs.length) return [];
     const [moves, acks] = await Promise.all([
       db.select().from(t.stockMoves).where(and(inArray(t.stockMoves.warehouseId, whs), inArray(t.stockMoves.entityId, p.scope))),
@@ -170,9 +170,11 @@ export class MoneyService {
     if (sh) await this.logistics.derive(sh);
     return { ...o, status: M.reexportStatus(o, sh) };
   }
-  async listReexports(p: Principal) {
+  async listReexports(p: Principal, all = false) {
     this.feat(p, 're-export', 'Goods transfers are for Asie, Yonas, the truck follow-up officer and the directors');
-    const rows = (await db.select().from(t.reexportOrders).orderBy(desc(t.reexportOrders.createdAt))).map(toOrder).filter((o) => canSeeEntity(p, o.entityId) && M.seesReexport(p, o));
+    // V3-85: `all` = every company the person works for, not only the active one (people without the Group view)
+    const inCo = (e: string) => (all ? p.allowedEntityIds.includes(e) : canSeeEntity(p, e));
+    const rows = (await db.select().from(t.reexportOrders).orderBy(desc(t.reexportOrders.createdAt))).map(toOrder).filter((o) => inCo(o.entityId) && M.seesReexport(p, o));
     const ships = new Map((await loadShipments(db, rows.map((o) => o.shipmentId).filter((x): x is string => !!x))).map((s) => [s.id, s]));
     const out = [];
     // V3-75: products received and not priced at the receiving warehouse yet
@@ -214,6 +216,7 @@ export class MoneyService {
     if (route!.stops[0].checkpointId !== from!.checkpointId || route!.stops.at(-1)!.checkpointId !== to!.checkpointId) fail(`The route must run from ${warehouseName(from!)} to ${warehouseName(to!)}`);
     if (input.note !== undefined && input.note !== null && (typeof input.note !== 'string' || input.note.length > 500)) fail('Note must be text (500 characters at most)');
     const entityId = writeEntity(p, typeof input.entityId === 'string' ? input.entityId : null);
+    if (input.truckId !== undefined || input.driverId !== undefined) await this.checkTruck(input.truckId, input.driverId, (input.lines ?? []).reduce((a, l) => a + (Number(l?.qty) || 0), 0)); // V3-85
     const rc = bundle.receivingCompanies.find((x) => x.id === from!.receivingCompanyId)?.name ?? 'RX';
     const testfie = (await db.select({ id: t.users.id, roles: t.users.roles }).from(t.users).where(eq(t.users.active, true))).find((u) => u.roles.includes('truck_planner'))?.id ?? null;
     const o = await db.transaction(async (tx) => {
@@ -238,7 +241,7 @@ export class MoneyService {
       const [r] = await tx.select().from(t.reexportOrders).where(eq(t.reexportOrders.id, id)).for('update');
       const o = r ? toOrder(r) : null;
       if (!o || !canSeeEntity(p, o.entityId) || !M.seesReexport(p, o)) return notFound('Goods transfer');
-      if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The warehouse that sends it loads it');
+      if (!M.canLoadReexport(p, o.fromWarehouseId)) forbidden('The warehouse that sends it loads it');
       if (o.status !== 'Open') fail('This order is already loaded', 409, 'state');
       if (input?.market) {
         const reg = normReg(input.market.reg);
@@ -256,6 +259,8 @@ export class MoneyService {
       } else {
         if (!bundle.trucks.some((x) => x.id === truckId)) fail('Pick the truck');
         if (!bundle.drivers.some((x) => x.id === driverId)) fail('Pick the driver');
+        const lim = M.transferTruckError(bundle.trucks.find((x) => x.id === truckId)!, o.lines.reduce((a, l) => a + (Number(input?.loadedQty?.[l.productId] ?? l.qty) || 0), 0), false, await moneySettingsNow()); // V3-85
+        if (lim) fail(lim, 422, 'truck-limit');
       }
       const lines = o.lines.map((l) => { const q = input?.loadedQty?.[l.productId]; return { productId: l.productId, qty: q === undefined ? l.qty : Number(q) }; });
       if (lines.some((l) => !(Number.isInteger(l.qty) && l.qty >= 0))) fail('Loaded cases must be whole numbers ≥ 0');
@@ -313,14 +318,39 @@ export class MoneyService {
     const users = new Map((await db.select({ id: t.users.id, name: t.users.name }).from(t.users)).map((u) => [u.id, u.name]));
     const dt = await landingData(this.ref);
     const prices = (await db.select().from(t.sellingPrices).where(and(eq(t.sellingPrices.entityId, sh.entityId), inArray(t.sellingPrices.productId, (sh.legs[0]?.lines ?? []).map((l) => l.productId).concat(''))))).map(toPrice);
-    const figures = seesPrices(p);
+    const figures = M.transferFigures(p, sh.warehouseId); // V3-85: full for directors and the officer, landing per case for its managers
     const received = sh.status === 'Acknowledged';
+    const costs = await db.select({ shipmentId: t.tripCosts.shipmentId, kind: t.tripCosts.kind, item: t.tripCosts.item }).from(t.tripCosts).where(eq(t.tripCosts.shipmentId, sh.id));
     return {
       shipmentId: sh.id, ref: sh.ref, entityId: sh.entityId, fromWarehouseId: sh.fromWarehouseId, toWarehouseId: sh.warehouseId, received, orderId: orderRow?.id ?? null,
       stages: transferStages(sh, orderRow ? toOrder(orderRow) : null, ack ? { at: new Date(ack.at).toISOString(), receiverName: ack.receiverName } : null, (id) => users.get(id)),
       lines: transferPriceLines({ ...dt, shipments: dt.shipments.map((x) => (x.id === sh.id ? sh : x)) }, sh, prices, dt.targetMargin, figures),
-      canSetPrice: received && M.canSetSellingPrice(p, sh.warehouseId), showsLanding: figures, ...(figures ? { targetMargin: dt.targetMargin } : {}),
+      // V3-85: prices may be set from loading (the truck is on its way), not only at receipt
+      canSetPrice: sh.status !== 'Cancelled' && M.canSetSellingPrice(p, sh.warehouseId), showsLanding: figures !== 'none', showsBuildUp: figures === 'full', ...(figures !== 'none' ? { targetMargin: dt.targetMargin } : {}),
+      costsEntered: M.tripCostsEntered(costs, sh.id, M.noExtraCosts(sh)),
     };
+  }
+  /** V3-85: a truck from the list for a transfer: known, active driver, not on a trip, within its cases limit. */
+  private async checkTruck(truckId: unknown, driverId: unknown, cases: number) {
+    const { bundle } = await this.ref.get();
+    const truck = bundle.trucks.find((x) => x.id === truckId); if (!truck) fail('Pick the truck');
+    if (!bundle.drivers.some((x) => x.id === driverId)) fail('Pick the driver');
+    const legs = await db.select({ truckId: t.legs.truckId, status: t.legs.status }).from(t.legs).where(eq(t.legs.truckId, truck!.id));
+    const e = M.transferTruckError(truck!, cases, legs.some((l) => l.status !== 'Acknowledged' && l.status !== 'Cancelled'), await moneySettingsNow());
+    if (e) fail(e, 409, 'truck');
+  }
+  /** V3-85: assign the truck and driver of an open transfer (before loading). The people who raise it. */
+  async assignReexportTruck(p: Principal, id: string, input: { truckId?: string; driverId?: string }) {
+    this.feat(p, 're-export');
+    const o = await this.order(p, id);
+    if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The truck is assigned by the warehouse that sends it, the truck follow-up officer or a director');
+    if (o.status !== 'Open') fail('This transfer is already loaded', 409, 'state');
+    await this.checkTruck(input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0));
+    await db.update(t.reexportOrders).set({ truckId: input.truckId!, driverId: input.driverId! }).where(eq(t.reexportOrders.id, id));
+    const { bundle } = await this.ref.get();
+    const reg = bundle.trucks.find((x) => x.id === input.truckId)?.reg ?? '';
+    auditNote({ recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref}: truck ${reg}`, before: { truckId: o.truckId ?? null, driverId: o.driverId ?? null }, after: { truckId: input.truckId, driverId: input.driverId } });
+    return { ...o, truckId: input.truckId!, driverId: input.driverId! };
   }
 
   // ---- B-05 selling prices ------------------------------------------------------------------------------------------------------------

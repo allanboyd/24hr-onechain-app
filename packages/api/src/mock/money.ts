@@ -129,9 +129,9 @@ export function recordShort(ack: Pick<import('../types').Acknowledgement, 'id' |
 // ---- B-02 warehouse inventory (quantities only) --------------------------------------------------------------------------
 const myWarehouses = (c: Ctx) => seed.warehouses.filter((w) => M.seesWarehouse(u(c), w.id)).map((w) => w.id);
 export async function warehouseStock(c: Ctx, f: { warehouseId?: ID; from?: string; to?: string } = {}): Promise<WarehouseStockRow[]> {
-  start(c); feat(c, 'warehouse-stock', 'Warehouse inventory is for the receivers and the directors');
-  if (f.warehouseId && !M.seesWarehouse(u(c), f.warehouseId)) throw c.httpErr('Not your warehouse', 403);
-  const whs = f.warehouseId ? [f.warehouseId] : myWarehouses(c);
+  start(c); if (!c.current?.roles.includes('truck_planner')) feat(c, 'warehouse-stock', 'Warehouse inventory is for the receivers and the directors'); // V3-85: the officer raises transfers
+  if (f.warehouseId && !M.readsTransferStock(u(c), f.warehouseId)) throw c.httpErr('Not your warehouse', 403);
+  const whs = f.warehouseId ? [f.warehouseId] : seed.warehouses.filter((w) => M.readsTransferStock(u(c), w.id)).map((w) => w.id);
   const from = f.from ? Date.parse(f.from) : Date.now() - 30 * 864e5;
   const rows = M.warehouseStock(m.db.stockMoves.filter((x) => c.inScope(x.entityId)), m.db.acks.filter((a) => c.inScope(a.entityId)), { warehouseIds: whs, from, to: f.to ? Date.parse(f.to) : undefined });
   return c.wait(rows.filter((r) => r.held || r.received || r.transfersIn || r.sold || r.opening));
@@ -167,12 +167,15 @@ export async function adjustments(c: Ctx, f: { warehouseId?: ID } = {}): Promise
 // ---- B-03 re-export orders -------------------------------------------------------------------------------------------------
 const orderOut = (o: ReexportOrder): ReexportOrder => ({ ...o, status: M.reexportStatus(o, o.shipmentId ? m.db.shipments.find((s) => s.id === o.shipmentId) : null) });
 const seesOrder = (c: Ctx, o: ReexportOrder) => c.inScope(o.entityId) && M.seesReexport(u(c), o);
-export async function listReexports(c: Ctx): Promise<ReexportOrder[]> {
+export async function listReexports(c: Ctx, f: { all?: boolean } = {}): Promise<ReexportOrder[]> {
   start(c); feat(c, 're-export', 'Goods transfers are for Asie, Yonas, the truck follow-up officer and the directors');
   m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
   const prices = m.db.sellingPrices ?? [];
   const toPrice = (o: ReexportOrder) => { const sh = o.shipmentId ? m.db.shipments.find((s) => s.id === o.shipmentId) : undefined; return sh ? { toPrice: productsToPrice(sh, prices) } : {}; }; // V3-75
-  return c.wait((m.db.reexports ?? []).filter((o) => seesOrder(c, o)).map((o) => ({ ...orderOut(o), ...toPrice(o) })).reverse());
+  // V3-85: `all` = every company the person works for (people without the Group view)
+  const allowed = (c.current as (User & { allowedEntityIds?: ID[] }) | null)?.allowedEntityIds ?? [];
+  const sees = (o: ReexportOrder) => (f.all ? allowed.includes(o.entityId) && M.seesReexport(u(c), o) : seesOrder(c, o));
+  return c.wait((m.db.reexports ?? []).filter(sees).map((o) => ({ ...orderOut(o), ...toPrice(o) })).reverse());
 }
 export async function getReexport(c: Ctx, id: ID): Promise<ReexportOrder | null> {
   start(c); feat(c, 're-export');
@@ -204,6 +207,7 @@ export async function createReexport(c: Ctx, input: ReexportInput): Promise<Reex
   if (route.stops[0].checkpointId !== from.checkpointId || route.stops.at(-1)!.checkpointId !== to.checkpointId) throw c.httpErr(`The route must run from ${warehouseName(from)} to ${warehouseName(to)}`, 422);
   const entityId = c.writeEntity(input.entityId ?? null);
   checkLines(c, entityId, from.id, input.lines);
+  if (input.truckId !== undefined || input.driverId !== undefined) checkTruck(c, input.truckId, input.driverId, input.lines.reduce((a, l) => a + l.qty, 0)); // V3-85
   if (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 500)) throw c.httpErr('Note must be text (500 characters at most)', 422);
   const at = new Date().toISOString();
   const rc = seed.receivingCompanies.find((x) => x.id === from.receivingCompanyId)?.name ?? 'RX';
@@ -219,7 +223,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
   if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
-  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The warehouse that sends it loads it', 403);
+  if (!M.canLoadReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The warehouse that sends it loads it', 403);
   if (o.status !== 'Open') throw c.httpErr('This order is already loaded', 409);
   let truckId = input?.truckId, driverId = input?.driverId;
   if (input?.market) {
@@ -235,6 +239,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   }
   if (!m.db.trucks.some((t) => t.id === truckId)) throw c.httpErr('Pick the truck', 422);
   if (!m.db.drivers.some((d) => d.id === driverId)) throw c.httpErr('Pick the driver', 422);
+  if (!input?.market) { const lim = M.transferTruckError(m.db.trucks.find((x) => x.id === truckId)!, o.lines.reduce((a, l) => a + (Number(input?.loadedQty?.[l.productId] ?? l.qty) || 0), 0), false, m.db.moneySettings); if (lim) throw c.httpErr(lim, 422); } // V3-85
   { const t = m.db.trucks.find((x) => x.id === truckId)!; const e = onTripError(t, m.db.shipments.flatMap((s) => s.legs)); if (e) throw c.httpErr(e, 409); } // V3-47 (QA-9)
   const lines = o.lines.map((l) => { const q = input.loadedQty?.[l.productId]; return { productId: l.productId, qty: q === undefined ? l.qty : Math.round(Number(q)) }; });
   if (lines.some((l) => !(Number.isInteger(l.qty) && l.qty >= 0))) throw c.httpErr('Loaded cases must be whole numbers ≥ 0', 422);
@@ -274,13 +279,34 @@ export async function transferView(c: Ctx, shipmentId: ID): Promise<TransferView
   sh.status = m.deriveShipmentStatus(sh);
   const o = (m.db.reexports ?? []).find((x) => x.shipmentId === sh.id) ?? null;
   const ack = m.db.acks.find((a) => a.id === sh.legs.at(-1)?.ackId) ?? null;
-  const dt = m.landingData(), figures = seesPrices(c.me()), received = sh.status === 'Acknowledged';
+  const dt = m.landingData(), figures = M.transferFigures(u(c), sh.warehouseId), received = sh.status === 'Acknowledged'; // V3-85
   return c.wait({
     shipmentId: sh.id, ref: sh.ref, entityId: sh.entityId, fromWarehouseId: sh.fromWarehouseId, toWarehouseId: sh.warehouseId, received, orderId: o?.id ?? null,
     stages: transferStages(sh, o, ack, (id) => seed.users.find((x) => x.id === id)?.name),
     lines: transferPriceLines(dt, sh, m.db.sellingPrices ?? [], dt.targetMargin ?? 0.2, figures),
-    canSetPrice: received && M.canSetSellingPrice(u(c), sh.warehouseId), showsLanding: figures, ...(figures ? { targetMargin: dt.targetMargin ?? 0.2 } : {}),
+    canSetPrice: sh.status !== 'Cancelled' && M.canSetSellingPrice(u(c), sh.warehouseId), showsLanding: figures !== 'none', showsBuildUp: figures === 'full', ...(figures !== 'none' ? { targetMargin: dt.targetMargin ?? 0.2 } : {}),
+    costsEntered: M.tripCostsEntered(m.db.costs, sh.id, M.noExtraCosts(sh)),
   });
+}
+/** V3-85: a truck from the list for a transfer (same checks as the API). */
+function checkTruck(c: Ctx, truckId: unknown, driverId: unknown, cases: number) {
+  const t = m.db.trucks.find((x) => x.id === truckId); if (!t) throw c.httpErr('Pick the truck', 422);
+  if (!m.db.drivers.some((d) => d.id === driverId)) throw c.httpErr('Pick the driver', 422);
+  const e = M.transferTruckError(t, cases, m.db.shipments.some((s) => s.legs.some((l) => l.truckId === t.id && l.status !== 'Acknowledged' && l.status !== 'Cancelled')), m.db.moneySettings);
+  if (e) throw c.httpErr(e, 409);
+}
+/** V3-85: the truck and driver of an open transfer, before loading (the people who raise it). */
+export async function assignReexportTruck(c: Ctx, id: ID, input: { truckId?: ID; driverId?: ID }): Promise<ReexportOrder> {
+  start(c); feat(c, 're-export');
+  const o = (m.db.reexports ?? []).find((x) => x.id === id);
+  if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
+  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The truck is assigned by the warehouse that sends it, the truck follow-up officer or a director', 403);
+  if (o.status !== 'Open') throw c.httpErr('This transfer is already loaded', 409);
+  checkTruck(c, input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0));
+  const before = { truckId: o.truckId ?? null, driverId: o.driverId ?? null };
+  Object.assign(o, { truckId: input.truckId, driverId: input.driverId });
+  c.log('POST', `/reexports/${id}/truck`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref}: truck ${m.truckReg(input.truckId!)}`, before, after: { truckId: o.truckId, driverId: o.driverId } });
+  return c.commit(orderOut(o));
 }
 const A_isDirector = (c: Ctx) => !!c.current?.roles.some((r) => r === 'director' || r === 'admin');
 
@@ -335,7 +361,7 @@ export async function performance(c: Ctx, f: PerfFilter = {}) {
 
 /** V3-47 (UI-A1, FA-2): trucks in a queue or on a trip in any company, only where they are (the API's GET /trucks/busy). */
 export function busyTrucks(roles: Role[]): BusyTruck[] {
-  if (!R.hasFeature(roles, 'loading') && !R.hasFeature(roles, 'trucks')) return [];
+  if (!R.hasFeature(roles, 'loading') && !R.hasFeature(roles, 'trucks') && !R.hasFeature(roles, 're-export')) return []; // V3-85: the transfer truck picker
   const out = new Map<ID, BusyTruck>();
   const cp = (id: ID) => (seed.checkpoints.find((c) => c.id === id)?.name ?? '').split(' (')[0];
   for (const sh of m.db.shipments) for (const l of sh.legs) if (l.truckId && l.status !== 'Acknowledged' && l.status !== 'Cancelled') out.set(l.truckId, { truckId: l.truckId, why: 'trip', place: `on a trip to ${cp(l.toId)}`.trim() });

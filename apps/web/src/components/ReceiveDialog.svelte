@@ -76,7 +76,8 @@
       // V3-75 (TP-2): goods from another warehouse: the person who sets prices here is asked for them now
       // V3-84: only a transfer has prices to set (a truck from the supplier has no transfer view on the server)
       const tv = costs?.shipmentId && isTransfer({ fromWarehouseId }) && can(user, 're-export') ? await reexports.transfer(costs.shipmentId).catch(() => null) : null;
-      if (tv?.canSetPrice) { [priceMod, priceView] = [await import('./transfers/TransferPrices.svelte'), tv]; step = 'price'; return; }
+      // V3-85: asked only while some products are not priced yet (they can be priced on the way)
+      if (tv?.canSetPrice && tv.lines.some((l) => !l.setHere)) { [priceMod, priceView] = [await import('./transfers/TransferPrices.svelte'), tv]; step = 'price'; return; }
       ondone(good); dlg?.close();
     } catch (err) { error = describe(err).message; } finally { busy = false; }
   }

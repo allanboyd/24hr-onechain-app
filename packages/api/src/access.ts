@@ -91,6 +91,7 @@ export function seesShipment(u: Subject, sh: ShipmentLike, ctx: { loadingPointId
   if (isDirector(u) || has(u, ...TRIP_ROLES, 'accounts')) return routeOk;
   if (has(u, 'planner') && seesPair(u, sh.entityId, ctx.loadingPointId) && routeOk) return true;
   if (has(u, 'loader') && ctx.loadingPointId && u.loadingPointIds.includes(ctx.loadingPointId) && !sh.fromWarehouseId) return true;
+  if (has(u, 'loader') && sh.fromWarehouseId && u.warehouseIds.includes(sh.fromWarehouseId)) return true; // V3-85: a transfer he loaded at his warehouse
   if (has(u, 'receiver', 'reexport', 'sales')) {
     if (u.warehouseIds.includes(sh.warehouseId)) return true;
     if (sh.fromWarehouseId && u.warehouseIds.includes(sh.fromWarehouseId)) return true; // own onward moves (re-exports)
@@ -103,7 +104,7 @@ export function seesShipment(u: Subject, sh: ShipmentLike, ctx: { loadingPointId
 export const canUpdateTrip = (u: Subject, leg: { driverId: ID }) => has(u, 'admin', ...TRIP_ROLES) || (has(u, 'driver') && !!u.driverId && leg.driverId === u.driverId);
 /** Dispatch (leaves the first checkpoint): also the loader at that loading point and the re-export planner at that warehouse. */
 export const canDispatch = (u: Subject, leg: { driverId: ID; fromId: ID }, ctx: { myLoadingCps: ID[]; myWarehouseCps: ID[] }) =>
-  canUpdateTrip(u, leg) || (has(u, 'loader', 'truck_planner') && ctx.myLoadingCps.includes(leg.fromId)) || (has(u, 'reexport', 'receiver') && ctx.myWarehouseCps.includes(leg.fromId));
+  canUpdateTrip(u, leg) || (has(u, 'loader', 'truck_planner') && ctx.myLoadingCps.includes(leg.fromId)) || (has(u, 'reexport', 'receiver', 'loader') && ctx.myWarehouseCps.includes(leg.fromId)); // V3-85: warehouse loaders too
 /** Unload at a transfer point (split a leg): truck follow-up only. */
 export const canSplitLeg = (u: Subject) => has(u, ...TRIP_ROLES);
 /** V3-66: change a shipment's truck, driver or route (reroute): truck follow-up, directors and the administrator. */
