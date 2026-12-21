@@ -95,7 +95,7 @@ export const suggestedPrice = (landedPerCase: number, targetMargin = 0.2) =>
 /** V3-67 (stock rows): landing per case at a warehouse, else the product's average; and the suggested price. */
 export function stockLanding(dt: LandingData & { targetMargin?: number }) {
   const byWh = new Map<string, number>(), all = landedCostMap(dt, byWh);
-  return { of: (pid: ID, wid: ID) => byWh.get(`${wid}|${pid}`) ?? all.get(pid), suggest: <R extends { landedCostPerCase: number }>(r: R) => ({ ...r, suggestedPrice: suggestedPrice(r.landedCostPerCase, dt.targetMargin) }) };
+  return { of: (pid: ID, wid: ID) => byWh.get(`${wid}|${pid}`) ?? all.get(pid), suggest: <R extends { landedCostPerCase: number; warehouseId: ID; productId: ID }>(r: R) => ({ ...r, landingEstimated: !byWh.has(`${r.warehouseId}|${r.productId}`), suggestedPrice: suggestedPrice(r.landedCostPerCase, dt.targetMargin) }) };
 }
 
 /** V3-75: the base of a transfer leaving `warehouseId`: that warehouse's landing per case per product now (as its stock is

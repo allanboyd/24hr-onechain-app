@@ -132,6 +132,8 @@ export function discrepancyRecipients<U extends Person>(users: U[], entityId: ID
 
 // ---- Stock, sales, money ------------------------------------------------------------------------------------------
 /** Warehouse stock: directors; receivers their own warehouses (the unassigned accounts / sales roles as before). */
+/** V3-86: the landing cost and suggested price on a stock row: anyone who sees prices, and warehouse managers on their own warehouses. */
+export const seesStockLanding = (u: Subject, wh: ID) => seesPrices(u) || (has(u, 'receiver') && u.warehouseIds.includes(wh));
 export const seesWarehouseStock = (u: Subject, wh: ID) => isDirector(u) || has(u, 'accounts', 'fleet', 'operations') || (has(u, 'receiver', 'sales') && u.warehouseIds.includes(wh)) || (has(u, 'sales') && !u.warehouseIds.length);
 /** Record a sale: directors (sales, selling prices and trip financials are directors-only, §7); the unassigned sales/accounts roles. */
 export const canSell = (u: Subject, wh: ID) => (has(u, 'receiver') && u.warehouseIds.includes(wh)) || isDirector(u) || has(u, 'accounts') || (has(u, 'sales') && (!u.warehouseIds.length || u.warehouseIds.includes(wh)));

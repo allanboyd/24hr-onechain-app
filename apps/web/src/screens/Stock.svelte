@@ -288,7 +288,11 @@
           <dt>On hand</dt><dd><strong>{fmtNum(sel.closing)}</strong> cases</dd>
           <dt>In transit</dt><dd>{fmtNum(sel.inTransit)}</dd>
           {#if sel.w}<dt>Last count</dt><dd>{sel.w.lastCountAt ? fmtDateTime(sel.w.lastCountAt) : 'Not counted yet'}</dd>{/if}
-          {#if money}<dt>Value</dt><dd>{fmtMoney(valueOf(sel))} <span class="caption">at {fmtNum(sel.landedCostPerCase, 2)} per case</span></dd>{/if}
+          {#if sel.landedCostPerCase != null}
+            <dt>Landing cost / case</dt><dd>USD {fmtNum(sel.landedCostPerCase, 2)}{#if sel.landingEstimated} <span class="caption">estimated, no truck delivered here yet</span>{/if}</dd>
+            {#if sel.suggestedPrice}<dt>Suggested price</dt><dd>USD {fmtNum(sel.suggestedPrice, 2)}</dd>{/if}
+          {/if}
+          {#if money}<dt>Value</dt><dd>{fmtMoney(valueOf(sel))}</dd>{/if}
         </dl>
         {#if selAdjs.length}
           <h3 class="h5">Counts and adjustments</h3>

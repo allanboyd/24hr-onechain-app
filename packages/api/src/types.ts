@@ -420,6 +420,7 @@ export interface StockRow {
   entityId: ID; warehouseId: ID; productId: ID; opening: number; received: number; transfersIn: number; transfersOut: number;
   damaged: number; adjustments: number; sold: number; closing: number; inTransit: number; landedCostPerCase: number;
   /** V3-67: landing cost ÷ (1 − target margin), shown next to the price on a sale */ suggestedPrice?: number | null;
+  /** V3-86: no truck delivered this product to this warehouse yet, so the landing is the product average or list price */ landingEstimated?: boolean;
 }
 export type PaymentStatus = 'Paid' | 'Part-paid' | 'Unpaid';
 export interface SaleLine { productId: ID; qty: number; price: number }

@@ -49,7 +49,7 @@ ok(api.ref().priceList.length === 0 && (await api.loading.list()).every((l) => !
 await as('u-yonas');
 const yp = await api.plans.list();
 ok(yp.length > 0 && yp.every((p) => p.pricesHidden && p.lines.every((l) => l.deliveredToId === 'rc-yonas')), 'Yonas: orders delivering to her, only her lines, no prices');
-ok((await api.inventory.stock()).every((r) => r.warehouseId === 'w-juba' && r.landedCostPerCase === undefined), 'Yonas: Juba stock without landed cost');
+ok((await api.inventory.stock()).every((r) => r.warehouseId === 'w-juba' && r.landedCostPerCase !== undefined), 'Yonas: Juba stock with the landing per case (V3-86)');
 await rejects(api.finance.trips(), /role|403/, 'Yonas: no trip money');
 
 // ---- loading without a price → Testfie records it afterwards ------------------------------------------------------------------
