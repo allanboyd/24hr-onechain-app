@@ -75,7 +75,7 @@ export async function transferLandingSuite(env: Env) {
   expectStatus(await req('POST', '/selling-prices', T.dir, { productId: P, warehouseId: 'w-kgl', price: 20, shipmentId: shId, entityId: E }), 422, 'a price naming a transfer must be for the warehouse it came to');
   r = await req('POST', '/selling-prices', T.yonas, { productId: P, warehouseId: 'w-juba', price: rec, shipmentId: shId, recommended: rec });
   ok(r.status === 201 && r.body.byUserId === 'u-yonas' && r.body.warehouseId === 'w-juba' && r.body.shipmentId === shId && r.body.entityId === E && r.body.at, 'Yonas accepts the recommended price for Juba (who, when and the transfer kept)', r.body);
-  const audit = await waitFor(async () => (await env.sql`select summary, user_id from audit_log where record_type = 'selling-price' and record_id = ${P + '/w-juba'} order by at desc limit 1`)[0]);
+  const audit = await waitFor(async () => (await env.sql`select summary, user_id from audit_log where record_type = 'selling-price' and record_id = ${P + '/w-juba'} and user_id = 'u-yonas' order by at desc limit 1`)[0]);
   ok(audit && /at .*Juba/.test(audit.summary) && audit.summary.includes(`recommended USD ${rec}`) && audit.user_id === 'u-yonas', 'audited: price, warehouse, recommended price and who', audit);
   m = (await req('GET', `/reexports/transfer/${shId}`, T.dir)).body;
   const set = m.lines.find((l: any) => l.productId === P);

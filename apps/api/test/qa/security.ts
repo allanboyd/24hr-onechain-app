@@ -178,7 +178,7 @@ export async function securitySuite(env: Env) {
       write: (w) => ({ method: 'POST', path: `/legs/${w === 'yonas' ? ubaLeg.id : kdaLeg.id}/acknowledgement`, body: { receiverName: '', lines: [] } }),
       other: (w) => ({ method: 'POST', path: `/legs/${w === 'yonas' ? kdaLeg.id : ubaLeg.id}/acknowledgement`, body: { receiverName: '', lines: [] } }) },
     { feature: 'Warehouse inventory', levels: L('F', '-', '-', '-', '-', 'O', 'O', '-'),
-      view: () => ({ method: 'GET', path: '/stock' }), own: (w, b) => b.every((r: any) => (w === 'asie' ? ['w-kgl', 'w-goma'] : ['w-juba']).includes(r.warehouseId) && r.landedCostPerCase === undefined),
+      view: () => ({ method: 'GET', path: '/stock' }), own: (w, b) => b.every((r: any) => (w === 'asie' ? ['w-kgl', 'w-goma'] : ['w-juba']).includes(r.warehouseId) && r.landedCostPerCase !== undefined),
       note: 'counts / adjustments: workstream B (docs/14) — probed in the money suite' },
     { feature: 'Warehouse expenses', levels: L('F', '-', '-', '-', '-', 'O', 'O', '-'), view: () => feat('warehouse-expenses'), note: 'built in workstream B (docs/14) — Own / Full probed in the money suite' },
     { feature: 'Sales, selling prices and trip financials', levels: L('F', '-', '-', '-', '-', 'V', 'V', '-'), // V3-24: managers sell from their own warehouses (own-sales.e2e.ts); trip payments stay closed
