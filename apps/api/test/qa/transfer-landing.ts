@@ -14,7 +14,7 @@ export async function transferLandingSuite(env: Env) {
   const stock = (await req('GET', '/stock', T.dir)).body as any[];
   const atGis = stock.find((x) => x.warehouseId === 'w-kgl' && x.productId === P && x.entityId === E);
   ok(!!atGis && atGis.landedCostPerCase > 0, 'seed: Gisenyi holds the product with a landing cost', atGis);
-  let r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', toWarehouseId: 'w-juba', entityId: E, lines: [{ productId: P, qty: 100 }], note: 'QA V3-75' });
+  let r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', toWarehouseId: 'w-juba', entityId: E, lines: [{ productId: P, qty: 100, price: 30 }], note: 'QA V3-75' });
   ok(r.status === 201, 'Asie raises a transfer Gisenyi → Juba (100 cases)', r.body);
   const o = r.body;
   r = await req('POST', `/reexports/${o.id}/load`, T.asie, { market: { company: 'QA Movers', reg: 'RAD 375V', driverName: 'QA Driver', driverPhone: '' }, loadedQty: { [P]: 100 } });
@@ -35,13 +35,13 @@ export async function transferLandingSuite(env: Env) {
 
   section('V3-75 · TM-1 the transfer view: stages, figures for directors only');
   let v = (await req('GET', `/reexports/transfer/${shId}`, T.dir)).body;
-  ok(v.shipmentId === shId && v.fromWarehouseId === 'w-kgl' && v.toWarehouseId === 'w-juba' && v.orderId === o.id && !v.received && !v.canSetPrice, 'director: the transfer, not received yet', v);
+  ok(v.shipmentId === shId && v.fromWarehouseId === 'w-kgl' && v.toWarehouseId === 'w-juba' && v.orderId === o.id && !v.received && v.canSetPrice === false && v.lines?.[0]?.newPrice === 30, 'director: the transfer, not received yet (V3-85: the new price was set when raised; no pricing here)', v);
   ok(v.stages?.map((s: any) => s.key).join() === 'raised,loaded,road,received' && v.stages[0].at && v.stages[0].byName === 'Asie' && !v.stages[3].at, 'stages: raised by Asie, loaded, on the road, received (not yet)', v.stages);
   const d0 = v.lines?.find((l: any) => l.productId === P);
   ok(near(d0?.base, base) && near(d0?.transferCosts, 3) && near(d0?.landing, base + 3) && near(d0?.recommended, (base + 3) / 0.8, 0.02), `director: base ${base} → transfer costs 3.00 → landing at Juba ${d0?.landing} → recommended ${d0?.recommended} (20 %)`, d0);
   let m = (await req('GET', `/reexports/transfer/${shId}`, T.yonas)).body;
   const m0 = m.lines?.find((l: any) => l.productId === P);
-  ok(m.showsLanding === false && near(m0?.recommended, d0?.recommended) && !('base' in m0) && !('landing' in m0) && !('transferCosts' in m0) && !('targetMargin' in m), 'Yonas (receiver): the recommended price only, no landing figures (A-04)', m);
+  ok(m.showsLanding === true && near(m0?.recommended, d0?.recommended) && near(m0?.base, base) && near(m0?.landing, d0?.landing), 'Yonas (receiver at Juba): the recommended price and the landing per case, not the trip costs (V3-85)', m);
   expectStatus(await req('GET', `/reexports/transfer/${shId}`, T.kab), 403, 'a planner without goods transfers: no view');
   expectStatus(await req('GET', '/reexports/transfer/nope', T.dir), 404, 'unknown transfer: 404');
 
@@ -58,11 +58,13 @@ export async function transferLandingSuite(env: Env) {
   ok(v.received && near(v.lines.find((l: any) => l.productId === P).base, base), 'received; the base did not move after a later cost at Gisenyi', v.lines);
   ok(v.stages[3].at && v.stages[3].byName === 'Yonas', 'received stage: when and by Yonas', v.stages[3]);
   const list = (await req('GET', '/reexports', T.yonas)).body as any[];
-  ok(list.find((x) => x.id === o.id)?.toPrice === 1, 'the list marks one product to price', list.find((x) => x.id === o.id));
+  ok(list.find((x) => x.id === o.id)?.toPrice === 0, 'V3-85: nothing to price after receipt (the price set when raised applies)', list.find((x) => x.id === o.id));
+  const applied = v.lines.find((l: any) => l.productId === P);
+  ok(applied.price === 30 && applied.setHere && applied.priceById === 'u-asie', 'V3-85: the price Asie set when raising is in force at Juba', applied);
 
   section('V3-75 · TP-1 the receiving warehouse manager sets the price for their own warehouse only');
   m = (await req('GET', `/reexports/transfer/${shId}`, T.yonas)).body;
-  ok(m.canSetPrice === true, 'Yonas may set the price at Juba now');
+  ok(m.canSetPrice === false, 'V3-85: no pricing on the transfer page; Selling prices keeps its rules');
   ok((await req('GET', `/reexports/transfer/${shId}`, T.asie)).body.canSetPrice === false, 'Asie (the sending warehouse) may not');
   const rec = m.lines[0].recommended;
   expectStatus(await req('POST', '/selling-prices', T.yonas, { productId: P, warehouseId: 'w-kgl', price: 20, entityId: E }), 403, 'Yonas: Gisenyi\'s price, 403');
@@ -78,7 +80,6 @@ export async function transferLandingSuite(env: Env) {
   m = (await req('GET', `/reexports/transfer/${shId}`, T.dir)).body;
   const set = m.lines.find((l: any) => l.productId === P);
   ok(near(set.price, rec) && set.setHere && set.priceById === 'u-yonas' && set.priceAt, 'directors see the price in force and who set it', set);
-  ok((await req('GET', '/reexports', T.yonas)).body.find((x: any) => x.id === o.id)?.toPrice === 0, 'nothing left to price');
   r = await req('POST', '/selling-prices', T.dir, { productId: P, warehouseId: 'w-juba', price: rec + 1, entityId: E });
   ok(r.status === 201, 'a director overrides the price at Juba');
   m = (await req('GET', `/reexports/transfer/${shId}`, T.yonas)).body;

@@ -26,6 +26,8 @@ const rawUsers: RawUser[] = [
   { id: 'u-moses', name: 'Moses', phone: '+256700000005', roles: ['loader'], entityIds: ['e-nud'], loadingPointIds: ['s-ubl'], warehouseIds: [] },
   // Who loads at SBL Tanzania is still to confirm (Q2): a placeholder so the Kivu flow works in the demo
   { id: 'u-sbl-loader', name: 'SBL loader (to confirm)', phone: '+255700000021', roles: ['loader'], entityIds: ['e-kivu'], loadingPointIds: ['s-sbl'], warehouseIds: [] },
+  // V3-85: a loader at Asie Gisenyi warehouse: loads the goods transfers that leave it (no loading point, no prices)
+  { id: 'u-gis-loader', name: 'Gisenyi loader', phone: '+250700000022', roles: ['loader'], entityIds: ALL, loadingPointIds: [], warehouseIds: ['w-kgl'] },
   // Receiving companies: they receive for all three buyers (scoped by warehouse). Asie also plans re-exports Rwanda → Juba.
   { id: 'u-asie', name: 'Asie', phone: '+250700000007', roles: ['receiver', 'reexport'], entityIds: ALL, loadingPointIds: [], warehouseIds: ['w-kgl', 'w-goma'] },
   { id: 'u-yonas', name: 'Yonas', phone: '+211900000008', roles: ['receiver'], entityIds: ALL, loadingPointIds: [], warehouseIds: ['w-juba'] },

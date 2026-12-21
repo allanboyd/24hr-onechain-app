@@ -12,8 +12,8 @@ export async function allEntityIds() {
 }
 export const invalidateEntities = () => { cache.at = 0; };
 
-export async function accessOf(u: { roles: string[]; entityIds: string[] }) {
-  return entityAccess({ roles: u.roles as Role[], entityIds: u.entityIds }, await allEntityIds());
+export async function accessOf(u: { roles: string[]; entityIds: string[]; warehouseIds?: string[] | null }) {
+  return entityAccess({ roles: u.roles as Role[], entityIds: u.entityIds, warehouseIds: u.warehouseIds }, await allEntityIds());
 }
 /** Scope of one request. `header` is X-Entity-Id: a company id, or empty/"GROUP" for all allowed companies. */
 export function scopeOf(allowed: string[], header: unknown) {

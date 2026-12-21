@@ -555,13 +555,18 @@ export type ReexportStatus = 'Open' | 'Loaded' | 'In transit' | 'Delivered' | 'C
  *  (ref = the order ref) and acknowledged by Yonas into Juba stock. */
 export interface ReexportOrder {
   id: ID; ref: string; entityId: ID; fromWarehouseId: ID; toWarehouseId: ID; routeId: ID;
-  lines: { productId: ID; qty: number; loadedQty?: number }[]; status: ReexportStatus;
+  /** V3-85: `price` = the new price at the receiving warehouse (USD), set when raised, applied at receipt; `priceById` who set it */
+  lines: { productId: ID; qty: number; loadedQty?: number; price?: number | null; priceById?: ID | null }[]; status: ReexportStatus;
   truckId?: ID | null; driverId?: ID | null; shipmentId?: ID | null; note?: string | null;
   createdById: ID; createdAt: ISODate; loadedById?: ID | null; loadedAt?: ISODate | null; deliveredAt?: ISODate | null;
   /** follow-up owner — "to confirm" (Q3); Testfie for now */ followUpById?: ID | null;
   /** V3-75 (list): products received and not priced at the receiving warehouse for this transfer */ toPrice?: number;
 }
-export interface ReexportInput { entityId?: ID; fromWarehouseId: ID; toWarehouseId?: ID; routeId?: ID; lines: { productId: ID; qty: number }[]; note?: string; truckId?: ID; driverId?: ID }
+export interface ReexportInput { entityId?: ID; fromWarehouseId: ID; toWarehouseId?: ID; routeId?: ID; lines: { productId: ID; qty: number; /** V3-85: new price at the receiving warehouse, USD (required) */ price?: number }[]; note?: string; truckId?: ID; driverId?: ID }
+/** V3-85: per product, for information while pricing a transfer: landing at the sending warehouse, estimated transfer cost and
+ *  landing at the receiving warehouse (null when there are no past trips on that route), the price there now, recommended. */
+export interface TransferEstimateLine { productId: ID; base: number | null; estTransfer: number | null; estLanding: number | null; priceHere: number | null; recommended: number | null }
+export interface TransferEstimate { fromWarehouseId: ID; toWarehouseId: ID; entityId: ID; lines: TransferEstimateLine[]; /** trips behind the estimate */ trips: number }
 /** Hand-over of a re-export (like the loader's, no prices): a truck from the list or a market truck. */
 export interface ReexportLoadInput { truckId?: ID; driverId?: ID; market?: { company?: string; reg: string; trailer?: string; driverName: string; driverPhone?: string; capacityCases?: number }; loadedQty?: Record<ID, number>; documents?: string[] }
 /** B-05: selling price per product, per warehouse (warehouseId) or company-wide (warehouseId null), from an effective date. */
@@ -573,11 +578,14 @@ export interface TransferStage { key: 'raised' | 'loaded' | 'road' | 'received';
 export interface TransferPriceLine {
   productId: ID; cases: number; recommended: number | null; price: number | null; priceById?: ID | null; priceAt?: ISODate | null; /** the price in force was set for this transfer */ setHere: boolean;
   base?: number; transferCosts?: number; landing?: number;
+  /** V3-85: the new price set on the transfer (applied at receipt) */ newPrice?: number | null; newPriceById?: ID | null;
 }
 /** V3-75: GET /reexports/transfer/:shipmentId: stages and prices of a transfer (goods transfer or send on). */
 export interface TransferView {
   shipmentId: ID; ref: string; entityId: ID; fromWarehouseId: ID; toWarehouseId: ID; received: boolean; stages: TransferStage[]; lines: TransferPriceLine[];
-  /** the person may set prices at the receiving warehouse now */ canSetPrice: boolean; showsLanding: boolean; targetMargin?: number; orderId?: ID | null;
+  /** the person may set prices at the receiving warehouse now (V3-85: from loading) */ canSetPrice: boolean; showsLanding: boolean; targetMargin?: number; orderId?: ID | null;
+  /** V3-85: base and transfer costs per case shown (directors, truck follow-up officer); `showsLanding` alone = landing per case only */ showsBuildUp?: boolean;
+  /** V3-85: the trip costs of the truck are entered (or it is marked "No extra costs") */ costsEntered?: boolean;
 }
 export type FeeStatus = 'Not recorded' | 'Unpaid' | 'Part paid' | 'Paid';
 export type FeeFlag = 'ok' | 'amber' | 'red' | 'none';

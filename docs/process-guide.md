@@ -493,19 +493,43 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 
 ## 10. Goods transfers
 
-> **To refresh:** goods transfers are being changed today (for example Juba to Gisenyi): the landing cost at the sending warehouse becomes the new base, plus the transfer's trip costs, and the receiving manager gets a recommended price. This section shows `design-v3` now.
+**Where:** Logistics → **Goods transfers**. A transfer moves stock from one warehouse to another, on a truck, as a shipment.
 
-**Who raises, loads, cancels:** the manager of the sending warehouse (Asie, Yonas), directors. Testfie follows up. **Where:** Logistics → **Goods transfers**.
+**Who does what**
 
-Statuses: Open, Loaded, In transit, Delivered (and Cancelled).
+| Step | Who | Where |
+|---|---|---|
+| Raise, with the new prices at the receiving warehouse | directors, the truck follow-up officer (any warehouse), the manager of the sending warehouse (Asie, Yonas) | **New goods transfer** |
+| Change the new prices | the same people, until it is loaded | **Save prices** on the transfer |
+| Assign truck | the same people | the transfer's steps, **Assign truck** (or in the new transfer form) |
+| Load | the same people, and the **loaders of the sending warehouse** | **Load on a truck** on the transfer, or **Load** on its To load row |
+| Check in (the truck leaves) | the truck follow-up officer, directors, the sending warehouse's people | the shipment page, **Check in** |
+| Trip costs | the truck follow-up officer, directors | **Trip costs** on the transfer, its row, or its shipment |
+| Receive | the manager of the receiving warehouse, directors | **Receive** (section 9) |
+| Cancel | the people who raise, while it is To load | **Cancel** |
+
+**Prices at the receiving warehouse**
+- Set when the transfer is raised, one per product, in USD. It starts at the price there now, or the recommended price when there is none.
+- A sending warehouse manager (for example Yonas at Juba) sets the receiving warehouse's prices this way, only through the transfer. In **Selling prices** a manager still sets only their own warehouse's prices.
+- The prices apply when the goods are received, so stock not there yet is not sold at the new price. The audit log shows "Price at <warehouse> set on transfer <ref> by <name>".
+- After loading, directors change a price in **Selling prices** as for any other price.
+
+**The landing cost, for information**
+- In the new transfer form, next to each price: the landing at the sending warehouse, the landing at the receiving warehouse **estimated** (sending landing + the transfer cost per case of the recent trips on that route; `-` when there are none), and the price there now. A price below the estimated landing shows a warning.
+- On the transfer page: the landing at both warehouses, the new price and the difference, orange when the price is below the landing. The estimate until the trip costs are entered, then the actual landing.
+- Who sees it: directors, the truck follow-up officer, and the managers of the sending or the receiving warehouse. The trip cost lines stay with directors and the officer. Loaders and drivers see no prices.
+
+People without the Group view see the transfers of all their companies. Opening or loading one of another company switches to that company.
 
 ![Goods transfers](process-guide/img/10-transfers.jpg)
 
-**Steps**
-1. **New goods transfer**: From, To, Whose stock, Note, products and cases (the stock held is shown), then **Raise order**.
-2. **Load**: a truck from the list or a market truck, driver, loaded cases, then **Loaded, create the shipment**.
-3. The truck travels as a shipment (section 6) and the receiving warehouse uses **Receive goods** (section 9, with the trip costs gate).
-4. **Cancel** an open transfer if needed; it stays in the history.
+**Steps** (the steps card on the transfer page; the next step has its button)
+1. **Raised**: From, To, Whose stock, Note, and for each product the cases (the stock held is shown) and the new price at the receiving warehouse; the truck and driver now or later. **Raise transfer**.
+2. **Truck assigned**: **Assign truck**. Trucks on a trip, or over their cases limit, can't be picked.
+3. **Loaded**: **Load on a truck**: the assigned truck (or another, or a market truck), the cases loaded. **Loaded, create the shipment**.
+4. **On the road**: **Check in** on the shipment when the truck leaves; the driver's My trip and the map show it.
+5. **Trip costs entered**: **Enter trip costs**: common costs and costs per product, or **No extra costs**. The transfer page then shows the actual landing at the receiving warehouse: starting cost + transfer costs per case.
+6. **Received**: **Receive** at the receiving warehouse (needs the trip costs). No price step: the prices set when raising apply now.
 
 | New goods transfer | Load a transfer |
 |---|---|
@@ -514,12 +538,12 @@ Statuses: Open, Loaded, In transit, Delivered (and Cancelled).
 **Checks**
 - There must be a route between the two warehouses ("Add it in Master data, Routes & checkpoints").
 - Only the cases in stock can be sent ("Only N cases of X in stock at Y").
+- Every product needs its new price ("Enter the new price at Y for each product").
+- A truck on a trip, or over its cases limit, is refused.
 
 **What changes afterwards**
-- Stock leaves the sending warehouse at loading and arrives at the receiving warehouse on receipt.
-- Notifications: "Goods transfer raised" to Testfie and directors, "Goods transfer loaded" to the receiving warehouse.
-
-**Today's landing cost on a transfer:** the shipment page's **Send on as a new shipment** carries the landing cost from the sending warehouse. A transfer raised on the Goods transfers page starts from the supplier price list. This is what is being fixed.
+- Stock leaves the sending warehouse at loading and arrives at the receiving warehouse on receipt, with the new prices.
+- Notifications: "Goods transfer raised" to the truck follow-up officer and directors, "Goods transfer loaded" to the receiving warehouse.
 
 ---
 

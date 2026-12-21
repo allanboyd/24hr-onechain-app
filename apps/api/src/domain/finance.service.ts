@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { costKindOf, costSheetError, deductedOn, deductionIn, hasCostLines, noExtraCosts, shipmentLandingLines, tripCostsEntered, moneyByCurrency, paidDay, payInfoError, payManyError, sheetAmount } from '@btw/api/money';
+import { seesTransferLanding, costKindOf, costSheetError, deductedOn, deductionIn, hasCostLines, noExtraCosts, shipmentLandingLines, tripCostsEntered, moneyByCurrency, paidDay, payInfoError, payManyError, sheetAmount } from '@btw/api/money';
 import type { CostSheetInput, Currency, TripCost, TripPayInfo, TripPayManyInput, TripPayManyResult } from '@btw/api/types';
 import { canRecordPayment, seesShipment } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
@@ -38,7 +38,8 @@ export class FinanceService {
       db.select().from(t.plans), db.select().from(t.pos), deductionsOf(db, ids),
     ]);
     // V3-67: landing cost per case per product of each truck (directors), with the common cost split of Settings
-    const ld = full ? await landingData(this.ref) : null;
+    const lands = full || seesTransferLanding(p); // V3-85: the truck follow-up officer sees the per-case landing too
+    const ld = lands ? await landingData(this.ref) : null;
     return shs.map((s) => {
       // totals in USD (stored amountUsd at the approved month-average rate); lines keep their own currency
       const c = costs.filter((x) => x.shipmentId === s.id).map(map.cost).map((x) => ({ ...x, amountUsd: x.amountUsd ?? x.amount }));
@@ -55,7 +56,7 @@ export class FinanceService {
       const row = { shipment: publicShipment(s), costs: c, payments: py, deductions, deductedUsd, transport, paid, balance: transport - deductedUsd - paid, goods, expenses, landing: goods + expenses, cases, perCase: cases ? (goods + expenses) / cases : 0, agreedRecorded: c.some((x) => x.kind === 'Transport') };
       if (full) return { ...row, landingLines: shipmentLandingLines(ld!, s.id), commonSplit: ld!.split };
       const { goods: _g, landing: _l, perCase: _pc, ...transportSide } = row;
-      return transportSide;
+      return lands ? { ...transportSide, landingLines: shipmentLandingLines(ld!, s.id), commonSplit: ld!.split } : transportSide;
     });
   }
   /** docs/12 A-04: the agreed transport price of a loaded truck, recorded after loading (Testfie, directors). Creates the

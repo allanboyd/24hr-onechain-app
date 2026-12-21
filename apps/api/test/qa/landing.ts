@@ -48,7 +48,7 @@ export async function landingSuite(env: Env) {
   ok(t.commonSplit === 'cases' && t.landingLines?.length >= 2, 'directors see the landing per product, split "by cases" by default (V3-72)', t.landingLines);
   ok(near(line(pa).perCase, line(pa).base + common / all + 120 / cases(pa)) && near(line(pb).perCase, line(pb).base + common / all + 1000 / cases(pb)), 'by cases: common ÷ all cases + own ÷ its cases (V3-72)', { common, all, a: line(pa), b: line(pb) });
   const tfTrip = ((await req('GET', '/finance/trips', T.tf)).body as any[]).find((x) => x.shipment.id === sh.id);
-  ok(tfTrip && tfTrip.landingLines === undefined, 'the truck follow-up officer does not see goods prices or landing per product');
+  ok(tfTrip && (tfTrip.landingLines?.length ?? 0) >= 2 && tfTrip.goods === undefined, 'V3-85: the truck follow-up officer sees the landing per product (cost sheet), not the goods value', tfTrip && { landingLines: tfTrip.landingLines?.length, goods: tfTrip.goods });
 
   expectStatus(await req('PUT', '/settings/money', T.dir, { commonSplit: 'half' }), 422, 'the split must be one of the list');
   expectStatus(await req('PUT', '/settings/money', T.dir, { targetMargin: 1.2 }), 422, 'target margin 0 to 90 %');

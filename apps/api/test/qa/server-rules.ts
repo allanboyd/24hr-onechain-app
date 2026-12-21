@@ -218,7 +218,7 @@ export async function serverRulesSuite(env: Env) {
     const want = Math.max(st0.held, Math.ceil(s30.n), 1); // 30 days of cover = the cases sold in the last 30 days
     if (want > st0.held) expectStatus(await req('POST', '/warehouse/stock-adjustments', T.asie, { warehouseId: 'w-kgl', productId: 'p-b500', entityId: 'e-btw', kind: 'found', qty: want - st0.held, note: 'QA count before moving all out' }), 201, 'QA-10 stock counted up to 30 days of cover');
     const st = (await req('GET', '/warehouse/stock?warehouseId=w-kgl', T.asie)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
-    const o = (await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: st.held }], note: 'QA all out' })).body;
+    const o = (await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: st.held, price: 30 }], note: 'QA all out' })).body;
     r = await req('POST', `/reexports/${o.id}/load`, T.asie, { truckId: tripNow.truckId, driverId: 'd3' });
     ok(r.status === 409 && /on a trip/.test(r.body.title), 'QA-9 a re-export on a truck still on a trip → 409', r.body);
     const low0 = (await env.sql`select count(*)::int n from notifications where title = 'Low stock'`)[0].n;

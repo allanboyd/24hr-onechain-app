@@ -170,7 +170,7 @@ await rejects(api.warehouse.adjust({ warehouseId: 'w-juba', productId: 'p-a300',
 await rejects(api.warehouse.adjust({ warehouseId: 'w-kgl', productId: 'p-a300', kind: 'found', qty: 1 }), /403/, 'Yonas cannot adjust Gisenyi');
 const adjs = await api.warehouse.adjustments();
 ok(adjs[0].reason === 'Count difference' && adjs.every((x) => x.warehouseId === 'w-juba'), 'adjustment history (newest first, own warehouse)');
-await as('u-testfie'); await rejects(api.warehouse.stock(), /403/, 'Testfie: no warehouse inventory');
+await as('u-testfie'); ok((await api.warehouse.stock()).every((r) => typeof r.held === 'number'), 'Testfie: cases held per warehouse, to raise a transfer (V3-85)');
 
 // ---- V3-21: any warehouse to any other -----------------------------------------------------------------------------------
 {
@@ -181,14 +181,14 @@ await as('u-testfie'); await rejects(api.warehouse.stock(), /403/, 'Testfie: no 
   ok(JSON.stringify(reverseStops(reverseStops(R0.stops)).map((s) => [s.checkpointId, s.plannedHours])) === JSON.stringify(R0.stops.map((s) => [s.checkpointId, s.plannedHours])), 'there and back gives the same road and times');
   ok(joinStops(reverseStops(R0.stops), R0.stops).at(-1)!.plannedHours === 2 * R0.stops.at(-1)!.plannedHours, 'joined roads add up');
   const u = (roles: string[], warehouseIds: string[] = []) => ({ roles, warehouseIds }) as never;
-  ok(canRaiseReexport(u(['receiver'], ['w-juba']), 'w-juba') && !canRaiseReexport(u(['receiver'], ['w-juba']), 'w-kgl') && canRaiseReexport(u(['admin']), 'w-kgl') && canRaiseReexport(u(['director']), 'w-goma') && !['planner', 'truck_planner', 'loader', 'accounts', 'driver'].some((r) => canRaiseReexport(u([r], ['w-kgl']), 'w-kgl')), 'who sends: the warehouse itself, directors, the administrator');
+  ok(canRaiseReexport(u(['receiver'], ['w-juba']), 'w-juba') && !canRaiseReexport(u(['receiver'], ['w-juba']), 'w-kgl') && canRaiseReexport(u(['admin']), 'w-kgl') && canRaiseReexport(u(['director']), 'w-goma') && canRaiseReexport(u(['truck_planner']), 'w-kgl') && !['planner', 'loader', 'accounts', 'driver'].some((r) => canRaiseReexport(u([r], ['w-kgl']), 'w-kgl')), 'who sends: the warehouse itself, directors, the administrator, the truck follow-up officer (V3-85)');
 }
 // ---- B-03 re-export Asie → Yonas end to end ------------------------------------------------------------------------------
 await as('u-asie');
 const g0 = (await api.warehouse.stock({ warehouseId: 'w-kgl' })).find((r) => r.productId === 'p-b500' && r.entityId === 'e-btw')!;
-await rejects(api.reexports.create({ fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: g0.held + 1 }] }), /422/, 'cannot re-export more than held');
-await rejects(api.reexports.create({ fromWarehouseId: 'w-juba', toWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] }), /403/, 'not from a warehouse that is not hers');
-const o = await api.reexports.create({ fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 120 }], note: 'QA re-export' });
+await rejects(api.reexports.create({ fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: g0.held + 1, price: 30 }] }), /422/, 'cannot re-export more than held');
+await rejects(api.reexports.create({ fromWarehouseId: 'w-juba', toWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1, price: 30 }] }), /403/, 'not from a warehouse that is not hers');
+const o = await api.reexports.create({ fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 120, price: 30 }], note: 'QA re-export' });
 ok(o.status === 'Open' && o.toWarehouseId === 'w-juba' && o.routeId === 'r-kgl-juba' && /^ASIE-RX-/.test(o.ref) && o.followUpById === 'u-testfie', 'Asie raises ASIE-RX-… Gisenyi → Juba (follow-up Testfie, to confirm)', o);
 const lo = await api.reexports.load(o.id, { market: { company: 'Gisenyi Movers', reg: 'RAD 777Q', driverName: 'Jean Bosco', driverPhone: '+250788000111' }, loadedQty: { 'p-b500': 118 } });
 ok(lo.status === 'Loaded' && lo.shipmentId && lo.lines[0].loadedQty === 118, 'she loads it on a market truck (118 cases) — a new shipment', lo);
@@ -212,8 +212,9 @@ const jb = ys.find((r) => r.productId === 'p-b500' && r.entityId === 'e-btw');
 ok(j.transfersIn - (jb?.transfersIn ?? 0) === 116 && j.short - (jb?.short ?? 0) === 2, 'Juba: +116 transferred in, 2 short, 1 damaged');
 await as('u-testfie');
 ok((await api.reexports.list()).some((x) => x.id === o.id), 'Testfie follows the re-export');
-await rejects(api.reexports.create({ fromWarehouseId: 'w-kgl', lines: [{ productId: 'p-b500', qty: 1 }] }), /403/, 'Testfie cannot raise one');
-for (const who of ['u-kabonge', 'u-joel']) { await as(who); await rejects(api.reexports.list(), /403/, `${who}: no re-exports`); }
+await rejects(api.reexports.create({ fromWarehouseId: 'w-kgl', lines: [{ productId: 'p-b500', qty: 1, price: 30 }] }), /Choose a company/, 'Testfie raises (V3-85), naming the company in the Group view');
+await as('u-kabonge'); await rejects(api.reexports.list(), /403/, 'u-kabonge: no re-exports');
+await as('u-joel'); ok((await api.reexports.list()).length === 0, 'u-joel (supplier loader, no warehouse): no transfers listed (V3-85: loaders load from their warehouse)');
 
 // ---- B-04 fees ------------------------------------------------------------------------------------------------------------------
 await as('u-testfie');

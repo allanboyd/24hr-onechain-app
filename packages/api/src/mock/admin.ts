@@ -218,7 +218,7 @@ export async function createUser(c: Ctx, input: { name: string; phone: string; u
     if (!input.name?.trim() || !input.phone?.trim()) throw new Error('Name and phone are required');
     if (!input.roles?.length) throw new Error('Pick at least one valid role');
     checkScope(c, input);
-    const u: UserAdmin = { id: m.uid('u'), name: input.name, phone: input.phone, username: input.username ?? input.name.split(' ')[0].toLowerCase(), email: input.email ?? null, roles: input.roles, entityIds: input.entityIds ?? [], ...R.entityAccess({ roles: input.roles, entityIds: input.entityIds ?? [] }, c.ALL_ENTITIES), loadingPointIds: input.loadingPointIds ?? [], warehouseIds: input.warehouseIds ?? [], pairs: input.pairs ?? [], routeIds: input.routeIds ?? [], active: true, hasPassword: !!input.password, hasPin: !!input.pin, driverId: null, features: R.featuresFor(input.roles) };
+    const u: UserAdmin = { id: m.uid('u'), name: input.name, phone: input.phone, username: input.username ?? input.name.split(' ')[0].toLowerCase(), email: input.email ?? null, roles: input.roles, entityIds: input.entityIds ?? [], ...R.entityAccess({ roles: input.roles, entityIds: input.entityIds ?? [], warehouseIds: input.warehouseIds ?? [] }, c.ALL_ENTITIES), loadingPointIds: input.loadingPointIds ?? [], warehouseIds: input.warehouseIds ?? [], pairs: input.pairs ?? [], routeIds: input.routeIds ?? [], active: true, hasPassword: !!input.password, hasPin: !!input.pin, driverId: null, features: R.featuresFor(input.roles) };
     c.mockUsers.push(u); (m.db.extraUsers ??= []).push(u);
     c.log('POST', '/users', { recordType: 'user', recordId: u.id, summary: u.name, after: { roles: u.roles, entityIds: u.entityIds, pairs: u.pairs } });
     return c.commit(u);
@@ -228,7 +228,7 @@ export async function updateUser(c: Ctx, id: ID, input: Partial<Pick<UserAdmin, 
     const u = c.adminUsers().find((x) => x.id === id); if (!u) throw c.httpErr('User not found', 404);
     const keys = Object.keys(input).filter((k) => (input as Record<string, unknown>)[k] !== undefined);
     const before = pick(u, keys);
-    Object.assign(u, input, R.entityAccess({ roles: input.roles ?? u.roles, entityIds: input.entityIds ?? u.entityIds }, c.ALL_ENTITIES), { features: R.featuresFor(input.roles ?? u.roles) });
+    Object.assign(u, input, R.entityAccess({ roles: input.roles ?? u.roles, entityIds: input.entityIds ?? u.entityIds, warehouseIds: input.warehouseIds ?? u.warehouseIds }, c.ALL_ENTITIES), { features: R.featuresFor(input.roles ?? u.roles) });
     const live = c.allUsers().find((x) => x.id === id); if (live && live !== u) Object.assign(live, input, { allowedEntityIds: u.allowedEntityIds, canGroup: u.canGroup, features: u.features });
     c.log('PATCH', `/users/${id}`, { recordType: 'user', recordId: id, summary: u.name, before, after: pick(u, keys) });
     return c.commit(u);

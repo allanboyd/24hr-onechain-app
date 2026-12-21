@@ -506,13 +506,19 @@ export const warehouse = {
   adjustments: (f: { warehouseId?: ID } = {}) => get<StockAdjustment[]>(`/warehouse/stock-adjustments${qs(f)}`),
 };
 export const reexports = {
-  list: () => get<ReexportOrder[]>('/reexports'),
+  list: (f: { all?: boolean } = {}) => get<ReexportOrder[]>(`/reexports${f.all ? '?all=1' : ''}`), // V3-85: all = every company of the person
   get: (id: ID) => orNull(get<ReexportOrder>(`/reexports/${id}`)),
   /** V3-75: stages and prices at the receiving warehouse of a transfer, by its shipment */
   transfer: (shipmentId: ID) => get<import('./types').TransferView>(`/reexports/transfer/${shipmentId}`),
   create: (input: ReexportInput) => mutate(post<ReexportOrder>('/reexports', input, key())),
   load: (id: ID, input: ReexportLoadInput) => mutate(post<ReexportOrder>(`/reexports/${id}/load`, input, key()).then(async (r) => { await loadRef(); return r; })),
   cancel: (id: ID, reason?: string) => mutate(post<ReexportOrder>(`/reexports/${id}/cancel`, { reason })),
+  /** V3-85: the new prices of an open transfer */
+  prices: (id: ID, input: { prices: Record<ID, number> }) => mutate(post<ReexportOrder>(`/reexports/${id}/prices`, input)),
+  /** V3-85: pricing a transfer (information) */
+  estimate: (q: { from: ID; to: ID; entityId?: ID; productIds: ID[] }) => get<import('./types').TransferEstimate>(`/reexports/estimate?from=${encodeURIComponent(q.from)}&to=${encodeURIComponent(q.to)}${q.entityId ? `&entityId=${encodeURIComponent(q.entityId)}` : ''}&productIds=${q.productIds.map(encodeURIComponent).join(',')}`),
+  /** V3-85: the truck and driver of an open transfer */
+  truck: (id: ID, input: { truckId: ID; driverId: ID }) => mutate(post<ReexportOrder>(`/reexports/${id}/truck`, input)),
 };
 export const pricing = {
   list: () => get<SellingPrice[]>('/selling-prices'),

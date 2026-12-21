@@ -1,7 +1,8 @@
 <script lang="ts">
   // V3-75 (UI-3): load a goods transfer (wide form): the truck on the left (from the list, or a market truck), the cases
   // loaded per product on the right. No prices: the agreed transport is recorded by the truck follow-up officer.
-  import { lookup, ref, reexports, type ReexportOrder } from '@btw/api';
+  import { loading, lookup, ref, reexports, settings, type MoneySettings, type ReexportOrder } from '@btw/api';
+  import { transferTruckError } from '@btw/api/money';
   import { fmtNum, say } from '@btw/ui';
   import { attempt } from '../../lib/load.svelte';
   let { order, onclose, ondone }: { order: ReexportOrder; onclose: () => void; ondone: () => void } = $props();
@@ -20,10 +21,18 @@
   let err = $state(''); let busy = $state(false);
   $effect(() => { if (mode === 'list' && truckId && !driverId) driverId = lookup.truck(truckId)?.defaultDriverId ?? ''; });
   const total = $derived(Object.values(qty).reduce((a, n) => a + (Number(n) || 0), 0));
+  // V3-85: the same truck rules as the other pickers: not on a trip, within its cases limit
+  let onTrip = $state<Map<string, string>>(new Map()); let limits = $state<Partial<MoneySettings> | undefined>(undefined);
+  $effect(() => {
+    loading.busyTrucks().then((b) => (onTrip = new Map(b.map((x) => [x.truckId, x.place])))).catch(() => {});
+    settings.money().then((m) => (limits = m)).catch(() => {});
+  });
+  const why = (id: string) => { const t = lookup.truck(id); return t ? transferTruckError(t, total, onTrip.has(id), limits) : undefined; };
 
   async function submit(e: Event) {
     e.preventDefault(); err = '';
     if (mode === 'list' && (!truckId || !driverId)) { err = 'Pick the truck and the driver.'; return; }
+    if (mode === 'list' && why(truckId)) { err = `${why(truckId)}.`; return; }
     if (mode === 'market' && (!reg.trim() || !driverName.trim())) { err = 'Type the truck registration and the driver name.'; return; }
     const input = mode === 'market' ? { market: { company, reg, driverName, driverPhone }, loadedQty: qty } : { truckId, driverId, loadedQty: qty };
     busy = true; err = await attempt(() => reexports.load(order.id, input)); busy = false;
@@ -44,7 +53,7 @@
               <label><input class="sr-only" type="radio" value="market" bind:group={mode} />Market truck</label>
             </div>
             {#if mode === 'list'}
-              <label class="field full"><span>Truck</span><select class="select" bind:value={truckId}><option value="">Pick a truck</option>{#each trucks as t (t.id)}<option value={t.id}>{t.reg} · {lookup.provider(t.providerId)?.name}</option>{/each}</select></label>
+              <label class="field full"><span>Truck</span><select class="select" bind:value={truckId}><option value="">Pick a truck</option>{#each trucks as t (t.id)}{@const w = why(t.id)}<option value={t.id} disabled={!!w}>{t.reg} · {lookup.provider(t.providerId)?.name}{onTrip.has(t.id) ? ` (${onTrip.get(t.id)})` : w ? ' (over its cases limit)' : ''}</option>{/each}</select></label>
               <label class="field full"><span>Driver</span><select class="select" bind:value={driverId}><option value="">Pick the driver</option>{#each drivers as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</select></label>
             {:else}
               <label class="field"><span>Truck registration</span><input class="input" bind:value={reg} placeholder="RAD 123A" /></label>

@@ -209,7 +209,8 @@
     </div>
     <div class="row hacts" role="group" aria-label="Actions on {sh.ref}">
       <a class="btn btn-ghost" href={shipmentLinks(sh).map}><MapIcon size={18} aria-hidden="true" />Map</a>
-      {#if acts?.costs}<a class="btn btn-ghost" href={shipmentLinks(sh).costs}><Receipt size={18} aria-hidden="true" />Trip costs</a>{/if}
+      {#if acts?.costs && sh.fromWarehouseId}{#await import('../components/transfers/TripCostsButton.svelte') then m}<m.default shipmentId={sh.id} cls="btn btn-ghost" onsaved={w.retry} />{/await}<!-- V3-85: a transfer's truck opens its cost sheet here -->
+      {:else if acts?.costs}<a class="btn btn-ghost" href={shipmentLinks(sh).costs}><Receipt size={18} aria-hidden="true" />Trip costs</a>{/if}
       {#if acts?.edit}<button class="btn btn-secondary" onclick={edit}><Pencil size={18} aria-hidden="true" />Edit</button>{/if}
       {#if acts?.checkin && mayAct(acts.leg, acts.checkin)}<button class="btn {toReceive || (canAddLeg && mayOnward) ? 'btn-secondary' : 'btn-primary'}" title={acts.checkin.label} onclick={() => act(acts.leg, acts.checkin!)}><MapPinCheck size={18} aria-hidden="true" />Check in</button>{/if}
       {#if toReceive}<button class="btn btn-primary" onclick={() => (receiving = toReceive)}><PackageCheck size={18} aria-hidden="true" />Receive goods</button>{/if}

@@ -8,7 +8,7 @@ import type {
   StockAdjustment, CostSheetInput, TransportDeduction, TransportFeeRow, TripPayManyInput, TripCost, TripPayment, WarehouseExpense, WarehouseExpenseCategory, WarehouseExpenseInput, WarehouseStockRow,
 } from './types';
 import type { StockMove } from './rules';
-import { fxFor } from './rules';
+import { fxFor, truckLimits } from './rules';
 import type { BankAccount, BankAccountInput, TripPayInfo, CashEntry, CashOpeningInput, CashTransferInput, FxRate, Loading, Plan, PurchaseOrder, SupplierEntry, SupplierEntryInput } from './types';
 
 const DAY = 864e5;
@@ -39,16 +39,48 @@ type U = { roles: Role[]; warehouseIds: ID[] };
 export const seesWarehouse = (u: U, wh: ID) => isDirector(u) || (has(u, 'receiver') && u.warehouseIds.includes(wh));
 /** Record an expense / a stock count at `wh`: the warehouse's receiver; directors (Full). */
 export const canRecordWarehouse = (u: U, wh: ID) => seesWarehouse(u, wh);
+/** V3-85: the cases held at a warehouse, read to raise a goods transfer: its people, directors, the truck follow-up officer (any warehouse). */
+export const readsTransferStock = (u: U, wh: ID) => seesWarehouse(u, wh) || has(u, 'truck_planner');
 /** Change or delete an expense: directors, or the person who recorded it (own warehouse). */
 export const canEditExpense = (u: U & { id?: ID }, e: Pick<WarehouseExpense, 'warehouseId' | 'byUserId'> & { ackId?: ID | null }) => isDirector(u) || (!e.ackId && seesWarehouse(u, e.warehouseId) && !!u.id && e.byUserId === u.id); // V3-68: the expense from a receipt, directors only
-/** Raise / load a goods transfer from `wh`: the people of that warehouse; directors and the administrator (V3-21). */
-export const canRaiseReexport = (u: U, wh: ID) => isDirector(u) || (has(u, 'reexport', 'receiver') && u.warehouseIds.includes(wh));
+/** Raise / cancel a goods transfer from `wh`: directors and the administrator (V3-21), the truck follow-up officer (any
+ *  warehouse of her companies, V3-85), the warehouse managers and reexport users of that warehouse. */
+export const canRaiseReexport = (u: U, wh: ID) => isDirector(u) || has(u, 'truck_planner') || (has(u, 'reexport', 'receiver') && u.warehouseIds.includes(wh));
+/** V3-85: load a goods transfer leaving `wh`: the people who raise it, and the loaders of that warehouse (load only). */
+export const canLoadReexport = (u: U, wh: ID) => canRaiseReexport(u, wh) || (has(u, 'loader') && u.warehouseIds.includes(wh));
+/** V3-85: the landing figures of a transfer (base, transfer costs, landing per case): directors, admin, the truck follow-up officer. */
+export const seesTransferLanding = (u: { roles: Role[] }) => isDirector(u) || has(u, 'truck_planner');
+/** V3-85: why a truck may not take a goods transfer of `cases`: on a trip, or over its cases limit (its own, else Settings). */
+export function transferTruckError(truck: { reg: string; minCases?: number | null; maxCases?: number | null }, cases: number, onTrip: boolean, limits?: Partial<Pick<import('./types').MoneySettings, 'maxTruckCases' | 'minTruckCases'>>): string | undefined {
+  if (onTrip) return `${truck.reg} is on a trip. Pick another truck`;
+  const { max } = truckLimits(truck, limits);
+  if (max > 0 && cases > max) return `${truck.reg} takes ${max.toLocaleString('en-US')} cases at most. This transfer has ${cases.toLocaleString('en-US')}`;
+}
+/** V3-85 (answered 21 Dec): warehouse managers see the landing figures of a transfer from or to their own warehouse (for
+ *  information; never the trip cost lines). The one switch: false = directors and the truck follow-up officer only. */
+export const MANAGERS_SEE_TRANSFER_LANDING = true;
+/** What a person sees of a transfer's landing between `fromWarehouseId` and `toWarehouseId`: 'full' (base, transfer costs per
+ *  case, landing per case) or 'none'. Trip cost lines stay with directors and the officer. */
+export function transferFigures(u: U, fromWarehouseId: ID, toWarehouseId: ID): 'full' | 'none' {
+  if (seesTransferLanding(u)) return 'full';
+  return MANAGERS_SEE_TRANSFER_LANDING && has(u, 'receiver') && (u.warehouseIds.includes(fromWarehouseId) || u.warehouseIds.includes(toWarehouseId)) ? 'full' : 'none';
+}
+/** V3-85: the new prices on a transfer: everyone who sees the transfer except loaders and drivers. */
+export const seesTransferPrices = (u: { roles: Role[] }) => u.roles.some((r) => r !== 'loader' && r !== 'driver');
+/** A transfer without its new prices (loaders, drivers). */
+export const withoutTransferPrices = <T extends { lines: { price?: number | null; priceById?: ID | null }[] }>(o: T): T => ({ ...o, lines: o.lines.map(({ price: _p, priceById: _b, ...l }) => l) });
+/** V3-85: every product of a new transfer needs its new price at the receiving warehouse (USD, above zero). */
+export function transferPriceError(lines: { price?: unknown }[] | undefined, where: string): string | undefined {
+  if (!Array.isArray(lines)) return;
+  if (lines.some((l) => !(typeof l?.price === 'number' && Number.isFinite(l.price) && l.price > 0 && l.price < 1e6))) return `Enter the new price at ${where} for each product`;
+}
 
 // V3-21: the roads between warehouses live in warehouse-routes.ts (small, so the apps' entry chunks don't grow)
 export * from './warehouse-routes';
 /** Who sees a re-export order: directors, Testfie (follow-up, Q3 to confirm), Asie (from her warehouse), Yonas (to his). */
 export const seesReexport = (u: U, o: Pick<ReexportOrder, 'fromWarehouseId' | 'toWarehouseId'>) =>
-  isDirector(u) || has(u, 'truck_planner', 'fleet', 'operations') || (has(u, 'receiver', 'reexport') && (u.warehouseIds.includes(o.fromWarehouseId) || u.warehouseIds.includes(o.toWarehouseId)));
+  isDirector(u) || has(u, 'truck_planner', 'fleet', 'operations') || (has(u, 'receiver', 'reexport') && (u.warehouseIds.includes(o.fromWarehouseId) || u.warehouseIds.includes(o.toWarehouseId)))
+  || (has(u, 'loader') && u.warehouseIds.includes(o.fromWarehouseId)); // V3-85: the loaders of the sending warehouse
 /** Selling prices and the combined performance report: directors only (§7, until someone else is named — Q6). */
 export const canSetSellingPrice = (u: { roles: Role[]; warehouseIds?: ID[] }, warehouseId?: ID | null) =>
   isDirector(u) || (!!warehouseId && has(u as U, 'receiver') && !!u.warehouseIds?.includes(warehouseId)); // V3-75: a warehouse manager, own warehouse only
