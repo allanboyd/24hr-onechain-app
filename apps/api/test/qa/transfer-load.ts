@@ -10,7 +10,7 @@ export async function transferLoadSuite(env: Env) {
     gl: (await c.login('gis-loader')).accessToken, joel: (await c.login('joel')).accessToken, kab: (await c.login('kabonge')).accessToken };
   const req = (m: string, p: string, token: string, body?: unknown, headers?: Record<string, string>) => c.req(m, p, { token, body, headers });
   const P = 'p-b500', E = 'e-btw';
-  const raise = (token: string, from = 'w-kgl', to = 'w-juba', qty = 20) => req('POST', '/reexports', token, { fromWarehouseId: from, toWarehouseId: to, entityId: E, lines: [{ productId: P, qty }] });
+  const raise = (token: string, from = 'w-kgl', to = 'w-juba', qty = 20) => req('POST', '/reexports', token, { fromWarehouseId: from, toWarehouseId: to, entityId: E, lines: [{ productId: P, qty, price: 30 }] });
 
   section('V3-85 · the officer reads the stock she raises from');
   const st = await req('GET', '/warehouse/stock', T.tf);
@@ -38,7 +38,7 @@ export async function transferLoadSuite(env: Env) {
   ok((await req('GET', `/reexports/${a.id}`, T.asie)).body.truckId === free.id, 'the transfer keeps it');
   expectStatus(await req('POST', `/reexports/${a.id}/truck`, T.yonas, { truckId: free.id, driverId: free.defaultDriverId }), 403, 'Yonas (receiving side): 403');
   expectStatus(await req('POST', `/reexports/${a.id}/truck`, T.gl, { truckId: free.id, driverId: free.defaultDriverId }), 403, 'the loader does not plan the truck: 403');
-  r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', toWarehouseId: 'w-juba', entityId: E, lines: [{ productId: P, qty: 5 }], truckId: onTrip.id, driverId: free.defaultDriverId });
+  r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', toWarehouseId: 'w-juba', entityId: E, lines: [{ productId: P, qty: 5, price: 30 }], truckId: onTrip.id, driverId: free.defaultDriverId });
   ok(r.status === 409, 'raising with a truck on a trip: 409', r.body);
 
   section('V3-85 · who loads');
@@ -64,51 +64,65 @@ export async function transferLoadSuite(env: Env) {
   ok(inBtw.every((x) => x.entityId === E) && all.some((x) => x.entityId !== E) && all.length > inBtw.length, 'Asie in BTW: ?all=1 adds the transfers of her other companies', { inBtw: inBtw.length, all: all.length });
   ok(((await req('GET', '/reexports?all=1', T.yonas)).body as any[]).every((x) => x.toWarehouseId === 'w-juba' || x.fromWarehouseId === 'w-juba'), '?all=1 keeps the warehouse scope');
 
-  section('V3-85 · landing figures: officer and directors full, the receiving managers the landing per case');
-  const v = async (tok: string, id = shA) => (await req('GET', `/reexports/transfer/${id}`, tok)).body;
-  for (const [who, tok] of [['Testfie', T.tf], ['a director', T.dir]] as const) {
-    const x = await v(tok); const l = x.lines?.[0];
-    ok(x.showsLanding && x.showsBuildUp && typeof l?.base === 'number' && typeof l?.transferCosts === 'number' && typeof l?.landing === 'number', `${who}: base, transfer costs, landing`, x);
-  }
-  let x = await v(T.yonas);
-  ok(x.showsLanding && !x.showsBuildUp && typeof x.lines[0].landing === 'number' && !('base' in x.lines[0]) && !('transferCosts' in x.lines[0]), 'Yonas (transfer to Juba, his): the landing per case only', x.lines[0]);
-  x = await v(T.asie);
-  ok(!x.showsLanding && !('landing' in x.lines[0]), 'Asie (Gisenyi → Juba, not hers to price): no landing', x.lines[0]);
-  x = await v(T.gl);
-  ok(!x.showsLanding && !('landing' in x.lines[0]) && !('base' in x.lines[0]), 'the loader: no landing', x.lines[0]);
-  // a transfer to Asie's warehouse: Juba → Gisenyi
-  // Juba receives Asie's transfer first (no extra costs), then sends some back to Gisenyi
-  await req('PUT', `/finance/trips/${shD}/no-extra-costs`, T.tf, { on: true });
-  const legD = (await req('GET', `/shipments/${shD}`, T.dir)).body.legs[0];
-  await req('POST', `/legs/${legD.id}/dispatch`, T.asie, {});
-  r = await req('POST', `/legs/${legD.id}/acknowledgement`, T.yonas, { receiverName: 'Yonas', lines: [{ productId: P, received: 20, damaged: 0 }] });
-  ok(r.status === 201, 'Yonas receives Asie\'s transfer at Juba', r.body);
-  const jubaHeld = ((await req('GET', '/warehouse/stock', T.yonas)).body as any[]).find((s) => s.warehouseId === 'w-juba' && s.entityId === E && s.held >= 10);
-  if (jubaHeld) {
-    r = await req('POST', '/reexports', T.yonas, { fromWarehouseId: 'w-juba', toWarehouseId: 'w-kgl', entityId: E, lines: [{ productId: jubaHeld.productId, qty: 10 }] });
-    ok(r.status === 201, 'Yonas raises Juba → Gisenyi', r.body);
-    const ld = await req('POST', `/reexports/${r.body.id}/load`, T.yonas, { market: { company: 'QA Movers', reg: 'SSD 385J', driverName: 'QA Driver 3' } });
-    ok(ld.status === 200, 'Yonas loads it', ld.body);
-    x = await v(T.asie, ld.body.shipmentId);
-    ok(x.showsLanding && !x.showsBuildUp && typeof x.lines[0].landing === 'number' && !('base' in x.lines[0]), 'Asie (transfer to Gisenyi, hers): the landing per case only', x.lines[0]);
-    ok(x.canSetPrice === true, 'Asie may price it at Gisenyi while it is on the way');
-    x = await v(T.yonas, ld.body.shipmentId);
-    ok(!x.showsLanding && !('landing' in x.lines[0]), 'Yonas (sending side of that one): no landing', x.lines[0]);
-  } else ok(false, 'seed: Juba holds stock to send back');
+  section('V3-85 · new prices at the receiving warehouse, set when raised');
+  r = await req('POST', '/reexports', T.tf, { fromWarehouseId: 'w-kgl', toWarehouseId: 'w-juba', entityId: E, lines: [{ productId: P, qty: 5 }] });
+  ok(r.status === 422 && /Enter the new price at/.test(r.body?.detail ?? ''), 'a transfer without its new price: 422', r.body);
+  r = await req('POST', '/reexports', T.tf, { fromWarehouseId: 'w-kgl', toWarehouseId: 'w-juba', entityId: E, lines: [{ productId: P, qty: 5, price: 0 }] });
+  ok(r.status === 422, 'a price of zero: 422', r.body);
+  ok(a.lines[0].price === 30 && a.lines[0].priceById === 'u-testfie', 'the price is kept on the transfer with who set it', a.lines[0]);
+  r = await req('POST', `/reexports/${b.id}/prices`, T.asie, { prices: { [P]: 31.25 } });
+  ok(r.status === 403 || r.status === 409, 'Asie\'s transfer is loaded: its prices no longer change here', r.status);
+  r = await raise(T.asie); const e2 = r.body;
+  r = await req('POST', `/reexports/${e2.id}/prices`, T.asie, { prices: { [P]: 31.25 } });
+  ok(r.status === 200 && r.body.lines[0].price === 31.25, 'Asie (sending manager) changes the price before loading', r.body);
+  expectStatus(await req('POST', `/reexports/${e2.id}/prices`, T.yonas, { prices: { [P]: 99 } }), 403, 'Yonas (receiving side) can\'t change it on the transfer');
+  expectStatus(await req('POST', `/reexports/${e2.id}/prices`, T.gl, { prices: { [P]: 99 } }), 403, 'the loader can\'t');
+  expectStatus(await req('POST', '/selling-prices', T.asie, { productId: P, warehouseId: 'w-juba', price: 31.25 }), 403, 'Selling prices still refuses a manager another warehouse\'s price');
+  await req('POST', `/reexports/${e2.id}/cancel`, T.asie, { reason: 'QA' });
+  r = await req('GET', `/reexports/estimate?from=w-kgl&to=w-juba&entityId=${E}&productIds=${P}`, T.tf);
+  ok(r.status === 200 && typeof r.body.lines[0].base === 'number' && 'estLanding' in r.body.lines[0] && 'priceHere' in r.body.lines[0], 'the officer gets the figures for pricing', r.body);
+  ok(r.status === 200 && (r.body.trips === 0 ? r.body.lines[0].estLanding === null : r.body.lines[0].estLanding > r.body.lines[0].base), 'estimated landing = landing at Gisenyi + transfer cost per case of past trips (none: -)', r.body);
+  expectStatus(await req('GET', `/reexports/estimate?from=w-kgl&to=w-juba&productIds=${P}`, T.yonas), 403, 'Yonas: not his to raise from Gisenyi, 403');
+  expectStatus(await req('GET', `/reexports/estimate?from=w-kgl&to=w-juba&productIds=${P}`, T.gl), 403, 'the loader: 403');
+  r = await req('POST', `/reexports/${a.id}/prices`, T.tf, { prices: { [P]: 40 } });
+  ok(r.status === 409, 'loaded: change it in Selling prices instead (409)', r.body);
+  const gl1 = ((await req('GET', '/reexports', T.gl)).body as any[]).find((y) => y.id === a.id);
+  ok(gl1 && gl1.lines.every((l: any) => !('price' in l)), 'the loader sees no prices on the list', gl1?.lines);
 
-  section('V3-85 · trip costs and prices on the way');
+  section('V3-85 · landing for information: directors, the officer, the managers of either warehouse');
+  const v = async (tok: string, id = shA) => (await req('GET', `/reexports/transfer/${id}`, tok)).body;
+  for (const [who, tok] of [['Testfie', T.tf], ['a director', T.dir], ['Yonas (Juba, receiving)', T.yonas], ['Asie (Gisenyi, sending)', T.asie]] as const) {
+    const x = await v(tok); const l = x.lines?.[0];
+    ok(x.showsLanding && typeof l?.base === 'number' && typeof l?.landing === 'number' && l?.newPrice === 30 && x.canSetPrice === false, `${who}: landing and the new price, no pricing here`, x.lines?.[0]);
+  }
+  let x = await v(T.gl);
+  ok(!x.showsLanding && !('landing' in x.lines[0]) && !('base' in x.lines[0]) && !('newPrice' in x.lines[0]), 'the loader: no landing, no prices', x.lines[0]);
+  r = await req('POST', '/reexports', T.tf, { fromWarehouseId: 'w-kgl', toWarehouseId: 'w-goma', entityId: E, lines: [{ productId: P, qty: 5, price: 30 }] });
+  if (r.status === 201) {
+    const ld = await req('POST', `/reexports/${r.body.id}/load`, T.tf, { market: { company: 'QA Movers', reg: 'RAD 385G', driverName: 'QA Driver 4' } });
+    const y = await req('GET', `/reexports/transfer/${ld.body.shipmentId}`, T.yonas);
+    ok(y.status !== 200 || (!y.body.showsLanding && !('landing' in y.body.lines[0])), 'Yonas: nothing on a transfer between other warehouses', y.status);
+  } else ok(false, 'raise Gisenyi → Goma', r.body);
+
+  section('V3-85 · trip costs, then the new prices apply at receipt');
   x = await v(T.dir);
   ok(x.costsEntered === false, 'trip costs not entered yet');
   const trips = (await req('GET', '/finance/trips', T.tf)).body as any[];
   const t = trips.find((y) => y.shipment.id === shA);
   ok(t && (t.landingLines?.length ?? 0) > 0 && t.goods === undefined, 'Testfie: the trip carries the landing per case (cost sheet), not the goods value', t && { landingLines: t.landingLines?.length, goods: t.goods });
+  expectStatus(await req('GET', '/finance/trips', T.yonas), 403, 'Yonas does not open the trip costs');
   r = await req('PUT', `/finance/trips/${shA}/no-extra-costs`, T.tf, { on: true });
   ok(r.status === 200, 'the officer marks it "No extra costs"', r.body);
   ok((await v(T.dir)).costsEntered === true, 'the trip costs step is done');
-  expectStatus(await req('GET', '/finance/trips', T.yonas), 403, 'Yonas does not open the trip costs');
-  x = await v(T.yonas);
-  ok(x.canSetPrice && !x.received, 'Yonas may set the price while the truck is on its way');
-  r = await req('POST', '/selling-prices', T.yonas, { productId: P, warehouseId: 'w-juba', price: x.lines[0].recommended, shipmentId: shA, recommended: x.lines[0].recommended });
-  ok(r.status === 201, 'Yonas sets the price on the way', r.body);
-  ok((await v(T.dir)).lines[0].setHere, 'it counts for this transfer');
+  const inForce = async () => ((await req('GET', '/selling-prices', T.dir)).body as any[]).filter((y) => y.shipmentId === shA);
+  ok((await inForce()).length === 0, 'not in force before the goods are received');
+  const legA = (await req('GET', `/shipments/${shA}`, T.dir)).body.legs[0];
+  await req('POST', `/legs/${legA.id}/dispatch`, T.gl, {});
+  r = await req('POST', `/legs/${legA.id}/acknowledgement`, T.yonas, { receiverName: 'Yonas', lines: [{ productId: P, received: 20, damaged: 0 }] });
+  ok(r.status === 201, 'Yonas receives it at Juba (no price step)', r.body);
+  const sp = await inForce();
+  ok(sp.length === 1 && sp[0].price === 30 && sp[0].warehouseId === 'w-juba' && sp[0].byUserId === 'u-testfie', 'received: the new price is in force at Juba, by the officer who set it', sp);
+  const audit = (await req('GET', '/audit?limit=200', T.dir)).body;
+  const rows = (Array.isArray(audit) ? audit : audit?.rows ?? []) as any[];
+  ok(rows.some((y) => /Price at .*Juba set on transfer .* by /.test(y.summary ?? '')), 'audit: "Price at Juba set on transfer <ref> by <name>"', rows.slice(0, 3).map((y) => y.summary));
 }

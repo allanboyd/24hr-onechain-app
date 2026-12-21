@@ -213,9 +213,8 @@ async function openReceipt(p, shipmentId) {
   const d = p.page.locator('dialog.rcv[open]'); await d.waitFor();
   return d;
 }
-/** Receiver: name, signature, Confirm receipt; waits for “Received: …”. V3-75 (TP-2): after a transfer the person who
- * sets prices at that warehouse is asked for them in the dialog: `prices` 'later' (default) skips, 'save' keeps the
- * recommended prices. Returns the price step's text when it was shown, else ''. */
+/** Receiver: name, signature, Confirm receipt; waits for “Received: …”. V3-85 (21 Dec): the receipt has no price step
+ * any more (a transfer's new prices are set when it is raised); returns the price step's text if one is shown, else ''. */
 async function signReceipt(p, d, name = 'Jeanne Uwase', { prices = 'later' } = {}) {
   const page = p.page;
   await d.locator('input[autocomplete=name]').fill(name);
@@ -786,15 +785,15 @@ export async function transferLeg(ctx) {
     await waitForAction(said.page, /Gisenyi|Goma/, 30000);
     await driveTo(said, /Goma/);
   });
-  await step('Asie receives at Goma: final receipt closes the shipment, prices at Goma asked (later)', asie, async () => {
+  await step('Asie receives at Goma: final receipt closes the shipment, no price step (V3-85)', asie, async () => {
     must(onward, 'no onward shipment');
     await waitArrived(token, onward.legs[0].id);
     const d = await openReceipt(asie, onward.id);
     await d.getByRole('button', { name: 'Everything arrived OK' }).click();
     must(/Goes into stock now/.test(await d.innerText()), 'not marked final');
-    // V3-75 (TP-2): goods sent on from Gisenyi; Asie also manages Goma, so she is asked for the Goma prices: later
+    // V3-85: no price step at receipt (it was V3-75 TP-2)
     const priced = await signReceipt(asie, d);
-    must(/Set prices at .*Goma/.test(priced), `no price step after goods sent on: ${priced.slice(0, 120) || '(none)'}`);
+    must(!priced, `a price step at receipt: ${priced.slice(0, 120)}`);
     const all = await apiGet(token, '/shipments');
     for (const id of [sh.id, onward?.id]) {
       const x = all.find((y) => y.id === id);
@@ -809,8 +808,8 @@ export async function transferLeg(ctx) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// 8. Re-export Asie → Yonas (docs/14 B-03): Asie raises it from Gisenyi stock and loads it on her phone (no prices), the
-// driver drives Gisenyi → Juba, Yonas acknowledges into Juba stock.
+// 8. Re-export Asie → Yonas (docs/14 B-03): Asie raises it from Gisenyi stock with the new Juba price (V3-85) and loads it on
+// her phone, the driver drives Gisenyi → Juba, Yonas acknowledges into Juba stock and the price applies.
 export async function reexport(ctx) {
   startJourney('8 · Re-export: Asie (Gisenyi) → Yonas (Juba)');
   const token = await apiToken({ username: 'daniel', password: PASS });
@@ -835,10 +834,20 @@ export async function reexport(ctx) {
     await until(async () => /Juba/.test(await f.locator('.road').innerText().catch(() => '')), async () => `no route shown: ${await f.locator('.road').innerText().catch(() => '-')}`);
     const qty = f.locator('input[aria-label^="Cases of"]').first(); await qty.fill('100'); await qty.press('Tab'); await sleep(200);
     must(/Total\s*100\s*cases/.test(await f.locator('.tot').innerText()), `total: ${await f.locator('.tot').innerText()}`);
+    // V3-85: the new price at Juba is set now (prefilled with the price there, else the recommended one), with the landing for information
+    const price = f.locator('input[aria-label^="New price of"]').first();
+    await until(async () => /estimated/.test(await f.locator('[data-info]').first().innerText().catch(() => '')), 'no landing figures next to the price');
+    await price.fill('34.5'); await price.press('Tab');
+    // V3-85: the truck and driver are picked with the transfer (or later, from its steps)
+    const tk = f.locator('section[aria-label="Truck"] label.field', { hasText: 'Truck' }).locator('select');
+    await tk.selectOption(await tk.locator('option', { hasText: 'SSD 879T' }).getAttribute('value'));
+    await f.locator('section[aria-label="Truck"] label.field', { hasText: 'Driver' }).locator('select').selectOption({ label: 'Kanyike E' });
     await f.getByRole('button', { name: 'Raise transfer' }).click();
     order = await until(async () => (await apiGet(token, '/reexports')).find((o) => !before.some((b) => b.id === o.id)), async () => `no order raised ${await f.locator('.error').innerText().catch(() => '')}`);
     must(order && order.status === 'Open' && order.lines[0].qty === 100, `order ${JSON.stringify(order)?.slice(0, 160)}`);
     must(order.fromWarehouseId === 'w-kgl', `from ${order.fromWarehouseId}`);
+    must(order.truckId && order.driverId, `the truck is not on the transfer ${JSON.stringify(order).slice(0, 160)}`);
+    must(order.lines[0].price === 34.5 && order.lines[0].priceById, `the new price is not on the transfer ${JSON.stringify(order.lines)}`);
     await until(() => page.url().includes(`#/re-exports/${order.id}`), `did not open the transfer page (${page.url()})`);
     await waitText(page, new RegExp(order.ref));
     return order.ref;
@@ -849,9 +858,10 @@ export async function reexport(ctx) {
     await webGo(asie, '/re-exports?show=open', 1500); // the list, tab To load: the order is there with its Load button
     const item = page.locator('.dt-cards > li, tbody tr').filter({ hasText: order.ref });
     await until(() => item.count(), `${order.ref} not listed under To load`);
-    must(await item.first().getByRole('button', { name: 'Load', exact: true }).count(), 'no Load on the row');
-    await webGo(asie, `/re-exports/${order.id}`, 1500); // the transfer page: Load opens the dialog
-    await page.getByRole('button', { name: 'Load', exact: true }).first().click();
+    must(await item.first().getByRole('button', { name: /^Load .* on a truck$/ }).count(), 'no Load on the row');
+    await webGo(asie, `/re-exports/${order.id}`, 1500); // the transfer page: the steps card and "Load on a truck" (V3-85)
+    must(await page.locator('li[data-step="truck"].done').count(), 'the truck step is not done');
+    await page.getByRole('button', { name: 'Load on a truck' }).first().click();
     const f = page.locator('dialog.ld[open]'); await f.waitFor();
     must(!/price/i.test(await f.locator('input, select').evaluateAll((els) => els.map((e) => `${e.getAttribute('placeholder') ?? ''} ${e.getAttribute('aria-label') ?? ''} ${e.closest('label')?.querySelector('span')?.textContent ?? ''}`).join(' '))), 'a price field is shown');
     const truck = f.locator('label.field', { hasText: 'Truck' }).locator('select');
@@ -876,18 +886,18 @@ export async function reexport(ctx) {
     await driveTo(hassan, /Juba/, 40);
   });
   const yonas = await person('yonas-phone', { kind: 'phone' });
-  await step('Yonas receives it into Juba stock (phone), then sets the Juba prices from the recommended ones (V3-75)', yonas, async () => {
+  await step('Yonas receives it into Juba stock (phone); the price set when raised applies (V3-85)', yonas, async () => {
     await phoneSignIn(yonas, PH.yonas);
     const sh0 = (await apiGet(token, '/shipments')).find((x) => x.id === order?.shipmentId);
     must(sh0, 'no shipment');
     await waitArrived(token, sh0.legs[0].id);
+    must(!(await apiGet(token, '/selling-prices')).some((x) => x.shipmentId === order.shipmentId), 'the new price is in force before the goods are received');
     const d = await openReceipt(yonas, sh0.id);
     await d.getByRole('button', { name: 'Everything arrived OK' }).click();
-    const priced = await signReceipt(yonas, d, 'Yonas', { prices: 'save' });
-    must(/Set prices at .*Juba/.test(priced) && /Recommended/i.test(priced), `no price step after the transfer: ${priced.slice(0, 120) || '(none)'}`);
-    must(!/Landing here|Transfer costs/i.test(priced), 'the warehouse manager sees landing figures (A-04)');
-    const set = await until(async () => { const xs = (await apiGet(token, '/selling-prices')).filter((x) => x.shipmentId === order.shipmentId); return xs.length && xs; }, 'no price saved for the transfer');
-    must(set.length && set.every((x) => x.price > 0), `prices ${JSON.stringify(set).slice(0, 160)}`);
+    const priced = await signReceipt(yonas, d, 'Yonas');
+    must(!priced, `a price step at receipt: ${priced.slice(0, 120)}`);
+    const set = await until(async () => { const xs = (await apiGet(token, '/selling-prices')).filter((x) => x.shipmentId === order.shipmentId); return xs.length && xs; }, 'the new price did not apply on receipt');
+    must(set.length === 1 && set[0].price === 34.5 && set[0].warehouseId === 'w-juba' && set[0].byUserId === 'u-asie', `prices ${JSON.stringify(set).slice(0, 200)}`);
     const o = (await apiGet(token, '/reexports')).find((x) => x.id === order.id);
     const sh = (await apiGet(token, '/shipments')).find((x) => x.id === order.shipmentId);
     must(sh?.status === 'Acknowledged', `shipment ${sh?.status}`);

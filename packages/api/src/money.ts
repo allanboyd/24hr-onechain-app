@@ -56,14 +56,23 @@ export function transferTruckError(truck: { reg: string; minCases?: number | nul
   const { max } = truckLimits(truck, limits);
   if (max > 0 && cases > max) return `${truck.reg} takes ${max.toLocaleString('en-US')} cases at most. This transfer has ${cases.toLocaleString('en-US')}`;
 }
-/** V3-85 (answered 21 Dec): warehouse managers see the landing per case of a transfer they price for their own warehouse.
- *  The one switch: false = they see the recommended price only (A-04 as before). */
+/** V3-85 (answered 21 Dec): warehouse managers see the landing figures of a transfer from or to their own warehouse (for
+ *  information; never the trip cost lines). The one switch: false = directors and the truck follow-up officer only. */
 export const MANAGERS_SEE_TRANSFER_LANDING = true;
-/** What a person sees of a transfer's landing at `toWarehouseId`: 'full' (base, transfer costs per case and landing per case),
- *  'landing' (landing per case only: the managers of the receiving warehouse), 'none'. Trip cost lines stay with 'full'. */
-export function transferFigures(u: U, toWarehouseId: ID): 'full' | 'landing' | 'none' {
+/** What a person sees of a transfer's landing between `fromWarehouseId` and `toWarehouseId`: 'full' (base, transfer costs per
+ *  case, landing per case) or 'none'. Trip cost lines stay with directors and the officer. */
+export function transferFigures(u: U, fromWarehouseId: ID, toWarehouseId: ID): 'full' | 'none' {
   if (seesTransferLanding(u)) return 'full';
-  return MANAGERS_SEE_TRANSFER_LANDING && has(u, 'receiver') && u.warehouseIds.includes(toWarehouseId) ? 'landing' : 'none';
+  return MANAGERS_SEE_TRANSFER_LANDING && has(u, 'receiver') && (u.warehouseIds.includes(fromWarehouseId) || u.warehouseIds.includes(toWarehouseId)) ? 'full' : 'none';
+}
+/** V3-85: the new prices on a transfer: everyone who sees the transfer except loaders and drivers. */
+export const seesTransferPrices = (u: { roles: Role[] }) => u.roles.some((r) => r !== 'loader' && r !== 'driver');
+/** A transfer without its new prices (loaders, drivers). */
+export const withoutTransferPrices = <T extends { lines: { price?: number | null; priceById?: ID | null }[] }>(o: T): T => ({ ...o, lines: o.lines.map(({ price: _p, priceById: _b, ...l }) => l) });
+/** V3-85: every product of a new transfer needs its new price at the receiving warehouse (USD, above zero). */
+export function transferPriceError(lines: { price?: unknown }[] | undefined, where: string): string | undefined {
+  if (!Array.isArray(lines)) return;
+  if (lines.some((l) => !(typeof l?.price === 'number' && Number.isFinite(l.price) && l.price > 0 && l.price < 1e6))) return `Enter the new price at ${where} for each product`;
 }
 
 // V3-21: the roads between warehouses live in warehouse-routes.ts (small, so the apps' entry chunks don't grow)

@@ -16,7 +16,7 @@
   let busy = $state<Map<string, string>>(new Map()); let limits = $state<Partial<MoneySettings> | undefined>(undefined);
   let err = $state(''); let saving = $state(false);
   $effect(() => {
-    loading.busyTrucks().then((b) => (busy = new Map(b.filter((x) => x.why === 'trip').map((x) => [x.truckId, x.place])))).catch(() => {});
+    loading.busyTrucks().then((b) => (busy = new Map(b.map((x) => [x.truckId, x.place])))).catch(() => {});
     settings.money().then((m) => (limits = m)).catch(() => {});
   });
   const trucks = ref().trucks.filter((t) => t.active !== false);

@@ -13,7 +13,7 @@ let fails = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fa
   for (const from of WHS) for (const to of WHS.filter((x) => x !== from)) {
     const st = await stockOf(); const row = st.find((r) => r.warehouseId === from && r.held >= 20);
     const who = T[RUNS[from]], H = { 'x-entity-id': row.entityId };
-    const o = await req('POST', '/reexports', { token: who, headers: H, body: { fromWarehouseId: from, toWarehouseId: to, entityId: row.entityId, lines: [{ productId: row.productId, qty: 10 }] } });
+    const o = await req('POST', '/reexports', { token: who, headers: H, body: { fromWarehouseId: from, toWarehouseId: to, entityId: row.entityId, lines: [{ productId: row.productId, qty: 10, price: 30 }] } });
     if (o.status >= 300) { ok(false, `${from} → ${to} raised`, [o.status, o.body]); continue; }
     const l = await req('POST', `/reexports/${o.body.id}/load`, { token: who, headers: H, body: { market: { company: 'Test', reg: `RAD 9${n}0T`, driverName: `Driver ${n++}`, driverPhone: '' }, loadedQty: { [row.productId]: 10 } } });
     if (l.status >= 300) { ok(false, `${from} → ${to} loaded`, [l.status, l.body]); continue; }
@@ -31,7 +31,7 @@ let fails = 0; const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fa
     ok(ack.status < 300 && held(end, to, row.productId, row.entityId) === held(mid, to, row.productId, row.entityId) + 10 && held(end, from, row.productId, row.entityId) === row.held - 10, `${from} → ${to}: received once at the other end`, [ack.status, ack.body]);
     ok((await req('GET', `/reexports/${o.body.id}`, { token: who })).body.status === 'Delivered', `${from} → ${to}: delivered`);
   }
-  const one = { entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] };
+  const one = { entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1, price: 30 }] };
   ok((await req('POST', '/reexports', { token: T.yonas, body: { ...one, fromWarehouseId: 'w-kgl', toWarehouseId: 'w-juba' } })).status === 403, 'not from a warehouse you do not run');
   ok((await req('POST', '/reexports', { token: T.kabonge, body: { ...one, fromWarehouseId: 'w-kgl', toWarehouseId: 'w-juba' } })).status === 403, 'not a planner');
   ok((await req('POST', '/reexports', { token: T.asie, headers: { 'x-entity-id': 'e-btw' }, body: { ...one, fromWarehouseId: 'w-kgl', toWarehouseId: 'w-kgl' } })).status === 422, 'not to the same warehouse');

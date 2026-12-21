@@ -24,7 +24,7 @@
   // V3-85: the same truck rules as the other pickers: not on a trip, within its cases limit
   let onTrip = $state<Map<string, string>>(new Map()); let limits = $state<Partial<MoneySettings> | undefined>(undefined);
   $effect(() => {
-    loading.busyTrucks().then((b) => (onTrip = new Map(b.filter((x) => x.why === 'trip').map((x) => [x.truckId, x.place])))).catch(() => {});
+    loading.busyTrucks().then((b) => (onTrip = new Map(b.map((x) => [x.truckId, x.place])))).catch(() => {});
     settings.money().then((m) => (limits = m)).catch(() => {});
   });
   const why = (id: string) => { const t = lookup.truck(id); return t ? transferTruckError(t, total, onTrip.has(id), limits) : undefined; };

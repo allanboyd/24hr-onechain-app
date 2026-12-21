@@ -1,12 +1,12 @@
 <script lang="ts">
   // V3-75 (TM-1, UI-4): one goods transfer: route, goods, the steps and the prices at the receiving warehouse.
-  // V3-85: the steps card (raised → truck → loaded → on the road → trip costs → received → prices) with the next step's
-  // button; "Load on a truck" in the header for the people who load; prices can be set from loading, with the landing
-  // per case to guide them (directors, the truck follow-up officer, the receiving warehouse's managers).
+  // V3-85: the steps card (raised → truck → loaded → on the road → trip costs → received) with the next step's button;
+  // "Load on a truck" in the header for the people who load. The new prices at the receiving warehouse are set when the
+  // transfer is raised and apply when it is received; the landing next to them is for information (estimated until the
+  // trip costs are entered). Loaders and drivers see no prices.
   import { lookup, reexports, type ReexportOrder, type TransferView, type User } from '@btw/api';
   import { fmtNum, router, say } from '@btw/ui';
   import { canLoadReexport, canRaiseReexport } from '@btw/api/money';
-  import { tick } from 'svelte';
   import { ask } from '../lib/ask.svelte';
   import { attempt, watch } from '../lib/load.svelte';
   import { companyLabel } from '../lib/companies';
@@ -15,7 +15,8 @@
   import { StatusBadge } from '../components/dashboard';
   import { PageHeader, takeIntent } from '../components/page';
   import ErrorState from '../components/ErrorState.svelte';
-  import TransferPrices from '../components/transfers/TransferPrices.svelte';
+  import TransferPriceCard from '../components/transfers/TransferPriceCard.svelte';
+  import { seesTransferPrices } from '@btw/api/money';
   import TransferSteps from '../components/transfers/TransferSteps.svelte';
   import TripCostsButton from '../components/transfers/TripCostsButton.svelte';
   import { STAGE_LABEL, STAGE_TONE } from '../components/transfers/stage';
@@ -49,8 +50,6 @@
   let intentDone = false;
   let costsBtn = $state<{ open: () => void }>();
   $effect(() => { if (!intentDone && order && w.loaded) { intentDone = true; if (takeIntent('load') && canLoad) openLoad(); else if (takeIntent('costs')) setTimeout(() => costsBtn?.open(), 0); } });
-  let pricesEl = $state<HTMLElement>();
-  async function toPrices() { await tick(); pricesEl?.scrollIntoView({ behavior: 'smooth', block: 'start' }); pricesEl?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }); }
   async function cancel() {
     if (!order || !(await ask({ title: `Cancel ${order.ref}`, message: 'The goods transfer is cancelled. It stays in the history.', ok: 'Cancel the transfer', cancel: 'Keep it', danger: true }))) return;
     const e = await attempt(() => reexports.cancel(order!.id, 'Cancelled from the web')); say(e || `${order.ref} cancelled`); w.retry();
@@ -63,7 +62,6 @@
 {:else if order}
   <PageHeader title={order.ref}>
     <StatusBadge status={STAGE_TONE[order.status]} label={STAGE_LABEL[order.status]} size={12} />
-    {#if (order.toPrice ?? 0) > 0}<span class="badge tone-warning">Prices to set</span>{/if}
     {#snippet secondary()}
       {#if order?.shipmentId}<a class="btn btn-secondary" href="#/shipments/{order.shipmentId}">Open shipment</a>{/if}
       {#if seesCosts}<TripCostsButton bind:this={costsBtn} shipmentId={order!.shipmentId!} onsaved={w.retry} />{/if}
@@ -72,7 +70,7 @@
     {#snippet primary()}{#if canLoad}<button class="btn btn-primary" onclick={openLoad}><Truck size={18} aria-hidden="true" />Load on a truck</button>{/if}{/snippet}
   </PageHeader>
 
-  <TransferSteps {order} {view} {user} onassign={openTruck} onload={openLoad} onprices={toPrices} onsaved={w.retry} />
+  <TransferSteps {order} {view} {user} onassign={openTruck} onload={openLoad} onsaved={w.retry} />
 
   <section class="card route" aria-label="Route">
     <div class="ends">
@@ -89,10 +87,10 @@
   </section>
 
 
-  {#if view}
-    <section class="card" aria-labelledby="pr-h" bind:this={pricesEl}>
-      <div class="row between"><h2 id="pr-h" class="sec">Prices at {whName(order.toWarehouseId)}</h2>{#if view.canSetPrice && !view.lines.every((l) => l.setHere)}<span class="badge tone-info">Set the selling price</span>{/if}</div>
-      {#key view}<TransferPrices {view} onsaved={w.retry} />{/key}
+  {#if seesTransferPrices(user)}
+    <section class="card" aria-labelledby="pr-h">
+      <h2 id="pr-h" class="sec">Prices at {whName(order.toWarehouseId)}</h2>
+      {#key order}<TransferPriceCard {order} {view} {user} onsaved={w.retry} />{/key}
     </section>
   {:else}
     <section class="card" aria-labelledby="gd-h">

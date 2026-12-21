@@ -3,7 +3,7 @@
 // own trip costs with the V3-72 formula. Here: the stages of a transfer and, per product, the figures behind the
 // recommended selling price at the receiving warehouse. Server and demo use the same functions.
 import { landingOf, suggestedPrice, type LandingData } from './landed';
-import type { Acknowledgement, ID, ReexportOrder, SellingPrice, Shipment, TransferPriceLine, TransferStage } from './types';
+import type { Acknowledgement, ID, ReexportOrder, SellingPrice, Shipment, TransferEstimate, TransferPriceLine, TransferStage } from './types';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -29,11 +29,13 @@ export function priceInForce(prices: SellingPrice[], entityId: ID, warehouseId: 
 
 /** Per product on the transfer: cases, base (sending warehouse), transfer costs per case, landing at the receiving warehouse,
  *  recommended price (landing ÷ (1 − target margin)) and the price in force. `figures` false leaves the costs out (A-04). */
-export function transferPriceLines(dt: LandingData, sh: Shipment, prices: SellingPrice[], targetMargin: number, figures: boolean | 'full' | 'landing' | 'none', now?: string): TransferPriceLine[] {
+export function transferPriceLines(dt: LandingData, sh: Shipment, prices: SellingPrice[], targetMargin: number, figures: boolean | 'full' | 'landing' | 'none', now?: string, order?: Pick<ReexportOrder, 'lines'> | null): TransferPriceLine[] {
   const lines = [...landingOf(dt)(sh).values()];
   return lines.map((x) => {
     const p = priceInForce(prices, sh.entityId, sh.warehouseId, x.productId, now);
-    const out: TransferPriceLine = { productId: x.productId, cases: x.cases, recommended: suggestedPrice(x.perCase, targetMargin), price: p?.price ?? null, priceById: p?.byUserId ?? null, priceAt: p?.at ?? null, setHere: !!p && p.shipmentId === sh.id };
+    const ol = order?.lines.find((l) => l.productId === x.productId); // V3-85: the new price set on the transfer
+    const out: TransferPriceLine = { productId: x.productId, cases: x.cases, recommended: suggestedPrice(x.perCase, targetMargin), price: p?.price ?? null, priceById: p?.byUserId ?? null, priceAt: p?.at ?? null, setHere: !!p && p.shipmentId === sh.id,
+      ...(ol ? { newPrice: ol.price ?? null, newPriceById: ol.priceById ?? null } : {}) };
     if (figures === true || figures === 'full') Object.assign(out, { base: r2(x.base), transferCosts: r2(x.perCase - x.base), landing: r2(x.perCase) });
     else if (figures === 'landing') out.landing = r2(x.perCase); // V3-85: the receiving warehouse's managers, landing per case only
     return out;
@@ -49,18 +51,16 @@ export const productsToPrice = (sh: Pick<Shipment, 'id' | 'status' | 'legs' | 't
  * prices after the receipt. A truck from the supplier has no transfer view (the server answers 404). */
 export const isTransfer = (sh: Pick<Shipment, 'fromWarehouseId'> | null | undefined) => !!sh?.fromWarehouseId;
 
-// ---- V3-85: the steps of a goods transfer, as the purchase order steps: raised → truck → loaded → on the road → trip costs →
-// received → prices. Each step done or not; the first one not done is the next one. Who may press its button is the screen's.
-export type TransferStepKey = 'raised' | 'truck' | 'loaded' | 'road' | 'costs' | 'received' | 'prices';
+// ---- V3-85: the steps of a goods transfer, as the purchase order steps: raised (with the new prices) → truck → loaded → on
+// the road → trip costs → received (the new prices apply). Each step done or not; the first one not done is the next one. Who may press its button is the screen's.
+export type TransferStepKey = 'raised' | 'truck' | 'loaded' | 'road' | 'costs' | 'received';
 export interface TransferStep { key: TransferStepKey; label: string; state: 'done' | 'now' | 'todo'; at: string | null; by: string | null }
 type StepOrder = Pick<ReexportOrder, 'status' | 'createdAt' | 'createdById' | 'truckId' | 'driverId' | 'loadedAt' | 'loadedById' | 'deliveredAt'>;
-type StepView = { stages: TransferStage[]; received: boolean; costsEntered?: boolean; lines: Pick<TransferPriceLine, 'setHere' | 'priceAt' | 'priceById'>[] };
-export const TRANSFER_STEP_LABEL: Record<TransferStepKey, string> = { raised: 'Raised', truck: 'Truck assigned', loaded: 'Loaded', road: 'On the road', costs: 'Trip costs entered', received: 'Received', prices: 'Prices set' };
+type StepView = { stages: TransferStage[]; received: boolean; costsEntered?: boolean };
+export const TRANSFER_STEP_LABEL: Record<TransferStepKey, string> = { raised: 'Raised', truck: 'Truck assigned', loaded: 'Loaded', road: 'On the road', costs: 'Trip costs entered', received: 'Received' };
 export function transferSteps(o: StepOrder, v: StepView | null, name: (userId: ID) => string | null | undefined = () => null, truck: (truckId: ID) => string | null | undefined = () => null): TransferStep[] {
   const st = (k: TransferStage['key']) => v?.stages.find((s) => s.key === k);
   const loaded = o.status !== 'Open' && o.status !== 'Cancelled';
-  const priced = !!v && v.lines.length > 0 && v.lines.every((l) => l.setHere);
-  const lastPrice = priced ? v!.lines.map((l) => l.priceAt ?? '').sort().at(-1) || null : null;
   const steps: Omit<TransferStep, 'state'>[] = [
     { key: 'raised', label: TRANSFER_STEP_LABEL.raised, at: o.createdAt, by: name(o.createdById) ?? null },
     { key: 'truck', label: TRANSFER_STEP_LABEL.truck, at: null, by: o.truckId ? truck(o.truckId) ?? null : null },
@@ -68,12 +68,33 @@ export function transferSteps(o: StepOrder, v: StepView | null, name: (userId: I
     { key: 'road', label: TRANSFER_STEP_LABEL.road, at: st('road')?.at ?? null, by: null },
     { key: 'costs', label: TRANSFER_STEP_LABEL.costs, at: null, by: null },
     { key: 'received', label: TRANSFER_STEP_LABEL.received, at: st('received')?.at ?? o.deliveredAt ?? null, by: st('received')?.byName ?? null },
-    { key: 'prices', label: TRANSFER_STEP_LABEL.prices, at: lastPrice, by: priced ? name(v!.lines.find((l) => l.priceAt === lastPrice)?.priceById ?? '') ?? null : null },
   ];
   const done: Record<TransferStepKey, boolean> = {
     raised: true, truck: !!o.truckId || loaded, loaded, road: o.status === 'In transit' || o.status === 'Delivered' || !!st('road')?.at,
-    costs: !!v?.costsEntered, received: o.status === 'Delivered' || !!v?.received, prices: priced,
+    costs: !!v?.costsEntered, received: o.status === 'Delivered' || !!v?.received,
   };
   const now = o.status === 'Cancelled' ? -1 : steps.findIndex((s) => !done[s.key]);
   return steps.map((s, i) => ({ ...s, state: done[s.key] ? 'done' : i === now ? 'now' : 'todo' }));
 }
+
+// ---- V3-85: pricing a transfer when it is raised (for information: the landing, estimated before the trip costs) ----------
+/** Transfer cost per case on a warehouse route, estimated from its recent trips (all their costs ÷ their cases, the last
+ *  `n` trips with costs). Null when the route has none. */
+export function estTransferPerCase(shipments: Pick<Shipment, 'id' | 'fromWarehouseId' | 'warehouseId' | 'legs'>[], costs: { shipmentId: ID; amountUsd?: number | null; amount: number }[], from: ID, to: ID, n = 5): { perCase: number | null; trips: number } {
+  const trips = shipments.filter((sh) => sh.fromWarehouseId === from && sh.warehouseId === to)
+    .map((sh) => ({ sh, cost: costs.filter((c) => c.shipmentId === sh.id).reduce((a, c) => a + (c.amountUsd ?? c.amount), 0), cases: (sh.legs[0]?.lines ?? []).reduce((a, l) => a + l.loadedQty, 0), at: sh.legs[0]?.departedAt ?? sh.legs[0]?.passes?.[0]?.departedAt ?? '' }))
+    .filter((x) => x.cost > 0 && x.cases > 0).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, n);
+  if (!trips.length) return { perCase: null, trips: 0 };
+  return { perCase: r2(trips.reduce((a, x) => a + x.cost, 0) / trips.reduce((a, x) => a + x.cases, 0)), trips: trips.length };
+}
+/** Per product: the landing at the sending warehouse (`base`), the estimated landing at the receiving one, the price there
+ *  now and the recommended price from the estimate (or from the base when there is no estimate). */
+export function transferEstimate(base: Map<ID, number> | Record<ID, number>, est: { perCase: number | null; trips: number }, prices: SellingPrice[], q: { from: ID; to: ID; entityId: ID; productIds: ID[] }, targetMargin: number, now?: string): TransferEstimate {
+  const b = (id: ID) => (base instanceof Map ? base.get(id) : base[id]);
+  return { fromWarehouseId: q.from, toWarehouseId: q.to, entityId: q.entityId, trips: est.trips, lines: q.productIds.map((productId) => {
+    const at = b(productId); const land = at === undefined ? null : est.perCase === null ? null : r2(at + est.perCase);
+    return { productId, base: at === undefined ? null : r2(at), estTransfer: est.perCase, estLanding: land, priceHere: priceInForce(prices, q.entityId, q.to, productId, now)?.price ?? null, recommended: land !== null ? suggestedPrice(land, targetMargin) : at !== undefined ? suggestedPrice(at, targetMargin) : null };
+  }) };
+}
+/** The prices a received transfer puts in force at the receiving warehouse (one per product priced on the transfer). */
+export const pricesToApply = (o: Pick<ReexportOrder, 'lines' | 'createdById'>) => o.lines.filter((l) => typeof l.price === 'number' && l.price > 0).map((l) => ({ productId: l.productId, price: l.price!, byUserId: l.priceById ?? o.createdById }));

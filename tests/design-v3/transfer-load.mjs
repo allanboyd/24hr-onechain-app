@@ -1,7 +1,8 @@
 // V3-85: a goods transfer as one guided flow, for every person who works on it, at 1440 and 390 px, light and dark.
-// Raised → truck assigned → loaded → on the road → trip costs → received → prices. Load is on the page and on every
-// To load row for the people who load (directors, the truck follow-up officer, the sending warehouse's managers and
-// loaders); Trip costs for directors and the officer; the landing per case for them and the receiving warehouse's managers.
+// Raised (with the new prices at the receiving warehouse) → truck assigned → loaded → on the road → trip costs → received
+// (the new prices apply). Load is on the page and on every To load row for the people who load (directors, the truck
+// follow-up officer, the sending warehouse's managers and loaders); Trip costs for directors and the officer; the landing,
+// for information, for them and the managers of either warehouse; loaders see no prices.
 // Run on the demo build: node tests/design-v3/transfer-load.mjs http://localhost:5350/ <outDir>
 import { chromium } from 'playwright';
 const [base, out = '.'] = process.argv.slice(2); let fails = 0;
@@ -37,8 +38,27 @@ await d.locator('label:has(> span:text-is("From")) select').selectOption({ label
 await P.waitForTimeout(200);
 const toSel = d.locator('label:has(> span:text-is("To")) select'); await toSel.selectOption(await toSel.locator('option', { hasText: 'Juba' }).first().getAttribute('value'));
 ok(await d.getByRole('region', { name: 'Truck' }).count() === 1 || await d.locator('section[aria-label="Truck"]').count() === 1, 'the new transfer form has a Truck section (truck now, or later)');
-await d.locator('.gl:not(.hd) input.num').first().fill('40'); await P.waitForTimeout(200);
-await shot('01-new-transfer-director', d);
+await d.locator('.gl:not(.hd) input[aria-label^="Cases of"]').first().fill('40'); await P.waitForTimeout(1200);
+const priceIn = d.locator('.gl:not(.hd) input[aria-label^="New price of"]').first();
+ok(await priceIn.count() === 1, 'each product has its new price at Juba');
+const pre = await priceIn.inputValue();
+ok(pre !== '', `the price is prefilled (the price at Juba now, or the recommended one): ${pre}`);
+const info = (await d.locator('[data-info]').first().innerText()).replace(/\s+/g, ' ');
+ok(/Landing at .*Gisenyi/.test(info) && /estimated/.test(info) && /Price there now/.test(info), `the figures for pricing are next to it: ${info}`);
+const estTxt = info.match(/estimated ([\d.,-]+)/)?.[1] ?? '-';
+if (estTxt !== '-') {
+  await priceIn.fill('0.5'); await P.waitForTimeout(200);
+  ok(await d.locator('.low').count() === 1, 'a price below the estimated landing shows a warning');
+  await shot('01b-new-transfer-low-price', d);
+}
+await priceIn.fill(''); await d.getByRole('button', { name: 'Raise transfer' }).click(); await P.waitForTimeout(400);
+ok(/Enter the new price at/.test(await d.locator('[role=alert]').innerText().catch(() => '')), 'the price is required');
+await priceIn.fill('36'); await P.waitForTimeout(200);
+await shot('01-new-transfer-director-1440', d);
+await size(390); await P.waitForTimeout(400); await d.locator('section.goods').scrollIntoViewIfNeeded();
+ok(await P.evaluate(() => { const x = document.querySelector('dialog.nt[open]'); return !!x && x.scrollWidth <= x.clientWidth + 2; }), 'the raise form fits 390 px');
+await shot('01-new-transfer-director-390', d);
+await size(1440); await P.waitForTimeout(300);
 await d.getByRole('button', { name: 'Raise transfer' }).click(); await P.waitForTimeout(1800);
 ok(/#\/re-exports\/rx/.test(P.url()), 'raised: the transfer page opens', P.url());
 const rxUrl = P.url().replace(base, '').replace(/\?.*$/, '');
@@ -46,7 +66,10 @@ ok(await loadBtn().count() === 1 && await inView(loadBtn()), 'director: "Load on
 ok(await main().getByRole('region', { name: 'Steps' }).count() === 1 || await main().locator('section.steps').count() === 1, 'the steps card is there');
 ok(/done/.test(await stepState('raised')) && /now/.test(await stepState('truck')), 'steps: raised done, truck assigned is next');
 ok(await main().locator('li[data-step="truck"]').getByRole('button', { name: 'Assign truck' }).count() === 1, 'the next step has its button: Assign truck');
-ok((await main().locator('ol li[data-step]').count()) === 7, 'seven steps: raised, truck, loaded, on the road, trip costs, received, prices');
+ok((await main().locator('ol li[data-step]').count()) === 6, 'six steps: raised, truck, loaded, on the road, trip costs, received (no prices step)');
+ok(await main().locator('.tp input.price').first().inputValue() === '36', 'the transfer keeps the new price; Daniel may still change it before loading');
+await main().locator('.tp input.price').first().fill('37'); await main().getByRole('button', { name: 'Save prices' }).click(); await P.waitForTimeout(1200);
+ok(await main().locator('.tp input.price').first().inputValue() === '37', 'changed before loading');
 await shot('02-raised-director-1440');
 await size(390); await P.waitForTimeout(400);
 ok(await inView(loadBtn()), 'director 390: Load on a truck visible without scrolling');
@@ -91,7 +114,7 @@ ok(await P.locator('dialog.ld[open]').count() === 0 && /done/.test(await stepSta
 ok(await main().locator('li[data-step="costs"]').getByRole('button', { name: /trip costs/i }).count() === 1, 'Testfie: the trip costs step has its button');
 ok(await main().getByRole('button', { name: 'Trip costs' }).count() >= 1, 'Testfie: Trip costs in the header');
 let h = await heads();
-ok(h.includes('Base') && h.includes('Transfer costs') && h.includes('Landing here'), `Testfie sees the landing figures (${h.join(', ')})`);
+ok(h.some((x) => /^Landing at/.test(x)) && h.includes('Landing here, estimated') && h.includes('New price') && h.includes('Difference'), `Testfie: landing estimated until the trip costs are in, next to the new price (${h.join(', ')})`);
 const shipHref = await main().locator('a', { hasText: 'Open shipment' }).getAttribute('href');
 await shot('07-loaded-testfie');
 // trip costs from the steps card
@@ -104,6 +127,9 @@ await cs.getByRole('button', { name: 'Save costs' }).click(); await P.waitForTim
 await P.keyboard.press('Escape'); await P.waitForTimeout(300);
 await go(`#${rxUrl.replace(/^#/, '')}`);
 ok(/done/.test(await stepState('costs')), 'trip costs entered: done');
+h = await heads();
+ok(h.includes('Landing here') && !h.includes('Landing here, estimated'), `after the trip costs: the actual landing (${h.join(', ')})`);
+await shot('08b-actual-landing-testfie');
 // the shipment carries the truck, and its page opens the sheet
 await go(shipHref);
 ok((await main().innerText()).includes(reg), `the shipment shows the truck ${reg}`);
@@ -118,7 +144,7 @@ await main().getByRole('button', { name: 'Check in' }).first().click(); await P.
 await go(`#${rxUrl.replace(/^#/, '')}`);
 ok(/done/.test(await stepState('road')), 'on the road: done after the check-in');
 
-// ---- 3. Yonas (Juba, the receiving warehouse): prices on the way, landing per case only ---------------------------------------------
+// ---- 3. Yonas (Juba, the receiving warehouse): the new price and the landing, for information; nothing to set ----------------------
 for (const w of [1440, 390]) {
   await as('Yonas', w); await go(`#${rxUrl.replace(/^#/, '')}`);
   ok(await loadBtn().count() === 0 && await main().getByRole('button', { name: /trip costs/i }).count() === 0, `Yonas ${w}: no Load, no Trip costs`);
@@ -126,12 +152,10 @@ for (const w of [1440, 390]) {
 }
 await size(1440);
 h = await heads();
-ok(h.includes('Landing here') && !h.includes('Base') && !h.includes('Transfer costs'), `Yonas sees the landing per case, not the trip costs (${h.join(', ')})`);
-ok(await main().locator('.tp input.price').count() >= 1, 'Yonas may set the prices while the truck is on its way');
-await main().locator('li[data-step="prices"]').getByRole('button', { name: 'Set prices' }).click(); await P.waitForTimeout(400);
-await main().getByRole('button', { name: 'Save prices' }).click(); await P.waitForTimeout(1500);
-ok(/done/.test(await stepState('prices')), 'prices set on the way: done');
-await shot('11-priced-yonas');
+ok(h.some((x) => /^Landing here/.test(x)) && h.includes('New price') && h.includes('Difference'), `Yonas sees the landing and the new price (${h.join(', ')})`);
+ok(await main().locator('.tp input.price').count() === 0 && await main().getByRole('button', { name: /prices/i }).count() === 0, 'Yonas: nothing to set on the transfer');
+ok(/USD 37/.test(await main().locator('.tp').innerText()), 'the price set when raised is shown');
+await shot('11-prices-yonas');
 
 // ---- 4. Asie (Gisenyi, the sending side; works in one company): the Kivu transfer to load is in her list ---------------------------
 for (const w of [1440, 390]) {
@@ -149,13 +173,14 @@ await shot('13-load-asie-other-company');
 await P.keyboard.press('Escape'); await P.waitForTimeout(300);
 await go(`#${rxUrl.replace(/^#/, '')}?co=group`);
 h = await heads();
-ok(!h.includes('Landing here') && !h.includes('Base'), `Asie (sending side): no landing figures (${h.join(', ')})`);
+ok(h.some((x) => /^Landing here/.test(x)) && h.some((x) => /^Landing at/.test(x)), `Asie (sending side, her warehouse): the landing too (${h.join(', ')})`);
 ok(await main().getByRole('button', { name: /trip costs/i }).count() === 0, 'Asie: no Trip costs');
 // Asie raises one for the loader
 await go('#/re-exports');
 await main().getByRole('button', { name: 'New goods transfer' }).click(); d = P.locator('dialog.nt[open]'); await d.waitFor(); await P.waitForTimeout(500);
 const to2 = d.locator('label:has(> span:text-is("To")) select'); await to2.selectOption(await to2.locator('option', { hasText: 'Juba' }).first().getAttribute('value'));
-await d.locator('.gl:not(.hd) input.num').first().fill('30');
+await d.locator('.gl:not(.hd) input[aria-label^="Cases of"]').first().fill('30'); await P.waitForTimeout(1000);
+if (!(await d.locator('.gl:not(.hd) input[aria-label^="New price of"]').first().inputValue())) await d.locator('.gl:not(.hd) input[aria-label^="New price of"]').first().fill('35');
 await d.getByRole('button', { name: 'Raise transfer' }).click(); await P.waitForTimeout(1800);
 const rx2 = P.url().replace(base, '').replace(/\?.*$/, '');
 ok(await loadBtn().count() === 1, 'Asie: Load on a truck after raising');
@@ -171,6 +196,7 @@ for (const w of [1440, 390]) {
   await go(`#${rx2.replace(/^#/, '')}`);
   ok(await loadBtn().count() === 1 && await inView(loadBtn()), `loader ${w}: Load on a truck on screen`);
   ok(await main().locator('li[data-step="truck"]').getByRole('button').count() === 0, `loader ${w}: no Assign truck (planning is not his)`);
+  ok(await main().locator('.tp').count() === 0 && !/USD|New price/.test(await main().innerText()), `loader ${w}: no prices`);
   await shot(`15-transfer-loader-${w}`);
 }
 await size(1440);
@@ -185,22 +211,26 @@ h = await heads();
 ok(!h.includes('Landing here') && !h.includes('Base') && await main().getByRole('button', { name: /trip costs/i }).count() === 0, `loader: no landing figures, no Trip costs (${h.join(', ')})`);
 await shot('16-loaded-loader');
 
-// ---- 6. Yonas receives the first one: prices were set on the way, so the receipt doesn't ask again ---------------------------------
+// ---- 6. Yonas receives the first one: no price step; the price set when raised applies -------------------------------------------
 await as('Yonas'); await go(`${shipHref}?receive=1`, 2500);
 const rd = P.locator('dialog.rcv[open]');
 if (await rd.count()) {
   await rd.getByRole('button', { name: 'Everything arrived OK' }).click(); await P.waitForTimeout(300);
   await rd.getByRole('button', { name: 'Confirm receipt' }).click(); await P.waitForTimeout(2000);
-  ok(await P.locator('dialog.rcv[open]').count() === 0, 'received; no price step (all priced on the way)');
+  ok(await P.locator('dialog.rcv[open]').count() === 0, 'received; no price step');
 } else ok(false, 'the receive form opens from the Receive step link');
 await go(`#${rxUrl.replace(/^#/, '')}`);
-ok((await main().locator('ol li[data-step].done').count()) === 7, 'all seven steps done');
+ok((await main().locator('ol li[data-step].done').count()) === 6, 'all six steps done');
+ok(await main().locator('.tp svg[aria-label="in force"]').count() >= 1, 'the new price is in force at Juba');
 await shot('17-all-done-yonas');
 
-// ---- 7. Michael sees the whole flow done, with who set the prices -------------------------------------------------------------------
+// ---- 7. Michael sees the whole flow done: the price set, the actual landing and the difference --------------------------------------
 await as('Michael'); await go(`#${rxUrl.replace(/^#/, '')}`);
 h = await heads();
-ok(h.join('|').startsWith('Product|Cases|Base|Transfer costs|Landing here|Recommended'), `director: base → transfer costs → landing → recommended (${h.join(', ')})`);
+ok(/^Product\|Cases\|Landing at .*Gisenyi\|Landing here\|New price\|Difference$/.test(h.join('|')), `director: landing there → landing here (actual) → new price → difference (${h.join(', ')})`);
+await go('#/selling-prices?show=all', 2500);
+ok(/Juba[\s\S]*37\.00|37\.00[\s\S]*Juba/.test(await main().innerText()), 'Selling prices: the price from the transfer is in force at Juba');
+await go(`#${rxUrl.replace(/^#/, '')}`);
 await shot('18-done-director-1440');
 await size(390); await P.waitForTimeout(300); await shot('18-done-director-390');
 

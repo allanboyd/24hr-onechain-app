@@ -37,10 +37,14 @@ export class ReexportsController {
   constructor(private money: MoneyService) {}
   @Get() list(@Me() p: Principal, @Query('all') all?: string) { return this.money.listReexports(p, all === '1' || all === 'true'); } // V3-85: ?all=1 every company of the person
   @Post() create(@Me() p: Principal, @Body() b: ReexportInput, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'reexport.create', () => this.money.createReexport(p, b ?? ({} as ReexportInput))).then((r) => r.result); }
+  /** V3-85: pricing a transfer (information): ?from=&to=&entityId=&productIds=a,b */
+  @Get('estimate') estimate(@Me() p: Principal, @Query() q: Record<string, unknown>) { return this.money.transferEstimate(p, { from: str(q?.from), to: str(q?.to), entityId: str(q?.entityId), productIds: str(q?.productIds) }); }
   /** V3-75: stages and prices at the receiving warehouse of a transfer (goods transfer or goods sent on), by its shipment. */
   @Get('transfer/:shipmentId') transfer(@Me() p: Principal, @Param('shipmentId') id: string) { return this.money.transferView(p, id); }
   @Get(':id') get(@Me() p: Principal, @Param('id') id: string) { return this.money.getReexport(p, id); }
   @Post(':id/load') @HttpCode(200) load(@Me() p: Principal, @Param('id') id: string, @Body() b: ReexportLoadInput, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'reexport.load', () => this.money.loadReexport(p, id, b ?? {})).then((r) => r.result); }
+  /** V3-85: the new prices of an open transfer */
+  @Post(':id/prices') @HttpCode(200) prices(@Me() p: Principal, @Param('id') id: string, @Body() b: { prices?: Record<string, number> }) { return this.money.setReexportPrices(p, id, b ?? {}); }
   /** V3-85: the truck and driver of an open transfer */
   @Post(':id/truck') @HttpCode(200) truck(@Me() p: Principal, @Param('id') id: string, @Body() b: { truckId?: string; driverId?: string }) { return this.money.assignReexportTruck(p, id, b ?? {}); }
   @Post(':id/cancel') @HttpCode(200) cancel(@Me() p: Principal, @Param('id') id: string, @Body() b: { reason?: string }) { return this.money.cancelReexport(p, id, b?.reason); }

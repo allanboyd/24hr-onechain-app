@@ -10,6 +10,7 @@ import { partLoadReasonOk, PART_LOAD_REASONS, ackInputError, discrepancyText, ev
 import { editShipment, type ShipmentEditInput } from '@btw/api/shipment-edit';
 import { canAcknowledge, canEditShipment, warehouseManagers, discrepancyRecipients, pairPlanners, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
 import { auditNote } from '../common/audit-context';
+import { pricesToApply } from '@btw/api/transfers';
 import { ACK_REASONS, validAckReason } from '@btw/api/money';
 import type { AckLine, CheckpointPass, Leg, Loading, LoadingAlternative, PurchaseOrder, Role, TruckIssue } from '@btw/api/types';
 import { appConfig } from '../config/app-config';
@@ -502,6 +503,18 @@ export class LogisticsService implements InboundHandler {
         // stock is owned per company even in a shared warehouse: the acknowledgement posts to the shipment's company
         await tx.insert(t.stockMoves).values({ entityId: sh.entityId, warehouseId: ack.warehouseId, productId: l.productId, kind: sh.fromWarehouseId ? 'transferIn' : 'received', qty: l.received, at: ack.at, ref: sh.ref });
         if (l.damaged) await tx.insert(t.stockMoves).values({ entityId: sh.entityId, warehouseId: ack.warehouseId, productId: l.productId, kind: 'damaged', qty: l.damaged, at: ack.at, ref: sh.ref });
+      }
+      // V3-85: the new prices set when the transfer was raised apply at the receiving warehouse now (the goods are there)
+      if (wh && isFinal && sh.fromWarehouseId) {
+        const [ord] = await tx.select().from(t.reexportOrders).where(eq(t.reexportOrders.shipmentId, sh.id));
+        if (ord) {
+          const names = new Map((await tx.select({ id: t.users.id, name: t.users.name }).from(t.users)).map((u) => [u.id, u.name]));
+          for (const x of pricesToApply(ord)) {
+            await tx.insert(t.sellingPrices).values({ id: uid('sp'), entityId: sh.entityId, productId: x.productId, warehouseId: sh.warehouseId, price: x.price, currency: 'USD', from: iso(at).slice(0, 10), note: `Set on transfer ${ord.ref}`, byUserId: x.byUserId, at: iso(at), shipmentId: sh.id });
+            await tx.insert(t.auditLog).values({ userId: x.byUserId, channel: p.channel, method: 'POST', path: `/legs/${legId}/acknowledgement`, status: 201, entityId: sh.entityId, feature: 'selling-prices', recordType: 'selling-price', recordId: `${x.productId}/${sh.warehouseId}`,
+              summary: `Price at ${warehouseName(wh)} set on transfer ${ord.ref} by ${names.get(x.byUserId) ?? x.byUserId}: ${bundle.products.find((b) => b.id === x.productId)?.brand ?? x.productId} USD ${x.price}`, after: { price: x.price, shipmentId: sh.id } });
+          }
+        }
       }
       // V3-68: damaged / short cases are an expense of the receiving warehouse (one per receipt)
       if (wh) await recordDamageExpense(tx, ack, sh.ref, p.id, bundle as never);

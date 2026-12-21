@@ -61,7 +61,9 @@ await api.auth.login('u-testfie', '');
 await api.auth.login('u-joel', '');
 { const busy = await api.loading.busyTrucks(); ok(busy.some((b) => b.truckId === 't10'), 'FA-2 a loader sees trucks busy in any company too (Kivu truck T 733 DKL)'); }
 await api.auth.login('u-asie', '');
-ok((await api.loading.busyTrucks()).length === 0, 'busy trucks: only for queue and truck roles');
+ok((await api.loading.busyTrucks()).every((b) => !/SHP-|PO-/.test(b.place)), 'busy trucks: V3-85 also for the goods transfer truck pickers (no refs)');
+await api.auth.login('u-drv1', '');
+ok((await api.loading.busyTrucks()).length === 0, 'busy trucks: not for drivers');
 
 await api.auth.login('u-daniel', '');
 { const st = (await api.inventory.stock()).find((r) => r.closing > 5)!;
@@ -106,7 +108,7 @@ await api.auth.login('u-testfie', '');
 const tripTruck = (await api.loading.busyTrucks()).find((b) => b.why === 'trip')!.truckId;
 await api.auth.login('u-asie', '');
 { const st = (await api.inventory.stock()).filter((r) => r.warehouseId === 'w-kgl' && r.closing > 0).sort((a, b) => b.closing - a.closing)[0];
-  const raise = (qty: number) => api.reexports.create({ fromWarehouseId: 'w-kgl', entityId: st.entityId, lines: [{ productId: st.productId, qty }] });
+  const raise = (qty: number) => api.reexports.create({ fromWarehouseId: 'w-kgl', entityId: st.entityId, lines: [{ productId: st.productId, qty, price: 30 }] });
   const o = await raise(st.closing).catch((e) => raise(Number(/Only (\d+)/.exec((e as Error).message)?.[1] ?? 1))); // all that is held
   const before = (await api.notifications.list()).filter((n) => n.title === 'Low stock').length;
   ok(await status(() => api.reexports.load(o.id, { truckId: tripTruck, driverId: 'd5' })) === 409, 'QA-9 demo: a goods transfer on a truck still on a trip is refused');

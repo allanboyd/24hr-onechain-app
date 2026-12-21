@@ -21,7 +21,6 @@
   import Plus from '@lucide/svelte/icons/plus';
   import SearchX from '@lucide/svelte/icons/search-x';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
-  import Tag from '@lucide/svelte/icons/tag';
   import Receipt from '@lucide/svelte/icons/receipt';
   let { user }: { params?: any; user: User } = $props();
 
@@ -40,16 +39,17 @@
   const whName = (id: string) => lookup.warehouse(id)?.name ?? id;
   const searchExtra = (o: ReexportOrder) => `${o.note ?? ''} ${whName(o.fromWarehouseId)} ${whName(o.toWarehouseId)} ${o.lines.map((l) => lookup.product(l.productId)?.brand).join(' ')} ${o.truckId ? lookup.truck(o.truckId)?.reg ?? '' : ''} ${o.driverId ? lookup.driver(o.driverId)?.name ?? '' : ''}`;
   let shown = $state(0);
-  const KEYS: TabKey[] = ['all', 'open', 'road', 'received', 'price', 'cancelled'];
+  const KEYS: TabKey[] = ['all', 'open', 'road', 'received', 'cancelled'];
   const tab = $derived<TabKey>((KEYS as string[]).includes(f.values.show) ? (f.values.show as TabKey) : 'all');
   const count = (k: TabKey) => (orders ? orders.filter((o) => inTab(o, k)).length : null);
   const tabs = $derived(KEYS.filter((k) => k !== 'cancelled' || (count(k) ?? 0) > 0).map((k) => ({ key: k, label: TAB_LABEL[k], n: count(k) })));
-  // the people who load open on To load when there is something to load; others on Prices to set when there are some
+  // the people who load open on To load when there is one they load
   let defaulted = false;
   $effect(() => {
     if (defaulted || !orders) return; defaulted = true;
     if (readQuery('show') || readQuery('q')) return;
-    if (loader && count('open')) f.set('show', 'open'); else if (count('price')) f.set('show', 'price');
+    // V3-85: To load only when there is one this person loads
+    if (loader && orders.some((o) => o.status === 'Open' && canLoadReexport(user, o.fromWarehouseId))) f.set('show', 'open');
   });
   const listed = $derived((orders ?? []).filter((o) => inTab(o, tab)));
   const cases = (o: ReexportOrder) => o.lines.reduce((a, l) => a + (l.loadedQty ?? l.qty), 0);
@@ -101,7 +101,6 @@
     <StatusBadge status={STAGE_TONE[o.status]} label={STAGE_LABEL[o.status]} size={12} />
     {#if o.status === 'Open' && canLoadReexport(user, o.fromWarehouseId)}<button class="btn btn-primary btn-sm" aria-label="Load {o.ref} on a truck" onclick={(e) => { e.stopPropagation(); startLoad(o); }}>Load</button>{/if}
     {#if o.shipmentId && seesCosts}{#if elsewhere(o)}<button class="btn btn-secondary btn-sm" aria-label="Trip costs of {o.ref}" onclick={(e) => { e.stopPropagation(); openIn(o, 'costs'); }}><Receipt size={16} aria-hidden="true" />Trip costs</button>{:else}<TripCostsButton shipmentId={o.shipmentId} ref={o.ref} cls="btn btn-secondary btn-sm" onsaved={w.retry} />{/if}{/if}
-    {#if (o.toPrice ?? 0) > 0}<span class="badge tone-warning"><Tag size={12} aria-hidden="true" />Prices to set</span>{/if}
   </div>
 {/snippet}
 {#snippet goodsCell(o: ReexportOrder)}{#each o.lines as l (l.productId)}<div>{lookup.product(l.productId)?.brand} × {fmtNum(l.loadedQty ?? l.qty)}</div>{/each}{/snippet}

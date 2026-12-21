@@ -448,6 +448,7 @@ const shipments0 = {
     input = { ...input, lines: (C.withMissingLines(leg.lines, input.lines) as AckLine[]).map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
     const ack = m.acknowledge(legId, { ...input, note: C.discrepancyText(input.lines, (pid) => lookup.product(pid)?.brand ?? pid), photos: (input.photos ?? []).map((n) => ({ id: m.uid('doc'), kind: 'photo' as const, name: n })) });
+    if (sh.fromWarehouseId && sh.status === 'Acknowledged') (await money()).applyTransferPrices(sh, ack.at); // V3-85: the transfer's new prices apply on receipt
     (await money()).recordDamage(ack, current!.id); // V3-68: damaged cases are an expense of the receiving warehouse
     (await money()).recordShort(ack, current!.id); // V3-70: short cases are charged to the transport provider
     log('POST', `/legs/${legId}/acknowledgement`, { recordType: 'ack', recordId: ack.id, entityId: sh.entityId, summary: `${sh.ref} received` });
@@ -1341,7 +1342,7 @@ export const warehouse = {
   stock: mo('warehouseStock'), adjust: mo('adjust'), adjustments: mo('adjustments'),
 };
 /** Re-export orders Asie → Yonas (B-03). */
-export const reexports = { list: mo('listReexports'), get: mo('getReexport'), create: mo('createReexport'), load: mo('loadReexport'), cancel: mo('cancelReexport'), transfer: mo('transferView'), truck: mo('assignReexportTruck') };
+export const reexports = { list: mo('listReexports'), get: mo('getReexport'), create: mo('createReexport'), load: mo('loadReexport'), cancel: mo('cancelReexport'), transfer: mo('transferView'), truck: mo('assignReexportTruck'), prices: mo('setReexportPrices'), estimate: mo('transferEstimate') };
 /** Selling prices per product (B-05, directors). */
 export const pricing = { list: mo('listPrices'), set: mo('setPrice') };
 

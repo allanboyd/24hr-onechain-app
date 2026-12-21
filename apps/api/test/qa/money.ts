@@ -52,7 +52,8 @@ export async function moneySuite(env: Env) {
   const a300 = r.body.find((x: any) => x.productId === 'p-a300' && x.entityId === 'e-btw');
   ok(a300 && a300.held > 100, 'Juba holds Tusker cans', a300);
   expectStatus(await req('GET', '/warehouse/stock?warehouseId=w-kgl', T.yonas), 403, 'Yonas cannot read Gisenyi stock');
-  for (const [who, t] of [['Testfie', T.tf], ['Kabonge', T.kab], ['a loader', T.joel]] as const) expectStatus(await req('GET', '/warehouse/stock', t), 403, `${who}: no warehouse inventory`);
+  for (const [who, t] of [['Kabonge', T.kab], ['a loader', T.joel]] as const) expectStatus(await req('GET', '/warehouse/stock', t), 403, `${who}: no warehouse inventory`);
+  expectStatus(await req('GET', '/warehouse/stock', T.tf), 200, 'V3-85: Testfie reads the cases held (she raises transfers)');
   r = await req('POST', '/warehouse/stock-adjustments', T.yonas, { warehouseId: 'w-juba', productId: 'p-a300', entityId: 'e-btw', kind: 'count', counted: a300.held - 4, note: 'Month-end count' });
   ok(r.status === 201 && r.body.qty === -4 && r.body.reason === 'Count difference', 'a count 4 under posts −4 (count difference)', r.body);
   const a1 = (await req('GET', '/warehouse/stock?warehouseId=w-juba', T.yonas)).body.find((x: any) => x.productId === 'p-a300' && x.entityId === 'e-btw');
@@ -72,15 +73,15 @@ export async function moneySuite(env: Env) {
   section('Money · B-03 re-export Asie → Yonas end to end');
   const g0 = (await req('GET', '/warehouse/stock?warehouseId=w-kgl', T.asie)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
   const j0 = (await req('GET', '/warehouse/stock?warehouseId=w-juba', T.yonas)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
-  expectStatus(await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: g0.held + 1 }] }), 422, 'cannot re-export more than held');
-  expectStatus(await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-juba', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] }), 403, 'not from a warehouse that is not hers');
-  for (const [who, t] of [['Testfie', T.tf], ['Yonas', T.yonas]] as const) expectStatus(await req('POST', '/reexports', t, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1 }] }), 403, `${who} cannot raise a re-export`);
-  r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 120 }], note: 'QA re-export' });
+  expectStatus(await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: g0.held + 1, price: 30 }] }), 422, 'cannot re-export more than held');
+  expectStatus(await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-juba', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1, price: 30 }] }), 403, 'not from a warehouse that is not hers');
+  for (const [who, t] of [['Yonas', T.yonas]] as const) expectStatus(await req('POST', '/reexports', t, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 1, price: 30 }] }), 403, `${who} cannot raise a re-export`);
+  r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 120, price: 30 }], note: 'QA re-export' });
   ok(r.status === 201 && /^ASIE-RX-\d{4}-0005$/.test(r.body.ref) && r.body.toWarehouseId === 'w-juba' && r.body.routeId === 'r-kgl-juba' && r.body.status === 'Open' && r.body.followUpById === 'u-testfie', 'Asie raises ASIE-RX-…-0005 Gisenyi → Juba (follow-up Testfie, to confirm)', r.body);
   const o = r.body;
   expectStatus(await req('POST', `/reexports/${o.id}/load`, T.yonas, { truckId: 't2', driverId: 'd3' }), 403, 'Yonas cannot load it');
   r = await req('POST', `/reexports/${o.id}/load`, T.asie, { market: { company: 'Gisenyi Movers', reg: 'RAD 777Q', driverName: 'Jean Bosco', driverPhone: '+250788000111' }, loadedQty: { 'p-b500': 118 } });
-  ok(r.status === 200 && r.body.status === 'Loaded' && r.body.shipmentId && r.body.lines[0].loadedQty === 118 && !('price' in r.body.lines[0]), 'she loads it on a market truck (118 cases, no prices) — a new shipment', r.body);
+  ok(r.status === 200 && r.body.status === 'Loaded' && r.body.shipmentId && r.body.lines[0].loadedQty === 118 && r.body.lines[0].price === 30 && !('goods' in r.body), 'she loads it on a market truck (118 cases; V3-85: the new Juba price set when raised, no goods value) — a new shipment', r.body);
   const lo = r.body;
   expectStatus(await req('POST', `/reexports/${o.id}/load`, T.asie, { truckId: 't2', driverId: 'd3' }), 409, 'cannot load twice');
   const g1 = (await req('GET', '/warehouse/stock?warehouseId=w-kgl', T.asie)).body.find((x: any) => x.productId === 'p-b500' && x.entityId === 'e-btw');
@@ -95,7 +96,8 @@ export async function moneySuite(env: Env) {
   ok(inc.incoming.some((v: any) => v.shipment.id === lo.shipmentId), 'Yonas sees it coming (phone)');
   ok((await req('GET', '/reexports', T.yonas)).body.some((x: any) => x.id === o.id), 'Yonas lists the incoming re-export');
   ok((await req('GET', '/reexports', T.tf)).body.some((x: any) => x.id === o.id), 'Testfie follows it up');
-  for (const [who, t] of [['Kabonge', T.kab], ['a loader', T.joel], ['a driver', T.drv1]] as const) expectStatus(await req('GET', '/reexports', t), 403, `${who}: no re-exports`);
+  for (const [who, t] of [['Kabonge', T.kab], ['a driver', T.drv1]] as const) expectStatus(await req('GET', '/reexports', t), 403, `${who}: no re-exports`);
+  { const j = await req('GET', '/reexports', T.joel); ok(j.status === 200 && Array.isArray(j.body) && j.body.length === 0, 'V3-85: a supplier loader (no warehouse) lists no goods transfers', j.status); }
   expectStatus(await req('POST', `/legs/${sh.legs[0].id}/acknowledgement`, T.yonas, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', received: 116, damaged: 1, reason: 'Aliens' }] }), 422, 'B-08: a reason must come from the list');
   await enterTripCosts(env, sh.id); // V3-67: receiving waits for the trip costs
   r = await req('POST', `/legs/${sh.legs[0].id}/acknowledgement`, T.yonas, { receiverName: 'Yonas', lines: [{ productId: 'p-b500', received: 116, damaged: 1, reason: 'Theft/pilferage', remarks: '2 short, 1 broken' }] });
@@ -105,7 +107,7 @@ export async function moneySuite(env: Env) {
   ok(j1.transfersIn - (j0?.transfersIn ?? 0) === 116 && j1.short - (j0?.short ?? 0) === 2 && j1.held - (j0?.held ?? 0) === 115, 'Juba: +116 in, 2 short, 1 damaged → +115 held', [j0, j1]);
   const mv = await env.sql`select warehouse_id, kind, qty from stock_moves where ref = ${o.ref} order by id`;
   ok(mv.length === 3 && mv[0].kind === 'transferOut' && mv[0].warehouse_id === 'w-kgl' && mv[1].kind === 'transferIn' && mv[1].warehouse_id === 'w-juba' && mv[2].kind === 'damaged', 'stock moves: transfer out Gisenyi → transfer in + damaged Juba', mv);
-  r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 10 }] });
+  r = await req('POST', '/reexports', T.asie, { fromWarehouseId: 'w-kgl', entityId: 'e-btw', lines: [{ productId: 'p-b500', qty: 10, price: 30 }] });
   ok((await req('POST', `/reexports/${r.body.id}/cancel`, T.asie, { reason: 'Truck not available' })).body.status === 'Cancelled', 'an order not loaded can be cancelled');
 
   section('Money · B-04 agreed price and transport-fee tracking');

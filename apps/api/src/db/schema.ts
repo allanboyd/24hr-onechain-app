@@ -287,7 +287,7 @@ export const sellingPrices = pgTable('selling_prices', {
 /** B-03: re-export orders (Asie, Rwanda → Juba). Loading creates a shipment with the same ref. */
 export const reexportOrders = pgTable('reexport_orders', {
   id: text('id').primaryKey(), ref: text('ref').notNull().unique(), entityId: text('entity_id').notNull(), fromWarehouseId: text('from_warehouse_id').notNull(), toWarehouseId: text('to_warehouse_id').notNull(),
-  routeId: text('route_id').notNull(), lines: jsonb('lines').$type<{ productId: string; qty: number; loadedQty?: number }[]>().notNull(), status: text('status').notNull(),
+  routeId: text('route_id').notNull(), lines: jsonb('lines').$type<{ productId: string; qty: number; loadedQty?: number; price?: number | null; priceById?: string | null }[]>().notNull(), status: text('status').notNull(),
   truckId: text('truck_id'), driverId: text('driver_id'), shipmentId: text('shipment_id'), note: text('note'),
   createdById: text('created_by_id').notNull(), createdAt: ts('created_at').notNull().default(now()), loadedById: text('loaded_by_id'), loadedAt: ts('loaded_at'), deliveredAt: ts('delivered_at'),
   followUpById: text('follow_up_by_id'),

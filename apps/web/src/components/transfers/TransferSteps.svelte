@@ -1,6 +1,6 @@
 <script lang="ts">
-  // V3-85: the steps of a goods transfer, like a purchase order's: raised → truck assigned → loaded → on the road → trip
-  // costs entered → received → prices set. Each step says when and who; the next step has its button right there, shown
+  // V3-85: the steps of a goods transfer, like a purchase order's: raised (with the new prices) → truck assigned → loaded →
+  // on the road → trip costs entered → received (the new prices apply). Each step says when and who; the next step has its button right there, shown
   // only to the people who may press it (the server checks the same rules).
   import { lookup, type ReexportOrder, type TransferView, type User } from '@btw/api';
   import { canLoadReexport, canRaiseReexport } from '@btw/api/money';
@@ -12,11 +12,10 @@
   import Truck from '@lucide/svelte/icons/truck';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import PackageCheck from '@lucide/svelte/icons/package-check';
-  import Tag from '@lucide/svelte/icons/tag';
   import Navigation from '@lucide/svelte/icons/navigation';
-  let { order, view, user, onassign, onload, onprices, onsaved }: {
+  let { order, view, user, onassign, onload, onsaved }: {
     order: ReexportOrder; view: TransferView | null; user: User;
-    onassign: () => void; onload: () => void; onprices: () => void; onsaved: () => void;
+    onassign: () => void; onload: () => void; onsaved: () => void;
   } = $props();
 
   const truckName = (id: string) => { const t = lookup.truck(id); const d = order.driverId ? lookup.driver(order.driverId)?.name : null; return t ? [t.reg, d].filter(Boolean).join(' · ') : null; };
@@ -27,7 +26,6 @@
     load: open && canLoadReexport(user, order.fromWarehouseId),
     costs: !!order.shipmentId && can(user, 'truck-expenses'),
     receive: !!order.shipmentId && (order.status === 'Loaded' || order.status === 'In transit') && (user.roles.some((r) => r === 'director' || r === 'admin') || (user.roles.includes('receiver') && user.warehouseIds.includes(order.toWarehouseId))),
-    prices: !!view?.canSetPrice,
     // the truck leaves: checked in on the shipment by the officer, a director or the sending warehouse's people
     road: !!order.shipmentId && order.status === 'Loaded' && (user.roles.some((r) => r === 'director' || r === 'admin' || r === 'truck_planner') || (user.roles.some((r) => r === 'receiver' || r === 'reexport' || r === 'loader') && user.warehouseIds.includes(order.fromWarehouseId))),
   });
@@ -50,7 +48,6 @@
           {#if s.key === 'road' && may.road}<a class="btn btn-sm {s.state === 'now' ? 'btn-primary' : 'btn-secondary'}" href="#/shipments/{order.shipmentId}"><Navigation size={16} aria-hidden="true" />Check in</a>{/if}
           {#if s.key === 'costs' && may.costs}<TripCostsButton shipmentId={order.shipmentId!} label={s.state === 'done' ? 'Trip costs' : 'Enter trip costs'} cls="btn btn-sm {s.state === 'now' ? 'btn-primary' : 'btn-secondary'}" {onsaved} />{/if}
           {#if s.key === 'received' && may.receive}<a class="btn btn-sm {s.state === 'now' ? 'btn-primary' : 'btn-secondary'}" href="#/shipments/{order.shipmentId}?receive=1"><PackageCheck size={16} aria-hidden="true" />Receive</a>{/if}
-          {#if s.key === 'prices' && may.prices && s.state !== 'done'}<button class="btn btn-sm {s.state === 'now' ? 'btn-primary' : 'btn-secondary'}" onclick={onprices}><Tag size={16} aria-hidden="true" />Set prices</button>{/if}
         </span>
       </li>
     {/each}
