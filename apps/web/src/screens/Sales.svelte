@@ -22,6 +22,8 @@
   import Trash from '@lucide/svelte/icons/trash-2';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import ExportMenu from '../components/ExportMenu.svelte';
+  import ReturnDialog from '../components/stock/ReturnDialog.svelte';
+  import { canSell } from '@btw/api/access';
   let { user }: { params?: any; user: User } = $props();
   const r = ref();
   // V3-24: a warehouse manager sells from their own warehouses at the directors' price; figures come from their own list
@@ -194,6 +196,11 @@
   const balanceOf = (s: Sale) => Math.max(0, Math.round((total(s) - s.paid) * 100) / 100);
   const canPay = (s: Sale) => open(s) && user.roles.some((r) => r === 'director' || r === 'accounts' || r === 'sales' || r === 'admin' || (r === 'receiver' && user.warehouseIds.includes(s.warehouseId)));
   let payDialog = $state<HTMLDialogElement>();
+  // V3-87: goods a client brings back (the people who sell at that warehouse)
+  const canReturn = (s: Sale) => !s.counterpartyEntityId && s.lines.some((l) => l.qty > 0) && canSell(user, s.warehouseId);
+  let returning = $state(false);
+  let retSale = $state<Sale | null>(null);
+  function openReturn(s: Sale) { retSale = s; returning = true; }
   let paying = $state<Sale | null>(null);
   let payHist = $state<ClientPayment[]>([]);
   let pf = $state({ amount: 0, method: 'Cash' as ClientPaymentMethod, reference: '', date: '' });
@@ -267,15 +274,17 @@
 {#snippet companyCell(s: Sale)}<span class="cc"><CompanyMark entityId={s.entityId ?? null} size={18} />{companyLabel(s.entityId)}</span>{/snippet}
 {#snippet dateCell(s: Sale)}{fmtDateTime(s.at)}{/snippet}
 {#snippet kindCell(s: Sale)}<Badge tone={kindTone(s.kind)}>{s.kind}</Badge>{/snippet}
-{#snippet linesCell(s: Sale)}{#each s.lines as l}<div style="white-space:nowrap">{lookup.product(l.productId)?.brand}</div><div class="caption">{lookup.product(l.productId)?.pack}</div>{/each}{/snippet}
+{#snippet linesCell(s: Sale)}{#each s.lines as l}<div style="white-space:nowrap">{lookup.product(l.productId)?.brand}</div><div class="caption">{lookup.product(l.productId)?.pack}{#if l.returned} · {fmtNum(l.returned)} returned{/if}</div>{/each}{/snippet}
 {#snippet statusCell(s: Sale)}<Badge status={s.status} />{/snippet}
-{#snippet payCell(s: Sale)}{#if canPay(s)}<button class="btn btn-ghost btn-sm nowrap" onclick={(e) => { e.stopPropagation(); openPay(s); }} aria-label="Record payment for {s.ref}">Record payment</button>{/if}{/snippet}
+{#snippet payCell(s: Sale)}{#if canPay(s)}<button class="btn btn-ghost btn-sm nowrap" onclick={(e) => { e.stopPropagation(); openPay(s); }} aria-label="Record payment for {s.ref}">Record payment</button>{/if}{#if canReturn(s)}<button class="btn btn-ghost btn-sm nowrap" onclick={(e) => { e.stopPropagation(); openReturn(s); }} aria-label="Return goods of {s.ref}">Return goods</button>{/if}{/snippet}
 
 {#snippet lineProduct(l: Line)}<select class="select" style="min-width:180px" aria-label="Brand · Package" bind:value={l.productId} onchange={() => (l.price = sellPrice(l.productId))}>{#each inStock as x}<option value={x.productId}>{lookup.product(x.productId)?.brand} · {lookup.product(x.productId)?.pack}</option>{/each}</select><span class="caption av-phone">{fmtNum(avail(l.productId))} available</span>{/snippet}
 {#snippet lineAvail(l: Line)}<span class:muted={l.qty <= avail(l.productId)} class:accent-text={l.qty > avail(l.productId)}>{fmtNum(avail(l.productId))}</span>{/snippet}
 {#snippet lineQty(l: Line)}<input class="input num" type="number" min="0" step="1" bind:value={l.qty} style="width:80px" aria-label="Qty" aria-invalid={l.qty > avail(l.productId)} />{/snippet}
 {#snippet linePrice(l: Line)}<div class="pr"><input class="input num" type="number" step="0.01" bind:value={l.price} style="width:84px" aria-label="Price" disabled={!fullAccess(user.roles)} />{#if suggested(l.productId)}{#if under(l)}<span class="caption sug below" role="status"><TriangleAlert size={14} />Below the suggested USD {fmtNum(suggested(l.productId)!, 2)}</span>{:else}<span class="caption sug">Suggested USD {fmtNum(suggested(l.productId)!, 2)}</span>{/if}{/if}</div>{/snippet}
 {#snippet lineRemove(l: Line)}<button type="button" class="btn btn-ghost btn-sm" onclick={() => lines.splice(lines.indexOf(l), 1)} aria-label="Remove"><Trash size={16} /></button>{/snippet}
+
+<ReturnDialog bind:open={returning} sale={retSale} />
 
 <dialog class="sheet" bind:this={payDialog} style="width:min(520px,calc(100vw - 32px))" aria-labelledby="pay-h">
   {#if paying}

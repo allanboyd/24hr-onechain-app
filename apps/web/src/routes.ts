@@ -51,6 +51,8 @@ export const routes: WebRoute[] = [
   { path: '/trucks', load: () => import('./screens/TruckDesk.svelte'), title: 'Truck desk' },
   // Stock = Inventory + Warehouse stock (docs/17 §4)
   { path: '/stock', load: () => import('./screens/Stock.svelte'), title: 'Stock' },
+  // V3-87: the stock card (client sheet): the warehouse managers' Stock; directors any warehouse
+  { path: '/stock/card', load: () => import('./screens/StockCard.svelte'), title: 'Stock card' },
   { path: '/sales', load: () => import('./screens/Sales.svelte'), title: 'Sales' },
   { path: '/master', load: () => import('./screens/MasterData.svelte'), title: 'Master data' },
   { path: '/notifications', load: () => import('./screens/system/Workspace.svelte'), title: 'Alerts' },

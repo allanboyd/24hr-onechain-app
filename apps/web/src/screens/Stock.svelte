@@ -28,9 +28,14 @@
   import { PageHeader, SummaryStrip, ActionInCompany, WorkPage, DetailDrawer, EmptyState, DataTable, queryFilters, readQuery, writeQuery, takeIntent, ts, tableQuery, processRows, type Column, type SummaryTile } from '../components/page';
   import SearchX from '@lucide/svelte/icons/search-x';
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import { monthLabel, monthOf, monthRange } from '@btw/api/stockcard';
   let { user }: { params?: any; user: User } = $props();
 
   const money = $derived(seesPrices(user)); // receivers: quantities only (no landed cost, no value)
+  // V3-87: warehouse managers work on the stock card; the list stays one tap away (?view=list)
+  let sent = false;
+  $effect(() => { if (!sent) { sent = true; if (user.roles.includes('receiver') && !seesPrices(user) && !location.hash.includes('?')) location.replace(`${location.pathname}${location.search}#/stock/card`); } });
   const hasInv = $derived(can(user, 'inventory'));
   const hasWh = $derived(can(user, 'warehouse-stock'));
   const scoped = $derived(fullAccess(user.roles) || !user.warehouseIds.length ? null : user.warehouseIds);
@@ -186,8 +191,18 @@
     { key: 'qty', label: 'Cases', align: 'right', sortValue: (m) => moveSign(m) * m.qty, cell: moveQty },
   ];
   async function show(x: Line) {
-    sel = x; ledger = null; open = true;
+    sel = x; ledger = null; open = true; loadBegin();
     if (hasInv) ledger = await inventory.ledger(x.warehouseId, x.productId).catch(() => []);
+  }
+  // V3-87: the chosen month's beginning balance (the stock card), not "30 days ago"
+  const thisMonth = monthOf(Date.now());
+  const MONTHS = Array.from({ length: 12 }, (_, i) => { let m = thisMonth; for (let k = 0; k < i; k++) m = monthOf(monthRange(m).from - 1); return m; });
+  let month = $state(thisMonth);
+  let begin = $state<{ qty: number; avg: number | null; value: number | null } | null | undefined>(undefined);
+  async function loadBegin() {
+    const x = sel; if (!x) return; begin = undefined;
+    const c = await warehouse.card({ warehouseId: x.warehouseId, month, productId: x.productId, entityId: x.entityId }).catch(() => null);
+    if (sel === x) begin = c ? c.lines.find((l) => l.entityId === x.entityId && l.productId === x.productId)?.begin ?? { qty: 0, avg: null, value: null } : null;
   }
   const selAdjs = $derived(sel ? adjs.filter((a) => keyOf(a) === sel!.key).slice(0, 20) : []);
 
@@ -233,7 +248,7 @@
 <WorkPage>
   {#snippet header()}
     <PageHeader overline="Warehouse" title="Stock" analysis="warehouse">
-      {#snippet secondary()}<ExportMenu name="stock" rows={exportRows} />{/snippet}
+      {#snippet secondary()}<a class="btn btn-secondary" href="#/stock/card"><BookOpen size={18} aria-hidden="true" />Stock card</a><ExportMenu name="stock" rows={exportRows} />{/snippet}
       {#snippet primary()}<ActionInCompany label="Count / adjust stock" what="stock count" feature="warehouse-stock" intent="count" when={recordable.length > 0} onclick={() => count()} />{/snippet}
     </PageHeader>
   {/snippet}
@@ -277,8 +292,9 @@
     <DetailDrawer bind:open title={sel ? name(sel) : ''} subtitle={sel ? `${destinationLabel(sel.warehouseId)} · ${companyLabel(sel.entityId)}` : ''} width={560}>
       {#snippet header()}{#if sel}{@const lv = levelOf(sel)}<Badge tone={levelTone[lv]}>{lv}</Badge>{#if cover(sel) < 999}<span class="caption">{Math.max(0, cover(sel))} days of cover</span>{/if}{/if}{/snippet}
       {#if sel}
+        <label class="mon"><span class="caption">Month</span><select class="select sm" bind:value={month} onchange={loadBegin}>{#each MONTHS as m (m)}<option value={m}>{monthLabel(m)}</option>{/each}</select></label>
         <dl class="facts">
-          <dt>Opening (30 days ago)</dt><dd>{fmtNum(sel.opening)}</dd>
+          <dt>Beginning balance</dt><dd>{#if begin === undefined}<span class="caption">…</span>{:else if begin === null}-{:else}{fmtNum(begin.qty)} cases{#if begin.avg != null} <span class="caption">at USD {fmtNum(begin.avg, 2)}</span>{/if}{/if} <a class="caption" href="#/stock/card?wh={sel.warehouseId}{month === thisMonth ? '' : `&month=${month}`}">Stock card</a></dd>
           <dt>Received</dt><dd>{fmtNum(sel.received)}{#if sel.transfersIn} <span class="caption">+ {fmtNum(sel.transfersIn)} transfers in</span>{/if}</dd>
           <dt>Damaged</dt><dd>{fmtNum(sel.damaged)}</dd>
           {#if sel.w}<dt>Short on delivery</dt><dd>{fmtNum(sel.w.short)}</dd><dt>Moved out</dt><dd>{fmtNum(sel.w.movedOut)}</dd>{/if}
@@ -352,6 +368,8 @@
   .facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); }
   .facts dt { color: var(--text-muted); font-size: var(--fs-label); font-weight: 600; }
   .facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .mon { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
+  .mon .select.sm { height: 32px; font-size: 13px; padding-block: 0; width: auto; }
   .h5 { margin: var(--space-4) 0 var(--space-2); font-size: var(--fs-body); }
   .adj { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .adj li { display: flex; gap: var(--space-3); align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
