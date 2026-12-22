@@ -21,7 +21,7 @@ export async function lowSnap(q: Q, keys: StockKey[], now = Date.now()): Promise
   for (const x of keys) {
     if (out.has(k(x))) continue;
     const [r] = await q.select({
-      held: sql<number>`coalesce(sum(case when ${t.stockMoves.kind} in ('received','transferIn','adjustment') then ${t.stockMoves.qty} else -${t.stockMoves.qty} end), 0)::int`,
+      held: sql<number>`coalesce(sum(case when ${t.stockMoves.kind} in ('received','transferIn','adjustment','returned') then ${t.stockMoves.qty} else -${t.stockMoves.qty} end), 0)::int`,
       sold30: sql<number>`coalesce(sum(${t.stockMoves.qty}) filter (where ${t.stockMoves.kind} = 'sold' and ${t.stockMoves.at} >= ${since}), 0)::int`,
       last: sql<string | null>`max(${t.stockMoves.at}) filter (where ${t.stockMoves.kind} = 'sold')`,
     }).from(t.stockMoves).where(and(eq(t.stockMoves.entityId, x.entityId), eq(t.stockMoves.warehouseId, x.warehouseId), eq(t.stockMoves.productId, x.productId)));

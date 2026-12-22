@@ -421,9 +421,10 @@ export interface StockRow {
   damaged: number; adjustments: number; sold: number; closing: number; inTransit: number; landedCostPerCase: number;
   /** V3-67: landing cost ÷ (1 − target margin), shown next to the price on a sale */ suggestedPrice?: number | null;
   /** V3-86: no truck delivered this product to this warehouse yet, so the landing is the product average or list price */ landingEstimated?: boolean;
+  /** V3-87: customer returns (cases back in) */ returned?: number;
 }
 export type PaymentStatus = 'Paid' | 'Part-paid' | 'Unpaid';
-export interface SaleLine { productId: ID; qty: number; price: number }
+export interface SaleLine { productId: ID; qty: number; price: number; /** V3-87: cases returned (taken off qty, which is what is still sold) */ returned?: number }
 export interface Sale {
   id: ID; entityId: ID; ref: string; at: ISODate; warehouseId: ID; customer: string; salespersonId: ID;
   kind: 'Cash' | 'Credit' | 'Batch'; lines: SaleLine[]; currency: Currency; paid: number; status: PaymentStatus;
@@ -521,7 +522,44 @@ export interface TransportDeduction { id: ID; entityId: ID; shipmentId: ID; ackI
 export interface TripPayment extends TripPayInfo { id: ID; entityId: ID; shipmentId: ID; costId: ID; amount: number; at: ISODate; reference: string; approvedById?: ID; status: 'Pending approval' | 'Approved' | 'Paid'; fxRate?: number; amountUsd?: number }
 
 // ---- Warehouse money and data (docs/14, workstream B) ------------------------------------------------------
-export type WarehouseExpenseCategory = 'Offloading' | 'Storage' | 'Salary' | 'Rent' | 'Utilities' | 'Damaged goods' | 'Other';
+export type WarehouseExpenseCategory = 'Offloading' | 'Storage' | 'Salary' | 'Rent' | 'Utilities' | 'Damaged goods' | 'Distribution cost' | 'Miscellaneous' | 'Other';
+// ---- V3-87: the stock card (client sheet) ------------------------------------------------------------------------------
+export type StockCardReason = 'Opening' | 'Purchase' | 'Sales' | 'Damaged' | 'Transfer (out)' | 'Transfer (in)' | 'Return' | 'Adjusting entries';
+/** Cases, average cost per case and value (USD); average and value null when the person does not see them. */
+export interface StockCardBalance { qty: number; avg: number | null; value: number | null }
+/** One row of a product's card, as the sheet: in at its cost, out at the average, the balance after it; a sale's price. */
+export interface StockCardEntry {
+  at: ISODate; reason: StockCardReason; ref: string; note?: string | null;
+  inQty: number | null; inCost: number | null; inAmount: number | null; outQty: number | null; outCost: number | null; outAmount: number | null;
+  qty: number; avg: number | null; value: number | null;
+  sale?: { kind: 'Cash' | 'Credit' | 'Batch'; price: number; value: number; customer?: string };
+}
+/** A product's month on the card: beginning, in, out, ending. Values null when hidden. */
+export interface StockCardLine {
+  entityId: ID; productId: ID; begin: StockCardBalance; inQty: number; outQty: number; end: StockCardBalance;
+  inValue: number | null; outValue: number | null; soldQty: number; damagedQty: number; returnedQty: number;
+}
+/** The Profit sheet for one warehouse and month (USD): gross sales net of returns − cost of goods sold = gross profit;
+ *  − expenses (damaged on the card first) = net profit. */
+export interface MonthProfit {
+  warehouseId: ID; month: string; grossSales: number; cogs: number; grossProfit: number; damaged: number;
+  expenses: { category: string; total: number }[]; totalExpenses: number; netProfit: number;
+}
+export interface StockCard {
+  warehouseId: ID; month: string; /** the month is closed (entries refused) */ closed: boolean; closedAt?: ISODate | null; closedById?: ID | null;
+  /** closed months of this warehouse, newest first */ closedMonths: string[];
+  /** average, values and profit shown */ figures: boolean; canClose: boolean; canRecord: boolean;
+  lines: StockCardLine[];
+  /** the product asked for: its rows */ entries?: StockCardEntry[];
+  profit: MonthProfit | null;
+}
+export interface StockProfit { month: string; rows: MonthProfit[]; total: MonthProfit | null }
+/** A customer return against a sale (V3-87). */
+export interface SaleReturnInput { lines: { productId: ID; qty: number }[]; at?: ISODate; note?: string }
+export interface SaleReturn {
+  id: ID; ref: string; entityId: ID; saleId: ID; saleRef: string; warehouseId: ID; clientId?: ID | null; customer: string; at: ISODate;
+  lines: { productId: ID; qty: number; price: number }[]; value: number; currency: Currency; /** cash paid back */ refund: number; note?: string | null; byUserId: ID;
+}
 /** B-01: an expense of a warehouse, recorded by its receiver (Asie, Yonas) or a director. It belongs to the warehouse and its
  *  receiving company; landed cost v2 spreads a warehouse's monthly expenses over the goods received there that month. */
 export interface WarehouseExpense {
@@ -548,7 +586,7 @@ export interface WarehouseStockRow {
   entityId: ID; warehouseId: ID; productId: ID; opening: number; received: number; transfersIn: number; damaged: number;
   /** short on acknowledgement (expected − received) */ short: number; /** moved out other than sales / re-exports */ movedOut: number;
   /** sent on / re-exported */ transfersOut: number; sold: number; /** count differences and found stock (signed) */ adjusted: number;
-  held: number; lastCountAt?: ISODate | null;
+  held: number; lastCountAt?: ISODate | null; /** V3-87: customer returns */ returned?: number;
 }
 export type ReexportStatus = 'Open' | 'Loaded' | 'In transit' | 'Delivered' | 'Cancelled';
 /** B-03: a re-export order (Asie, Rwanda → Juba): raised from her warehouse stock, loaded by her, shipped as a new shipment

@@ -276,6 +276,22 @@ export const warehouseExpenses = pgTable('warehouse_expenses', {
   /** V3-68: amount is before tax; amount_usd is the total with tax. ack_id: the receipt behind a Damaged goods expense (one per receipt) */
   taxRate: doublePrecision('tax_rate').notNull().default(0), taxAmount: doublePrecision('tax_amount').notNull().default(0), ackId: text('ack_id'),
 }, (t) => [index('warehouse_expenses_wh_idx').on(t.warehouseId, t.date), uniqueIndex('warehouse_expenses_ack_uq').on(t.ackId)]);
+// ---- V3-87: the stock card (client sheet) ----------------------------------------------------------------------------
+/** A month closed for a warehouse (closing a month closes the months before it): entries dated in it are refused. */
+export const stockMonthCloses = pgTable('stock_month_closes', {
+  warehouseId: text('warehouse_id').notNull(), month: text('month').notNull(), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
+}, (t) => [primaryKey({ columns: [t.warehouseId, t.month] })]);
+/** Ending balance of a closed month per company × warehouse × product: the next month's beginning balance. */
+export const stockMonthBalances = pgTable('stock_month_balances', {
+  entityId: text('entity_id').notNull(), warehouseId: text('warehouse_id').notNull(), productId: text('product_id').notNull(), month: text('month').notNull(),
+  qty: integer('qty').notNull(), avg: doublePrecision('avg').notNull(), value: doublePrecision('value').notNull(),
+}, (t) => [primaryKey({ columns: [t.entityId, t.warehouseId, t.productId, t.month] }), index('stock_month_balances_wh_idx').on(t.warehouseId, t.month)]);
+/** A customer return against a sale: the cases come back into stock (stock move 'returned', ref = the sale). */
+export const saleReturns = pgTable('sale_returns', {
+  id: text('id').primaryKey(), ref: text('ref').notNull(), entityId: text('entity_id').notNull(), saleId: text('sale_id').notNull(), warehouseId: text('warehouse_id').notNull(),
+  clientId: text('client_id'), at: ts('at').notNull(), lines: jsonb('lines').$type<{ productId: string; qty: number; price: number }[]>().notNull(),
+  value: doublePrecision('value').notNull(), currency: text('currency').notNull(), refund: doublePrecision('refund').notNull().default(0), note: text('note'), byUserId: text('by_user_id').notNull(),
+}, (t) => [index('sale_returns_sale_idx').on(t.saleId), index('sale_returns_wh_idx').on(t.warehouseId, t.at)]);
 /** B-05: selling price per product, per warehouse (null = company-wide default), effective from a date (history kept). */
 export const sellingPrices = pgTable('selling_prices', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), productId: text('product_id').notNull(), warehouseId: text('warehouse_id'),

@@ -309,6 +309,9 @@ export const sales = {
   recordPayment: (saleId: ID, input: ClientPaymentInput) => mutate(post<{ sale: Sale; payment: ClientPayment }>(`/sales/${saleId}/payments`, input, key())),
   /** Payments of one sale, or all the caller may see (newest first). */
   payments: (saleId?: ID) => get<ClientPayment[]>(saleId ? `/sales/${saleId}/payments` : '/client-payments'),
+  /** V3-87: goods a client brings back; returns of one sale, or all. */
+  returnGoods: (saleId: ID, input: import('./types').SaleReturnInput) => mutate(post<{ sale: Sale; ret: import('./types').SaleReturn }>(`/sales/${saleId}/returns`, input, key())),
+  returns: (saleId?: ID) => get<import('./types').SaleReturn[]>(saleId ? `/sales/${saleId}/returns` : '/sale-returns'),
 };
 type Trip = { shipment: Shipment; costs: TripCost[]; payments: TripPayment[]; transport: number; paid: number; balance: number; goods: number; expenses: number; landing: number; cases: number; perCase: number; /** false = agreed transport price not recorded yet */ agreedRecorded: boolean;
   /** V3-67 (directors): landing cost per case per product of the truck, and the common cost split behind it */ landingLines?: import('./landed').LandingLine[]; commonSplit?: import('./types').CommonSplit;
@@ -504,6 +507,10 @@ export const warehouse = {
   stock: (f: { warehouseId?: ID; from?: string; to?: string } = {}) => get<WarehouseStockRow[]>(`/warehouse/stock${qs(f)}`),
   adjust: (input: StockAdjustInput) => mutate(post<StockAdjustment>('/warehouse/stock-adjustments', input, key())),
   adjustments: (f: { warehouseId?: ID } = {}) => get<StockAdjustment[]>(`/warehouse/stock-adjustments${qs(f)}`),
+  /** V3-87: the stock card of a warehouse and month (one product's rows when `productId` is given), the month profit, closing a month. */
+  card: (f: { warehouseId: ID; month?: string; productId?: ID; entityId?: ID }) => get<import('./types').StockCard>(`/warehouse/stock-card${qs(f)}`),
+  profit: (month?: string) => get<import('./types').StockProfit>(`/warehouse/profit${qs({ month })}`),
+  closeMonth: (input: { month: string; warehouseId?: ID | null }) => mutate(post<{ month: string; closed: { warehouseId: ID; month: string }[] }>('/warehouse/months/close', input)),
 };
 export const reexports = {
   list: (f: { all?: boolean } = {}) => get<ReexportOrder[]>(`/reexports${f.all ? '?all=1' : ''}`), // V3-85: all = every company of the person

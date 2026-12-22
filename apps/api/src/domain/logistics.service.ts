@@ -29,6 +29,7 @@ import { recordTransportDeduction } from './transport-deduction';
 import { loadShipment, loadShipments, map, publicShipment, saveShipment, shipmentIdOfLeg, toIso, type ShipmentRow } from './store';
 import { landingData } from './landing';
 import { transferBaseFor } from '@btw/api/landed';
+import { assertMonthOpen, valuation } from './stockcard.service';
 
 const ACTIVE = (l: Leg) => !['Acknowledged', 'Cancelled'].includes(l.status);
 
@@ -490,6 +491,7 @@ export class LogisticsService implements InboundHandler {
       const at = input.at ? Date.parse(input.at) : Date.now();
       const { bundle } = await this.ref.get();
       const wh = await this.ref.warehouseByCheckpoint(leg.toId);
+      if (wh) await assertMonthOpen(tx, this.ref, wh.id, iso(at)); // V3-87: not in a closed month
       const hasDiscrepancy = input.lines.some((l) => l.received !== l.expected || l.damaged > 0);
       const ack = { id: uid('ack'), entityId: sh.entityId, legId, shipmentId: sh.id, warehouseId: wh?.id ?? sh.warehouseId, receiverName: input.receiverName.trim(), at: iso(at), lines: input.lines, signature: input.signature ?? null, photos: (input.photos ?? []).map((n) => ({ id: n.startsWith('file-') ? n : uid('doc'), kind: 'photo' as const, name: n })), hasDiscrepancy, byUserId: p.id };
       await tx.insert(t.acks).values(ack);
@@ -572,12 +574,13 @@ export class LogisticsService implements InboundHandler {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'stock:' + fromWh!.id}))`);
       await assertNotOnTrip(tx, onward!); // V3-47 (QA-9)
       for (const l of lines) {
-        const [r] = await tx.select({ n: sql<number>`coalesce(sum(case when ${t.stockMoves.kind} in ('received','transferIn','adjustment') then ${t.stockMoves.qty} else -${t.stockMoves.qty} end), 0)::int` })
+        const [r] = await tx.select({ n: sql<number>`coalesce(sum(case when ${t.stockMoves.kind} in ('received','transferIn','adjustment','returned') then ${t.stockMoves.qty} else -${t.stockMoves.qty} end), 0)::int` })
           .from(t.stockMoves).where(and(eq(t.stockMoves.entityId, from.entityId), eq(t.stockMoves.warehouseId, fromWh!.id), eq(t.stockMoves.productId, l.productId)));
         if (l.loadedQty > (r?.n ?? 0)) fail(`Only ${r?.n ?? 0} cases of ${bundle.products.find((x) => x.id === l.productId)?.brand ?? l.productId} in stock at ${warehouseName(fromWh!)}`, 422);
       }
       const at = Date.now();
-      const transferBase = transferBaseFor(await landingData(this.ref), fromWh!.id, lines.map((l) => l.productId)); // V3-75: the base at the warehouse it leaves
+      const { v } = await valuation(this.ref, tx); // V3-87: the running average at the warehouse it leaves
+      const transferBase = transferBaseFor(await landingData(this.ref), fromWh!.id, lines.map((l) => l.productId), (pid) => v.of(pid, fromWh!.id, from.entityId)); // V3-75: the base at the warehouse it leaves
       await lockShipmentRefs(tx); // V3-47 (QA-13)
       const refs = (await tx.select({ ref: t.shipments.ref }).from(t.shipments)).map((r) => +r.ref.split('-').at(-1)!);
       const sh: ShipmentRow = {

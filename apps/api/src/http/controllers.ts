@@ -20,7 +20,7 @@ import { PeriodPlansService } from '../domain/period-plans.service';
 import { PlanningService } from '../domain/planning.service';
 import { PlatformService } from '../domain/platform.service';
 import { DriverPapersService } from '../domain/driver-papers.service';
-import type { DriverPaperInput, TripPayManyInput } from '@btw/api/types';
+import type { DriverPaperInput, SaleReturnInput, TripPayManyInput } from '@btw/api/types';
 import { bundleFor, RefService } from '../domain/ref.service';
 import { StockService } from '../domain/stock.service';
 import { SyncService, type SyncItem } from '../domain/sync.service';
@@ -326,6 +326,10 @@ export class StockController {
   @Post('sales/:id/payments') @HttpCode(200) recordPayment(@Me() p: Principal, @Param('id') id: string, @Body() b: ClientPaymentInput, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'sale.payment', () => this.stock.recordPayment(p, id, b ?? ({} as ClientPaymentInput))).then((r) => r.result); }
   @Get('sales/:id/payments') salePayments(@Me() p: Principal, @Param('id') id: string) { return this.stock.payments(p, id); }
   @Get('client-payments') clientPayments(@Me() p: Principal) { return this.stock.payments(p); }
+  /** V3-87: goods a client brings back (cases per line ≤ what is still sold). */
+  @Post('sales/:id/returns') @HttpCode(201) returnGoods(@Me() p: Principal, @Param('id') id: string, @Body() b: SaleReturnInput, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'sale.return', () => this.stock.returnGoods(p, id, b ?? ({} as SaleReturnInput))).then((r) => r.result); }
+  @Get('sales/:id/returns') saleReturns(@Me() p: Principal, @Param('id') id: string) { return this.stock.returns(p, id); }
+  @Get('sale-returns') allReturns(@Me() p: Principal) { return this.stock.returns(p); }
   /** V3-12: clients (picked on the sale; credit days set by directors / accounts). */
   @Get('clients') clients(@Me() p: Principal) { return this.stock.clients(p); }
   @Post('clients') createClient(@Me() p: Principal, @Body() b: ClientInput, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'client.create', () => this.stock.createClient(p, b ?? ({} as ClientInput))).then((r) => r.result); }

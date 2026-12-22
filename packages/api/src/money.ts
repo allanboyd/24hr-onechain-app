@@ -18,7 +18,7 @@ const isDirector = (u: { roles: Role[] }) => has(u, 'director', 'admin');
 
 // ---- Lists (to confirm with the client) --------------------------------------------------------------------------
 /** B-01 categories from the roles document §9 (+ Other). */
-export const WAREHOUSE_EXPENSE_CATEGORIES: WarehouseExpenseCategory[] = ['Offloading', 'Storage', 'Salary', 'Rent', 'Utilities', 'Damaged goods', 'Other'];
+export const WAREHOUSE_EXPENSE_CATEGORIES: WarehouseExpenseCategory[] = ['Offloading', 'Storage', 'Salary', 'Rent', 'Utilities', 'Damaged goods', /** V3-87: the client sheet */ 'Distribution cost', 'Miscellaneous', 'Other'];
 /** B-08 shortage / damage reasons (plan 11 Q12, to confirm). */
 export const ACK_REASONS = ['Breakage in transit', 'Poor stacking', 'Theft/pilferage', 'Leakage', 'Border inspection', 'Short-loaded at supplier', 'Other'] as const;
 export type AckReason = typeof ACK_REASONS[number];
@@ -156,10 +156,11 @@ export function warehouseStock(moves: StockMove[], acks: Pick<Acknowledgement, '
     if (!inWh(m.warehouseId)) continue;
     const at = Date.parse(m.at); if (at >= to) continue;
     const r = get(m.entityId, m.warehouseId, m.productId);
-    const sign = m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' ? 1 : -1;
+    const sign = m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' || m.kind === 'returned' ? 1 : -1;
     if (m.reason === 'Count difference' && (!r.lastCountAt || at > Date.parse(r.lastCountAt))) r.lastCountAt = m.at;
     if (at < from) { r.opening += sign * m.qty; continue; }
     if (m.kind === 'received') r.received += m.qty;
+    else if (m.kind === 'returned') r.returned = (r.returned ?? 0) + m.qty; // V3-87
     else if (m.kind === 'transferIn') r.transfersIn += m.qty;
     else if (m.kind === 'damaged') r.damaged += m.qty;
     else if (m.kind === 'transferOut') r.transfersOut += m.qty;
@@ -172,7 +173,7 @@ export function warehouseStock(moves: StockMove[], acks: Pick<Acknowledgement, '
     const at = Date.parse(a.at); if (at < from || at >= to) continue;
     for (const l of a.lines) { const s = l.expected - l.received; if (s > 0) get(a.entityId, a.warehouseId, l.productId).short += s; }
   }
-  for (const r of rows.values()) r.held = r.opening + r.received + r.transfersIn - r.damaged - r.transfersOut - r.sold - r.movedOut + r.adjusted;
+  for (const r of rows.values()) r.held = r.opening + r.received + r.transfersIn - r.damaged - r.transfersOut - r.sold - r.movedOut + r.adjusted + (r.returned ?? 0);
   return [...rows.values()];
 }
 

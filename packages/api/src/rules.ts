@@ -160,9 +160,9 @@ export function overdue(leg: Leg, stops: RouteStop[], graceHours = 3, now = Date
 }
 
 // ---- Inventory (§7.5) ----------------------------------------------------
-export type MoveKind = 'received' | 'damaged' | 'sold' | 'transferIn' | 'transferOut' | 'adjustment';
+export type MoveKind = 'received' | 'damaged' | 'sold' | 'transferIn' | 'transferOut' | 'adjustment' | /** V3-87: a customer return (ref = the sale) */ 'returned';
 /** Stock is owned per company even inside a shared warehouse: every move carries its entity. */
-export interface StockMove { entityId: ID; warehouseId: ID; productId: ID; kind: MoveKind; qty: number; at: string; ref: string; /** docs/14 B-02: why (adjustments, write-offs) */ reason?: string | null; note?: string | null; byUserId?: string | null }
+export interface StockMove { entityId: ID; warehouseId: ID; productId: ID; kind: MoveKind; qty: number; at: string; ref: string; /** docs/14 B-02: why (adjustments, write-offs) */ reason?: string | null; note?: string | null; byUserId?: string | null; /** V3-87: a known cost per case (tests replaying the client sheet) */ cost?: number | null }
 
 /** §7.5 rows keyed by (company, warehouse, product). */
 /** Doc 08 §2: the chain of shipments (origin → … → last) containing `id`, with loaded / received / damaged per shipment. */
@@ -187,7 +187,7 @@ export function journeyOf(all: Shipment[], acks: Pick<Acknowledgement, 'id' | 'a
 }
 
 /** `landedOf`: landed cost per case of a product at a warehouse (landed.ts — docs/18 stock value); else list price × 1.21. */
-export function computeStock(moves: StockMove[], shipments: (Shipment & { entityId: ID })[], priceOf: (productId: ID) => number, now = Date.now(), landedOf?: (productId: ID, warehouseId: ID) => number | undefined): StockRow[] {
+export function computeStock(moves: StockMove[], shipments: (Shipment & { entityId: ID })[], priceOf: (productId: ID) => number, now = Date.now(), landedOf?: (productId: ID, warehouseId: ID, entityId: ID) => number | undefined): StockRow[] {
   const rows = new Map<string, StockRow>();
   const since = now - 30 * DAY;
   const get = (e: ID, w: ID, p: ID) => {
@@ -197,9 +197,10 @@ export function computeStock(moves: StockMove[], shipments: (Shipment & { entity
   };
   for (const m of moves) {
     const r = get(m.entityId, m.warehouseId, m.productId);
-    const sign = m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' ? 1 : -1;
+    const sign = m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' || m.kind === 'returned' ? 1 : -1;
     if (Date.parse(m.at) < since) { r.opening += sign * m.qty; continue; }
-    if (m.kind === 'received') r.received += m.qty; else if (m.kind === 'sold') r.sold += m.qty;
+    if (m.kind === 'returned') r.returned = (r.returned ?? 0) + m.qty; // V3-87
+    else if (m.kind === 'received') r.received += m.qty; else if (m.kind === 'sold') r.sold += m.qty;
     else if (m.kind === 'damaged') r.damaged += m.qty; else if (m.kind === 'transferIn') r.transfersIn += m.qty;
     else if (m.kind === 'transferOut') r.transfersOut += m.qty; else r.adjustments += m.qty;
   }
@@ -210,8 +211,8 @@ export function computeStock(moves: StockMove[], shipments: (Shipment & { entity
     for (const l of active.lines) get(sh.entityId, sh.warehouseId, l.productId).inTransit += l.loadedQty;
   }
   for (const r of rows.values()) {
-    r.closing = r.opening + r.received + r.transfersIn - r.transfersOut - r.damaged + r.adjustments - r.sold;
-    r.landedCostPerCase = landedOf?.(r.productId, r.warehouseId) ?? Math.round(priceOf(r.productId) * 1.21 * 100) / 100;
+    r.closing = r.opening + r.received + r.transfersIn - r.transfersOut - r.damaged + r.adjustments - r.sold + (r.returned ?? 0);
+    r.landedCostPerCase = landedOf?.(r.productId, r.warehouseId, r.entityId) ?? Math.round(priceOf(r.productId) * 1.21 * 100) / 100;
   }
   return [...rows.values()];
 }
@@ -1169,3 +1170,41 @@ export function sortDriverTrips<T extends { leg: Pick<Leg, 'status' | 'departedA
  *  not refused for it; the New sale form warns and asks once before saving. */
 export const belowSuggested = (price: number, suggested: number | null | undefined) =>
   !!suggested && suggested > 0 && Number.isFinite(+price) && Math.round(+price * 100) < Math.round(suggested * 100);
+
+// ---- V3-87: customer returns ---------------------------------------------------------------------------------------------
+type RetSale = { lines: { productId: ID; qty: number; price: number; returned?: number }[]; paid: number };
+/** Why a return can't be recorded (cases per product ≤ what is still sold on the sale), else null. */
+export function returnError(s: RetSale, input: { lines?: unknown }, name: (productId: ID) => string = () => 'this product'): string | null {
+  const lines = Array.isArray(input?.lines) ? (input.lines as { productId?: unknown; qty?: unknown }[]).filter((l) => Number(l?.qty) !== 0) : [];
+  if (!lines.length) return 'Enter the cases returned';
+  const want = new Map<ID, number>();
+  for (const l of lines) {
+    if (typeof l?.productId !== 'string' || !Number.isInteger(l.qty) || (l.qty as number) <= 0) return 'Each line needs a whole number of cases above zero';
+    want.set(l.productId, (want.get(l.productId) ?? 0) + (l.qty as number));
+  }
+  for (const [pid, n] of want) {
+    const left = s.lines.filter((l) => l.productId === pid).reduce((a, l) => a + l.qty, 0);
+    if (!left && !s.lines.some((l) => l.productId === pid)) return 'That product was not on this sale';
+    if (n > left) return `Only ${left} cases of ${name(pid)} are left on this sale`;
+  }
+  return null;
+}
+/** The sale after a return: cases taken off its lines (kept in `returned`), what came back per line at its price, its
+ *  value and the money to give back (paid above the new total). */
+export function applyReturn<S extends RetSale>(s: S, lines: { productId: ID; qty: number }[]) {
+  const next = s.lines.map((l) => ({ ...l }));
+  const back: { productId: ID; qty: number; price: number }[] = [];
+  for (const r of lines) {
+    let n = r.qty;
+    for (const l of next) {
+      if (!n) break;
+      if (l.productId !== r.productId || l.qty <= 0) continue;
+      const k = Math.min(n, l.qty); l.qty -= k; l.returned = (l.returned ?? 0) + k; n -= k;
+      const same = back.find((b) => b.productId === l.productId && b.price === l.price); if (same) same.qty += k; else back.push({ productId: l.productId, qty: k, price: l.price });
+    }
+  }
+  const value = Math.round(back.reduce((a, b) => a + amount(b.qty, b.price), 0) * 100) / 100;
+  const total = next.reduce((a, l) => a + amount(l.qty, l.price), 0);
+  const refund = Math.max(0, Math.round((s.paid - total) * 100) / 100);
+  return { lines: next, returned: back, value, refund };
+}

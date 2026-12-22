@@ -5,6 +5,7 @@ import { Me } from '../auth/decorators';
 import type { Principal } from '../auth/principal';
 import { once } from '../common/idempotency';
 import { MoneyService } from '../domain/money.service';
+import { StockCardService } from '../domain/stockcard.service';
 import type { PerfFilter, PerfLevel } from '@btw/api/performance';
 import type { BankAccountInput, CashOpeningInput, CashTransferInput, ReexportInput, ReexportLoadInput, SellingPriceInput, StockAdjustInput, SupplierEntryInput, WarehouseExpenseInput } from '@btw/api/types';
 
@@ -14,7 +15,7 @@ const LEVELS: PerfLevel[] = ['product', 'warehouse', 'company', 'receiving', 'bu
 
 @Controller('warehouse')
 export class WarehouseController {
-  constructor(private money: MoneyService) {}
+  constructor(private money: MoneyService, private cards: StockCardService) {}
   /** V3-12 step 4: warehouse cash (cash at start; cash sent to the company account). */
   @Get('cash') cash(@Me() p: Principal) { return this.money.cashOverview(p); }
   @Put('cash/opening') setOpening(@Me() p: Principal, @Body() b: CashOpeningInput) { return this.money.setOpening(p, b ?? ({} as CashOpeningInput)); }
@@ -27,6 +28,10 @@ export class WarehouseController {
   @Post('expenses') addExpense(@Me() p: Principal, @Body() b: WarehouseExpenseInput) { return this.money.addExpense(p, b ?? ({} as WarehouseExpenseInput)); }
   @Patch('expenses/:id') updateExpense(@Me() p: Principal, @Param('id') id: string, @Body() b: Partial<WarehouseExpenseInput>) { return this.money.updateExpense(p, id, b ?? {}); }
   @Delete('expenses/:id') @HttpCode(204) async deleteExpense(@Me() p: Principal, @Param('id') id: string) { await this.money.deleteExpense(p, id); }
+  /** V3-87: the stock card (client sheet), the month profit, closing a month. */
+  @Get('stock-card') card(@Me() p: Principal, @Query() q: Record<string, unknown>) { return this.cards.card(p, { warehouseId: str(q?.warehouseId), month: str(q?.month), productId: str(q?.productId), entityId: str(q?.entityId) }); }
+  @Get('profit') profit(@Me() p: Principal, @Query('month') m?: string) { return this.cards.profit(p, str(m)); }
+  @Post('months/close') @HttpCode(200) closeMonth(@Me() p: Principal, @Body() b: { month?: string; warehouseId?: string | null }) { return this.cards.close(p, b ?? {}); }
   @Get('stock') stock(@Me() p: Principal, @Query() q: Record<string, unknown>) { return this.money.stock(p, { warehouseId: str(q?.warehouseId), from: str(q?.from), to: str(q?.to) }); }
   @Get('stock-adjustments') adjustments(@Me() p: Principal, @Query('warehouseId') w?: string) { return this.money.adjustments(p, { warehouseId: str(w) }); }
   @Post('stock-adjustments') adjust(@Me() p: Principal, @Body() b: StockAdjustInput, @Headers('idempotency-key') k: Idem) { return once(k, p.id, 'stock.adjust', () => this.money.adjust(p, b ?? ({} as StockAdjustInput))).then((r) => r.result); }

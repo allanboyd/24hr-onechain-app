@@ -178,7 +178,7 @@
   let ledger = $state<Awaited<ReturnType<typeof inventory.ledger>> | null>(null);
   // V3-43: the ledger on DataTable (plain), newest first as the API gives it
   type Move = NonNullable<typeof ledger>[number];
-  const moveSign = (m: Move) => (m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' ? 1 : -1);
+  const moveSign = (m: Move) => (m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' || m.kind === 'returned' ? 1 : -1);
   const moveCols: Column<Move>[] = [
     { key: 'at', label: 'Date', sortValue: (m) => ts(m.at), value: (m) => fmtDateTime(m.at), class: 'small nowrap' },
     { key: 'kind', label: 'Movement', value: (m) => m.kind.replace(/([A-Z])/g, ' $1').toLowerCase(), class: 'cap' },

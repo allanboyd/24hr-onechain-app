@@ -100,7 +100,8 @@ export function stockLanding(dt: LandingData & { targetMargin?: number }) {
 
 /** V3-75: the base of a transfer leaving `warehouseId`: that warehouse's landing per case per product now (as its stock is
  *  valued: its trucks, cases weighted, else the product's average). Recorded on the new shipment. */
-export function transferBaseFor(dt: LandingData, warehouseId: ID, productIds: ID[]): Record<ID, number> {
+export function transferBaseFor(dt: LandingData, warehouseId: ID, productIds: ID[], avg?: (productId: ID) => number | undefined): Record<ID, number> {
+  // V3-87: the sending warehouse's running average now (stockcard.ts, the stock rows' figure); else the old landing
   const st = stockLanding(dt);
-  return Object.fromEntries(productIds.map((pid) => [pid, r2(st.of(pid, warehouseId) ?? 0)]));
+  return Object.fromEntries(productIds.map((pid) => [pid, r2(avg?.(pid) ?? st.of(pid, warehouseId) ?? 0)]));
 }

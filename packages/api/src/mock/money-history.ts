@@ -96,7 +96,7 @@ export function buildMoneyHistory(d: MoneyTarget, now = Date.now()) {
   const balanceAfter = (e: string, w: string, p: string, t: number) => {
     let run = 0, min = Infinity;
     const ev: { at: number; q: number }[] = [];
-    for (const m of d.stockMoves) if (m.entityId === e && m.warehouseId === w && m.productId === p) ev.push({ at: Date.parse(m.at), q: (m.kind === 'received' || m.kind === 'adjustment' || m.kind === 'transferIn' ? 1 : -1) * m.qty });
+    for (const m of d.stockMoves) if (m.entityId === e && m.warehouseId === w && m.productId === p) ev.push({ at: Date.parse(m.at), q: (m.kind === 'received' || m.kind === 'adjustment' || m.kind === 'transferIn' || m.kind === 'returned' ? 1 : -1) * m.qty });
     ev.sort((a, b) => a.at - b.at);
     for (const x of ev) { run += x.q; if (x.at >= t) min = Math.min(min, run); }
     return Math.min(min, run);
