@@ -13,6 +13,7 @@ import { buildMoneyHistory } from './money-history';
 import { transferBaseFor } from '../landed';
 import { estTransferPerCase, pricesToApply, productsToPrice, transferEstimate as transferEstimateOf, transferPriceLines, transferStages } from '../transfers';
 import { seesPrices } from '../access';
+import * as A from '../access';
 import { mockSane } from './sanity';
 import type { ReportData } from '../reports';
 import type { Subject } from '../access';
@@ -27,6 +28,7 @@ export interface Ctx {
   commit: <T>(v: T) => Promise<T>; wait: <T>(v: T) => Promise<T>; httpErr: (msg: string, code: number) => Error;
   inScope: (e: ID | undefined | null) => boolean; writeEntity: (e?: ID | null) => ID; config: AppConfig;
   seesSh: (sh: Shipment) => boolean; reportData: () => ReportData;
+  /** V3-87: the client payments list (built the first time it is needed) */ clientPayments?: () => import('../types').ClientPayment[];
 }
 /** Adds the three months of warehouse-money history to a dataset built without it (first boot / demo reset). */
 export function fill() { if (!m.db.reexports) { buildMoneyHistory(m.db, m.db.builtAt ?? Date.now()); m.save(); } }
@@ -70,6 +72,7 @@ function expenseFrom(c: Ctx, input: Partial<WarehouseExpenseInput>, cur?: Wareho
 export async function addExpense(c: Ctx, input: WarehouseExpenseInput): Promise<WarehouseExpense> {
   start(c); feat(c, 'warehouse-expenses');
   const x = expenseFrom(c, input);
+  await openMonth(c, x.warehouseId, `${x.date}T09:00:00Z`); // V3-87
   (m.db.expenses ??= []).push(x);
   c.log('POST', '/warehouse/expenses', { recordType: 'warehouse-expense', recordId: x.id, summary: `${wh(x.warehouseId)?.name}: ${x.category} ${x.currency} ${x.amount}${notes.get(input) ?? ''}`, after: { category: x.category, amount: x.amount, currency: x.currency, date: x.date } });
   return c.commit(x);
@@ -80,6 +83,7 @@ export async function updateExpense(c: Ctx, id: ID, input: Partial<WarehouseExpe
   if (!cur || !M.seesWarehouse(u(c), cur.warehouseId)) throw c.httpErr('Expense not found', 404);
   if (!M.canEditExpense(u(c), cur)) throw c.httpErr('Only the person who recorded it or a director changes an expense', 403);
   const x = expenseFrom(c, input, cur);
+  await openMonth(c, cur.warehouseId, `${cur.date}T09:00:00Z`); await openMonth(c, x.warehouseId, `${x.date}T09:00:00Z`); // V3-87
   Object.assign(cur, x);
   c.log('PATCH', `/warehouse/expenses/${id}`, { recordType: 'warehouse-expense', recordId: id, summary: `${x.category} ${x.currency} ${x.amount}${notes.get(input) ?? ''}` });
   return c.commit(cur);
@@ -89,6 +93,7 @@ export async function deleteExpense(c: Ctx, id: ID): Promise<boolean> {
   const cur = (m.db.expenses ?? []).find((e) => e.id === id);
   if (!cur || !M.seesWarehouse(u(c), cur.warehouseId)) throw c.httpErr('Expense not found', 404);
   if (!M.canEditExpense(u(c), cur)) throw c.httpErr('Only the person who recorded it or a director removes an expense', 403);
+  await openMonth(c, cur.warehouseId, `${cur.date}T09:00:00Z`); // V3-87
   m.db.expenses = m.db.expenses!.filter((e) => e.id !== id);
   c.log('DELETE', `/warehouse/expenses/${id}`, { recordType: 'warehouse-expense', recordId: id, summary: `removed ${cur.category} ${cur.currency} ${cur.amount}`, before: { category: cur.category, amount: cur.amount, currency: cur.currency, date: cur.date } });
   return c.commit(true);
@@ -149,6 +154,7 @@ export async function adjust(c: Ctx, input: StockAdjustInput): Promise<StockAdju
   const mv = M.adjustmentMove(input, held);
   if (held + mv.effect < 0) throw c.httpErr(`Only ${held} cases held. You cannot take out ${-mv.effect}`, 422);
   const at = new Date().toISOString();
+  await openMonth(c, input.warehouseId, at); // V3-87
   const ref = `ADJ-${at.slice(0, 10).replace(/-/g, '')}-${input.warehouseId.slice(2).toUpperCase()}`;
   const note = input.note?.trim() || null;
   const low = m.lowStockWatch([{ entityId, warehouseId: input.warehouseId, productId: input.productId }]); // V3-46 (RC-3)
@@ -249,7 +255,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   checkLines(c, o.entityId, o.fromWarehouseId, loaded);
   const to = wh(o.toWarehouseId)!, from = wh(o.fromWarehouseId)!;
   const at = Date.now();
-  await m.landedReady; const transferBase = transferBaseFor(m.landingData(), from.id, loaded.map((l) => l.productId)); // V3-75: the sending warehouse's landing, recorded
+  await m.landedReady; const av = m.valuation(); const transferBase = transferBaseFor(m.landingData(), from.id, loaded.map((l) => l.productId), (pid) => av?.of(pid, from.id, o.entityId)); // V3-87: the running average // V3-75: the sending warehouse's landing, recorded
   const sh: Shipment = { id: m.uid('shp'), entityId: o.entityId, ref: o.ref, poId: o.id, truckNo: 1, receivingCompanyId: to.receivingCompanyId, warehouseId: to.id, legs: [], status: 'Loaded', fromWarehouseId: from.id, parentShipmentId: null, originShipmentId: null, transferBase };
   m.db.shipments.push(sh);
   const low = m.lowStockWatch(loaded.map((l) => ({ entityId: o.entityId, warehouseId: from.id, productId: l.productId }))); // V3-47 (QA-10)
@@ -318,7 +324,8 @@ export async function transferEstimate(c: Ctx, q: { from: ID; to: ID; entityId?:
   if (!M.canRaiseReexport(u(c), q.from)) throw c.httpErr('Goods transfers are raised by the warehouse that sends them', 403);
   await m.landedReady;
   const entityId = q.entityId ?? c.writeEntity(null), dt = m.landingData();
-  return c.wait(transferEstimateOf(transferBaseFor(dt, q.from, q.productIds), estTransferPerCase(m.db.shipments, m.db.costs, q.from, q.to), m.db.sellingPrices ?? [], { from: q.from, to: q.to, entityId, productIds: q.productIds }, dt.targetMargin ?? 0.2));
+  const av = m.valuation(); // V3-87
+  return c.wait(transferEstimateOf(transferBaseFor(dt, q.from, q.productIds, (pid) => av?.of(pid, q.from, entityId)), estTransferPerCase(m.db.shipments, m.db.costs, q.from, q.to), m.db.sellingPrices ?? [], { from: q.from, to: q.to, entityId, productIds: q.productIds }, dt.targetMargin ?? 0.2));
 }
 /** V3-85: a received transfer puts its new prices in force at the receiving warehouse (as the API). */
 export function applyTransferPrices(sh: Shipment, at: string) {
@@ -414,4 +421,102 @@ export function loadNotices(po: { id: ID; ref: string; entityId: ID; supplierId:
 export function freeTruck(c: Pick<Ctx, 'httpErr'>, truckId: unknown) {
   const t = m.db.trucks.find((x) => x.id === truckId); if (!t) throw c.httpErr('Unknown truck', 422);
   const e = onTripError(t, m.db.shipments.flatMap((s) => s.legs)); if (e) throw c.httpErr(e, 409);
+}
+
+// ---- V3-87: the stock card (client sheet), month profit, month close, customer returns ---------------------------------
+/** 409 when `at` is in a closed month of the warehouse (the same words as the API). */
+export async function openMonth(c: Pick<Ctx, 'httpErr'>, warehouseId: ID, at?: string | number | null) {
+  await m.landedReady; const e = m.closedError(warehouseId, at); if (e) throw c.httpErr(e, 409);
+}
+const SCm = () => import('../stockcard');
+export async function stockCard(c: Ctx, q: { warehouseId: ID; month?: string; productId?: ID; entityId?: ID }): Promise<import('../types').StockCard> {
+  start(c);
+  if (!c.current || !(R.hasFeature(c.current.roles, 'inventory') || R.hasFeature(c.current.roles, 'warehouse-stock'))) throw c.httpErr('The stock card is for the warehouses and the directors', 403);
+  if (!wh(q.warehouseId)) throw c.httpErr('Pick the warehouse', 422);
+  if (!A.seesWarehouseStock(c.me(), q.warehouseId)) throw c.httpErr('Not your warehouse', 403);
+  const SC = await SCm(); await m.landedReady;
+  const month = q.month || SC.monthOf(Date.now()); if (!SC.MONTH.test(month)) throw c.httpErr('Pick the month (YYYY-MM)', 422);
+  const figures = A.seesStockLanding(c.me(), q.warehouseId);
+  const closes = (m.db.monthCloses ?? []).filter((x) => x.warehouseId === q.warehouseId);
+  const want = q.productId ? (k: string) => k.endsWith(`|${q.warehouseId}|${q.productId}`) && (!q.entityId || k.startsWith(`${q.entityId}|`)) : undefined;
+  const moves = m.db.stockMoves.filter((x) => x.warehouseId === q.warehouseId && c.inScope(x.entityId));
+  const cards = SC.stockCards(moves, SC.costing(m.costData()), { ...SC.monthRange(month), starts: SC.startsFrom(m.db.monthCloses ?? [], m.db.monthBalances ?? [], month), rows: want });
+  const shown = [...cards.values()].filter((r) => r.begin.qty || r.end.qty || r.inQty || r.outQty);
+  const through = SC.closedThrough(closes, q.warehouseId), closed = !!through && month <= through;
+  const own = closes.find((x) => x.month === month) ?? (closed ? closes.find((x) => x.month === through) : undefined);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const out: import('../types').StockCard = {
+    warehouseId: q.warehouseId, month, closed, closedAt: own?.at ?? null, closedById: own?.byUserId ?? null, closedMonths: closes.map((x) => x.month).sort().reverse(), figures,
+    canClose: c.current.roles.some((r) => r === 'director' || r === 'admin') && !closed && !SC.closeMonthError(month), canRecord: M.canRecordWarehouse(u(c), q.warehouseId),
+    lines: shown.map((r) => ({ entityId: r.entityId, productId: r.productId, begin: SC.balanceOut(r.begin, r.lastAvg, figures), end: SC.balanceOut(r.end, r.lastAvg, figures), inQty: r.inQty, outQty: r.outQty,
+      inValue: figures ? r2(r.inValue) : null, outValue: figures ? r2(r.outValue) : null, soldQty: r.soldQty, damagedQty: r.damagedQty, returnedQty: r.returnedQty })),
+    profit: figures ? SC.monthProfit(q.warehouseId, month, shown, m.db.expenses ?? []) : null,
+  };
+  if (want) {
+    const r = [...cards.values()].find((x) => want(SC.cardKey(x.entityId, x.warehouseId, x.productId)));
+    out.entries = (r?.rows ?? []).map((e) => (figures ? e : { ...e, inCost: null, inAmount: null, outCost: null, outAmount: null, avg: null, value: null, sale: e.sale ? { kind: e.sale.kind } as never : undefined }));
+  }
+  return c.wait(out);
+}
+export async function stockProfit(c: Ctx, month?: string): Promise<import('../types').StockProfit> {
+  start(c);
+  if (!c.current || !(R.hasFeature(c.current.roles, 'inventory') || R.hasFeature(c.current.roles, 'warehouse-stock'))) throw c.httpErr('The stock card is for the warehouses and the directors', 403);
+  const SC = await SCm(); await m.landedReady;
+  const mo = month || SC.monthOf(Date.now());
+  const whs = seed.warehouses.filter((w) => A.seesWarehouseStock(c.me(), w.id) && A.seesStockLanding(c.me(), w.id)).map((w) => w.id);
+  const cards = [...SC.stockCards(m.db.stockMoves.filter((x) => whs.includes(x.warehouseId) && c.inScope(x.entityId)), SC.costing(m.costData()), { ...SC.monthRange(mo), starts: SC.startsFrom(m.db.monthCloses ?? [], m.db.monthBalances ?? [], mo) }).values()];
+  const rows = whs.map((w) => SC.monthProfit(w, mo, cards, m.db.expenses ?? [])).filter((r) => r.grossSales || r.cogs || r.totalExpenses || cards.some((x) => x.warehouseId === r.warehouseId && (x.end.qty || x.begin.qty)));
+  return c.wait({ month: mo, rows, total: rows.length > 1 ? SC.profitTotal(rows, mo) : null });
+}
+export async function closeMonth(c: Ctx, b: { month: string; warehouseId?: ID | null }) {
+  start(c);
+  if (!c.current || !c.current.roles.some((r) => r === 'director' || r === 'admin')) throw c.httpErr('Months are closed by the directors', 403);
+  const SC = await SCm(); await m.landedReady;
+  const err = SC.closeMonthError(b?.month); if (err) throw c.httpErr(err, 422);
+  if (b.warehouseId && !wh(b.warehouseId)) throw c.httpErr('Unknown warehouse', 422);
+  const whs = b.warehouseId ? [b.warehouseId] : seed.warehouses.map((w) => w.id);
+  const closes = (m.db.monthCloses ??= []), bal = (m.db.monthBalances ??= []);
+  const cost = SC.costing(m.costData()); const done: { warehouseId: ID; month: string }[] = [];
+  for (const w of whs) {
+    const through = SC.closedThrough(closes, w); if (through && through >= b.month) continue;
+    const firstMove = m.db.stockMoves.filter((x) => x.warehouseId === w).reduce<string | null>((a, x) => (!a || x.at < a ? x.at : a), null);
+    const first = through ? SC.nextMonth(through) : SC.monthOf(firstMove ?? SC.monthRange(b.month).from);
+    for (const mo of SC.monthsBetween(first < b.month ? first : b.month, b.month)) {
+      const cards = SC.stockCards(m.db.stockMoves.filter((x) => x.warehouseId === w), cost, { to: SC.monthRange(mo).to, starts: SC.startsFrom(closes, bal, mo) });
+      bal.push(...SC.monthEndBalances(cards, w).map((x) => ({ ...x, month: mo })));
+      closes.push({ warehouseId: w, month: mo, byUserId: c.current.id, at: new Date().toISOString() }); done.push({ warehouseId: w, month: mo });
+    }
+  }
+  if (done.length) c.log('POST', '/warehouse/months/close', { recordType: 'stock-month', recordId: `${b.warehouseId ?? 'all'}/${b.month}`, summary: `Closed ${SC.monthLabel(b.month)} for ${b.warehouseId ? wh(b.warehouseId)?.name : 'every warehouse'}`, after: { closed: done } });
+  return c.commit({ month: b.month, closed: done });
+}
+/** Goods a client brings back (the same rule as the API: stockcard cost, the sale's cases, a cash refund). */
+export async function saleReturn(c: Ctx, saleId: ID, input: import('../types').SaleReturnInput): Promise<{ sale: import('../types').Sale; ret: import('../types').SaleReturn }> {
+  start(c);
+  const s = m.db.sales.find((x) => x.id === saleId && c.inScope(x.entityId) && A.seesWarehouseStock(c.me(), x.warehouseId));
+  if (!s) throw c.httpErr('Sale not found', 404);
+  if (!A.canSell(c.me(), s.warehouseId)) throw c.httpErr('Returns are recorded by the people who sell', 403);
+  if (s.counterpartyEntityId) throw c.httpErr('Goods sold to one of our companies come back as a goods transfer', 422);
+  const err = R.returnError(s, input, (pid) => seed.products.find((p) => p.id === pid)?.brand ?? 'this product'); if (err) throw c.httpErr(err, 422);
+  const at = input.at ?? new Date().toISOString();
+  if (!(Date.parse(at) >= Date.parse(s.at)) || Date.parse(at) > Date.now() + 60_000) throw c.httpErr('The return date must be between the sale and today', 422);
+  await openMonth(c, s.warehouseId, at);
+  const x = R.applyReturn(s, input.lines);
+  const list = (m.db.saleReturns ??= []);
+  const ref = `RET-${String(list.length + 1).padStart(5, '0')}`;
+  const pays = c.clientPayments?.() ?? (m.db.clientPayments ??= []);
+  if (x.refund > 0) {
+    const rate = R.fxFor(m.db.fxRates ?? seed.seedFxRates(), s.currency, at);
+    pays.push({ id: m.uid('cp'), entityId: s.entityId, saleId: s.id, saleRef: s.ref, clientId: s.clientId, customer: s.customer, warehouseId: s.warehouseId, amount: -x.refund, currency: s.currency, amountUsd: Math.round((-x.refund / rate) * 100) / 100, at, method: 'Cash', reference: `Refund ${ref}`, byUserId: c.current?.id });
+  }
+  s.lines = x.lines; s.paid = Math.round((s.paid - x.refund) * 100) / 100; s.status = R.saleStatus(s.lines, s.paid);
+  const ret: import('../types').SaleReturn = { id: m.uid('ret'), ref, entityId: s.entityId, saleId: s.id, saleRef: s.ref, warehouseId: s.warehouseId, clientId: s.clientId ?? null, customer: s.customer, at, lines: x.returned, value: x.value, currency: s.currency, refund: x.refund, note: input.note?.trim() || null, byUserId: c.current!.id };
+  list.push(ret);
+  for (const l of x.returned) m.db.stockMoves.push({ entityId: s.entityId, warehouseId: s.warehouseId, productId: l.productId, kind: 'returned', qty: l.qty, at, ref: s.ref, reason: 'Return', note: ref, byUserId: c.current!.id });
+  c.log('POST', `/sales/${s.id}/returns`, { recordType: 'sale', recordId: s.id, entityId: s.entityId, summary: `${s.ref}: ${ref} ${x.returned.map((l) => `${l.qty} ${seed.products.find((p) => p.id === l.productId)?.brand ?? l.productId}`).join(', ')} returned by ${s.customer} (${s.currency} ${x.value}${x.refund ? `, ${s.currency} ${x.refund} paid back` : ''})`, after: ret });
+  return c.commit({ sale: s, ret });
+}
+export async function saleReturns(c: Ctx, saleId?: ID): Promise<import('../types').SaleReturn[]> {
+  start(c); if (!c.current || !R.maySell(c.current.roles)) return c.wait([]);
+  return c.wait((m.db.saleReturns ?? []).filter((r) => c.inScope(r.entityId) && A.seesWarehouseStock(c.me(), r.warehouseId) && (!saleId || r.saleId === saleId)).sort((a, b) => (a.at < b.at ? 1 : -1)));
 }

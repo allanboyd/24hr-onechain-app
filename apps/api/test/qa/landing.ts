@@ -59,16 +59,17 @@ export async function landingSuite(env: Env) {
   ok(near(line(pa).perCase, line(pa).base + (common + 120) / cases(pa)) && near(line(pb).perCase, line(pb).base + (common + 1000) / cases(pb)), 'full: each product carries all the common costs plus its own, per case', { common, a: line(pa), b: line(pb) });
   await req('PUT', '/settings/money', T.dir, { commonSplit: 'cases' });
 
-  // receive, then the stock value of that warehouse uses the landing of the trucks delivered there
+  // receive, then the stock value of that warehouse takes this truck's landing into its running average (V3-87: the
+  // stock card's weighted average; before V3-87 it was the average landing of every truck delivered there)
+  t = await trip();
+  const before = ((await req('GET', '/stock', T.dir)).body as any[]).find((x) => x.warehouseId === sh.warehouseId && x.productId === pa && x.entityId === sh.entityId);
+  const q0 = Math.max(0, before?.closing ?? 0), a0 = before?.landedCostPerCase ?? 0, L = line(pa).perCase, n = cases(pa);
   r = await req('POST', `/legs/${leg.id}/acknowledgement`, T.asie, { receiverName: 'QA Uwase', lines: full });
   ok(r.status === 201, 'with the costs entered, the receiver receives', r.body);
-  const trips = (await req('GET', '/finance/trips', T.dir)).body as any[];
-  const expect = (wh: string, pid: string) => { let cost = 0, n = 0;
-    for (const x of trips) if (x.shipment.status === 'Acknowledged' && x.shipment.warehouseId === wh) for (const l of x.landingLines ?? []) if (l.productId === pid) { cost += l.cases * l.perCase; n += l.cases; }
-    return n ? Math.round((cost / n) * 100) / 100 : null; };
+  const want = (q0 * a0 + n * L) / (q0 + n);
   const stock = (await req('GET', '/stock', T.dir)).body as any[];
   const row = stock.find((x) => x.warehouseId === sh.warehouseId && x.productId === pa && x.entityId === sh.entityId);
-  ok(row && expect(sh.warehouseId, pa) !== null && near(row.landedCostPerCase, expect(sh.warehouseId, pa)!, 0.02), 'stock value: landing cost per case of that product at that warehouse', { row: row?.landedCostPerCase, want: expect(sh.warehouseId, pa) });
+  ok(row && row.closing === q0 + n && near(row.landedCostPerCase, want, 0.02), 'stock value: the truck\'s landing mixes into the running average of that product at that warehouse (V3-87)', { row: row?.landedCostPerCase, want, q0, a0, n, L });
   const money = (await req('GET', '/settings/money', T.dir)).body;
   ok(near(row.suggestedPrice, row.landedCostPerCase / (1 - (money.targetMargin ?? 0.2)), 0.02), 'suggested price = landing ÷ (1 − target margin)', { row, tm: money.targetMargin });
   const mine = ((await req('GET', '/stock', T.asie)).body as any[]).find((x) => x.warehouseId === sh.warehouseId && x.productId === pa && x.entityId === sh.entityId);

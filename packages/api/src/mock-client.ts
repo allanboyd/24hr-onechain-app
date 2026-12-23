@@ -444,6 +444,7 @@ const shipments0 = {
     const C = await checks();
     { const e = C.ackInputError(leg.lines, input ?? {}); if (e) throw httpErr(e, 422); } // V3-46/47: the same checks as the API
     const MO = await import('./money'); MO.tripCostsGate(m.db.costs, sh.id, httpErr, MO.noExtraCosts(sh)); // V3-67: trip costs first (V3-70: or "No extra costs")
+    { const w = seed.warehouses.find((x) => x.checkpointId === leg.toId); await m.landedReady; const e = w && m.closedError(w.id); if (e) throw httpErr(e, 409); } // V3-87
     // V3-47 (QA-3): a product left off the receipt is short
     input = { ...input, lines: (C.withMissingLines(leg.lines, input.lines) as AckLine[]).map((l) => ({ ...l, expected: leg.lines.find((x) => x.productId === l.productId)!.loadedQty })) };
     if (input.lines?.some((l) => l.reason)) (await money()).checkAckReasons({ httpErr }, input.lines);
@@ -462,7 +463,7 @@ const shipments0 = {
     if (!A.canSendOn(me(), fromWh?.id ?? '')) throw forbid('Only the truck follow-up officer (or the goods transfer planner of that warehouse) sends goods on');
     (await money()).freeTruck({ httpErr }, input?.truckId); // V3-47 (QA-9)
     const out = m.sendOn(from.id, input, Date.now() + 2 * 36e5);
-    await m.landedReady; out.transferBase = (await import('./landed')).transferBaseFor(m.landingData(), fromWh!.id, out.legs[0].lines.map((l) => l.productId)); // V3-75
+    await m.landedReady; const av = m.valuation(); out.transferBase = (await import('./landed')).transferBaseFor(m.landingData(), fromWh!.id, out.legs[0].lines.map((l) => l.productId), (pid) => av?.of(pid, fromWh!.id, out.entityId)); // V3-75, V3-87
     log('POST', `/shipments/${fromShipmentId}/send-on`, { recordType: 'shipment', recordId: out.id, entityId: out.entityId, summary: `${out.ref} from ${fromWh?.name ?? ''}` });
     return commit(out);
   },
@@ -724,6 +725,7 @@ export const sales = {
     if (input.counterpartyEntityId && (input.counterpartyEntityId === entityId || !ALL_ENTITIES.includes(input.counterpartyEntityId))) throw new Error('An intercompany sale must name a different sibling company');
     // V3-47 (QA-6, QA-11, QA-12): the same checks as the API
     { const C = await checks(); const e = C.eventDateError(input.at, Date.now(), 'sale date') ?? C.saleCurrencyError(input.currency, fx(), input.at ?? Date.now()) ?? C.salePaidError(input.lines, input.paid); if (e) throw httpErr(e, 422); }
+    { await m.landedReady; const e = m.closedError(input.warehouseId, input.at); if (e) throw httpErr(e, 409); } // V3-87
     const st = m.stock();
     for (const l of input.lines) {
       // a sale draws only its own company's stock, even in a shared warehouse
@@ -763,6 +765,7 @@ export const sales = {
     ensure(); if (!current || !R.maySell(current.roles)) return wait([]);
     return wait(paymentList().filter((p) => inScope(p.entityId) && seesWh(p.warehouseId) && (!saleId || p.saleId === saleId)).sort((a, b) => (a.at < b.at ? 1 : -1)));
   },
+  returnGoods: mo('saleReturn'), returns: mo('saleReturns'), // V3-87
 };
 
 // ---- Trip financials & landing cost (FN-*, §17.6) -------------------------
@@ -1169,7 +1172,7 @@ const checks = () => import('./checks');
 type MoneyMod = typeof import('./mock/money');
 type MoneyFn<K extends keyof MoneyMod> = MoneyMod[K] extends (c: never, ...a: infer A) => infer T ? (...a: A) => T : never;
 function mo<K extends keyof MoneyMod>(k: K): MoneyFn<K> {
-  return (async (...a: unknown[]) => ((await money())[k] as (...x: unknown[]) => unknown)({ current, me, ensure, log, commit, wait, httpErr, inScope, writeEntity, config: mockConfig, seesSh, reportData }, ...a)) as MoneyFn<K>;
+  return (async (...a: unknown[]) => ((await money())[k] as (...x: unknown[]) => unknown)({ current, me, ensure, log, commit, wait, httpErr, inScope, writeEntity, config: mockConfig, seesSh, reportData, clientPayments: paymentList }, ...a)) as MoneyFn<K>;
 }
 /** V3-65: a call into the admin chunk with the context first (kept short: the phone app's entry is near its budget). */
 type Adm = typeof import('./mock/admin');
@@ -1340,6 +1343,7 @@ export const reports = {
 export const warehouse = {
   expenses: mo('expenses'), addExpense: mo('addExpense'), updateExpense: mo('updateExpense'), deleteExpense: mo('deleteExpense'),
   stock: mo('warehouseStock'), adjust: mo('adjust'), adjustments: mo('adjustments'),
+  card: mo('stockCard'), profit: mo('stockProfit'), closeMonth: mo('closeMonth'), // V3-87
 };
 /** Re-export orders Asie → Yonas (B-03). */
 export const reexports = { list: mo('listReexports'), get: mo('getReexport'), create: mo('createReexport'), load: mo('loadReexport'), cancel: mo('cancelReexport'), transfer: mo('transferView'), truck: mo('assignReexportTruck'), prices: mo('setReexportPrices'), estimate: mo('transferEstimate') };

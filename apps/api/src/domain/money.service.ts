@@ -10,6 +10,7 @@ import * as M from '@btw/api/money';
 import { warehouseName } from '@btw/api/names';
 import { performanceReport, type PerfFilter } from '@btw/api/performance';
 import { DEFAULT_SPLIT, transferBaseFor } from '@btw/api/landed';
+import { assertMonthOpen, dayAt, valuation } from './stockcard.service';
 import { landingData, moneySettingsNow } from './landing';
 import { estTransferPerCase, productsToPrice, transferEstimate, transferPriceLines, transferStages } from '@btw/api/transfers';
 import { deductionsOf } from './transport-deduction';
@@ -85,6 +86,7 @@ export class MoneyService {
   async addExpense(p: Principal, input: WarehouseExpenseInput) {
     this.feat(p, 'warehouse-expenses');
     const [x, note] = await this.expenseRow(p, input);
+    await assertMonthOpen(db, this.ref, x.warehouseId, dayAt(x.date)); // V3-87
     await db.insert(t.warehouseExpenses).values(x);
     auditNote({ recordType: 'warehouse-expense', recordId: x.id, summary: `${x.warehouseId}: ${x.category}${x.detail ? ` (${x.detail})` : ''} ${x.currency} ${x.amount}${note}`, after: { category: x.category, amount: x.amount, currency: x.currency, date: x.date } });
     return toExpense({ ...x, at: x.at } as typeof t.warehouseExpenses.$inferSelect);
@@ -100,6 +102,7 @@ export class MoneyService {
     this.feat(p, 'warehouse-expenses');
     const cur = await this.expenseOf(p, id);
     const [x, note] = await this.expenseRow(p, input, cur);
+    await assertMonthOpen(db, this.ref, cur.warehouseId, dayAt(cur.date)); await assertMonthOpen(db, this.ref, x.warehouseId, dayAt(x.date)); // V3-87
     await db.update(t.warehouseExpenses).set(x).where(eq(t.warehouseExpenses.id, id));
     auditNote({ recordType: 'warehouse-expense', recordId: id, summary: `${x.category} ${x.currency} ${x.amount}${note}`, before: { amount: cur.amount, category: cur.category, date: cur.date }, after: { amount: x.amount, category: x.category, date: x.date } });
     return toExpense(x as typeof t.warehouseExpenses.$inferSelect);
@@ -107,6 +110,7 @@ export class MoneyService {
   async deleteExpense(p: Principal, id: string) {
     this.feat(p, 'warehouse-expenses');
     const cur = await this.expenseOf(p, id);
+    await assertMonthOpen(db, this.ref, cur.warehouseId, dayAt(cur.date)); // V3-87
     await db.delete(t.warehouseExpenses).where(eq(t.warehouseExpenses.id, id));
     auditNote({ recordType: 'warehouse-expense', recordId: id, summary: `removed ${cur.category} ${cur.currency} ${cur.amount}`, before: { category: cur.category, amount: cur.amount, currency: cur.currency, date: cur.date } });
   }
@@ -126,7 +130,7 @@ export class MoneyService {
     return M.warehouseStock(moves.map(toMove), acks.map(map.ack), { warehouseIds: whs, from, to }).filter((r) => r.held || r.received || r.transfersIn || r.sold || r.opening);
   }
   private async held(q: Q, entityId: string, warehouseId: string, productId: string) {
-    const [r] = await q.select({ n: sql<number>`coalesce(sum(case when ${t.stockMoves.kind} in ('received','transferIn','adjustment') then ${t.stockMoves.qty} else -${t.stockMoves.qty} end), 0)::int` })
+    const [r] = await q.select({ n: sql<number>`coalesce(sum(case when ${t.stockMoves.kind} in ('received','transferIn','adjustment','returned') then ${t.stockMoves.qty} else -${t.stockMoves.qty} end), 0)::int` })
       .from(t.stockMoves).where(and(eq(t.stockMoves.entityId, entityId), eq(t.stockMoves.warehouseId, warehouseId), eq(t.stockMoves.productId, productId)));
     return r?.n ?? 0;
   }
@@ -146,6 +150,7 @@ export class MoneyService {
       const mv = M.adjustmentMove(input, held);
       if (held + mv.effect < 0) fail(`Only ${held} cases held. You cannot take out ${-mv.effect}`);
       const at = iso();
+      await assertMonthOpen(tx, this.ref, w.id, at); // V3-87
       const ref = `ADJ-${at.slice(0, 10).replace(/-/g, '')}-${w.id.slice(2).toUpperCase()}`;
       const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim() : null;
       await tx.insert(t.stockMoves).values({ entityId, warehouseId: w.id, productId: input.productId, kind: mv.kind, qty: mv.qty, at, ref, reason: mv.reason, note, byUserId: p.id });
@@ -275,7 +280,9 @@ export class MoneyService {
       if (!stops.length) fail('Route not found');
       const at = Date.now();
       // V3-75: the goods leave at the sending warehouse's landing per case (recorded, so later costs there don't rewrite it)
-      const transferBase = transferBaseFor(await landingData(this.ref), o.fromWarehouseId, loaded.map((l) => l.productId));
+      // V3-87: the sending warehouse's running average at this moment (its stock card)
+      const { v } = await valuation(this.ref, tx);
+      const transferBase = transferBaseFor(await landingData(this.ref), o.fromWarehouseId, loaded.map((l) => l.productId), (pid) => v.of(pid, o.fromWarehouseId, o.entityId));
       const sh: ShipmentRow = { id: uid('shp'), ref: o.ref, poId: o.id, truckNo: 1, receivingCompanyId: to.receivingCompanyId, warehouseId: to.id, legs: [], status: 'Loaded', entityId: o.entityId, loadingPointId: o.fromWarehouseId, parentShipmentId: null, originShipmentId: null, fromWarehouseId: o.fromWarehouseId, transferBase };
       await tx.insert(t.shipments).values({ id: sh.id, ref: sh.ref, poId: sh.poId, truckNo: 1, receivingCompanyId: sh.receivingCompanyId, warehouseId: sh.warehouseId, status: 'Loaded', entityId: sh.entityId, loadingPointId: sh.loadingPointId, fromWarehouseId: sh.fromWarehouseId, transferBase });
       const lowKeys = loaded.map((l) => ({ entityId: o.entityId, warehouseId: o.fromWarehouseId, productId: l.productId }));
@@ -368,7 +375,8 @@ export class MoneyService {
     const dt = await landingData(this.ref);
     const costs = await db.select({ shipmentId: t.tripCosts.shipmentId, amount: t.tripCosts.amount, amountUsd: t.tripCosts.amountUsd }).from(t.tripCosts);
     const prices = (await db.select().from(t.sellingPrices).where(and(eq(t.sellingPrices.entityId, entityId), inArray(t.sellingPrices.productId, ids.concat(''))))).map(toPrice);
-    return transferEstimate(transferBaseFor(dt, q.from!, ids), estTransferPerCase(dt.shipments, costs, q.from!, q.to!), prices, { from: q.from!, to: q.to!, entityId, productIds: ids }, dt.targetMargin);
+    const { v } = await valuation(this.ref); // V3-87: the sending warehouse's running average
+    return transferEstimate(transferBaseFor(dt, q.from!, ids, (pid) => v.of(pid, q.from!, entityId)), estTransferPerCase(dt.shipments, costs, q.from!, q.to!), prices, { from: q.from!, to: q.to!, entityId, productIds: ids }, dt.targetMargin);
   }
   /** V3-85: assign the truck and driver of an open transfer (before loading). The people who raise it. */
   async assignReexportTruck(p: Principal, id: string, input: { truckId?: string; driverId?: string }) {

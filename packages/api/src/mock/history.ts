@@ -303,7 +303,7 @@ export function buildHistory(d: HistoryTarget, now = Date.now()) {
   {
     const ev = new Map<string, { at: number; q: number }[]>();
     const push = (k: string, at: number, q: number) => { if (!ev.has(k)) ev.set(k, []); ev.get(k)!.push({ at, q }); };
-    for (const m of d.stockMoves) push(`${m.entityId}|${m.warehouseId}|${m.productId}`, Date.parse(m.at), (m.kind === 'received' || m.kind === 'adjustment' || m.kind === 'transferIn' ? 1 : -1) * m.qty);
+    for (const m of d.stockMoves) push(`${m.entityId}|${m.warehouseId}|${m.productId}`, Date.parse(m.at), (m.kind === 'received' || m.kind === 'adjustment' || m.kind === 'transferIn' || m.kind === 'returned' ? 1 : -1) * m.qty);
     for (const sl of d.sales) for (const l of sl.lines) push(`${sl.entityId}|${sl.warehouseId}|${l.productId}`, Date.parse(sl.at), -l.qty);
     for (const [k, xs] of ev) {
       xs.sort((a, b) => a.at - b.at);

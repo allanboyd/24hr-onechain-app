@@ -16,11 +16,12 @@
   import { company, GROUP } from '../../lib/company.svelte';
   import { DetailDrawer } from '../page';
 
-  let { open = $bindable(false), lines, warehouseIds, start = null }: {
+  let { open = $bindable(false), lines, warehouseIds, start = null, startKind = 'count' }: {
     open?: boolean;
     /** lines the user may record for (their warehouses) */ lines: CountLine[];
     /** warehouses the user may record for, in display order */ warehouseIds: string[];
     /** the line to start on (from a row); null = pick */ start?: CountLine | null;
+    /** V3-87: what happened, chosen first (the stock card's Damaged button) */ startKind?: StockAdjustKind;
   } = $props();
 
   const keyOf = (l: Pick<CountLine, 'entityId' | 'warehouseId' | 'productId'>) => `${l.entityId}|${l.warehouseId}|${l.productId}`;
@@ -41,7 +42,7 @@
     if (open && !was) {
       wh = start?.warehouseId ?? (warehouseIds.length === 1 ? warehouseIds[0] : '');
       key = start ? keyOf(start) : '';
-      kind = 'count'; qty = null; counted = start ? start.held : null; note = ''; err = '';
+      kind = startKind; qty = null; counted = start ? start.held : null; note = ''; err = '';
     }
     was = open;
   });

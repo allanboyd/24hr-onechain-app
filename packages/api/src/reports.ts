@@ -277,7 +277,7 @@ export interface QuarterlyReport {
 /** Stock (cases) per SKU at an instant, from the ledger. */
 function stockAt(moves: StockMove[], at: number, wh?: ID) {
   let n = 0;
-  for (const m of moves) { if (t(m.at) >= at || (wh && m.warehouseId !== wh)) continue; n += (m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' ? 1 : -1) * m.qty; }
+  for (const m of moves) { if (t(m.at) >= at || (wh && m.warehouseId !== wh)) continue; n += (m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' || m.kind === 'returned' ? 1 : -1) * m.qty; }
   return n;
 }
 function periodMetrics(dt: ReportData, from: number, to: number, f: ReportFilter, landed: Map<ID, number>) {
@@ -857,7 +857,7 @@ export function captureCheck(dt: ReportData, f: ReportFilter = {}): CaptureCheck
     ms.sort((a, b) => t(a.at) - t(b.at));
     let run = 0, flagged = false;
     for (const m of ms) {
-      run += (m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' ? 1 : -1) * m.qty;
+      run += (m.kind === 'received' || m.kind === 'transferIn' || m.kind === 'adjustment' || m.kind === 'returned' ? 1 : -1) * m.qty;
       if (!inR(t(m.at))) continue;
       count('Stock ledger');
       const [wh, pid] = k.split('|');

@@ -8,10 +8,10 @@ import { canSell, seesPrices, seesShipment, seesStockLanding } from '@btw/api/ac
 import { sellingPriceFor } from '@btw/api/money';
 import { maySell, ownSaleError, saleKindError, sellsOwnOnly } from '@btw/api/rules';
 import { eventDateError, saleCurrencyError, salePaidError } from '@btw/api/checks';
-import { landedCostMap, suggestedPrice } from '@btw/api/landed';
-import { landingData } from './landing';
+import { valuation, assertMonthOpen } from './stockcard.service';
 import { casesInTransit, casesOnHand, clientFigures, fleetFigures, owedByCustomers, stockValue } from '@btw/api/metrics';
-import type { Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, Sale } from '@btw/api/types';
+import type { Client, ClientInput, ClientPayment, ClientPaymentInput, ClientRow, Sale, SaleReturn, SaleReturnInput } from '@btw/api/types';
+import { applyReturn, returnError } from '@btw/api/rules';
 import { auditNote } from '../common/audit-context';
 import { fail, forbidden, notFound } from '../common/errors';
 import { iso, uid } from '../common/ids';
@@ -28,18 +28,12 @@ export class StockService {
 
   /** §7.5 rows. Moves are aggregated in SQL (opening = everything before the 30-day window), then the shared rule fills the rest. */
   async stock(p: Principal | null, now = Date.now()) {
-    const since = iso(now - 30 * DAY);
     // stock = f(company, warehouse, product): shared warehouses hold each company's own stock
-    const agg = await db.execute<{ entity_id: string; warehouse_id: string; product_id: string; kind: string; before: boolean; qty: number }>(sql`
-      SELECT entity_id, warehouse_id, product_id, kind, (at < ${since}) AS before, SUM(qty)::int AS qty FROM stock_moves GROUP BY 1, 2, 3, 4, 5`);
-    const moves: StockMove[] = agg.map((r) => ({ entityId: r.entity_id, warehouseId: r.warehouse_id, productId: r.product_id, kind: r.kind as StockMove['kind'], qty: r.qty, at: r.before ? iso(0) : iso(now), ref: '' }));
     const shipments = await loadShipments(db);
-    // docs/18: stock value = cases on hand × landed cost per case (landed.ts), the same figure on every surface
-    // V3-67: the landing cost of the trucks delivered to that warehouse, else the product's average; with the suggested price
-    const ld = await landingData(this.ref, shipments);
-    const byWh = new Map<string, number>(), landed = landedCostMap(ld, byWh);
-    const rows = computeStock(moves, shipments, await this.ref.priceOf(), now, (pid, wid) => byWh.get(`${wid}|${pid}`) ?? landed.get(pid))
-      .map((r) => ({ ...r, landingEstimated: !byWh.has(`${r.warehouseId}|${r.productId}`), suggestedPrice: suggestedPrice(r.landedCostPerCase, ld.targetMargin) }));
+    // docs/18: stock value = cases on hand × cost per case, the same figure on every surface. V3-87: the running average
+    // of that company × warehouse × product (the client's stock card, @btw/api/stockcard), with the suggested price
+    const { moves, v } = await valuation(this.ref, db, shipments);
+    const rows = computeStock(moves, shipments, await this.ref.priceOf(), now, v.of).map(v.suggest);
     if (!p) return rows;
     const mine = rows.filter((r) => canSeeEntity(p, r.entityId) && canSeeWarehouse(p, r.warehouseId));
     // A-04: no landed cost for roles without prices; V3-86: warehouse managers see it (and the suggested price) on their own warehouses
@@ -205,6 +199,7 @@ export class StockService {
     { const e = eventDateError(input.at, Date.now(), 'sale date'); if (e) fail(e, 422); }
     { const e = saleCurrencyError(input.currency, await fxRates(), input.at ?? Date.now()); if (e) fail(e, 422, 'currency'); }
     { const e = salePaidError(input.lines, input.paid); if (e) fail(e, 422); }
+    await assertMonthOpen(db, this.ref, input.warehouseId, input.at); // V3-87: not in a closed month
     return db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'stock:' + input.warehouseId}))`);
       // a sale draws only its own company's stock, even in a shared warehouse
@@ -231,6 +226,50 @@ export class StockService {
       await notifyLowStock(tx, this.notify, this.ref, keys, before);
       return sale;
     });
+  }
+
+  // ---- V3-87: customer returns ---------------------------------------------------------------------------------------
+  private returnOut(r: typeof t.saleReturns.$inferSelect, s: { ref: string; customer: string }): SaleReturn {
+    return { id: r.id, ref: r.ref, entityId: r.entityId, saleId: r.saleId, saleRef: s.ref, warehouseId: r.warehouseId, clientId: r.clientId, customer: s.customer, at: new Date(r.at).toISOString(),
+      lines: r.lines, value: r.value, currency: r.currency as Sale['currency'], refund: r.refund, note: r.note, byUserId: r.byUserId };
+  }
+  /** Goods a client brings back: the cases come back into stock at the cost they left at (stock card), the sale's cases
+   *  go down by them (so its total, the client's balance and status follow), and money paid above the new total is
+   *  given back in cash (a negative cash payment: cash on hand goes down). */
+  async returnGoods(p: Principal, saleId: string, input: SaleReturnInput) {
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'sale:' + saleId}))`);
+      const [r] = await tx.select().from(t.sales).where(eq(t.sales.id, saleId));
+      if (!r || !p.scope.includes(r.entityId) || !canSeeWarehouse(p, r.warehouseId)) notFound('Sale');
+      if (!canSell(p, r!.warehouseId)) forbidden('Returns are recorded by the people who sell');
+      const s = map.sale(r!);
+      if (s.counterpartyEntityId) fail('Goods sold to one of our companies come back as a goods transfer', 422);
+      const { bundle } = await this.ref.get();
+      const err = returnError(s, input, (pid) => bundle.products.find((b) => b.id === pid)?.brand ?? 'this product'); if (err) fail(err, 422);
+      const at = input.at ?? iso();
+      if (!(Date.parse(at) >= Date.parse(s.at)) || Date.parse(at) > Date.now() + 60_000) fail('The return date must be between the sale and today', 422);
+      await assertMonthOpen(tx, this.ref, s.warehouseId, at);
+      const x = applyReturn(s, input.lines);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('sale-return-ref'))`);
+      const n = (await tx.select({ c: sql<number>`count(*)::int` }).from(t.saleReturns))[0].c;
+      const ref = `RET-${String(n + 1).padStart(5, '0')}`;
+      const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 300) : null;
+      let paid = s.paid;
+      if (x.refund > 0) { await this.insertPayment(tx, s, -x.refund, at, 'Cash', `Refund ${ref}`, p.id); paid = Math.round((s.paid - x.refund) * 100) / 100; }
+      const status = saleStatus(x.lines, paid);
+      await tx.update(t.sales).set({ lines: x.lines, paid, status }).where(eq(t.sales.id, s.id));
+      const [row] = await tx.insert(t.saleReturns).values({ id: uid('ret'), ref, entityId: s.entityId, saleId: s.id, warehouseId: s.warehouseId, clientId: s.clientId ?? null, at, lines: x.returned, value: x.value, currency: s.currency, refund: x.refund, note, byUserId: p.id }).returning();
+      for (const l of x.returned) await tx.insert(t.stockMoves).values({ entityId: s.entityId, warehouseId: s.warehouseId, productId: l.productId, kind: 'returned', qty: l.qty, at, ref: s.ref, reason: 'Return', note: ref, byUserId: p.id });
+      auditNote({ recordType: 'sale', recordId: s.id, entityId: s.entityId, summary: `${s.ref}: ${ref} ${x.returned.map((l) => `${l.qty} ${bundle.products.find((b) => b.id === l.productId)?.brand ?? l.productId}`).join(', ')} returned by ${s.customer} (${s.currency} ${x.value}${x.refund ? `, ${s.currency} ${x.refund} paid back` : ''})`, before: { lines: s.lines, paid: s.paid }, after: { lines: x.lines, paid } });
+      return { sale: { ...s, lines: x.lines, paid, status }, ret: this.returnOut(row, s) };
+    });
+  }
+  /** Returns the caller may see (one sale, or all; newest first). */
+  async returns(p: Principal, saleId?: string): Promise<SaleReturn[]> {
+    if (!maySell(p.roles) && !hasFeature(p.roles, 'reports')) return [];
+    const rows = await db.select({ r: t.saleReturns, ref: t.sales.ref, customer: t.sales.customer }).from(t.saleReturns).innerJoin(t.sales, eq(t.sales.id, t.saleReturns.saleId))
+      .where(and(inArray(t.saleReturns.entityId, p.scope), saleId ? eq(t.saleReturns.saleId, saleId) : undefined)).orderBy(desc(t.saleReturns.at)).limit(saleId ? 100 : 500);
+    return rows.filter((x) => canSeeWarehouse(p, x.r.warehouseId)).map((x) => this.returnOut(x.r, x));
   }
 
   // ---- Analytics (§9, §10) ------------------------------------------------------

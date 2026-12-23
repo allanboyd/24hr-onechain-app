@@ -876,7 +876,7 @@ function mgmtCash(c: Ctx): Out {
   const atStart = ces && set.length ? r2(sum(set, (x) => { const d = Date.parse(`${x.date}T00:00:00Z`); return x.amountUsd + (d < c.from ? netOf(inOut(d, c.from, x.whs)) : 0); })) : null;
   const netAll = r2(cur.received - cur.transport - cur.wexp - cur.sent);
   // stock (cases) at a moment: the same signs as rules.computeStock
-  const sign = (k: string) => (k === 'received' || k === 'transferIn' || k === 'adjustment' ? 1 : -1);
+  const sign = (k: string) => (k === 'received' || k === 'transferIn' || k === 'adjustment' || k === 'returned' ? 1 : -1);
   const stockAt = (x: number) => sum(c.src.moves.filter((m) => t(m.at) < x), (m) => sign(m.kind) * m.qty);
   const end = Math.min(c.to, now + 1);
   const inPMoves = c.src.moves.filter((m) => within(m.at, c.from, end));
@@ -1208,8 +1208,8 @@ function orderThisWeek(c: Ctx): Out {
   });
 }
 
-const MOVE_IN = new Set(['received', 'transferIn', 'adjustment']);
-const MOVE_LABEL: Record<string, string> = { received: 'Received', damaged: 'Damaged', sold: 'Sold', transferIn: 'Transfer in', transferOut: 'Transfer out', adjustment: 'Adjustment' };
+const MOVE_IN = new Set(['received', 'transferIn', 'adjustment', 'returned']);
+const MOVE_LABEL: Record<string, string> = { received: 'Received', damaged: 'Damaged', sold: 'Sold', transferIn: 'Transfer in', transferOut: 'Transfer out', adjustment: 'Adjustment', returned: 'Returned' };
 
 function stockMovements(c: Ctx): Out {
   const n = names(c.src);

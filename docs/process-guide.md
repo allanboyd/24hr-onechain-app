@@ -559,7 +559,20 @@ People without the Group view see the transfers of all their companies. Opening 
 |---|---|
 | ![Stock, director](process-guide/img/11-stock-director.jpg) | ![Stock, warehouse](process-guide/img/11-stock-warehouse.jpg) |
 
-**Stock value** = cases on hand × landing cost per case of that product at that warehouse.
+**Stock value** = cases on hand × average cost per case of that product at that warehouse (the running average of the stock card below).
+
+**Warehouse stock control (stock card)**
+
+**Who:** warehouse managers (their own warehouses; Stock opens here), directors (any warehouse). Loaders and drivers don't have it. **Where:** Stock → **Stock card** (the **Stock list** button goes back to the table).
+
+- Pick the warehouse and the month (this month by default). Each product shows Beginning, In, Out, Ending, Average cost and Value.
+- Tap a product for its card, as in the StockControl sheet: Beginning balance, every receipt, sale, transfer, damage, return and count with its price, then Ending balance. **Export** gives the sheet's columns.
+- **Average cost** is a running weighted average: a receipt or transfer in at its landing price mixes into the average; sales, damage and transfers out leave at the average. A truck's landing per case is divided by the cases loaded, so damaged cases don't raise it; they leave as Damaged at that price.
+- Big buttons: Receive, Record sale, Damaged, Transfer, Return, Count / adjust, Expenses, Cash.
+- **Month summary:** Gross sales, Cost of goods sold (cases sold × average), Gross profit, Expenses (damaged goods first, then the warehouse expenses, with the new types Distribution cost and Miscellaneous), Net profit. Directors also see every warehouse and the total.
+- **Return goods** (from a sale in Sales, or Return on the stock card): pick the cases, up to what is still on the sale. They come back into stock at the cost the sale took them out at; their value comes off the client's balance, and on a paid sale the extra money is paid back in cash.
+- **Close month** (directors, after the month has ended): the ending balances are kept and the next month starts from them. Sales, receipts, counts, returns and expenses dated in a closed month are refused; record the correction in an open month.
+- The stock list's side panel shows the chosen month's beginning balance.
 
 **Count or adjust**
 1. **Count / adjust stock** (or on a row).

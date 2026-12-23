@@ -71,6 +71,10 @@ export interface DB {
   /** V3-70: missing cases charged to the transport providers (one per receipt). */
   deductions?: import('../types').TransportDeduction[];
   /** when this dataset was built (the money history is relative to it) */ builtAt?: number;
+  /** V3-87: closed months per warehouse, their ending balances, customer returns. */
+  monthCloses?: import('../stockcard').MonthClose[];
+  monthBalances?: { entityId: ID; warehouseId: ID; productId: ID; month: string; qty: number; avg: number; value: number }[];
+  saleReturns?: import('../types').SaleReturn[];
 }
 
 const SEED_WAREHOUSES = seed.warehouses.map((w) => ({ ...w }));
@@ -352,7 +356,7 @@ export function lowStockWatch(keys: { entityId: ID; warehouseId: ID; productId: 
     let held = 0, sold30 = 0, last = 0; const since = now - 30 * 864e5;
     for (const mv of db.stockMoves) {
       if (mv.entityId !== x.entityId || mv.warehouseId !== x.warehouseId || mv.productId !== x.productId) continue;
-      held += (mv.kind === 'received' || mv.kind === 'transferIn' || mv.kind === 'adjustment' ? 1 : -1) * mv.qty;
+      held += (mv.kind === 'received' || mv.kind === 'transferIn' || mv.kind === 'adjustment' || mv.kind === 'returned' ? 1 : -1) * mv.qty;
       if (mv.kind === 'sold') { const t = Date.parse(mv.at); if (t >= since) sold30 += mv.qty; last = Math.max(last, t); }
     }
     return { closing: held, perDay: sold30 / 30, daysSinceSale: last ? (now - last) / 864e5 : 999 };
@@ -534,11 +538,20 @@ const priceOf = (pid: ID) => seed.priceList.find((x) => x.productId === pid)?.pr
 /** docs/18: each row carries the landed cost per case behind every "stock value" (same as the server). V3-67: landing
  *  per warehouse (else the product's average) and the suggested selling price. The sums (landed.ts) load next to the
  *  entry; `landedReady` is awaited by the async calls, a sync call before it is loaded shows list price × 1.21. */
-let LD: typeof import('../landed') | null = null;
-export const landedReady = import('../landed').then((x) => { LD = x; });
+let SC: typeof import('../stockcard') | null = null;
+export const landedReady = import('../stockcard').then((x) => { SC = x; });
+/** V3-87: what the stock card needs (landing data, receipts, sales in USD). */
+export function costData() {
+  const rates = db.fxRates ?? seed.seedFxRates();
+  return { ...landingData(), acks: db.acks, sales: db.sales, usd: (a: number, c: string, at: string) => R.toUsdSoft(a, c, rates, at) };
+}
+/** V3-87: the running average per company × warehouse × product (the stock card), from the latest closed month on. */
+export function valuation() { return SC ? SC.stockValuation(costData(), db.stockMoves, SC.startsFrom(db.monthCloses ?? [], db.monthBalances ?? [])) : null; }
+/** V3-87: the words for an entry dated in a closed month of the warehouse, else null. */
+export const closedError = (warehouseId: ID, at?: string | number | null) => SC?.closedMonthError(db.monthCloses ?? [], warehouseId, at ?? Date.now(), seed.warehouses.find((w) => w.id === warehouseId)?.name) ?? null;
 export function stock(): StockRow[] {
-  const ld = LD?.stockLanding(landingData()), rows = R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), ld?.of);
-  return ld ? rows.map(ld.suggest) : rows;
+  const v = valuation(), rows = R.computeStock(db.stockMoves, db.shipments, priceOf, Date.now(), v?.of);
+  return v ? rows.map(v.suggest) : rows;
 }
 /** V3-67: what the landing cost needs, with the common cost split and target margin of Settings. */
 export function landingData() {
