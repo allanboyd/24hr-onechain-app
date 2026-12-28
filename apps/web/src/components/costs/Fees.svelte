@@ -34,10 +34,10 @@
     const v = f.values; const q = (v.q ?? '').toLowerCase();
     const base = SHOW[v.show] ? SHOW[v.show](all) : all;
     void q;
-    return base.filter((r) => (!v.status || (v.status === 'pending' ? r.pendingUsd > 0 : r.status === v.status)) && (!v.flag || r.flag === v.flag));
+    return base.filter((r) => (!v.status || (v.status === 'pending' ? r.pendingUsd > 0 : r.status === v.status)) && (!v.flag || r.flag === v.flag) && (!v.trip || (v.trip === 'transfer') === !!r.reexport));
   });
-  const active = $derived((f.values.status ? 1 : 0) + (f.values.flag ? 1 : 0) + (f.values.provider ? 1 : 0) + (f.values.bal ? 1 : 0) + (f.values.show && f.values.show !== 'all' ? 1 : 0));
-  function clearAll() { f.clear(['show', 'q', 'status', 'flag', 'provider', 'bal']); }
+  const active = $derived((f.values.status ? 1 : 0) + (f.values.flag ? 1 : 0) + (f.values.trip ? 1 : 0) + (f.values.provider ? 1 : 0) + (f.values.bal ? 1 : 0) + (f.values.show && f.values.show !== 'all' ? 1 : 0));
+  function clearAll() { f.clear(['show', 'q', 'status', 'flag', 'provider', 'bal', 'trip']); }
   const agreedText = (r: TransportFeeRow) => (r.agreed ? `${r.agreed.currency} ${fmtNum(r.agreed.amount)}` : 'not recorded');
   const sumBy = (get: (r: TransportFeeRow) => number | null) => (l: TransportFeeRow[]) => fmtNum(l.reduce((a, r) => a + (get(r) ?? 0), 0));
   const columns = $derived<Column<TransportFeeRow>[]>([
@@ -73,6 +73,9 @@
   maxHeight="70vh" empty={emptyTable} card={phoneCard}
   searchable searchPlaceholder="Shipment, truck, provider or reference" bind:search={tq.search.get, tq.search.set} bind:filters={tq.filters.get, tq.filters.set}>
   {#snippet toolbar()}
+    <!-- V3-88: purchase-order trucks or goods transfers -->
+    <select class="select" aria-label="Trips" value={f.values.trip} onchange={(e) => f.set('trip', e.currentTarget.value)}>
+      <option value="">All trips</option><option value="po">Purchase orders</option><option value="transfer">Goods transfers</option></select>
     <select class="select" aria-label="Status" value={f.values.status} onchange={(e) => f.set('status', e.currentTarget.value)}>
       <option value="">All statuses</option>{#each Object.keys(STATUS_TONE) as s}<option value={s}>{s}</option>{/each}<option value="pending">Waiting for approval</option></select>
     <select class="select" aria-label="Age" value={f.values.flag} onchange={(e) => f.set('flag', e.currentTarget.value)}>

@@ -98,3 +98,59 @@ export function transferEstimate(base: Map<ID, number> | Record<ID, number>, est
 }
 /** The prices a received transfer puts in force at the receiving warehouse (one per product priced on the transfer). */
 export const pricesToApply = (o: Pick<ReexportOrder, 'lines' | 'createdById'>) => o.lines.filter((l) => typeof l.price === 'number' && l.price > 0).map((l) => ({ productId: l.productId, price: l.price!, byUserId: l.priceById ?? o.createdById }));
+
+// ---- V3-88: the Truck desk Goods transfers tab ----------------------------------------------------------------------------
+export type DeskTransferKey = 'load' | 'road' | 'costs' | 'received';
+/** The money side of a transfer's trip: trip costs entered (or "No extra costs") and its fee status ('Not recorded' = no agreed price). */
+export interface DeskTransferMoney { costsEntered: boolean; status: 'Paid' | 'Part paid' | 'Unpaid' | 'Not recorded' }
+export interface DeskTransfer { order: ReexportOrder; money: DeskTransferMoney | null; tabs: DeskTransferKey[] }
+export interface DeskTransferTiles { toLoad: number; noTruck: number; road: number; costsMissing: number; unpaid: number; noPrice: number }
+/** Trip costs entered on a trip: a cost line other than the agreed transport (or one with an item), or "No extra costs". */
+const costsIn = (t: { shipment: { id: ID; legs: { noExtraCosts?: boolean | null }[] }; costs: { kind: string; item?: string | null }[] }) =>
+  t.shipment.legs.some((l) => l.noExtraCosts) || t.costs.some((c) => !!c.item || c.kind !== 'Transport');
+/** Per shipment, the money of the transfer trips from GET /finance/trips (costs, and the fee status when there is no fee list)
+ *  and GET /finance/fees (the fee status). */
+export function transferMoney(trips: { shipment: { id: ID; legs: { noExtraCosts?: boolean | null }[] }; costs: { kind: string; item?: string | null; amount: number; amountUsd?: number; id: ID }[]; payments: { costId: ID; status: string; amount: number; amountUsd?: number }[]; deductedUsd?: number }[] | null,
+  fees: { shipmentId: ID; status: DeskTransferMoney['status'] }[] | null): Map<ID, DeskTransferMoney> {
+  const out = new Map<ID, DeskTransferMoney>();
+  const fee = new Map((fees ?? []).map((f) => [f.shipmentId, f.status]));
+  for (const t of trips ?? []) {
+    const tr = t.costs.filter((c) => c.kind === 'Transport'); const ids = new Set(tr.map((c) => c.id));
+    const agreed = tr.reduce((a, c) => a + (c.amountUsd ?? c.amount), 0);
+    const paid = t.payments.filter((p) => ids.has(p.costId) && p.status !== 'Pending approval').reduce((a, p) => a + (p.amountUsd ?? p.amount), 0);
+    const own: DeskTransferMoney['status'] = !tr.length ? 'Not recorded' : paid >= agreed - (t.deductedUsd ?? 0) - 0.005 ? 'Paid' : paid > 0 ? 'Part paid' : 'Unpaid';
+    out.set(t.shipment.id, { costsEntered: costsIn(t), status: fee.get(t.shipment.id) ?? own });
+  }
+  return out;
+}
+/** The desk's transfers with their sub-tabs and the five tiles. To load = open; On the road = loaded or on the way; Trip costs
+ *  = a trip with costs not entered, no agreed price or a balance; Received. Cancelled transfers are left out. */
+export function transferDesk(orders: ReexportOrder[], money: Map<ID, DeskTransferMoney>): { rows: DeskTransfer[]; tiles: DeskTransferTiles } {
+  const rows: DeskTransfer[] = [];
+  const tiles: DeskTransferTiles = { toLoad: 0, noTruck: 0, road: 0, costsMissing: 0, unpaid: 0, noPrice: 0 };
+  for (const o of orders) {
+    if (o.status === 'Cancelled') continue;
+    const m = o.shipmentId ? money.get(o.shipmentId) ?? null : null;
+    const tabs: DeskTransferKey[] = [];
+    if (o.status === 'Open') { tabs.push('load'); tiles.toLoad++; if (!o.truckId) tiles.noTruck++; }
+    if (o.status === 'Loaded' || o.status === 'In transit') { tabs.push('road'); tiles.road++; }
+    if (o.status === 'Delivered') tabs.push('received');
+    if (m) {
+      if (!m.costsEntered && o.status !== 'Delivered') tiles.costsMissing++;
+      if (m.status !== 'Paid') tiles.unpaid++;
+      if (m.status === 'Not recorded') tiles.noPrice++;
+      if (!m.costsEntered || m.status !== 'Paid') tabs.push('costs');
+    }
+    rows.push({ order: o, money: m, tabs });
+  }
+  return { rows, tiles };
+}
+/** To load, per sending warehouse ("Waiting to load at <warehouse>"): trucks assigned first, then oldest first; the warehouse
+ *  with the oldest transfer first. */
+export function waitingByWarehouse<T extends { order: Pick<ReexportOrder, 'fromWarehouseId' | 'truckId' | 'createdAt'> }>(rows: T[]): { warehouseId: ID; rows: T[] }[] {
+  const by = new Map<ID, T[]>();
+  for (const r of rows) { const k = r.order.fromWarehouseId; (by.get(k) ?? by.set(k, []).get(k)!).push(r); }
+  const sorted = [...by.entries()].map(([warehouseId, l]) => ({ warehouseId, rows: l.sort((a, b) => Number(!!b.order.truckId) - Number(!!a.order.truckId) || a.order.createdAt.localeCompare(b.order.createdAt)) }));
+  const oldest = (g: { rows: T[] }) => g.rows.reduce((m, r) => (r.order.createdAt < m ? r.order.createdAt : m), '\uffff');
+  return sorted.sort((a, b) => oldest(a).localeCompare(oldest(b)));
+}

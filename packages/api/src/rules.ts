@@ -418,12 +418,15 @@ export const hasFeature = (roles: Role[], f: FeatureKey) => FEATURES[f].some((r)
 export const TRANSPORT_MONEY: FeatureKey[] = ['finance', 'transport-fees', 'truck-expenses'];
 /** Who may open the Truck desk at all (its menu entry and the route): the truck board, the queues, or transport money. */
 export const TRUCK_DESK_FEATURES: FeatureKey[] = ['trucks', 'loading', ...TRANSPORT_MONEY];
-export type TruckDeskTab = 'board' | 'queues' | 'costs';
-/** The Truck desk tabs a person sees, in order: Board ('trucks'), Queues ('loading'), Costs (any transport money).
- *  A finance-only role opens the desk on Costs alone; the planner and the loader never get Costs. */
+export type TruckDeskTab = 'board' | 'queues' | 'costs' | 'transfers';
+/** The Truck desk tabs a person sees, in order: Board ('trucks'), Queues ('loading'), Costs (any transport money), Goods
+ *  transfers (V3-88: 're-export' with the truck board or transport money: directors, admin, the truck follow-up officer).
+ *  A finance-only role opens the desk on Costs alone; the planner and the loader never get Costs; loaders keep the Goods
+ *  transfers screen. */
 export function truckDeskTabs(features: Iterable<FeatureKey>): TruckDeskTab[] {
   const f = new Set(features);
-  return ([['board', f.has('trucks')], ['queues', f.has('loading')], ['costs', TRANSPORT_MONEY.some((k) => f.has(k))]] as const).filter((x) => x[1]).map((x) => x[0]);
+  const money = TRANSPORT_MONEY.some((k) => f.has(k));
+  return ([['board', f.has('trucks')], ['queues', f.has('loading')], ['costs', money], ['transfers', f.has('re-export') && (f.has('trucks') || money)]] as const).filter((x) => x[1]).map((x) => x[0]);
 }
 /** What the Costs tab shows (the same rules the server checks): the fee list ('transport-fees', GET /finance/fees), the
  *  trips with their cost lines and payments ('finance' or 'truck-expenses', GET /finance/trips), the trip financials list
@@ -1055,6 +1058,11 @@ export function busyTrucks(waiting: { truckId: ID; status: string }[], legs: { t
   for (const l of legs) if (l.truckId && BUSY_LEG(l.status)) out.set(l.truckId, 'trip');
   for (const w of waiting) if (w.status === 'Waiting' || w.status === 'Assigned') out.set(w.truckId, 'queued');
   return out;
+}
+/** V3-88: an open goods transfer with a truck waits to load at its sending warehouse, like a truck in a loading queue:
+ *  its truck counts as queued (busyTrucks, queueAddError). `except` = the transfer being changed (its own truck is free). */
+export function transferWaiting(orders: { id: ID; status: string; truckId?: ID | null; fromWarehouseId: ID }[], except?: ID): { truckId: ID; status: 'Waiting'; warehouseId: ID; orderId: ID }[] {
+  return orders.filter((o) => o.status === 'Open' && o.truckId && o.id !== except).map((o) => ({ truckId: o.truckId!, status: 'Waiting' as const, warehouseId: o.fromWarehouseId, orderId: o.id }));
 }
 /** Why a truck may not join a queue, or undefined. The server, the mock and the pickers use the same text. */
 export function queueAddError(truck: { id: ID; reg: string }, waiting: { truckId: ID; status: string }[], legs: { truckId: ID; status: string }[]): string | undefined {

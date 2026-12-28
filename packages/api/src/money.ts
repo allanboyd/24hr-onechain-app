@@ -51,7 +51,8 @@ export const canLoadReexport = (u: U, wh: ID) => canRaiseReexport(u, wh) || (has
 /** V3-85: the landing figures of a transfer (base, transfer costs, landing per case): directors, admin, the truck follow-up officer. */
 export const seesTransferLanding = (u: { roles: Role[] }) => isDirector(u) || has(u, 'truck_planner');
 /** V3-85: why a truck may not take a goods transfer of `cases`: on a trip, or over its cases limit (its own, else Settings). */
-export function transferTruckError(truck: { reg: string; minCases?: number | null; maxCases?: number | null }, cases: number, onTrip: boolean, limits?: Partial<Pick<import('./types').MoneySettings, 'maxTruckCases' | 'minTruckCases'>>): string | undefined {
+export function transferTruckError(truck: { reg: string; minCases?: number | null; maxCases?: number | null }, cases: number, onTrip: boolean | 'queued', limits?: Partial<Pick<import('./types').MoneySettings, 'maxTruckCases' | 'minTruckCases'>>): string | undefined {
+  if (onTrip === 'queued') return `${truck.reg} is already in a waiting list. Pick another truck`; // V3-88: a PO queue or another transfer
   if (onTrip) return `${truck.reg} is on a trip. Pick another truck`;
   const { max } = truckLimits(truck, limits);
   if (max > 0 && cases > max) return `${truck.reg} takes ${max.toLocaleString('en-US')} cases at most. This transfer has ${cases.toLocaleString('en-US')}`;

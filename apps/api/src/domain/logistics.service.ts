@@ -5,7 +5,7 @@ import { warehouseName } from '@btw/api/names';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema as t, type Tx } from '../db/client';
-import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H, queueAddError, truckLimits, notLoaded, notLoadedText, driverReceipt, sortDriverTrips } from '@btw/api/rules';
+import { applyPass, deriveShipmentStatus, dwell, etaOf, hasFeature, journeyOf, liveQueue, loadingCheck, makePasses, overdue, reorderQueue, revisePlan, revisionRef, diffPoLines, revisionSummary, undoPass, TRUCK_CASES, H, queueAddError, transferWaiting, truckLimits, notLoaded, notLoadedText, driverReceipt, sortDriverTrips } from '@btw/api/rules';
 import { partLoadReasonOk, PART_LOAD_REASONS, ackInputError, discrepancyText, eventDateError, onTripError, partLoadText, withMissingLines, type BusyTruck } from '@btw/api/checks';
 import { editShipment, type ShipmentEditInput } from '@btw/api/shipment-edit';
 import { canAcknowledge, canEditShipment, warehouseManagers, discrepancyRecipients, pairPlanners, canDispatch, canEditQueue, canRecordLoading, canSendOn, canSplitLeg, canUpdateTrip, loadingWithoutPrice, seesPair, seesPrices, seesShipment, TRIP_ROLES } from '@btw/api/access';
@@ -46,6 +46,8 @@ export async function assertNotOnTrip(tx: Tx, truck: { id: string; reg: string }
   const legs = await tx.select({ truckId: t.legs.truckId, status: t.legs.status }).from(t.legs).where(eq(t.legs.truckId, truck.id));
   const e = onTripError(truck, legs); if (e) fail(e, 409, 'on-trip');
 }
+/** V3-88: the open goods transfers with a truck (their trucks wait to load at the sending warehouse, rules.transferWaiting). */
+export const openTransferTrucks = (q: Tx | typeof db) => q.select({ id: t.reexportOrders.id, status: t.reexportOrders.status, truckId: t.reexportOrders.truckId, fromWarehouseId: t.reexportOrders.fromWarehouseId }).from(t.reexportOrders).where(and(eq(t.reexportOrders.status, 'Open'), sql`${t.reexportOrders.truckId} is not null`));
 const inactiveTruck = (bundle: { providers: { id: string }[] }, truck: { providerId: string }) =>
   (truck as { active?: boolean }).active === false || (bundle.providers.find((x) => x.id === truck.providerId) as { active?: boolean } | undefined)?.active === false;
 export interface AckInput { receiverName: string; lines: AckLine[]; signature?: string; photos?: string[]; at?: string }
@@ -101,6 +103,8 @@ export class LogisticsService implements InboundHandler {
     for (const l of legs) if (l.truckId) out.set(l.truckId, { truckId: l.truckId, why: 'trip', place: `on a trip to ${(bundle.checkpoints.find((c) => c.id === l.toId)?.name ?? '').split(' (')[0]}`.trim() });
     const waits = await db.select({ truckId: t.waitingEntries.truckId, lp: t.waitingEntries.loadingPointId }).from(t.waitingEntries).where(inArray(t.waitingEntries.status, ['Waiting', 'Assigned']));
     for (const w of waits) { const s = bundle.suppliers.find((x) => x.id === w.lp); out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' ') }); }
+    // V3-88: a truck assigned to an open goods transfer waits to load at the sending warehouse
+    for (const w of transferWaiting(await openTransferTrucks(db))) out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: `waiting to load at ${((x) => (x ? warehouseName(x) : 'a warehouse'))(bundle.warehouses.find((x) => x.id === w.warehouseId))}` });
     return [...out.values()];
   }
   /** Queues / loadings this user sees: their loading points, and a planner's pairs (Kabonge: not Nihna–GBI). */
@@ -137,7 +141,7 @@ export class LogisticsService implements InboundHandler {
       await lockTruck(tx, truckId);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'queue:' + loadingPointId}))`);
       // V3-46 (QO-1): only a free truck joins: not already in a queue, not on a trip (rules.queueAddError)
-      const queued = await tx.select({ truckId: t.waitingEntries.truckId, status: t.waitingEntries.status }).from(t.waitingEntries).where(eq(t.waitingEntries.truckId, truckId));
+      const queued = [...await tx.select({ truckId: t.waitingEntries.truckId, status: t.waitingEntries.status }).from(t.waitingEntries).where(eq(t.waitingEntries.truckId, truckId)), ...transferWaiting(await openTransferTrucks(tx))]; // V3-88
       const onRoad = await tx.select({ truckId: t.legs.truckId, status: t.legs.status }).from(t.legs).where(eq(t.legs.truckId, truckId));
       { const e = queueAddError({ id: truckId, reg: truck.reg }, queued, onRoad); if (e) fail(e, 409, queued.some((w) => w.status === 'Waiting' || w.status === 'Assigned') ? 'duplicate' : 'on-trip'); }
       const n = (await tx.select().from(t.waitingEntries).where(and(eq(t.waitingEntries.loadingPointId, loadingPointId), eq(t.waitingEntries.status, 'Waiting')))).length;

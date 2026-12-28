@@ -367,7 +367,7 @@ export const loading = {
     const truck = m.db.trucks.find((x) => x.id === truckId); if (!truck) throw httpErr('Truck not found', 404);
     if (!m.db.drivers.some((x) => x.id === driverId)) throw httpErr('Driver not found', 404);
     if (truck.active === false || m.db.providers.find((p) => p.id === truck.providerId)?.active === false) throw httpErr(`${truck.reg} is deactivated. Reactivate it in master data first`, 409);
-    { const e = R.queueAddError(truck, m.db.waiting, m.db.shipments.flatMap((s) => s.legs)); if (e) throw httpErr(e, 409); } // V3-46 (QO-1)
+    { const e = R.queueAddError(truck, [...m.db.waiting, ...R.transferWaiting(m.db.reexports ?? [])], m.db.shipments.flatMap((s) => s.legs)); if (e) throw httpErr(e, 409); } // V3-46 (QO-1), V3-88: trucks waiting for a transfer
     const pos = queueAt(loadingPointId).length + 1;
     const e = { id: m.uid('wl'), entityId: company, loadingPointId, truckId, driverId, arrivedAt: new Date().toISOString(), position: pos, status: 'Waiting' as const };
     m.db.waiting.push(e); log('POST', `/loading-points/${loadingPointId}/waiting`, { recordType: 'waiting', recordId: e.id, entityId: company }); return commit(e);
