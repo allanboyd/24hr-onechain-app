@@ -49,7 +49,7 @@
     { key: 'amount', label: 'Amount', align: 'right', sortValue: (r) => r.amount, value: (r) => money(r.amount, true) },
     { key: 'repaid', label: 'Repaid', align: 'right', sortValue: (r) => r.repaid, value: (r) => money(r.repaid, true) },
     { key: 'outstanding', label: 'Outstanding', align: 'right', sortValue: (r) => r.outstanding, value: (r) => money(r.outstanding, true) },
-    { key: 'due', label: 'Due', sortValue: (r) => r.due, value: (r) => fmtDate(r.due), cell: dueCell },
+    { key: 'due', label: 'Repay by', sortValue: (r) => r.due, value: (r) => `${fmtDate(r.due)}${r.estimated ? ' (estimated)' : ''}`, cell: dueCell },
   ];
   type Transit = RolePlanner['transit'][number];
   const transitCols = $derived<Column<Transit>[]>([
@@ -94,7 +94,7 @@
 <header class="hd"><h1>Purchase planner</h1>{#if d}<span class="muted small">Plan year {d.year.label}</span>{/if}</header>
 <Tabs label="Purchase planner" tabs={SECTIONS.map(([key, label]) => ({ key, label }))} value={sec} onselect={go} hrefOf={(k) => `#/dashboards/planner${k === 'plan' ? '' : `?view=${k}`}`} />
 <div class="fbar">
-  <label class="field"><span>Plan year</span><select class="select" bind:value={yearFrom}><option value="">{d?.years[0]?.key ?? 'This year'}</option>{#each d?.years.slice(1) ?? [] as y (y.key)}<option value={y.from}>{y.key}</option>{/each}</select></label>
+  <label class="field"><span>Plan year</span><select class="select" bind:value={yearFrom}>{#if d}{#each d.years as y (y.key)}<option value={y.current ? '' : y.from}>{y.key}</option>{/each}{:else}<option value="">{yearFrom ? yearFrom.slice(0, 4) : new Date().getFullYear()}</option>{/if}</select></label>
   {#if sec === 'brands' || sec === 'stock'}
     <label class="field"><span>Warehouse</span><select class="select" bind:value={warehouseId}><option value="">All warehouses</option>{#each whs as x (x.id)}<option value={x.id}>{lookup.warehouse(x.id)?.name}</option>{/each}</select></label>
   {/if}
@@ -220,7 +220,7 @@
 </div>
 
 {#snippet poCell(r: Bank)}{#if r.poId}<a href="#/pos/{r.poId}">{r.poRef ?? '-'}</a>{:else}-{/if}{/snippet}
-{#snippet dueCell(r: Bank)}<span class="chip {r.state === 'overdue' ? 'bad' : r.state === 'soon' ? 'warn' : r.state === 'repaid' ? 'good' : ''}">{fmtDate(r.due)}</span>{/snippet}
+{#snippet dueCell(r: Bank)}<span class="chip {r.state === 'overdue' ? 'bad' : r.state === 'soon' ? 'warn' : r.state === 'repaid' ? 'good' : ''}">{fmtDate(r.due)}</span>{#if r.estimated}<span class="small muted est">estimated</span>{/if}{/snippet}
 {#snippet shipCell(r: Transit)}<a href="#/shipments/{r.shipmentId}">{r.poRef}</a>{/snippet}
 {#snippet changeCell(r: Watch)}<span class:up={(r.change ?? 0) > 0} class:down={(r.change ?? 0) < 0}>{r.change === null ? '-' : signed(r.change)}</span>{/snippet}
 {#snippet coverCell(r: Cover)}<span class="chip {COVER_TONE[r.status]}">{r.status}</span>{/snippet}
@@ -232,4 +232,5 @@
   .flow h4 { margin: 0 0 var(--space-2); }
   .up { color: var(--danger); font-weight: 600; }
   .down { color: var(--success); font-weight: 600; }
+  .est { margin-left: var(--space-2); }
 </style>

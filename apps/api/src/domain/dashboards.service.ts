@@ -35,9 +35,12 @@ export class DashboardsService {
     const office: Principal = { ...p, roles: ['director'] as Role[], pairs: [], routeIds: [] };
     const data = await this.reports.data(office, { report: 'reports' });
     const scope = p.scope;
+    // V3-91: the purchase planner's report shows profit by brand: the landed cost needs the warehouse expenses (and selling
+    // prices). The shared builders keep them out of everything else the planner sees.
+    const brandProfit = p.roles.includes('planner') && want.includes('role-planner');
     const [expenses, prices, orders, waiting, people, fees, users, cps, ses, ces, exp] = await Promise.all([
-      hasFeature(p.roles, 'warehouse-expenses') ? db.select().from(t.warehouseExpenses) : Promise.resolve([]),
-      hasFeature(p.roles, 'selling-prices') ? db.select().from(t.sellingPrices).where(inArray(t.sellingPrices.entityId, scope)) : Promise.resolve([]),
+      hasFeature(p.roles, 'warehouse-expenses') || brandProfit ? db.select().from(t.warehouseExpenses) : Promise.resolve([]),
+      hasFeature(p.roles, 'selling-prices') || brandProfit ? db.select().from(t.sellingPrices).where(inArray(t.sellingPrices.entityId, scope)) : Promise.resolve([]),
       hasFeature(p.roles, 're-export') ? db.select().from(t.reexportOrders).where(inArray(t.reexportOrders.entityId, scope)) : Promise.resolve([]),
       db.select().from(t.waitingEntries).where(inArray(t.waitingEntries.entityId, scope)),
       db.select({ id: t.users.id, name: t.users.name, roles: t.users.roles, warehouseIds: t.users.warehouseIds, loadingPointIds: t.users.loadingPointIds, pairs: t.users.pairs, active: t.users.active }).from(t.users),

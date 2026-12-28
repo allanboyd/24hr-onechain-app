@@ -1317,7 +1317,7 @@ const categoryLabel = (k: string) => CATEGORY[k] ?? (k ? k[0].toUpperCase() + k.
 const legLeft = (l: Leg) => l.departedAt ?? l.passes[0]?.departedAt ?? null;
 
 export interface RolePlanner {
-  year: RR.PlanYear; today: string; years: { key: string; from: string }[]; pricesHidden: boolean;
+  year: RR.PlanYear; today: string; /** V3-91: next, this and last calendar year (this one is the default) */ years: { key: string; from: string; current: boolean }[]; pricesHidden: boolean;
   tiles: RR.PlanYearTiles;
   months: RR.PlanVsOrder[];
   bySupplier: (RR.PlanVsOrder & { label: string })[]; byCategory: (RR.PlanVsOrder & { label: string })[];
@@ -1328,8 +1328,18 @@ export interface RolePlanner {
   prices: (ReturnType<typeof RR.priceBySupplier>[number] & { supplier: string })[];
   dearer: (ReturnType<typeof RR.supplierPriceChange>[number] & { label: string })[];
   flows: { brand: string; cases: number; from: { label: string; cases: number }[]; to: { label: string; cases: number }[] }[];
-  /** directors only (sales and margins) */ profit: null | { brands: ReturnType<typeof RR.brandProfit>['brands']; most: ReturnType<typeof RR.brandProfit>['most']; least: ReturnType<typeof RR.brandProfit>['least']; where: { brands: string[]; warehouses: string[]; cases: number[][] } };
+  /** directors and, V3-91, the purchase planner (null for everyone else, or when nothing was sold) */ profit: null | { brands: ReturnType<typeof RR.brandProfit>['brands']; most: ReturnType<typeof RR.brandProfit>['most']; least: ReturnType<typeof RR.brandProfit>['least']; where: { brands: string[]; warehouses: string[]; cases: number[][] } };
   cover: (RR.CoverRow & { label: string })[];
+}
+/** V3-91: who sees profit by brand in the Purchase planner report. Directors over their own scope (sales and trip costs are
+ *  theirs); the purchase planner over the company data, used here only: the planner's other reports still get no sales,
+ *  trip costs or payments (scopeSource). */
+function profitCtx(c: Ctx): Ctx | null {
+  if (c.src.pricesHidden) return null;
+  if (c.src.sales.length) return c;
+  if (!has(c.v, 'planner') || !c.raw.sales.length) return null;
+  const full = narrow({ ...c.raw, pricesHidden: false }, c.f);
+  return { ...c, src: full, usd: scopeReportData(full, { entityId: c.f.entityId }), memo: new Map() };
 }
 function rolePlanner(c: Ctx): Out {
   const n = names(c.src); const today = ymdOf(c.now);
@@ -1351,7 +1361,7 @@ function rolePlanner(c: Ctx): Out {
   const cats = RR.planVsOrder(planned, ordered, (f) => f.category).map((r) => ({ ...r, label: categoryLabel(r.key) }));
   const money = RR.ordersBySupplier(ordered, py.months);
   const entries: RR.MoneyEntry[] = (c.src.supplierEntries ?? []).filter((e) => !c.f.entityId || e.entityId === c.f.entityId)
-    .map((e) => ({ id: e.id, kind: e.kind, status: e.status, supplierId: e.supplierId, poId: e.poId, poRef: e.poRef, bank: e.bank, amountUsd: e.amountUsd, date: e.date }));
+    .map((e) => ({ id: e.id, kind: e.kind, status: e.status, supplierId: e.supplierId, poId: e.poId, poRef: e.poRef, bank: e.bank, amountUsd: e.amountUsd, date: e.date, repayBy: e.repayBy }));
   const bank = RR.bankCredit(entries, today);
   // orders in transit: trucks from a supplier on the road now
   const planOf = new Map(c.src.plans.map((p) => [p.poId ?? p.id, p]));
@@ -1367,12 +1377,13 @@ function rolePlanner(c: Ctx): Out {
   const whOfRoute = (rid: ID) => { const cp = c.src.routes.find((r) => r.id === rid)?.stops.at(-1)?.checkpointId; return c.src.warehouses.find((w) => w.checkpointId === cp)?.id ?? null; };
   const buy: RR.BuyLine[] = c.src.pricesHidden ? [] : orders.flatMap((o) => o.lines.filter((l) => l.price != null).map((l) => ({ date: o.date, supplierId: o.supplierId, productId: l.productId, brand: prod.get(l.productId)?.brand ?? l.productId, pack: prod.get(l.productId)?.pack ?? '', cases: l.qty, price: usdOf(o, l.price), destinationId: whOfRoute(l.routeId) })));
   const prices = RR.priceBySupplier(buy);
-  // profit by brand: directors (sales and margins are theirs), the performance report's landed cost of what was sold
-  const pf = c.src.sales.length ? perf(c, t(`${py.from}T00:00:00Z`), Math.min(c.now, t(`${py.to}T00:00:00Z`) + DAY), 'product') : null;
+  // profit by brand: directors and the purchase planner (V3-91), the performance report's landed cost of what was sold
+  const pc = profitCtx(c);
+  const pf = pc ? perf(pc, t(`${py.from}T00:00:00Z`), Math.min(c.now, t(`${py.to}T00:00:00Z`) + DAY), 'product') : null;
   let profit: RolePlanner['profit'] = null;
-  if (pf) {
+  if (pc && pf) {
     const pyFrom = t(`${py.from}T00:00:00Z`), pyTo = t(`${py.to}T00:00:00Z`) + DAY;
-    const sold: RR.BrandSold[] = c.usd.sales.filter((s) => { const x = t(s.at); return x >= pyFrom && x < pyTo && (!c.f.warehouseId || s.warehouseId === c.f.warehouseId); })
+    const sold: RR.BrandSold[] = pc.usd.sales.filter((s) => { const x = t(s.at); return x >= pyFrom && x < pyTo && (!c.f.warehouseId || s.warehouseId === c.f.warehouseId); })
       .flatMap((s) => s.lines.map((l) => ({ brand: brandOf(c, l.productId), warehouseId: s.warehouseId, cases: l.qty })));
     const bp = RR.brandProfit(pf.rows.filter((r) => r.productId).map((r) => ({ brand: brandOf(c, r.productId!), cases: r.qtySold, revenue: r.revenue, cost: r.cogs })), sold);
     profit = { brands: bp.brands, most: bp.most, least: bp.least, where: { ...bp.where, warehouses: bp.where.warehouses.map((w) => n.warehouse(w)) } };
@@ -1383,9 +1394,9 @@ function rolePlanner(c: Ctx): Out {
   const onHand = new Map<ID, number>(); const sold90 = new Map<ID, number>();
   for (const r of c.raw.stock) if (inWh(r.warehouseId) && inCo(r.entityId)) onHand.set(r.productId, (onHand.get(r.productId) ?? 0) + Math.max(0, r.closing));
   for (const s of c.raw.sales) { const x = t(s.at); if (x < c.now - 90 * DAY || x > c.now || !inWh(s.warehouseId) || !inCo(s.entityId)) continue; for (const l of s.lines) sold90.set(l.productId, (sold90.get(l.productId) ?? 0) + l.qty); }
-  const prev = RR.planYearOf(RR.planYearOf(today).from.replace(/^(\d{4})/, (y) => String(+y - 1)));
+  const now0 = RR.planYearOf(today); const shift = (k: number) => RR.planYearOf(now0.from.replace(/^(\d{4})/, (y) => String(+y + k)));
   const data: RolePlanner = {
-    year: py, today, years: [RR.planYearOf(today), prev].map((y) => ({ key: y.key, from: y.from })), pricesHidden: c.src.pricesHidden,
+    year: py, today, years: [shift(1), now0, shift(-1)].map((y) => ({ key: y.key, from: y.from, current: y.key === now0.key })), pricesHidden: c.src.pricesHidden,
     tiles: RR.planYearTiles(planned, ordered, RR.planDueMonths(py, today)),
     months: RR.planVsOrder(planned, ordered, (f) => f.month, py.months),
     bySupplier: sup, byCategory: cats,

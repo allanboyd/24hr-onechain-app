@@ -3,7 +3,7 @@
 //   node tests/design-v3/role-reports.mjs <outDir> <port> homes <tag>    only every Home (tag: before | after), to compare
 // Reports & analytics gets Purchase planner (planner, directors), Loader (loaders on their own points, planners, the
 // transport manager, directors) and Driver (the office, with a driver picker). No "About these numbers" notes, no prices
-// for loaders, no profit for the planner, and no Home page changes.
+// for loaders, profit by brand for the planner too (V3-91), and no Home page changes.
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 const [out = '/tmp/v389', port = '5354', mode = 'reports', tag = 'after'] = process.argv.slice(2);
@@ -99,14 +99,14 @@ for (const w of [1440, 390]) {
     if (w < 500) { const sw = await p.evaluate(() => document.documentElement.scrollWidth); ok(sw <= 392, `Daniel @390: no page-wide sideways scroll`, sw); }
     await p.context().close();
   }
-  // ---- Kabonge (planner): planner and loader, no profit, no driver -------------------------------------------------------
+  // ---- Kabonge (planner): planner (with profit by brand, V3-91) and loader, no driver ----------------------------------
   {
     const p = await as('kabonge', w);
     let body = await open(p, '#/dashboards/planner');
     ok(/Planned purchases/i.test(body), `Kabonge @${w}: the planner report`);
     await shots(p, `planner-plan-planner-${w}`);
     body = await open(p, '#/dashboards/planner?view=brands');
-    ok(/Price per case/i.test(body) && !/Most profit/i.test(body) && !/All brands, most to least profit/i.test(body), `Kabonge @${w}: brand prices, no profit (directors only)`);
+    ok(/Price per case/i.test(body) && /Most profit/i.test(body) && /All brands, most to least profit/i.test(body), `Kabonge @${w}: brand prices and profit by brand (V3-91)`);
     await shots(p, `planner-brands-planner-${w}`);
     body = await open(p, '#/dashboards');
     const chips = await p.locator('.subs a, nav.tabs a').allInnerTexts();

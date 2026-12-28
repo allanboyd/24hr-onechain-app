@@ -229,6 +229,7 @@ export const supplierEntries = pgTable('supplier_entries', {
   date: text('date').notNull(), reference: text('reference'), note: text('note'), document: jsonb('document').$type<DocumentRef | null>(),
   status: text('status').notNull(), linkedId: text('linked_id'), byUserId: text('by_user_id').notNull(), at: ts('at').notNull().default(now()),
   decidedById: text('decided_by_id'), decidedAt: ts('decided_at'), /** V3-64: the bank of a bank credit or its settlement */ bank: text('bank'),
+  /** V3-91: bank credit: the day the bank must be repaid (YYYY-MM-DD) */ repayBy: text('repay_by'),
 }, (t) => [index('supplier_entries_pair_idx').on(t.entityId, t.supplierId), index('supplier_entries_po_idx').on(t.poId)]);
 /** V3-12 step 2: money received from a client against a sale; `sales.paid` = the sum of its payments. */
 export const clientPayments = pgTable('client_payments', {

@@ -395,6 +395,7 @@ export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { pro
   }
   if (!(amt + use + bank > 0)) return 'Enter the amount paid';
   if (bank > 0 && !String(input.bank ?? '').trim()) return 'Enter the bank that gave the credit';
+  if (bank > 0) { const e = repayByError(input.repayBy, input.date); if (e) return e; }
   if (!(po.proforma > 0)) return 'Add the supplier\'s pro-forma first: a payment is made against it';
   if (use > 0 && usd(use) > available + 0.005) return `Supplier credit for this company is USD ${available.toFixed(2)}`;
   // V3-41: money paid now may go above the pro-forma (the rest stays with the supplier); held money only covers what is open
@@ -402,6 +403,15 @@ export function supplierEntryError(input: Partial<SupplierEntryInput>, po: { pro
   return null;
 }
 
+/** V3-91: the day a bank credit must be repaid: a real date (YYYY-MM-DD), not before the day the bank paid (`paidOn`). */
+export function repayByError(repayBy: unknown, paidOn?: string): string | null {
+  const v = String(repayBy ?? '').trim();
+  if (!v) return 'Enter the date the bank must be repaid by';
+  const ms = Date.parse(`${v}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== v) return 'Give the repay by date as YYYY-MM-DD';
+  if (paidOn && v < paidOn.slice(0, 10)) return 'Repay by cannot be before the payment date';
+  return null;
+}
 
 // ---- V3-12 step 4: warehouse cash ------------------------------------------------------------------------------------
 /** Cash at start is a money decision: directors, accounts, the system administrator. */

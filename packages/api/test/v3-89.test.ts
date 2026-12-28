@@ -6,16 +6,16 @@ import type { Role } from '../src/types';
 let fails = 0;
 const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fails++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d)?.slice(0, 600)); } else console.log('ok  ', m); };
 
-// ---- plan year: May to April -------------------------------------------------------------------------------------------
+// ---- plan year: January to December (V3-91; V3-89 used May to April) ---------------------------------------------------
 const py = RR.planYearOf('2026-12-28');
-ok(py.key === '2026/27' && py.from === '2026-05-01' && py.to === '2027-04-30' && py.months.length === 12 && py.months[0] === '2026-05' && py.months[11] === '2027-04', 'plan year: 28 Dec 2026 is in 2026/27, May to April', py);
-ok(RR.planYearOf('2026-04-30').key === '2025/26' && RR.planYearOf('2026-05-01').key === '2026/27', 'plan year: starts on 1 May');
-ok(RR.planDueMonths(py, '2026-12-28').join() === '2026-05,2026-06,2026-07,2026-08,2026-09,2026-10,2026-11,2026-12', 'plan due: months up to and including this month');
-ok(RR.planDueMonths(py, '2026-03-01').length === 0 && RR.planDueMonths(py, '2028-01-01').length === 12, 'plan due: none before the year, all after it');
+ok(py.key === '2026' && py.label === '2026' && py.from === '2026-01-01' && py.to === '2026-12-31' && py.months.length === 12 && py.months[0] === '2026-01' && py.months[11] === '2026-12', 'plan year: 28 Dec 2026 is in 2026, January to December', py);
+ok(RR.planYearOf('2026-12-31').key === '2026' && RR.planYearOf('2027-01-01').key === '2027' && RR.planYearOf('2026-05-01', 5).key === '2026/27', 'plan year: starts on 1 January (a May start is still named 2026/27)');
+ok(RR.planDueMonths(py, '2026-06-15').join() === '2026-01,2026-02,2026-03,2026-04,2026-05,2026-06', 'plan due: months up to and including this month');
+ok(RR.planDueMonths(py, '2025-12-01').length === 0 && RR.planDueMonths(py, '2028-01-01').length === 12, 'plan due: none before the year, all after it');
 
 // ---- plan year tiles: plan used against the plan due to date -----------------------------------------------------------
 const P = (month: string, supplierId: string, cases: number, usd: number, category = 'spirits', orderId?: string): RR.PlanFact => ({ month, supplierId, productId: `p-${supplierId}`, category, cases, usd, orderId });
-const planned = [P('2026-05', 'kbl', 1000, 10000), P('2026-06', 'kbl', 1000, 10000), P('2027-01', 'kbl', 2000, 20000), P('2026-06', 'ubl', 500, 2500, 'beer')];
+const planned = [P('2026-05', 'kbl', 1000, 10000), P('2026-06', 'kbl', 1000, 10000), P('2026-11', 'kbl', 2000, 20000), P('2026-06', 'ubl', 500, 2500, 'beer')];
 const ordered = [P('2026-05', 'kbl', 800, 9000, 'spirits', 'po1'), P('2026-06', 'ubl', 500, 2500, 'beer', 'po2'), P('2026-06', 'kbl', 200, 2000, 'spirits', 'po2')];
 const tiles = RR.planYearTiles(planned, ordered, RR.planDueMonths(py, '2026-06-15'));
 // due by June: 1000 + 1000 + 500 = 2,500 cases, 22,500 USD; ordered 1,500 cases, 13,500 USD
@@ -23,13 +23,13 @@ ok(tiles.plannedUsd === 42500 && tiles.plannedCases === 4500 && tiles.poUsd === 
 ok(tiles.dueUsd === 22500 && tiles.dueCases === 2500 && tiles.usedValue === 0.6 && tiles.usedCases === 0.6 && tiles.ofYear === 0.3176, 'tiles: plan used = ordered ÷ plan due (value, cases), and of the full year', tiles);
 ok(RR.planYearTiles([], [], []).usedValue === null && RR.planYearTiles([], [], []).ofYear === null, 'tiles: nothing planned shows no share, not 0');
 const months = RR.planVsOrder(planned, ordered, (f) => f.month, py.months);
-ok(months.length === 12 && months[0].key === '2026-05' && months[0].plannedCases === 1000 && months[0].orderedCases === 800 && months[1].plannedCases === 1500 && months[1].orderedCases === 700 && months[3].plannedCases === 0, 'planned vs ordered by month: every month of the year, in order', months.slice(0, 4));
+ok(months.length === 12 && months[0].key === '2026-01' && months[0].plannedCases === 0 && months[4].key === '2026-05' && months[4].plannedCases === 1000 && months[4].orderedCases === 800 && months[5].plannedCases === 1500 && months[5].orderedCases === 700 && months[10].plannedCases === 2000, 'planned vs ordered by month: every month of the year, in order', months.slice(0, 6));
 const bySup = RR.planVsOrder(planned, ordered, (f) => f.supplierId);
 ok(bySup[0].key === 'kbl' && bySup[0].plannedUsd === 40000 && bySup[0].orderedUsd === 11000 && bySup[1].key === 'ubl', 'planned vs PO by supplier: value and cases, biggest first', bySup);
 const byCat = RR.planVsOrder(planned, ordered, (f) => f.category);
 ok(byCat.find((r) => r.key === 'beer')?.orderedCases === 500, 'planned vs PO by category');
 const money = RR.ordersBySupplier(ordered, py.months);
-ok(money.suppliers[0].supplierId === 'kbl' && money.suppliers[0].usd === 11000 && money.suppliers[0].orders === 2 && money.byMonth[1].bySupplier.ubl === 2500 && money.byMonth[1].bySupplier.kbl === 2000, 'money with suppliers and POs by month and supplier', money);
+ok(money.suppliers[0].supplierId === 'kbl' && money.suppliers[0].usd === 11000 && money.suppliers[0].orders === 2 && money.byMonth[5].bySupplier.ubl === 2500 && money.byMonth[5].bySupplier.kbl === 2000, 'money with suppliers and POs by month and supplier', money);
 
 // ---- bank credit to repay (V3-64 data) ---------------------------------------------------------------------------------
 const E = (id: string, kind: string, amountUsd: number, date: string, extra: Partial<RR.MoneyEntry> = {}): RR.MoneyEntry => ({ id, kind, status: 'Recorded', supplierId: 'kbl', poId: 'po1', amountUsd, date, ...extra });
@@ -116,7 +116,7 @@ ok(dd2.driverId === other && dd2.tiles.trips === dd.drivers[1].trips, 'demo · p
 await as('u-kabonge');
 const pl = await api.dashboards.get(['role-planner']);
 const pp = pl.results['role-planner']!.data as D.RolePlanner;
-ok(pp.tiles.plannedCases > 0 && pp.profit === null, 'demo · planner: plan figures, no profit (sales and margins stay with the directors)', { t: pp.tiles, profit: pp.profit });
+ok(pp.tiles.plannedCases > 0 && pp.profit !== null && pp.profit.brands.length > 0, 'demo · planner: plan figures and, V3-91, profit by brand', { t: pp.tiles, profit: pp.profit?.brands.length });
 ok(!/"(costs|payments|agreedTransport|fees)"/.test(JSON.stringify(pl.results['role-planner'])), 'demo · planner: no trip costs in the report');
 
 const loader = api.ref().users?.find?.((u: { roles: Role[] }) => u.roles.includes('loader'));
@@ -135,3 +135,5 @@ refused = false; try { await api.dashboards.get(['role-driver'], year); } catch 
 ok(refused, 'demo · loader: the driver report is refused');
 
 if (fails) { console.log(`\n${fails} failed`); process.exit(1); } else console.log('\nall ok');
+// V3-91 (report decisions) runs with the role reports, so `pnpm test` covers it without a new entry in package.json
+await import('./v3-91.test');

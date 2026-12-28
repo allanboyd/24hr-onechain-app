@@ -1,5 +1,5 @@
 // V3-89: the role reports in Reports & analytics (purchase planner, loader, driver) on the server, scoped by role:
-// a loader sees only their loading points and no prices; the planner sees no profit and no trip costs; drivers have no
+// a loader sees only their loading points and no prices; the planner sees profit by brand (V3-91) and no trip costs; drivers have no
 // Reports & analytics (refused); the office picks a driver. Read only.
 import { client, expectStatus, ok, section, type Env } from './harness';
 
@@ -9,13 +9,13 @@ export async function roleReportsSuite(env: Env) {
   const get = (q: string, token: string) => c.req('GET', `/dashboards?${q}`, { token });
   const year = `from=2000-01-01&to=${new Date(Date.now() + 864e5).toISOString().slice(0, 10)}`;
 
-  section('V3-89 · purchase planner: directors and the planner; profit for directors only; no trip costs');
+  section('V3-89 · purchase planner: directors and the planner; profit by brand for both (V3-91); no trip costs');
   let r = await get('keys=role-planner', T.dir);
   const dp = r.body.results?.['role-planner']?.data;
-  ok(r.status === 200 && dp && dp.year.months.length === 12 && dp.year.months[0].endsWith('-05') && typeof dp.tiles.plannedCases === 'number' && Array.isArray(dp.bank.rows) && Array.isArray(dp.cover), 'director: the plan year (May to April), tiles, bank credit, stock cover', dp && { year: dp.year, tiles: dp.tiles });
+  ok(r.status === 200 && dp && dp.year.months.length === 12 && dp.year.months[0].endsWith('-01') && typeof dp.tiles.plannedCases === 'number' && Array.isArray(dp.bank.rows) && Array.isArray(dp.cover), 'director: the plan year (January to December, V3-91), tiles, bank credit, stock cover', dp && { year: dp.year, tiles: dp.tiles });
   r = await get('keys=role-planner', T.plan);
   const pp = r.body.results?.['role-planner']?.data;
-  ok(r.status === 200 && pp && pp.profit === null, 'planner: the report, without profit by brand (sales and margins stay with the directors)', pp && { profit: pp.profit });
+  ok(r.status === 200 && pp && (dp.profit === null) === (pp.profit === null), 'planner: the report, with profit by brand when the directors have it (V3-91)', pp && { profit: pp.profit?.brands?.length, dir: dp?.profit?.brands?.length });
   ok(!/"(costs|payments|agreedTransport|fees)"/.test(JSON.stringify(r.body.results)), 'planner: no trip costs in the report');
   expectStatus(await get('keys=role-planner', T.joel), 403, 'loader: no purchase planner report');
   expectStatus(await get('keys=role-planner', T.tf), 403, 'transport manager: no purchase planner report');

@@ -472,12 +472,14 @@ export interface SupplierEntry {
   reference?: string; note?: string; document?: DocumentRef | null; status: SupplierEntryStatus;
   /** the advance a `use` belongs to (they are approved or rejected together) */ linkedId?: ID;
   /** V3-64: bank-credit / bank-settle: the bank that gave the credit */ bank?: string;
+  /** V3-91: bank-credit only: the day the bank must be repaid (YYYY-MM-DD); absent on credits recorded before 28 Dec 2026 */ repayBy?: string;
   byUserId: ID; at: ISODate; decidedById?: ID; decidedAt?: ISODate;
 }
 export interface SupplierEntryInput {
   kind: 'proforma' | 'advance' | 'credit-note' | 'bank-settle'; amount: number; date?: string; reference?: string; note?: string;
   /** advance only: the part paid from money the supplier already holds (PO currency) */ useHeld?: number;
   /** V3-64: advance only: the part a bank paid on credit (PO currency), and that bank */ bankCredit?: number; bank?: string;
+  /** V3-91: with bank credit: the day the bank must be repaid (YYYY-MM-DD) */ repayBy?: string;
   documentFileId?: ID | null; documentName?: string | null; documentUrl?: string | null;
   /** V3-60: pro-forma only: it is already paid in full; a payment of the same amount and date is recorded with it */ paidInFull?: boolean;
 }
