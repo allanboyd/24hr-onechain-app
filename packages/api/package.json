@@ -29,7 +29,8 @@
     "./transfers": "./src/transfers.ts",
     "./plan-year": "./src/plan-year.ts",
     "./po-steps": "./src/po-steps.ts",
-    "./names": "./src/names.ts"
+    "./names": "./src/names.ts",
+    "./months": "./src/months.ts"
   },
   "sideEffects": [
     "./src/outbox.ts"

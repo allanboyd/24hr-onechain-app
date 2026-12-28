@@ -152,7 +152,6 @@
             <div class="small" style="font-weight:600">{label(s.pid)}</div>
             <div class="row small" style="gap:6px;flex-wrap:wrap"><span>{destinationLabel(s.from.warehouseId)}</span><Badge status={s.from.cls} /><ArrowRight size={14} /><span>{destinationLabel(s.to.warehouseId)}</span><Badge status={s.to.cls} /></div>
             <div class="row between" style="width:100%"><strong class="num">{fmtNum(s.qty)} cases</strong><button class="btn btn-ghost btn-sm" onclick={() => say('Stock transfers with approval come in the follow-on release')}>Create transfer</button></div>
-            <div class="caption">Brings both towards {TARGET_COVER} days cover</div>
           </li>
         {:else}<li class="empty small">No cross-warehouse imbalances</li>{/each}
       </ul>

@@ -2,6 +2,7 @@
 // USD at the latest approved month-average rate), number / date formats, and the frame props every panel takes from a result.
 import { settings, type DashResult } from '@btw/api';
 import { compact } from '../../components/charts/scale';
+import { dateText } from '@btw/ui';
 
 export const currency = $state<{ code: string; rate: number; month: string }>({ code: 'USD', rate: 1, month: '' });
 export const CODES = ['USD', 'KES', 'UGX', 'TZS', 'RWF'];
@@ -22,9 +23,9 @@ export const cvRow = (usd: number | null | undefined) => (usd == null ? '' : Mat
 export const unitMoney = () => currency.code;
 export const n0 = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString('en-US', { maximumFractionDigits: 0 }));
 export const pctF = (x: number | null | undefined, d = 1) => (x == null ? '-' : `${(x * 100).toFixed(d)}%`);
-export const day = (at: string | null | undefined) => (at ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '-');
-export const dayTime = (at: string | null | undefined) => (at ? new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-');
-export const monthLabel = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+export const day = (at: string | null | undefined) => (at ? dateText(at, { day: 'numeric', month: 'short' }) : '-');
+export const dayTime = (at: string | null | undefined) => (at ? dateText(at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-');
+export const monthLabel = (ym: string) => dateText(`${ym}-01T00:00:00Z`, { month: 'short', year: '2-digit', timeZone: 'UTC' });
 /** Common DashboardPanel props from a builder result (money units follow the currency selector). */
 export function frame(r: DashResult | undefined) {
   if (!r) return { definition: '', unit: '', period: '', updatedAt: undefined, empty: false, title: '' };

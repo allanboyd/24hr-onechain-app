@@ -3,6 +3,7 @@
 // run on the calendar (East Africa Time): the beginning balance is the last month's ending balance, and a closed month's ending
 // balance is stored (stock_month_balances), so the card starts from it and never changes. One rule for the server and the
 // demo, so the stock value, the suggested price, the transfer base and the month profit read the same figures.
+import { dateText } from './months';
 import { landedCostMap, landingOf, suggestedPrice, type LandingData, type LandingLine } from './landed';
 import type { StockMove } from './rules';
 import type { ID, MonthProfit, Sale, StockCardBalance, StockCardEntry, StockCardReason, WarehouseExpense } from './types';
@@ -24,7 +25,7 @@ export function monthRange(month: string): { from: number; to: number } {
 export const prevMonth = (month: string) => monthOf(monthRange(month).from - 1);
 export const nextMonth = (month: string) => monthOf(monthRange(month).to);
 /** "Dec 2026" */
-export const monthLabel = (month: string) => new Date(`${month}-15T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const monthLabel = (month: string) => dateText(`${month}-15T00:00:00Z`, { month: 'short', year: 'numeric', timeZone: 'UTC' });
 /** Months from `first` to `last`, oldest first. */
 export function monthsBetween(first: string, last: string): string[] {
   const out: string[] = []; for (let m = first; m <= last && out.length < 600; m = nextMonth(m)) out.push(m); return out;
@@ -255,14 +256,17 @@ export function profitTotal(rows: MonthProfit[], month: string): MonthProfit {
 // ---- export in the sheet's columns ---------------------------------------------------------------------------------
 export const CARD_HEADER = ['Date', 'Item', 'Description', 'Reason', 'In', 'Land price', 'Amount', 'Out', 'Price', 'Amount', 'Qty', 'Average cost', 'Value', 'Credit / Cash', 'Selling price', 'Sales value'];
 type P = { sku?: string; name: string };
+/** V3-90 (R-2): a balance of 0 cases has no average or value to show (docs/LANGUAGE.md: empty shows -). */
+export const balanceFigures = (b: { qty: number; avg: number | null; value: number | null }) => (b.qty === 0 ? { avg: null, value: null } : { avg: b.avg, value: b.value });
 /** One product's card as sheet rows: Beginning balance, the moves, Ending balance; figures blank when hidden. */
 export function cardSheetRows(p: P, month: string, begin: StockCardBalance, rows: StockCardEntry[], end: StockCardBalance): (string | number)[][] {
   const d = (iso: string) => new Date(Date.parse(iso) + EAT).toISOString().slice(0, 10), n = (v: number | null | undefined) => (v === null || v === undefined ? '' : v);
   const first = `${month}-01`, last = new Date(monthRange(month).to + EAT - 1).toISOString().slice(0, 10);
+  const F = balanceFigures;
   return [
-    [first, p.sku ?? '', p.name, 'Beginning balance', '', '', '', '', '', '', begin.qty, n(begin.avg), n(begin.value), '', '', ''],
-    ...rows.map((r) => [d(r.at), p.sku ?? '', p.name, r.reason, n(r.inQty), n(r.inCost), n(r.inAmount), n(r.outQty), n(r.outCost), n(r.outAmount), r.qty, n(r.avg), n(r.value), r.sale?.kind ?? '', n(r.sale?.price), n(r.sale?.value)]),
-    [last, p.sku ?? '', p.name, 'Ending balance', '', '', '', '', '', '', end.qty, n(end.avg), n(end.value), '', '', ''],
+    [first, p.sku ?? '', p.name, 'Beginning balance', '', '', '', '', '', '', begin.qty, n(F(begin).avg), n(F(begin).value), '', '', ''],
+    ...rows.map((r) => [d(r.at), p.sku ?? '', p.name, r.reason, n(r.inQty), n(r.inCost), n(r.inAmount), n(r.outQty), n(r.outCost), n(r.outAmount), r.qty, n(F(r).avg), n(F(r).value), r.sale?.kind ?? '', n(r.sale?.price), n(r.sale?.value)]),
+    [last, p.sku ?? '', p.name, 'Ending balance', '', '', '', '', '', '', end.qty, n(F(end).avg), n(F(end).value), '', '', ''],
   ];
 }
 /** The month summary as the sheet's Expenses and Profit sheets. */

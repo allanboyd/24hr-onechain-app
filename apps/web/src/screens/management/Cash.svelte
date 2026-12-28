@@ -48,7 +48,7 @@
       <div class="card kpi"><span class="lbl">Transport bills paid</span><b class="val">{usd(k.transportPaid)}</b><span class="sub">approved or paid</span></div>
       <div class="card kpi"><span class="lbl">Warehouse expenses</span><b class="val">{usd(k.warehouseBills)}</b><span class="sub">dated in the period</span></div>
       <div class="card kpi"><span class="lbl">Net cash movement</span><b class="val" class:neg={k.net < 0}>{usd(k.net)}</b><span class="sub">received − bills</span></div>
-      <div class="card kpi"><span class="lbl">Cash in hand</span><b class="val" class:neg={(d.cash.inHand ?? 0) < 0}>{d.cash.inHand === null ? 'Not set yet' : usd(d.cash.inHand)}</b><span class="sub">{d.cash.inHand === null ? 'set cash at start on Warehouse expenses' : 'at the end of the period'}</span></div>
+      <div class="card kpi"><span class="lbl">Cash in hand</span><b class="val" class:neg={(d.cash.inHand ?? 0) < 0}>{d.cash.inHand === null ? 'Not set yet' : usd(d.cash.inHand)}</b>{#if d.cash.inHand !== null}<span class="sub">at the end of the period</span>{/if}</div>
     </div>
 
     <div class="g2">
@@ -61,8 +61,6 @@
             {/each}
           </tbody>
         </table>
-        {#if d.cash.atStart === null}<p class="small muted">Cash in hand shows once the directors or accounts set the cash at start on Warehouse expenses → Cash.</p>
-        {:else if d.cash.withOpening < d.cash.companies}<p class="small muted">{d.cash.withOpening} of {d.cash.companies} companies have their cash at start set; cash in hand covers those.</p>{/if}
       </div>
       <div class="card">
         <h3 class="ct">Opening and closing</h3>

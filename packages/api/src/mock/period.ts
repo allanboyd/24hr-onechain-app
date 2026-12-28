@@ -4,6 +4,7 @@
 // and its October order (awaiting the director) is over plan, each with its reason. Kivu is on plan; its draft
 // October order goes over and will need a reason when submitted.
 // BTW also has a new order awaiting approval and a draft copy of the plan for the next three months.
+import { dateText } from '../months';
 import * as seed from './seed';
 import * as R from '../rules';
 import type { ID, PeriodPlan, PeriodPlanLine, Plan, Route } from '../types';
@@ -48,7 +49,7 @@ export function buildPeriodPlans(d: PeriodTarget, now = Date.now()) {
   const to = R.periodRange('month', today).to;
   const months = R.monthsIn(from, to);
   const price = (pid: ID) => seed.priceList.find((x) => x.productId === pid)?.price ?? 10;
-  const label = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+  const label = (ym: string) => dateText(`${ym}-01T00:00:00Z`, { month: 'short', timeZone: 'UTC' });
   const title = `${label(months[0])}–${label(months.at(-1)!)} ’${to.slice(2, 4)} supply plan`;
   const inPeriod = (p: Plan) => R.ORDER_COUNTS(p) && p.date >= from && p.date <= to;
 

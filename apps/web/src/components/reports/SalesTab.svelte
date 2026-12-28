@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateText } from '@btw/ui';
   import { reports, type GroupBy, type ReportFilter, type SalesReport } from '@btw/api';
   import { BarChart, ChartCard, Donut, LineChart, StatTile, compact, usd } from '../charts';
   import { drill } from '../../lib/tab';
@@ -10,7 +11,7 @@
   let { filter, group, onfilter }: { filter: ReportFilter; group: GroupBy | ''; onfilter: (k: 'wh' | 'prod', v: string) => void } = $props();
   let r = $state<SalesReport | null>(null);
   const w = watch(async () => { r = await reports.sales({ ...filter, groupBy: group || undefined }); }, () => [JSON.stringify(filter), group]);
-  const periodText = $derived(r ? `${new Date(r.range.from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} – ${new Date(Date.parse(r.range.to) - 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : '');
+  const periodText = $derived(r ? `${dateText(r.range.from, { day: 'numeric', month: 'short', year: 'numeric' })} – ${dateText(Date.parse(r.range.to) - 1, { day: 'numeric', month: 'short', year: 'numeric' })}` : '');
   const hasLy = $derived(!!r && r.series.some((s) => s.lyRevenue !== null));
   type Customer = SalesReport['topCustomers'][number];
   // already ranked by revenue

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateText } from '@btw/ui';
   // V3-17: Home = the welcome and the person's own overview (docs/15, C-05), no tabs. Every other report is on
   // Reports & analytics (Reports.svelte). People without an overview set get links to the reports they may open.
   import type { DashFilter, DashResponse, User } from '@btw/api';
@@ -33,7 +34,7 @@
   let now = $state(new Date());
   $effect(() => { const t = setInterval(() => (now = new Date()), 60_000); return () => clearInterval(t); });
   const hour = $derived(now.getHours());
-  const dateLine = $derived(now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^(\w+) /, '$1, '));
+  const dateLine = $derived(dateText(now, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^(\w+) /, '$1, '));
 </script>
 
 <div class="page-head">

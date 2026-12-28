@@ -7,6 +7,7 @@
 //   empty     = there is nothing to show yet — screens then say "No data yet", never a zero (values are null, not 0).
 // Scope: `scopeSource` cuts the company-wide data down to what one person may see (roles document §7, access.ts / money.ts),
 // then `narrow` applies the dashboard filters (company, supplier, route, warehouse, product, date range).
+import { dateText } from './months';
 import { DAY, H, etaOf, featuresFor, hasFeature, fxFor, toUsdSoft, monthsIn, ORDER_COUNTS } from './rules';
 import { warehouseName } from './names';
 import { resolvePeriod, scopeReportData, planningReport, plannedVsActual, PV_METHOD, lineByMonth, type ReportData, type PvMeasures, type PvFlag } from './reports';
@@ -341,7 +342,7 @@ const fig = (c: Ctx): MetricSource => memo(c, 'fig', () => ({
   feeDays: { amber: M.feesConfig(c.raw.config).amberDays, red: M.feesConfig(c.raw.config).redDays },
 }));
 const fleetNow = (c: Ctx) => memo(c, 'fleet', () => MX.fleetFigures({ shipments: c.src.shipments, stopsOf: names(c.src).stops, now: c.now }));
-const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const fmtDay = (ms: number) => dateText(ms, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const periodOf = (from: number, to: number): DashPeriod => ({ from: iso(from), to: iso(to), label: `${fmtDay(from)} – ${fmtDay(to - 1)}` });
 
 /** Names for ids (from the reference data in the source). */

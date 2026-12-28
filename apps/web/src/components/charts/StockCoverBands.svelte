@@ -41,15 +41,16 @@
 {#snippet bandCell(r: Row)}{@const m = STATUS[r.b.status]}
   {#if onselect}<button class="band" aria-pressed={selected === r.b.label} onclick={() => onselect(selected === r.b.label ? null : r.b)}><m.icon size={14} aria-hidden="true" style="color:{m.ink}" />{r.b.label}</button>
   {:else}<span class="band"><m.icon size={14} aria-hidden="true" style="color:{m.ink}" />{r.b.label}</span>{/if}
-  {#if r.b.note}<span class="caption"> · {r.b.note}</span>{/if}{/snippet}
+  {#if r.b.note}<span class="caption note">{r.b.note}</span>{/if}{/snippet}
 {#snippet barCell(r: Row)}<div class="track"><div class="fill" style:width="{share(r) * 100}%" style:background={STATUS[r.b.status].fill}></div></div>{/snippet}
 <div class="bands">
   <DataTable plain label="{itemLabel} by days of stock cover" rows={rows} {columns} rowKey={(r) => r.b.label} selected={(r) => selected === r.b.label}
     onrowclick={onselect ? (r) => onselect(selected === r.b.label ? null : r.b) : undefined} />
-  {#if c.missing}<p class="caption missing">{c.missing} {itemLabel.toLowerCase()} have no sales history yet, not counted (no data, not zero).</p>{/if}
+  {#if c.missing}<p class="caption missing">No sales history: {c.missing}</p>{/if}
 </div>
 <style>
   .bands :global(td) { height: 36px; }
+  .note { display: block; }
   .missing { margin: var(--space-2) 0 0; font-weight: 600; }
   .band { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; color: inherit; }
   button.band { cursor: pointer; color: var(--link); }

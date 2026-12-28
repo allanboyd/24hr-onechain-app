@@ -3,6 +3,7 @@
 // plus the period / month / destination helpers the screens share.
 import { amount, lookup, onChange, periodPlans, plans, ref, reports, settings, type ID, type PeriodKind, type PeriodPlan, type PeriodPlanLine, type PlanLineContext, type PvThresholds } from '@btw/api';
 import type { PlannedVsActual, PvFilter, PvFlag, PvLine } from '@btw/api';
+import { dateText } from '@btw/ui';
 export type { PeriodKind, PeriodPlan, PeriodPlanLine, PvThresholds, PlannedVsActual, PvFilter, PvFlag, PvLine };
 export { periodPlans };
 
@@ -33,7 +34,7 @@ export function monthsOf(from: string, to: string): string[] {
   while (y < ey || (y === ey && m <= em)) { out.push(`${y}-${pad(m)}`); if (++m > 12) { m = 1; y++; } }
   return out;
 }
-export const monthLabel = (k: string) => new Date(k.slice(0, 7) + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const monthLabel = (k: string) => dateText(k.slice(0, 7) + '-01T00:00:00Z', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 export function periodLabel(p: { from: string; to: string; periodKind?: PeriodKind }) {
   const ms = monthsOf(p.from, p.to);
   const aligned = p.periodKind && p.periodKind !== 'custom' && p.periodKind !== 'month' ? periodFor(p.periodKind, p.from) : null;

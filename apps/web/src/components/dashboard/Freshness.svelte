@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { dateText } from '@btw/ui';
   export type When = Date | string | number | null | undefined;
   /** "just now" · "5 min ago" · "3 h ago" · "2 d ago" */
   export function ago(at: When, now = Date.now()): string {
@@ -6,7 +7,7 @@
     const m = Math.max(0, (now - +new Date(at)) / 60000);
     return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   }
-  export const stamp = (at: When) => (at == null ? '' : new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  export const stamp = (at: When) => (at == null ? '' : dateText(at, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
   /** Text for exports: "Updated 25 Oct 2026, 09:40 (5 min ago)". */
   export const freshnessText = (at: When, kind: 'updated' | 'synced' = 'updated', now = Date.now()) =>
     at == null ? (kind === 'synced' ? 'Not synced yet' : 'No update time') : `${kind === 'synced' ? 'Last synced' : 'Updated'} ${stamp(at)} (${ago(at, now)})`;

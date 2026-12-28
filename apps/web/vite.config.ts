@@ -33,5 +33,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [svelte(), pwa()],
   resolve: { alias: btwApiAlias(mode) }, // mock or http client, chosen at build time
   server: { port: 5173, host: true, allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app', '.ngrok.dev'], proxy: { '/v1': { target: API, changeOrigin: true } } },
-  build: { target: 'es2022', cssCodeSplit: true },
+  // V3-90 (W-1): the one chunk over 500 kB is Plotly (1.5 MB), loaded on demand with the first chart; warn above it only
+  build: { target: 'es2022', cssCodeSplit: true, chunkSizeWarningLimit: 1600 },
 }));

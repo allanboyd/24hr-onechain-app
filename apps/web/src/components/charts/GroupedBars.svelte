@@ -7,6 +7,7 @@
   import { gapOf, gapText } from './gap';
   import { STATUS, statusInk } from './status';
   import { wrapLabel } from './labels';
+  import Legend from './Legend.svelte';
   export interface GroupSeries { name: string; values: (number | null)[]; slot?: number; ink?: Ink }
   let { categories, series, format = compact, tolerance = 0.005, unit = '', height = 300, label, filename = 'grouped', gaps = false, onselect }: {
     categories: string[]; series: GroupSeries[]; format?: (n: number) => string;
@@ -46,4 +47,4 @@
   }
 </script>
 <PlotlyChart {spec} {height} {label} {filename} zoom={false} onselect={onselect ? (p: PlotPoint) => onselect(String(p.x), p.seriesName ?? '') : undefined} />
-{#if gaps && series.length > 1}<p class="caption">Label above each group: {series.at(-1)!.name.toLowerCase()} against {series[0].name.toLowerCase()} (✓ within {(tolerance * 100).toFixed(1)}%, ! up to {(tolerance * 200).toFixed(1)}%, ✕ beyond).</p>{/if}
+{#if gaps && series.length > 1}<Legend label="Gap marks" items={[{ name: `Within ${(tolerance * 100).toFixed(1)}%`, kind: 'symbol', symbol: STATUS.good.glyph, color: STATUS.good.ink }, { name: `Up to ${(tolerance * 200).toFixed(1)}%`, kind: 'symbol', symbol: STATUS.warn.glyph, color: STATUS.warn.ink }, { name: `More than ${(tolerance * 200).toFixed(1)}%`, kind: 'symbol', symbol: STATUS.bad.glyph, color: STATUS.bad.ink }]} />{/if}

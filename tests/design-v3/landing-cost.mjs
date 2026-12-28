@@ -98,7 +98,8 @@ const REF = 'SHP-2026-0044'; // Gisenyi → Goma, on its way, no trip costs yet
   await p.getByRole('button', { name: /New sale|Record sale/ }).first().click(); await p.waitForTimeout(500); const menu = p.getByRole('menuitem'); if (await menu.count()) { await menu.first().click(); }
   await p.waitForTimeout(1200); const d = p.locator('dialog[open]');
   const sug = await d.locator('.sug').allInnerTexts();
-  ok(sug.length >= 1 && sug.every((x) => /^Suggested USD [\d,]+\.\d\d$/.test(x.trim())), `"Suggested USD x" next to the price (${sug.join(', ')})`);
+  // V3-83 (SW): a price under the suggested one reads as a warning, "Below the suggested USD x"
+  ok(sug.length >= 1 && sug.every((x) => /^(Suggested|Below the suggested) USD [\d,]+\.\d\d$/.test(x.trim())), `"Suggested USD x" (or the below warning) next to the price (${sug.join(', ')})`);
   await shot(p, 'sale-suggested'); await p.close();
 }
 console.log(fails ? `${fails} failed` : 'all passed'); await b.close(); process.exit(fails ? 1 : 0);

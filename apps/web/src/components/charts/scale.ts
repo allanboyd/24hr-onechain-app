@@ -1,4 +1,5 @@
 // Small, dependency-free helpers shared by the chart kit.
+import { dateText } from '@btw/api/months';
 export const SLOTS = 8;
 /** Series colour by slot (0-based). Slots never cycle: callers fold extras into "Other" first. */
 export const slot = (i: number) => (i < SLOTS ? `var(--viz-${i + 1})` : 'var(--viz-other)');
@@ -38,7 +39,7 @@ export function downloadCsv(name: string, rows: Rows) {
 
 /** 'YYYY-MM' month key and a short label ("Oct 26"). */
 export const monthKey = (iso: string) => iso.slice(0, 7);
-export const monthLabel = (key: string) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+export const monthLabel = (key: string) => dateText(`${key}-01T00:00:00Z`, { month: 'short', year: '2-digit', timeZone: 'UTC' });
 /** Group items into months (sorted), returning [key, items][]. */
 export function byMonth<T>(items: T[], at: (x: T) => string | undefined): [string, T[]][] {
   const m = new Map<string, T[]>();
