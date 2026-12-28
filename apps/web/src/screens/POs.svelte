@@ -8,7 +8,7 @@
   import { watch } from '../lib/load.svelte';
   import ErrorState from '../components/ErrorState.svelte';
   import { loading, lookup, pos, ref, shipments, type Loading, type PoStage, type PurchaseOrder, type Shipment, type User } from '@btw/api';
-  import { Badge, fmtDate, fmtMoney, fmtNum, router } from '@btw/ui';
+  import { Badge, dateText, fmtDate, fmtMoney, fmtNum, router } from '@btw/ui';
   import SearchX from '@lucide/svelte/icons/search-x';
   import Download from '@lucide/svelte/icons/download';
   import Eye from '@lucide/svelte/icons/eye';
@@ -78,7 +78,7 @@
     const ld = loads.filter((l) => l.poId === po.id), sh = ships.filter((s) => s.poId === po.id && !s.fromWarehouseId);
     return { trucks: ld.length || po.trucks || 0, loaded: ld.filter((l) => l.status === 'Loaded').length, delivered: sh.filter((s) => s.status === 'Acknowledged').length };
   }
-  const shortDate = (d?: string) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
+  const shortDate = (d?: string) => (d ? dateText(d, { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
   function clearAll() { f.clear(); }
   // V3-41: the purchase order form opens in a modal here (create, or one part of an update)
   let formOpen = $state(false), formPo = $state<string | undefined>(undefined), formMode = $state<'all' | 'details' | 'lines'>('all');

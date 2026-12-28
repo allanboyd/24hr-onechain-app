@@ -17,7 +17,7 @@
   import { TERMS_DAYS, termsOf } from '@btw/api/metrics';
   import ClientsTab from '../components/ClientsTab.svelte';
   import { sellingPriceAny } from '@btw/api/money';
-  import { Badge, fmtDateTime, fmtMoney, fmtNum, say } from '@btw/ui';
+  import { Badge, dateText, fmtDateTime, fmtMoney, fmtNum, say } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash-2';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -60,7 +60,7 @@
     if (span === 'custom') { const b = day0(till || on); return [Math.min(a, b), Math.max(a, b) + DAY]; }
     return [a, a + DAY];
   });
-  const dm = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const dm = (ms: number) => dateText(ms, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const spanLabel = $derived(range[1] - range[0] === DAY ? (on === ymd(Date.now()) && span === 'day' ? 'today' : dm(range[0])) : span === 'month' ? new Date(range[0]).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : span === 'year' ? String(new Date(range[0]).getUTCFullYear()) : `${dm(range[0])} to ${dm(range[1] - DAY)}`);
   let sold = $state<SalesReport | null>(null), soldErr = $state(false);
   let seq = 0;

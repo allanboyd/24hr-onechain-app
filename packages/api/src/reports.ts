@@ -8,6 +8,7 @@
 //   landing cost per case = (goods value + every trip cost) ÷ cases loaded, averaged over delivered trucks
 //   (landed cost v2 — goods + truck + warehouse-expense share ÷ good cases received — and the combined performance
 //   report, docs/14 B-06/B-07, live in ./performance.ts and use the same scoping via scopeReportData)
+import { dateText } from './months';
 import { warehouseName } from './names';
 import { quarterOf, resolvePeriod } from './periods';
 import { DAY, H, ORDER_COUNTS, TRUCK_CASES, coveringPlans, defaultPvThresholds, etaOf, fxFor, monthsIn, overdue, toUsdSoft, type StockMove } from './rules';
@@ -147,8 +148,8 @@ function bucketKey(ms: number, g: GroupBy) {
 function bucketLabel(key: string, g: GroupBy) {
   const d = new Date(key + 'T00:00:00Z');
   if (g === 'quarter') return quarterLabel(quarterOf(d.getTime()));
-  if (g === 'month') return d.toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-  return d.toLocaleString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+  if (g === 'month') return dateText(d, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return dateText(d, { day: '2-digit', month: 'short', timeZone: 'UTC' });
 }
 function nextBucket(key: string, g: GroupBy) {
   const d = new Date(key + 'T00:00:00Z');
@@ -325,7 +326,7 @@ export function quarterlyReport(dt: ReportData, quarter?: string, f: ReportFilte
   for (let i = 0; i < 3; i++) {
     const a = Date.UTC(new Date(from).getUTCFullYear(), new Date(from).getUTCMonth() + i, 1), b = Date.UTC(new Date(from).getUTCFullYear(), new Date(from).getUTCMonth() + i + 1, 1);
     const m = periodMetrics(dt, a, Math.min(b, dt.now), f, landed), ly = totals(salesIn(dt, a - 365 * DAY, b - 365 * DAY, f));
-    months.push({ key: ymd(a), label: new Date(a).toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }), revenue: a > dt.now ? 0 : m.revenue, lyRevenue: ly.revenue, cases: a > dt.now ? 0 : m.cases, margin: a > dt.now ? 0 : m.margin });
+    months.push({ key: ymd(a), label: dateText(a, { month: 'short', year: 'numeric', timeZone: 'UTC' }), revenue: a > dt.now ? 0 : m.revenue, lyRevenue: ly.revenue, cases: a > dt.now ? 0 : m.cases, margin: a > dt.now ? 0 : m.margin });
   }
   // brands
   const cur = salesIn(dt, from, Math.min(to, dt.now), f), prev = salesIn(dt, cut(pq).from, cut(pq).to, f);
@@ -416,7 +417,7 @@ export function logisticsReport(dt: ReportData, f: ReportFilter = {}): Logistics
   for (let i = 11; i >= 0; i--) {
     const a = Date.UTC(endM.getUTCFullYear(), endM.getUTCMonth() - i, 1), b = Date.UTC(endM.getUTCFullYear(), endM.getUTCMonth() - i + 1, 1);
     const xs = deliveries(dt, a, b, f);
-    trend.push({ key: ymd(a), label: new Date(a).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }), onTimePct: xs.length ? xs.filter((x) => x.onTime).length / xs.length : null, deliveries: xs.length, transitDays: xs.length ? r1(sum(xs, (x) => x.transitDays) / xs.length) : null });
+    trend.push({ key: ymd(a), label: dateText(a, { month: 'short', year: '2-digit', timeZone: 'UTC' }), onTimePct: xs.length ? xs.filter((x) => x.onTime).length / xs.length : null, deliveries: xs.length, transitDays: xs.length ? r1(sum(xs, (x) => x.transitDays) / xs.length) : null });
   }
   const expected = sum(dl, (x) => x.expected);
   return {
@@ -556,7 +557,7 @@ export function planningReport(dt: ReportData, f: ReportFilter & { horizonDays?:
   const arr = arrivals(dt);
   const forecasts: ForecastRow[] = []; const suggestions: Suggestion[] = [];
   const price = (pid: ID) => dt.priceList.find((x) => x.productId === pid)?.price ?? 0;
-  const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const fmt = (ms: number) => dateText(ms, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   for (const r of dt.stock) {
     if ((f.warehouseId && r.warehouseId !== f.warehouseId) || (f.productId && r.productId !== f.productId)) continue;
     const fc = forecaster(dt, r.warehouseId, r.productId); const p = dt.products.find((x) => x.id === r.productId);
@@ -635,7 +636,7 @@ export function financeReport(dt: ReportData, f: ReportFilter = {}): FinanceRepo
   for (let i = 11; i >= 0; i--) {
     const a = Date.UTC(endM.getUTCFullYear(), endM.getUTCMonth() - i, 1), b = Date.UTC(endM.getUTCFullYear(), endM.getUTCMonth() - i + 1, 1);
     const xs = all.filter((x) => x.loadedAt >= a && x.loadedAt < b); const c = sum(xs, (x) => x.cases);
-    trend.push({ key: ymd(a), label: new Date(a).toLocaleString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }), perCase: c ? r2((sum(xs, (x) => x.goods) + sum(xs, (x) => x.expenses)) / c) : null, transportPerCase: (() => { const rec = xs.filter((x) => x.agreedRecorded), rc = sum(rec, (x) => x.cases); return rc ? r2(sum(rec, (x) => x.transport) / rc) : null; })(), trips: xs.length });
+    trend.push({ key: ymd(a), label: dateText(a, { month: 'short', year: '2-digit', timeZone: 'UTC' }), perCase: c ? r2((sum(xs, (x) => x.goods) + sum(xs, (x) => x.expenses)) / c) : null, transportPerCase: (() => { const rec = xs.filter((x) => x.agreedRecorded), rc = sum(rec, (x) => x.cases); return rc ? r2(sum(rec, (x) => x.transport) / rc) : null; })(), trips: xs.length });
   }
   const lanes = new Map<string, typeof inR>(); for (const x of inR) { if (!lanes.has(x.lane)) lanes.set(x.lane, []); lanes.get(x.lane)!.push(x); }
   const landed = landedCostMap(dt);
@@ -694,7 +695,7 @@ export function periodPlan(dt: ReportData, f: ReportFilter = {}): PeriodForecast
   const today = dayStart(dt.now);
   const arr = arrivals(dt); const planned = plannedSupply(dt); const landed = landedCostMap(dt);
   const price = (pid: ID) => dt.priceList.find((x) => x.productId === pid)?.price ?? 0;
-  const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const fmt = (ms: number) => dateText(ms, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const rows: PeriodForecastRow[] = [];
   for (const r of dt.stock) {
     if ((f.warehouseId && r.warehouseId !== f.warehouseId) || (f.productId && r.productId !== f.productId)) continue;
@@ -782,7 +783,7 @@ export function captureCheck(dt: ReportData, f: ReportFilter = {}): CaptureCheck
   const cpName = (id: ID) => dt.checkpoints.find((c) => c.id === id)?.name ?? id;
   const whOk = (wh: ID) => !f.warehouseId || wh === f.warehouseId;
   const iso = (ms: number) => new Date(ms).toISOString();
-  const fmt = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const fmt = (ms: number) => dateText(ms, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   // Tracking: dispatched legs whose passed checkpoints have no check-in
   for (const sh of dt.shipments) {
     if (!whOk(sh.warehouseId)) continue;
@@ -847,7 +848,7 @@ export function captureCheck(dt: ReportData, f: ReportFilter = {}): CaptureCheck
     if (usual < 0.5) continue;
     for (let d = dayStart(from); d < dayStart(to); d += DAY) {
       if (days.has(ymd(d))) continue;
-      add({ area: 'Sales', kind: 'No sales recorded on a trading day', severity: 'medium', text: `${w.name} recorded no sales on ${new Date(d).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })} (usually ${Math.round(usual)} a day). Possible missed capture.`, at: iso(d), link: '#/sales', ref: w.name });
+      add({ area: 'Sales', kind: 'No sales recorded on a trading day', severity: 'medium', text: `${w.name} recorded no sales on ${dateText(d, { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })} (usually ${Math.round(usual)} a day). Possible missed capture.`, at: iso(d), link: '#/sales', ref: w.name });
     }
   }
   // Stock ledger: rows without reference; balances that went negative

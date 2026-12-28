@@ -1,4 +1,5 @@
 // What every export carries besides the table: the panel's title, metric definition, unit, period, filters and freshness.
+import { dateText } from '@btw/api/months';
 export type Rows = (string | number)[][];
 export interface ExportMeta {
   title: string; subtitle?: string; definition?: string; unit?: string; period?: string; filters?: string;
@@ -13,7 +14,7 @@ export function metaLines(m: ExportMeta, at = new Date()): string[] {
     m.filters && `Filters: ${m.filters}`,
     m.freshness && `Data: ${m.freshness}`,
     m.owner && `Data owner: ${m.owner}`,
-    `Exported: ${at.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+    `Exported: ${dateText(at, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
   ].filter((x): x is string => !!x);
 }
 export function saveBlob(blob: Blob, filename: string) {

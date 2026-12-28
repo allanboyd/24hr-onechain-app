@@ -8,7 +8,7 @@
   import { Badge, fmtDate, fmtNum, say } from '@btw/ui';
   import { canSell, seesWarehouseStock } from '@btw/api/access';
   import { canRaiseReexport, canRecordWarehouse } from '@btw/api/money';
-  import { CARD_HEADER, cardSheetRows, monthLabel, monthOf, monthRange, profitSheetRows } from '@btw/api/stockcard';
+  import { balanceFigures as F, CARD_HEADER, cardSheetRows, monthLabel, monthOf, monthRange, profitSheetRows } from '@btw/api/stockcard';
   import { watch } from '../lib/load.svelte';
   import { can } from '../lib/features';
   import { ask } from '../lib/ask.svelte';
@@ -69,8 +69,8 @@
     { key: 'out', label: 'Out', ...n((x) => x.outQty) },
     { key: 'end', label: 'Ending', ...n((x) => x.end.qty), cell: endCell },
     ...(figs ? [
-      { key: 'avg', label: 'Average cost', ...n((x) => x.end.avg, avg, false) },
-      { key: 'value', label: 'Value (USD)', ...n((x) => x.end.value, (v) => (v == null ? '-' : fmtNum(v, 2))) },
+      { key: 'avg', label: 'Average cost', ...n((x) => F(x.end).avg, avg, false) },
+      { key: 'value', label: 'Value (USD)', ...n((x) => F(x.end).value, (v) => (v == null ? '-' : fmtNum(v, 2))) },
     ] : []),
   ]);
 
@@ -91,7 +91,7 @@
     const head = [['Stock control'], ['Warehouse', destinationLabel(wh), 'Month', monthLabel(month)], []];
     if (open && selNow && entries) return [...head, CARD_HEADER, ...cardSheetRows(product(selNow.productId), month, selNow.begin, entries, selNow.end)];
     const list = [['Item', 'Description', ...(group ? ['Company'] : []), 'Beginning', 'In', 'Out', 'Ending', ...(figs ? ['Average cost', 'Value'] : [])],
-      ...lines.map((x) => [lookup.product(x.productId)?.sku ?? '', name(x.productId), ...(group ? [companyLabel(x.entityId)] : []), x.begin.qty, x.inQty, x.outQty, x.end.qty, ...(figs ? [x.end.avg ?? '', x.end.value ?? ''] : [])])];
+      ...lines.map((x) => [lookup.product(x.productId)?.sku ?? '', name(x.productId), ...(group ? [companyLabel(x.entityId)] : []), x.begin.qty, x.inQty, x.outQty, x.end.qty, ...(figs ? [F(x.end).avg ?? '', F(x.end).value ?? ''] : [])])];
     return [...head, ...list, ...(card?.profit ? [[], ['Profit for the month of', monthLabel(month)], ...profitSheetRows(card.profit)] : [])];
   }
 
@@ -187,7 +187,7 @@
           <table class="table sheet">
             <thead><tr><th>Date</th><th>Reason</th><th class="r">In</th>{#if figs}<th class="r">Land price</th>{/if}<th class="r">Out</th>{#if figs}<th class="r">Price</th>{/if}<th class="r">Balance</th>{#if figs}<th class="r">Average</th><th class="r">Value</th><th>Credit / Cash</th><th class="r">Selling price</th><th class="r">Sales value</th>{/if}</tr></thead>
             <tbody>
-              <tr class="bal"><td>{fmtDate(monthRange(month).from + 12 * 36e5)}</td><td>Beginning balance</td><td></td>{#if figs}<td></td>{/if}<td></td>{#if figs}<td></td>{/if}<td class="r">{fmtNum(selNow.begin.qty)}</td>{#if figs}<td class="r">{avg(selNow.begin.avg)}</td><td class="r">{avg(selNow.begin.value)}</td><td></td><td></td><td></td>{/if}</tr>
+              <tr class="bal"><td>{fmtDate(monthRange(month).from + 12 * 36e5)}</td><td>Beginning balance</td><td></td>{#if figs}<td></td>{/if}<td></td>{#if figs}<td></td>{/if}<td class="r">{fmtNum(selNow.begin.qty)}</td>{#if figs}<td class="r">{avg(F(selNow.begin).avg)}</td><td class="r">{avg(F(selNow.begin).value)}</td><td></td><td></td><td></td>{/if}</tr>
               {#if !entries}<tr><td colspan="12"><div class="skeleton"></div></td></tr>{/if}
               {#each entries ?? [] as e, i (i)}
                 <tr>
@@ -195,10 +195,10 @@
                   <td class="r">{e.inQty != null ? fmtNum(e.inQty) : ''}</td>{#if figs}<td class="r">{e.inCost != null ? fmtNum(e.inCost, 2) : ''}</td>{/if}
                   <td class="r">{e.outQty != null ? fmtNum(e.outQty) : ''}</td>{#if figs}<td class="r">{e.outCost != null ? fmtNum(e.outCost, 2) : ''}</td>{/if}
                   <td class="r"><strong>{fmtNum(e.qty)}</strong></td>
-                  {#if figs}<td class="r">{avg(e.avg)}</td><td class="r">{avg(e.value)}</td><td>{e.sale?.kind ?? ''}</td><td class="r">{e.sale?.price != null ? fmtNum(e.sale.price, 2) : ''}</td><td class="r" class:neg={(e.sale?.value ?? 0) < 0}>{e.sale?.value != null ? fmtNum(e.sale.value, 2) : ''}</td>{/if}
+                  {#if figs}<td class="r">{avg(F(e).avg)}</td><td class="r">{avg(F(e).value)}</td><td>{e.sale?.kind ?? ''}</td><td class="r">{e.sale?.price != null ? fmtNum(e.sale.price, 2) : ''}</td><td class="r" class:neg={(e.sale?.value ?? 0) < 0}>{e.sale?.value != null ? fmtNum(e.sale.value, 2) : ''}</td>{/if}
                 </tr>
               {/each}
-              <tr class="bal"><td>{fmtDate(Math.min(Date.now(), monthRange(month).to - 12 * 36e5))}</td><td>Ending balance</td><td></td>{#if figs}<td></td>{/if}<td></td>{#if figs}<td></td>{/if}<td class="r"><strong>{fmtNum(selNow.end.qty)}</strong></td>{#if figs}<td class="r">{avg(selNow.end.avg)}</td><td class="r">{avg(selNow.end.value)}</td><td></td><td></td><td></td>{/if}</tr>
+              <tr class="bal"><td>{fmtDate(Math.min(Date.now(), monthRange(month).to - 12 * 36e5))}</td><td>Ending balance</td><td></td>{#if figs}<td></td>{/if}<td></td>{#if figs}<td></td>{/if}<td class="r"><strong>{fmtNum(selNow.end.qty)}</strong></td>{#if figs}<td class="r">{avg(F(selNow.end).avg)}</td><td class="r">{avg(F(selNow.end).value)}</td><td></td><td></td><td></td>{/if}</tr>
             </tbody>
           </table>
         </div>
@@ -219,7 +219,7 @@
 {#snippet phoneCard(x: StockCardLine)}
   <span class="row between"><strong>{name(x.productId)}</strong><strong>{fmtNum(x.end.qty)}</strong></span>
   {#if group}<span class="caption">{companyLabel(x.entityId)}</span>{/if}
-  <span class="small figs"><span>Beginning {fmtNum(x.begin.qty)}</span><span>In {num(x.inQty)}</span><span>Out {num(x.outQty)}</span>{#if figs}<span>Average {avg(x.end.avg)}</span><span>USD {avg(x.end.value)}</span>{/if}</span>
+  <span class="small figs"><span>Beginning {fmtNum(x.begin.qty)}</span><span>In {num(x.inQty)}</span><span>Out {num(x.outQty)}</span>{#if figs}<span>Average {avg(F(x.end).avg)}</span><span>{usd(F(x.end).value)}</span>{/if}</span>
 {/snippet}
 {#snippet emptyTable()}<EmptyState title={`No stock at ${wh ? destinationLabel(wh) : 'this warehouse'} in ${monthLabel(month)}`} compact />{/snippet}
 

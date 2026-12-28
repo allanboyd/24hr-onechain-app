@@ -1,7 +1,7 @@
 // Formatting shared by the dashboard and the report tabs.
 import { compact, pct, usd } from '../charts';
 import type { Kpi } from '@btw/api';
-import { dayMonYear } from '@btw/ui';
+import { dateText, dayMonYear } from '@btw/ui';
 
 export { compact, pct, usd };
 /** Relative change (0.12 = +12%); null when there is nothing to compare with. */
@@ -17,5 +17,5 @@ export const deltaText = (k: Kpi, base: number | null) => {
   const s = `${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(k.unit === 'pct' ? 1 : 0)}${k.unit === 'pct' ? ' pts' : '%'}`;
   return s;
 };
-export const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi' }) : '-');
+export const day = (iso?: string | null) => (iso ? dateText(iso, { day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi' }) : '-');
 export const dayLong = (iso?: string | null) => (iso ? dayMonYear(iso) : '-');

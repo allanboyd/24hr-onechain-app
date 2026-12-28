@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateText } from '@btw/ui';
   // V3-27 test mode: the accounts instead of the sign-in form, one tap signs in as that person. Shown only when the server
   // says test mode is on (TEST_LOGIN in its .env). With a key, it is asked once on this device. ?as=<username> signs in
   // by itself (once per link).
@@ -48,7 +49,7 @@
     ...companies.map((c) => ({ id: c.id as string | null, title: c.name, users: shown.filter((u) => !u.roles.includes('driver') && !all(u) && u.entityIds[0] === c.id) })),
     { id: null, title: 'Drivers', users: shown.filter((u) => u.roles.includes('driver')) },
   ].filter((g) => g.users.length));
-  const until = $derived(status.until ? new Date(status.until).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+  const until = $derived(status.until ? dateText(status.until, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
   const role = (u: TestAccount) => roleText(u.roles as User['roles']);
 </script>
 

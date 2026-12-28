@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateText } from '@btw/ui';
   // V3-42: the warehouse manager's Home (Yonas, Asie). Left (60): what arrives, what is held, the map of trucks coming
   // in. Right (40): the decisions (sign, stock, late trucks, goods transfers) and the arrivals lane by lane.
   import { dashboards, shipments, type DashFilter, type DashResponse, type DashResult, type Shipment } from '@btw/api';
@@ -60,7 +61,7 @@
   const decRows = () => [['Decision', 'Count', 'Detail', 'Link'], ...decisions.map((x) => [x.label, x.count ?? '-', x.detail, x.href])];
   /** 6 h, 36 h, then days (QA: "882 h late" was hard to read) */
   const lateBy = (h: number) => (h < 48 ? `${count(h)} h` : `${Math.floor(h / 24)} days`);
-  const when = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const when = (iso: string) => dateText(iso, { day: 'numeric', month: 'short' });
   const item = (r: Row) => ({ id: r.shipmentId, title: r.truck, sub: `${r.ref} · ${r.warehouse}${r.cases ? ` · ${count(r.cases)} cases` : ''}${r.toAcknowledge ? '' : ` · ${r.late > 0 ? `${lateBy(r.late)} late` : `due ${when(r.eta)}`}`}`, href: `#/shipments/${r.shipmentId}${r.toAcknowledge ? '?receive=1' : ''}` }); // V3-46 (RC-1): opens Receive goods
   const lanes = $derived<Lane[]>([
     { key: 'sign', label: 'Arrived, to sign', tone: 'warning', items: toSign.map(item) },

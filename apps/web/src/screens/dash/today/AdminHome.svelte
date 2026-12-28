@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dateText } from '@btw/ui';
   // V3-45: the system administrator's Home: the platform, not sales and money. Left (60): who uses it, people and access,
   // activity, data quality. Right (40): what to act on, the services the system runs on, shortcuts. Built in the browser from
   // endpoints the server already has (users, reference data, audit, alerts, data completeness); the figures come from the
@@ -76,7 +77,7 @@
   const list = (xs: string[]) => xs.slice(0, 3).join(', ') + (xs.length > 3 ? ` and ${xs.length - 3} more` : '');
   const sev = (n: number, s: DecisionItem['severity']): DecisionItem['severity'] => (n > 0 ? s : 'low');
   const roleName = (r: string) => ROLE_LABEL[r as keyof typeof ROLE_LABEL] ?? r;
-  const last = (at: string | null) => (at ? `last ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'never');
+  const last = (at: string | null) => (at ? `last ${dateText(at, { day: 'numeric', month: 'short' })}` : 'never');
   const ORDER = ['critical', 'high', 'medium', 'low'];
   const decisions = $derived<DecisionItem[]>([
     { key: 'owner', icon: Bell, label: 'High alerts with no owner', detail: highNoOwner.length ? list(highNoOwner.map((x) => x.title)) : high.length ? 'Every high alert has an owner' : 'No high alert', count: highNoOwner.length, severity: sev(highNoOwner.length, 'critical'), href: '#/notifications' },
