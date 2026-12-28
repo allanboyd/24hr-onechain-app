@@ -28,7 +28,6 @@
   import { tripFee } from '../components/costs/costs';
   import { transferDesk, transferMoney } from '@btw/api/transfers';
   import { canRaiseReexport } from '@btw/api/money';
-  import { router } from '@btw/ui';
   import Plus from '@lucide/svelte/icons/plus';
   let { user }: { params?: any; user: User } = $props();
 
@@ -159,7 +158,7 @@
 {:else if tab === 'transfers'}
   {#await import('../components/transfers/DeskTransfers.svelte') then D}<D.default {user} {orders} {trips} {fees} {rows} recordPrice={m.record} onopen={openTruck} onact={(k, id) => money?.act(k, id)} onchanged={w.retry} />{/await}
 {/if}
-{#if newMod && stock}<newMod.default {user} {stock} onclose={() => (stock = null)} ondone={(id) => { stock = null; w.retry(); router.go(`/re-exports/${id}`); }} />{/if}
+{#if newMod && stock}<newMod.default {user} {stock} onclose={() => (stock = null)} ondone={() => { stock = null; w.retry(); }} />{/if}
 </div>
 
 <TruckDrawer bind:open={drawerOpen} {sel} {ships} trips={m.trips ? trips : null} money={m.record} onagreed={(id) => money?.openAgreed(id)} onqueue={(lp) => setTab('queues', { lp })}

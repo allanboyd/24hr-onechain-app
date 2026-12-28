@@ -76,7 +76,8 @@ const edited = await api.reexports.prices(tr.id, { prices: { [pid]: 32 } });
 ok(edited.lines[0].price === 32, 'the price can change before loading');
 const busy = new Set((await api.loading.busyTrucks()).filter((x) => x.why === 'trip').map((x) => x.truckId));
 ok(busy.size > 0, 'the officer sees the trucks on a trip');
-const truck = api.ref().trucks.find((t) => t.active !== false && !busy.has(t.id))!;
+const anyBusy = new Set((await api.loading.busyTrucks()).map((x) => x.truckId)); // V3-88: queued trucks are taken too
+const truck = api.ref().trucks.find((t) => t.active !== false && !anyBusy.has(t.id))!;
 err = ''; try { await api.reexports.truck(tr.id, { truckId: [...busy][0], driverId: 'd1' }); } catch (e) { err = (e as Error).message; }
 ok(/on a trip/.test(err), 'a truck on a trip is refused', err);
 const withTruck = await api.reexports.truck(tr.id, { truckId: truck.id, driverId: truck.defaultDriverId ?? api.ref().drivers[0].id });
