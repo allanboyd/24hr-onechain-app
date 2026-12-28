@@ -46,7 +46,7 @@
 <div class="bands">
   <DataTable plain label="{itemLabel} by days of stock cover" rows={rows} {columns} rowKey={(r) => r.b.label} selected={(r) => selected === r.b.label}
     onrowclick={onselect ? (r) => onselect(selected === r.b.label ? null : r.b) : undefined} />
-  {#if c.missing}<p class="caption missing">{c.missing} {itemLabel.toLowerCase()} have no sales history yet, not counted (no data, not zero).</p>{/if}
+  {#if c.missing}<p class="caption missing">No sales history: {c.missing}</p>{/if}
 </div>
 <style>
   .bands :global(td) { height: 36px; }

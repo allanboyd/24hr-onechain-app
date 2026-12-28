@@ -73,7 +73,7 @@
         {#if d.pay.length}<Donut label="Sales by payment type" data={d.pay.map((x) => ({ label: x.kind, value: x.total }))} format={(n) => `$${compact(n)}`} center={usd(k.sales)} height={240} />
         {:else}<p class="muted">No sales in this period.</p>{/if}
         {#if d.methods?.length}
-          <h4 class="sub">Money received in the period, by how clients paid</h4>
+          <h4 class="sub">Received by method</h4>
           <ul class="methods">{#each d.methods as x (x.method ?? '')}<li><span>{x.method ?? 'Not recorded (before payments were recorded)'}</span><span class="muted small">{x.count} {x.count === 1 ? 'payment' : 'payments'}</span><strong class="num">{usd(x.total)}</strong></li>{/each}</ul>
         {/if}
       </div>

@@ -58,7 +58,7 @@
     <header class="qr-head">
       <div class="overline">Quarterly review</div>
       <h2>{r.label}{#if !r.complete} · in progress ({Math.round(r.elapsedPct * 100)}% of the quarter){/if}</h2>
-      <p class="caption">{dayMonYear(r.range.from)} – {dayMonYear(Date.parse(r.range.to) - 1)}{#if !r.complete} · compared with the same number of days in earlier quarters{/if}</p>
+      <p class="caption">{dayMonYear(r.range.from)} – {dayMonYear(Date.parse(r.range.to) - 1)}</p>
     </header>
 
     <div class="tiles">
