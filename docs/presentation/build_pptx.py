@@ -478,8 +478,8 @@ text(s, cx + 30, 592, 440, 30, 'SETTINGS · apps/api/config.toml', 18, ORANGE, B
 text(s, cx + 30, 640, 440, 280, ['[approvals]', 'purchase_orders = false', '', '[loading]', 'allowance_pct = 10', 'allow_alternatives = true', 'revision_suffix = "-rev"'],
      20, WHITE, MONO, spacing=1.2)
 
-# Truck follow-up officer
-s = frame('Role · Testfie', 'Truck follow-up officer')
+# Transport manager
+s = frame('Role · Testfie', 'Transport manager')
 shot(s, 'dash-fleet.png', 120, 290, 700, 600, cap='Live fleet board: every truck by status, grouped by route')
 x = 880
 h = phone(s, 'phone-testfie-agreed.png', x, 290, 270, 'Agreed price, after loading')
