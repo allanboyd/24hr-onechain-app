@@ -1,5 +1,7 @@
 // V3-8 checks on the Purchase orders table (TanStack): search, Filters panel with counts, chips, range, address kept,
 // old links still filter, Status still reaches deleted orders, sort, CSV = the filtered rows, phone cards.
+// V3-90: the PO table has Supplier in column 3 and Amount in column 5, and the stage tabs (Deleted among them) replace the
+// Status select.
 // Run: node tests/design-v3/tables.mjs http://localhost:5173/ <outDir>   (shared stack up, demo build)
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
@@ -14,7 +16,12 @@ await p.goto(base); await p.waitForTimeout(1200);
 await p.getByRole('button', { name: 'Sign in to the web as Daniel' }).first().click();
 await p.locator('aside nav a').first().waitFor({ timeout: 20_000 });
 
-const rowsShown = async () => Number(((await p.locator('.dt-foot .caption').first().textContent()) ?? '').match(/of ([\d,]+)/)?.[1]?.replace(/,/g, '') ?? 0);
+// "Showing 1–25 of 54"; a list that fits on one page has no footer: count its rows
+const rowsShown = async () => {
+  await p.waitForTimeout(100);
+  if (await p.locator('.dt-foot .caption').count()) return Number(((await p.locator('.dt-foot .caption').first().textContent()) ?? '').match(/of ([\d,]+)/)?.[1]?.replace(/,/g, '') ?? 0);
+  return p.locator('.dt-table tbody tr:not(.dt-empty):has(td:nth-child(2)), .dt-cards .dt-card').count();
+};
 const hash = () => decodeURIComponent(new URL(p.url()).hash);
 const col = (n) => p.locator(`.dt-table tbody tr td:nth-child(${n})`).allTextContents();
 await p.goto(`${base}#/pos?stage=all`); await p.locator('.dt-table tbody tr').first().waitFor(); await p.waitForTimeout(800);
@@ -26,7 +33,7 @@ ok(await p.locator('form.filterbar, .filter-bar').count() === 0, 'the separate f
 await p.getByPlaceholder('Search reference, title, supplier…').fill('Kampala'); await p.waitForTimeout(500);
 const nSearch = await rowsShown();
 ok(nSearch > 0 && nSearch < all, `search "Kampala" narrows ${all} → ${nSearch}`);
-ok((await col(4)).every((t) => /Kampala/.test(t)), 'every row found has a Kampala supplier');
+ok((await col(3)).every((t) => /Kampala/.test(t)), 'every row found has a Kampala supplier');
 ok(hash().includes('q=Kampala'), 'search kept in the address (?q=)');
 await p.getByRole('button', { name: 'Clear the search' }).click(); await p.waitForTimeout(400);
 ok(await rowsShown() === all && !hash().includes('q='), 'clear search → all rows, address clean');
@@ -54,7 +61,7 @@ ok(await p.locator('.dt-chip', { hasText: 'Supplier:' }).count() === 0 && !hash(
 await p.getByRole('button', { name: /^Filters/ }).click(); await p.waitForTimeout(300);
 await panel.locator('fieldset', { hasText: 'Amount' }).getByLabel('From').fill('50000'); await panel.locator('fieldset', { hasText: 'Amount' }).getByLabel('From').press('Tab'); await p.waitForTimeout(400);
 await panel.getByRole('button', { name: 'Done' }).click(); await p.waitForTimeout(300);
-const amounts = (await col(7)).map((t) => Number(t.replace(/[^\d.]/g, '')));
+const amounts = (await col(5)).map((t) => Number(t.replace(/[^\d.]/g, '')));
 ok(amounts.length > 0 && amounts.every((a) => a >= 50000), `Amount from 50,000: ${amounts.length} rows, all ≥ 50,000`);
 ok(await p.locator('.dt-chip', { hasText: 'Amount: from 50,000' }).count() === 1 && hash().includes('amount=50000,'), 'Amount chip + ?amount=50000,');
 // CSV = filtered rows
@@ -63,13 +70,13 @@ const csv = readFileSync(await dl.path(), 'utf8').trim().split('\n');
 ok(csv.length - 1 === await rowsShown(), `CSV has the ${csv.length - 1} filtered rows`);
 // search + range together, then clear all
 await p.getByPlaceholder('Search reference, title, supplier…').fill('Nairobi'); await p.waitForTimeout(400);
-ok((await col(4)).every((t) => /Nairobi/.test(t)) && (await col(7)).every((t) => Number(t.replace(/[^\d.]/g, '')) >= 50000), 'search + range together');
+ok((await col(3)).every((t) => /Nairobi/.test(t)) && (await col(5)).every((t) => Number(t.replace(/[^\d.]/g, '')) >= 50000), 'search + range together');
 await p.locator('.dt-chips').getByRole('button', { name: 'Clear all' }).click(); await p.waitForTimeout(400);
 ok(await rowsShown() === all && !/amount=|supplier=|q=/.test(hash()), 'Clear all → every order, address clean');
 
 // sort by Amount (biggest first)
 await p.locator('th', { hasText: 'Amount' }).getByRole('button').click(); await p.waitForTimeout(400);
-const sortedA = (await col(7)).map((t) => Number(t.replace(/[^\d.]/g, ''))).filter((x) => x);
+const sortedA = (await col(5)).map((t) => Number(t.replace(/[^\d.]/g, ''))).filter((x) => x);
 ok(sortedA.every((x, i) => i === 0 || sortedA[i - 1] >= x), 'Amount sorts biggest first');
 
 // an old link (?supplier=<id>) still filters
@@ -77,16 +84,22 @@ await p.goto(`${base}#/pos?stage=all&supplier=${supParam}`); await p.waitForTime
 ok(await p.locator('.dt-chip', { hasText: `Supplier: ${supName}` }).count() === 1 && await rowsShown() === supCount, `an old ?supplier= link opens filtered (${supCount} orders, chip "${supName}")`);
 // Status still reaches deleted orders
 await p.goto(`${base}#/pos?stage=all`); await p.waitForTimeout(1200);
-ok(await p.getByLabel('Status').locator('option', { hasText: /deleted/i }).count() === 1, 'Status in the table toolbar still offers deleted orders');
-ok(await p.getByRole('combobox', { name: 'Status' }).count() === 1, 'one Status select in the toolbar');
+const delTab = p.locator('main [role=tab]', { hasText: 'Deleted' });
+ok(await delTab.count() === 1 && await p.getByRole('combobox', { name: 'Status' }).count() === 0, 'the stage tabs still reach deleted orders (no separate Status select)');
+await delTab.click(); await p.waitForTimeout(600);
+const nDel = Number(((await delTab.innerText()).match(/\d+/) ?? ['0'])[0]);
+ok(nDel > 0 && await rowsShown() === nDel && await p.locator('.dt-table tbody tr.deleted').count() === nDel, `Deleted: the ${nDel} deleted order(s), marked`);
 
 // ---- phase 2 batch 1: the other DataTable screens ----
-async function screen(path, word, filterLegend, chipLabel, param) {
-  await p.goto(`${base}#${path}`); await p.locator('.dt-table tbody tr, .dt-cards .dt-card').first().waitFor({ timeout: 15_000 }).catch(() => {}); await p.waitForTimeout(800);
+async function screen(path, word, filterLegend, chipLabel, param, prep) {
+  await p.goto(`${base}#${path}`); await p.waitForTimeout(800); if (prep) await prep();
+  await p.locator('.dt-table tbody tr, .dt-cards .dt-card').first().waitFor({ timeout: 15_000 }).catch(() => {}); await p.waitForTimeout(800);
   const n0 = await rowsShown();
   // V3-76: Shipments has one search above the list for all its views (role=search), not in the table
   const sbox = p.locator('.dt-search input, [role=search] input[type=search]');
   ok(await sbox.count() === 1, `${path}: one search box`);
+  // '*': a word from the first row (the demo names move with the data)
+  if (word === '*') word = ((await p.locator('.dt-table tbody tr').first().innerText()).match(/[A-Za-z]{3,}/) ?? [''])[0];
   if (word) {
     await sbox.fill(word); await p.waitForTimeout(500);
     const n1 = await rowsShown();
@@ -106,10 +119,11 @@ async function screen(path, word, filterLegend, chipLabel, param) {
   ok(await p.locator('form.filterbar, .filter-bar').count() === 0, `${path}: no separate filter bar`);
 }
 await screen('/shipments?show=all&view=list', 'KBL', 'Status', 'Status', 'status');
-await screen('/sales', 'a', 'Warehouse', 'Warehouse', 'wh');
-await screen('/transport-costs', 'SSD', 'Provider', 'Provider', 'provider');
+// Sales opens on this week (V3-52), which may have no sales yet: look at the year
+await screen('/sales', 'a', 'Warehouse', 'Warehouse', 'wh', async () => { await p.locator('main').getByRole('button', { name: 'Year', exact: true }).click(); await p.waitForTimeout(800); });
+await screen('/transport-costs', '*', 'Provider', 'Provider', 'provider');
 await screen('/transport-costs?tab=trips', 'SSD', 'Route', 'Route', 'route');
-await screen('/stock?show=all', 'Gin', 'Level', 'Level', 'level');
+await screen('/stock?show=all', '*', 'Level', 'Level', 'level');
 // batch 2: hand-written tables moved to DataTable
 await screen('/warehouse-expenses?show=all&from=2026-01-01', 'Offloading', 'Category', 'Category', 'cat');
 await screen('/re-exports?show=all', 'ASIE', 'From → to', 'From → to', 'route');
