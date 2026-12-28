@@ -83,7 +83,9 @@ for (const role of ['director', 'admin', 'planner', 'truck_planner', 'loader', '
   // what a person may open before anything is hidden: no one gains a report; what is hidden has a page that shows it (V3-19)
   const may = new Set(dashboardsFor(me).map((d) => HOME_TAB[d.key] ?? d.group).map((g) => `#/dashboards/${g}`).concat(featuresFor([role]).includes('reports') ? mgmt.map((h) => `#${h}`) : [])
     // V3-58: Plan vs actual moved from the Period plans tab, same feature
-    .concat(featuresFor([role]).includes('planned-vs-actual') ? ['#/dashboards/plan-vs-actual'] : []));
+    .concat(featuresFor([role]).includes('planned-vs-actual') ? ['#/dashboards/plan-vs-actual'] : [])
+    // V3-89: the role reports (purchase planner, loader, driver) are new reports, open to their dashboard's audience
+    .concat(REPORTS.filter((r) => r.role && canSeeDash(me, r.role)).map((r) => r.href)));
   ok(got.every((h) => may.has(h)), `${role}: no report they could not open before (${got.length})`, got);
   if (featuresFor([role]).includes('reports')) ok(mgmt.every((h) => got.includes(`#${h}`)), `${role}: every Management page`);
   for (const r of reportsFor(me, false).filter((x) => x.group)) {

@@ -1,0 +1,17 @@
+/* V3-89: the role reports in Reports & analytics (purchase planner, loader, driver). Tokens only. */
+.role-rep .hd { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.role-rep .hd h1 { margin: 0; font-size: var(--fs-h2, 24px); }
+.role-rep .fbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-3) 0 var(--space-4); }
+.role-rep .tiles.three { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.role-rep .tiles.four { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.role-rep .block { padding: var(--space-4); margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.role-rep .charts-grid > .block { margin-top: 0; }
+.role-rep .ct { margin: 0; font-size: 15px; }
+.role-rep .switch { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+.role-rep .charts-grid.tight { margin-top: var(--space-3); }
+.role-rep .empty { color: var(--text-muted); margin: var(--space-3) 0; }
+.role-rep .chip { display: inline-flex; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--surface-sunken); color: var(--text-muted); }
+.role-rep .chip.good { background: var(--success-subtle); color: var(--success); }
+.role-rep .chip.bad { background: var(--danger-subtle); color: var(--danger); }
+.role-rep .chip.warn { background: var(--warning-subtle); color: var(--warning); }
+@media (max-width: 480px) { .role-rep .tiles.three { grid-template-columns: minmax(0, 1fr); } }

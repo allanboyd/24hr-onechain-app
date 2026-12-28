@@ -2,7 +2,7 @@
 // the live dashboards by role (dashboardsFor), the Management pages by the `reports` feature, Companies for directors in
 // Group view. Addresses are the old ones, so saved links keep working. Loaded with the screens, not with the shell.
 import type { User } from '@btw/api';
-import { DASH_GROUPS, dashDef, dashboardsFor, type DashGroup } from '@btw/api/dashboards';
+import { DASH_GROUPS, canSeeDash, dashDef, dashboardsFor, type DashGroup } from '@btw/api/dashboards';
 import { can } from '../../lib/features';
 import { HOME_TAB, reportKeys } from './room';
 
@@ -16,7 +16,7 @@ export const TOPICS: { key: TopicKey; label: string }[] = [
   { key: 'money', label: 'Money' },
   { key: 'alerts', label: 'Records' },
 ];
-export interface Report { key: string; topic: TopicKey; label: string; href: string; /** live dashboards of this group */ group?: DashGroup; /** a Management page */ page?: string }
+export interface Report { key: string; topic: TopicKey; label: string; href: string; /** live dashboards of this group */ group?: DashGroup; /** a Management page */ page?: string; /** V3-89: a role report (its dashboard key decides who opens it) */ role?: 'role-planner' | 'role-loader' | 'role-driver' }
 const live = (topic: TopicKey, group: DashGroup, label: string): Report => ({ key: `live-${group}`, topic, label, href: `#/dashboards/${group}`, group });
 const mgmt = (topic: TopicKey, page: string, label: string): Report => ({ key: `mgmt-${page}`, topic, label, href: `#/management/${page}`, page });
 /** Reading order inside each topic. */
@@ -29,9 +29,13 @@ export const REPORTS: Report[] = [
   // V3-58: moved here from the Period plans page
   { key: 'plan-vs-actual', topic: 'orders', label: 'Plan vs actual', href: '#/dashboards/plan-vs-actual' },
   live('orders', 'purchasing', 'Purchase orders'),
+  // V3-89: the client's role report files (purchase planner, loader, driver)
+  { key: 'planner', topic: 'orders', label: 'Purchase planner', href: '#/dashboards/planner', role: 'role-planner' },
   live('trucks', 'loading', 'Loading'),
   live('trucks', 'fleet', 'Shipments'),
   live('trucks', 'fees', 'Fees & expenses'),
+  { key: 'loader', topic: 'trucks', label: 'Loader', href: '#/dashboards/loader', role: 'role-loader' },
+  { key: 'driver', topic: 'trucks', label: 'Driver', href: '#/dashboards/driver', role: 'role-driver' },
   live('warehouses', 'warehouse', 'Warehouse'),
   live('warehouses', 'deliveries', 'Deliveries'),
   mgmt('warehouses', 'perf', 'Warehouse performance'),
@@ -56,6 +60,7 @@ export function reportsFor(u: User, groupView: boolean): Report[] {
   const known = new Set<string>(DASH_GROUPS.map((g) => g.key));
   return REPORTS.filter((r) =>
     r.group ? known.has(r.group) && groups.has(r.group)
+    : r.role ? canSeeDash(u, r.role)
     : r.page ? can(u, 'reports')
     : r.key === 'plan-vs-actual' ? can(u, 'planned-vs-actual')
     : groupView && isDirector(u));
