@@ -281,6 +281,13 @@
       "when": 1797925943431,
       "tag": "0039_stock_card",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798439255966,
+      "tag": "0040_bank_credit_repay_by",
+      "breakpoints": true
     }
   ]
 }

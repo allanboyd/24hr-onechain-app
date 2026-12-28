@@ -110,7 +110,7 @@ export async function serverRulesSuite(env: Env) {
     await rec(p0.id, { kind: 'proforma', amount: 400000 });
     let r = await rec(p0.id, { kind: 'advance', amount: 100000, bankCredit: 300000 });
     ok(r.status === 422 && /bank that gave the credit/.test(r.body.title), 'bank credit without the bank is refused', r.body);
-    r = await rec(p0.id, { kind: 'advance', amount: 100000, bankCredit: 300000, bank: ' Equity Bank ', reference: 'LC-7' });
+    r = await rec(p0.id, { kind: 'advance', amount: 100000, bankCredit: 300000, bank: ' Equity Bank ', repayBy: '2099-03-31', reference: 'LC-7' });
     const bc = (r.body as any[]).find((e) => e.kind === 'bank-credit');
     ok(r.status === 200 && r.body.length === 2 && bc?.bank === 'Equity Bank' && bc.amount === 300000 && bc.status === 'Recorded', 'paid now and bank credit: two rows, the bank kept', r.body);
     let m = await get(p0.id);
@@ -134,7 +134,7 @@ export async function serverRulesSuite(env: Env) {
     const p1 = await newPo('QA bank credit approval', [line(1, 'p-a300', 1500, 'r-nbo-kgl')]);
     expectStatus(await approve(p1.id), 200, 'approved');
     await rec(p1.id, { kind: 'proforma', amount: 1000 });
-    r = await rec(p1.id, { kind: 'advance', amount: 200, bankCredit: 800, bank: 'KCB' });
+    r = await rec(p1.id, { kind: 'advance', amount: 200, bankCredit: 800, bank: 'KCB', repayBy: '2099-03-31' });
     ok(r.status === 200 && (r.body as any[]).every((e) => e.status === 'Pending approval'), 'approval on: the payment and the bank credit wait', r.body);
     m = await get(p1.id);
     ok(m.po.advances === 0 && m.po.pending === 1000 && m.po.bankOwed === 0, 'waiting rows do not count', m.po);

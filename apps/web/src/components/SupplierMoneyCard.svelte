@@ -40,7 +40,7 @@
   let dialog = $state<HTMLDialogElement>();
   type Kind = SupplierEntryInput['kind'];
   let kind = $state<Kind>('proforma');
-  let form = $state({ amount: 0, useHeld: 0, bankCredit: 0, bank: '', date: '', reference: '', note: '' });
+  let form = $state({ amount: 0, useHeld: 0, bankCredit: 0, bank: '', repayBy: '', date: '', reference: '', note: '' });
   let paidInFull = $state(false); // V3-60: pro-forma already paid: record the payment with it
   let doc = $state<{ id: string; name: string; url: string } | null>(null);
   let error = $state(''), busy = $state(false);
@@ -51,7 +51,7 @@
     const open = m?.po.open ?? 0;
     // V3-64: paying the bank back starts at what is still owed to it
     const owed = m?.po.bankOpen ?? 0;
-    form = { amount: k === 'advance' ? Math.round(open * 100) / 100 : k === 'bank-settle' ? Math.round(owed * 100) / 100 : 0, useHeld: 0, bankCredit: 0, bank: '', date: today(), reference: '', note: '' };
+    form = { amount: k === 'advance' ? Math.round(open * 100) / 100 : k === 'bank-settle' ? Math.round(owed * 100) / 100 : 0, useHeld: 0, bankCredit: 0, bank: '', repayBy: '', date: today(), reference: '', note: '' };
     dialog?.showModal();
   }
   // V3-63: the credit that can go on this payment (kept in USD; only on orders in USD) and the button that uses it
@@ -67,12 +67,33 @@
     e.preventDefault(); error = ''; busy = true;
     try {
       await supplierMoney.record(poId, { kind, amount: Number(form.amount) || 0, useHeld: kind === 'advance' ? Number(form.useHeld) || 0 : undefined,
-        ...(kind === 'advance' && Number(form.bankCredit) > 0 ? { bankCredit: Number(form.bankCredit), bank: form.bank } : {}), date: form.date || undefined,
+        ...(kind === 'advance' && Number(form.bankCredit) > 0 ? { bankCredit: Number(form.bankCredit), bank: form.bank, repayBy: form.repayBy } : {}), date: form.date || undefined,
         reference: form.reference, note: form.note, ...(kind === 'proforma' && paidInFull ? { paidInFull: true } : {}), documentFileId: doc?.id ?? null, documentName: doc?.name ?? null, documentUrl: doc?.url ?? null });
       dialog?.close();
       say(kind === 'bank-settle' ? (m?.approvalOn ? 'Bank credit payment recorded · waiting for a director' : 'Bank credit paid') : kind === 'proforma' ? (paidInFull ? (m?.approvalOn ? 'Pro-forma added · the payment waits for a director' : 'Pro-forma added and paid') : 'Pro-forma added') : kind === 'credit-note' ? 'Credit note recorded · the directors are told' : m?.approvalOn ? 'Payment recorded · waiting for a director' : 'Payment recorded · the directors are told');
       w.retry(); onchange?.();
     } catch (err) { error = (err as Error).message; }
+    busy = false;
+  }
+  // V3-91: the earliest Repay by of the bank credit still owed on this order (repayments go to the oldest credit first)
+  const nextRepay = $derived.by(() => {
+    if (!m) return null;
+    const rec = m.entries.filter((e) => e.poId === poId && e.status === 'Recorded');
+    let repaid = rec.filter((e) => e.kind === 'bank-settle').reduce((a, e) => a + e.amount, 0);
+    for (const c of rec.filter((e) => e.kind === 'bank-credit').sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at))) {
+      const used = Math.min(repaid, c.amount); repaid -= used;
+      if (c.amount - used > 0.005) return c.repayBy ?? null;
+    }
+    return null;
+  });
+  // V3-91: change the Repay by date of a bank credit
+  let repayDialog = $state<HTMLDialogElement>();
+  let repayOf = $state<SupplierEntry | null>(null), repayBy = $state(''), repayError = $state('');
+  function openRepay(x: SupplierEntry) { repayOf = x; repayBy = x.repayBy ?? ''; repayError = ''; repayDialog?.showModal(); }
+  async function saveRepay(e: Event) {
+    e.preventDefault(); if (!repayOf) return; repayError = ''; busy = true;
+    try { await supplierMoney.setRepayBy(repayOf.id, repayBy); repayDialog?.close(); say('Repay by saved'); w.retry(); onchange?.(); }
+    catch (err) { repayError = (err as Error).message; }
     busy = false;
   }
   async function decide(x: SupplierEntry, approve: boolean) {
@@ -83,7 +104,7 @@
   }
 </script>
 
-{#snippet whatCell(x: SupplierEntry)}{KIND[x.kind]}{#if x.kind === 'bank-credit' && x.bank}{` · ${x.bank}`}{/if}{#if x.poId && x.poId !== poId}{' · '}<span class="mono">{x.poRef}</span>{/if}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
+{#snippet whatCell(x: SupplierEntry)}{KIND[x.kind]}{#if x.kind === 'bank-credit' && x.bank}{` · ${x.bank}`}{/if}{#if x.kind === 'bank-credit'}<div class="caption repay">Repay by {x.repayBy ? fmtDate(x.repayBy) : '-'}{#if m?.canRecord && x.status !== 'Rejected'} <button type="button" class="link-btn" onclick={() => openRepay(x)}>{x.repayBy ? 'Change' : 'Set date'}</button>{/if}</div>{/if}{#if x.poId && x.poId !== poId}{' · '}<span class="mono">{x.poRef}</span>{/if}{#if x.note}<div class="caption">{x.note}</div>{/if}{/snippet}
 {#snippet amountCell(x: SupplierEntry)}{x.currency} {fmtNum(x.amount, 2)}{#if x.currency !== 'USD'}<div class="caption">USD {fmtNum(x.amountUsd, 2)}</div>{/if}{/snippet}
 {#snippet refCell(x: SupplierEntry)}{x.reference ?? '-'}{#if x.document?.url} <a href={x.document.url} target="_blank" rel="noopener" aria-label="Open {x.document.name}"><Paperclip size={14} /></a>{/if}{/snippet}
 {#snippet statusCell(x: SupplierEntry)}<Badge tone={tone(x.status)}>{x.status}</Badge>{/snippet}
@@ -108,7 +129,7 @@
       <div><dt>Paid</dt><dd>{money(m.po.advances)}</dd></div>
       {#if m.po.pending}<div><dt>Waiting for a director</dt><dd class="warn">{money(m.po.pending)}</dd></div>{/if}
       <div><dt>Still open</dt><dd>{money(m.po.open)}</dd></div>
-      {#if m.po.bankOwed > 0}<div><dt>Bank credit owed</dt><dd>{money(m.po.bankOwed)}</dd></div>{/if}
+      {#if m.po.bankOwed > 0}<div><dt>Bank credit owed</dt><dd>{money(m.po.bankOwed)}</dd>{#if nextRepay}<span class="caption">Repay by {fmtDate(nextRepay)}</span>{/if}</div>{/if}
       <div class="held"><dt>Supplier credit for {company}</dt><dd>{usd(m.held.balance)}</dd>
         <span class="caption">short loads {usd(m.held.shortLoads)} · credit notes {usd(m.held.creditNotes)} · used {usd(m.held.used)}{#if m.held.pendingUse} · set aside {usd(m.held.pendingUse)}{/if}</span></div>
     </dl>
@@ -130,7 +151,8 @@
       <label class="field"><span>{kind === 'advance' ? `Paid now (${m.currency})` : kind === 'bank-settle' ? `Paid to the bank (${m.currency})` : `Amount (${m.currency})`}</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.amount} /></label>
       {#if kind === 'advance'}<label class="field"><span>Use supplier credit ({m.currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.useHeld} />{#if credit > 0 && !(Number(form.useHeld) > 0)}<button type="button" class="btn btn-ghost btn-sm use-credit" onclick={useCredit}>Use credit ({usd(m.held.available)} available)</button>{/if}</label>
         <label class="field"><span>Bank credit ({m.currency})</span><input class="input num" type="number" min="0" step="0.01" bind:value={form.bankCredit} /></label>
-        <label class="field"><span>Bank</span><input class="input" bind:value={form.bank} autocomplete="off" required={Number(form.bankCredit) > 0} /></label>{/if}
+        <label class="field"><span>Bank</span><input class="input" bind:value={form.bank} autocomplete="off" required={Number(form.bankCredit) > 0} /></label>
+        {#if Number(form.bankCredit) > 0}<label class="field"><span>Repay by</span><input class="input" type="date" bind:value={form.repayBy} min={form.date || today()} required /></label>{/if}{/if}
       <label class="field"><span>Date</span><input class="input" type="date" bind:value={form.date} max={today()} /></label>
       <label class="field"><span>Reference</span><input class="input" bind:value={form.reference} placeholder={kind === 'proforma' ? 'Pro-forma number' : kind === 'credit-note' ? 'Credit note number' : 'Transfer or slip number'} autocomplete="off" /></label>
     </div>
@@ -140,6 +162,18 @@
     <div class="field"><span class="label">Document</span><FileDrop compact label="Document" names={doc ? [doc.name] : []} {busy} onchange={pick} onremove={() => (doc = null)} /></div>
     {#if error}<div class="error" role="alert">{error}</div>{/if}
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => dialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>{kind === 'proforma' ? 'Add pro-forma' : kind === 'credit-note' ? 'Record credit note' : kind === 'bank-settle' ? 'Pay bank credit' : 'Record payment'}</button></div>
+  </form>
+  {/if}
+</dialog>
+
+<dialog class="sheet" bind:this={repayDialog} style="width:min(420px,calc(100vw - 32px))" aria-labelledby="rbd-h">
+  {#if repayOf}
+  <form class="body stack" onsubmit={saveRepay}>
+    <h3 id="rbd-h">Repay by</h3>
+    <p class="caption">{KIND['bank-credit']}{repayOf.bank ? ` · ${repayOf.bank}` : ''}: <strong>{repayOf.currency} {fmtNum(repayOf.amount, 2)}</strong> on {fmtDate(repayOf.date)}</p>
+    <label class="field"><span>Repay by</span><input class="input" type="date" bind:value={repayBy} min={repayOf.date} required /></label>
+    {#if repayError}<div class="error" role="alert">{repayError}</div>{/if}
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-ghost" onclick={() => repayDialog?.close()}>Cancel</button><button class="btn btn-primary" disabled={busy}>Save</button></div>
   </form>
   {/if}
 </dialog>
@@ -157,4 +191,6 @@
   .facts .held { grid-column: span 2; }
   @media (max-width: 700px) { .facts .held { grid-column: auto; } }
   .use-credit { align-self: flex-start; margin-top: var(--space-1); }
+  .link-btn { background: none; border: 0; padding: 0; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
+  .link-btn:hover { text-decoration: underline; }
 </style>

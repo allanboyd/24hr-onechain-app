@@ -3,8 +3,9 @@
 // records the viewer may see (scopeSource), for the server (GET /v1/dashboards) and the demo alike.
 //
 // Definitions (pinned):
-//   plan year      = May to April (the client's reports: "plan year 2026/27" = May 2026 to April 2027)
+//   plan year      = January to December (V3-91, 28 Dec: the same year as Period plans; the client's files used May to April)
 //   plan due       = plan lines of the months of the plan year up to and including the current month
+//   bank credit due = its Repay by date (V3-91); credits recorded without one: credit date + BANK_CREDIT_DAYS, marked estimated
 //   plan used      = ordered (POs dated in the plan year) ÷ plan due, in USD and in cases; "of the full year" = ordered USD ÷ planned USD
 //   loaded vs ordered = loaded cases ÷ ordered cases of the same loadings (the PO cases on those trucks)
 //   on time        = arrived on or before the expected day (calendar days, UTC)
@@ -13,9 +14,9 @@
 import type { ID } from './types';
 
 export const DAY_MS = 864e5;
-/** First month of the plan year (1 = January): May, as in the client's reports. */
-export const PLAN_YEAR_START = 5;
-/** Days a bank gives to repay a credit, counted from the day it paid the supplier (no due date is recorded yet). */
+/** First month of the plan year (1 = January). V3-91: January, like Period plans (the client's files used May). */
+export const PLAN_YEAR_START = 1;
+/** Days to repay a credit recorded without a Repay by date (before V3-91), counted from the day the bank paid the supplier. */
 export const BANK_CREDIT_DAYS = 90;
 /** "Due soon" window for bank credit (days). */
 export const BANK_DUE_SOON_DAYS = 14;
@@ -31,7 +32,8 @@ export const share = (part: number, whole: number): number | null => (whole > 0 
 
 // ---- Plan year ---------------------------------------------------------------------------------------------------------
 export interface PlanYear { key: string; label: string; from: string; to: string; months: string[] }
-/** The plan year a day falls in: May to April. '2026-12-28' → 2026/27 (2026-05-01 to 2027-04-30). */
+/** The plan year a day falls in: January to December. '2026-12-28' → 2026 (2026-01-01 to 2026-12-31). A plan year that
+ *  starts later in the year is named after both years ('2026/27'). */
 export function planYearOf(day: string, start = PLAN_YEAR_START): PlanYear {
   const y = +day.slice(0, 4), m = +day.slice(5, 7);
   const y0 = m >= start ? y : y - 1;
@@ -39,7 +41,8 @@ export function planYearOf(day: string, start = PLAN_YEAR_START): PlanYear {
   for (let i = 0; i < 12; i++) { const mm = start - 1 + i; months.push(`${y0 + Math.floor(mm / 12)}-${pad((mm % 12) + 1)}`); }
   const last = months[11];
   const endDay = new Date(Date.UTC(+last.slice(0, 4), +last.slice(5, 7), 0)).getUTCDate();
-  return { key: `${y0}/${String(y0 + 1).slice(2)}`, label: `${y0}/${String(y0 + 1).slice(2)}`, from: `${months[0]}-01`, to: `${last}-${pad(endDay)}`, months };
+  const key = start === 1 ? String(y0) : `${y0}/${String(y0 + 1).slice(2)}`;
+  return { key, label: key, from: `${months[0]}-01`, to: `${last}-${pad(endDay)}`, months };
 }
 /** Months of the plan year that are due by `today` (up to and including the current month). */
 export const planDueMonths = (py: PlanYear, today: string) => py.months.filter((m) => m <= today.slice(0, 7));
@@ -85,10 +88,10 @@ export function ordersBySupplier(ordered: PlanFact[], months: string[]) {
 }
 
 // ---- Supplier money: bank credit and credit notes ---------------------------------------------------------------------
-export interface MoneyEntry { id: ID; kind: string; status: string; supplierId: ID; poId?: ID; poRef?: string; bank?: string; amountUsd: number; date: string }
-export interface BankCreditRow { id: ID; poId: ID | null; poRef: string | null; supplierId: ID; bank: string | null; date: string; amount: number; repaid: number; outstanding: number; due: string; daysToDue: number; state: 'overdue' | 'soon' | 'later' | 'repaid' }
+export interface MoneyEntry { id: ID; kind: string; status: string; supplierId: ID; poId?: ID; poRef?: string; bank?: string; amountUsd: number; date: string; /** V3-91 */ repayBy?: string }
+export interface BankCreditRow { id: ID; poId: ID | null; poRef: string | null; supplierId: ID; bank: string | null; date: string; amount: number; repaid: number; outstanding: number; due: string; /** V3-91: no Repay by recorded, `due` is the credit date + BANK_CREDIT_DAYS */ estimated: boolean; daysToDue: number; state: 'overdue' | 'soon' | 'later' | 'repaid' }
 /** Bank credit per purchase order: what the banks paid (recorded `bank-credit`), what was repaid (`bank-settle`, oldest
- *  credit first), what is still owed, and when it is due (credit date + BANK_CREDIT_DAYS). */
+ *  credit first), what is still owed, and when it is due: its Repay by date, else the credit date + BANK_CREDIT_DAYS (estimated). */
 export function bankCredit(entries: MoneyEntry[], today: string, days = BANK_CREDIT_DAYS) {
   const rec = entries.filter((e) => e.status === 'Recorded');
   const credits = rec.filter((e) => e.kind === 'bank-credit').sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
@@ -99,10 +102,11 @@ export function bankCredit(entries: MoneyEntry[], today: string, days = BANK_CRE
     const k = c.poId ?? `s|${c.supplierId}`;
     const left = repaidBy.get(k) ?? 0; const repaid = Math.min(left, c.amountUsd); repaidBy.set(k, left - repaid);
     const outstanding = r2(c.amountUsd - repaid);
-    const dueMs = Date.parse(`${c.date.slice(0, 10)}T00:00:00Z`) + days * DAY_MS;
+    const set = !!c.repayBy && Number.isFinite(Date.parse(`${c.repayBy.slice(0, 10)}T00:00:00Z`));
+    const dueMs = set ? Date.parse(`${c.repayBy!.slice(0, 10)}T00:00:00Z`) : Date.parse(`${c.date.slice(0, 10)}T00:00:00Z`) + days * DAY_MS;
     const daysToDue = Math.round((dueMs - t0) / DAY_MS);
     const state: BankCreditRow['state'] = outstanding <= 0.005 ? 'repaid' : daysToDue < 0 ? 'overdue' : daysToDue <= BANK_DUE_SOON_DAYS ? 'soon' : 'later';
-    return { id: c.id, poId: c.poId ?? null, poRef: c.poRef ?? null, supplierId: c.supplierId, bank: c.bank ?? null, date: c.date.slice(0, 10), amount: r2(c.amountUsd), repaid: r2(repaid), outstanding, due: new Date(dueMs).toISOString().slice(0, 10), daysToDue, state };
+    return { id: c.id, poId: c.poId ?? null, poRef: c.poRef ?? null, supplierId: c.supplierId, bank: c.bank ?? null, date: c.date.slice(0, 10), amount: r2(c.amountUsd), repaid: r2(repaid), outstanding, due: new Date(dueMs).toISOString().slice(0, 10), estimated: !set, daysToDue, state };
   });
   const open = rows.filter((r) => r.state !== 'repaid');
   return {

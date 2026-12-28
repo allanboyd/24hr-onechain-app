@@ -545,6 +545,8 @@ export const supplierMoney = {
   forPo: (poId: ID) => get<SupplierMoney>(`/pos/${poId}/supplier-money`),
   record: (poId: ID, input: SupplierEntryInput) => mutate(post<SupplierEntry[]>(`/pos/${poId}/supplier-money`, input, key())),
   decide: (entryId: ID, approve: boolean) => mutate(post<SupplierEntry[]>(`/supplier-entries/${entryId}/decision`, { approve })),
+  /** V3-91: change the day a bank credit must be repaid */
+  setRepayBy: (entryId: ID, repayBy: string) => mutate(call<SupplierEntry>('PATCH', `/supplier-entries/${entryId}/repay-by`, { repayBy })),
   list: () => get<SupplierEntry[]>('/supplier-entries'),
 };
 /** V3-12: clients of the company (picked on the sale; credit days). */

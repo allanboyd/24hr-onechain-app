@@ -577,7 +577,7 @@ export const supplierMoney = {
     const date = input.date ?? new Date().toISOString().slice(0, 10);
     const rate = po.currency === 'USD' ? 1 : R.fxFor(m.db.fxRates ?? seed.seedFxRates(), po.currency, `${date}T12:00:00Z`);
     const usd = (x: number) => Math.round((x / rate) * 100) / 100;
-    const err = M.supplierEntryError(input, money.po, money.held.available, usd);
+    const err = M.supplierEntryError({ ...input, date }, money.po, money.held.available, usd);
     if (err) throw Object.assign(new Error(err), { status: 422 });
     const status = (input.kind === 'advance' || input.kind === 'bank-settle') && money.approvalOn ? 'Pending approval' as const : 'Recorded' as const;
     const doc = input.documentFileId ? { id: input.documentFileId, kind: 'invoice' as const, name: input.documentName ?? 'Document', url: input.documentUrl ?? undefined } : null;
@@ -590,7 +590,7 @@ export const supplierMoney = {
     if (input.kind === 'advance' && use > 0) out.push({ ...base, id: m.uid('se'), kind: 'use', amount: use, amountUsd: usd(use), linkedId: out[0]?.id, document: null });
     if (out.length === 2) out[0].linkedId = out[1].id;
     // V3-64: the part a bank paid on credit; approved or rejected with the payment it was recorded with
-    if (bankAmt > 0) out.push({ ...base, id: m.uid('se'), kind: 'bank-credit', amount: bankAmt, amountUsd: usd(bankAmt), bank: bankName, linkedId: out[0]?.id, document: out.length ? null : doc });
+    if (bankAmt > 0) out.push({ ...base, id: m.uid('se'), kind: 'bank-credit', amount: bankAmt, amountUsd: usd(bankAmt), bank: bankName, repayBy: String(input.repayBy).trim(), linkedId: out[0]?.id, document: out.length ? null : doc });
     // V3-60: a pro-forma already paid in full records its payment at once
     const paidNow = input.kind === 'proforma' && input.paidInFull === true && amt > 0;
     const payStatus = money.approvalOn ? 'Pending approval' as const : 'Recorded' as const;
@@ -598,7 +598,7 @@ export const supplierMoney = {
     (m.db.supplierEntries ??= []).push(...out);
     const what = input.kind === 'proforma' ? 'Pro-forma' : input.kind === 'credit-note' ? 'Credit note' : input.kind === 'bank-settle' ? 'Bank credit payment' : 'Payment';
     const total = out.filter((e) => e.kind === input.kind || e.kind === 'use' || e.kind === 'bank-credit').reduce((a, e) => a + e.amount, 0);
-    const bankNote = bankAmt > 0 ? ` (${po.currency} ${bankAmt.toLocaleString('en-US')} bank credit from ${bankName})` : '';
+    const bankNote = bankAmt > 0 ? ` (${po.currency} ${bankAmt.toLocaleString('en-US')} bank credit from ${bankName}, repay by ${String(input.repayBy).trim()})` : '';
     log('POST', `/pos/${po.id}/supplier-money`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: ${what.toLowerCase()} ${po.currency} ${total}${use ? ` (${po.currency} ${use} from supplier credit)` : ''}${bankNote}${status === 'Pending approval' ? ' · waiting for a director' : ''}`, after: out });
     if (paidNow) m.notify(payStatus === 'Pending approval' ? 'Payment to approve' : 'Payment recorded', `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${amt.toLocaleString('en-US')} by ${current!.name}`, `#/pos/${po.id}`, ['director'], po.entityId);
     if (input.kind !== 'proforma') m.notify(status === 'Pending approval' ? `${what} to approve` : `${what} recorded`, `${po.ref} · ${lookup.supplier(po.supplierId)?.code ?? ''}: ${po.currency} ${total.toLocaleString('en-US')} by ${current!.name}${use ? ` (${po.currency} ${use.toLocaleString('en-US')} from supplier credit)` : ''}${bankNote}`, `#/pos/${po.id}`, ['director'], po.entityId);
@@ -616,6 +616,21 @@ export const supplierMoney = {
     for (const x of both) { x.status = approve ? 'Recorded' : 'Rejected'; x.decidedById = current!.id; x.decidedAt = new Date().toISOString(); }
     log('POST', `/supplier-entries/${e.id}/decision`, { recordType: 'po', recordId: e.poId ?? e.id, entityId: e.entityId, summary: `${e.poRef ?? ''}: advance ${approve ? 'approved' : 'rejected'}` });
     return commit(both);
+  },
+  /** V3-91: change the day a bank credit must be repaid (whoever may record payments on the PO); audited */
+  async setRepayBy(entryId: ID, repayBy: string): Promise<SupplierEntry> {
+    ensure();
+    const M = await import('./money');
+    const e = (m.db.supplierEntries ?? []).find((x) => x.id === entryId && inScope(x.entityId));
+    if (!e || e.kind !== 'bank-credit' || !e.poId) throw httpErr('Bank credit not found', 404);
+    const { po, money } = await supplierMoneyOf(e.poId);
+    if (!money.canRecord) throw forbid('Repay by is changed by whoever records payments on this order');
+    if (e.status === 'Rejected') throw Object.assign(new Error('This bank credit was rejected'), { status: 422 });
+    const err = M.repayByError(repayBy, e.date);
+    if (err) throw Object.assign(new Error(err), { status: 422 });
+    const before = e.repayBy ?? null; e.repayBy = String(repayBy).trim();
+    log('PATCH', `/supplier-entries/${e.id}/repay-by`, { recordType: 'po', recordId: po.id, entityId: po.entityId, summary: `${po.ref}: bank credit from ${e.bank ?? 'the bank'} repay by ${e.repayBy}`, before: { repayBy: before }, after: { repayBy: e.repayBy } });
+    return commit({ ...e });
   },
   async list(): Promise<SupplierEntry[]> { ensure(); if (!current || !A.seesPrices(me())) return wait([]); return wait((m.db.supplierEntries ?? []).filter((e) => inScope(e.entityId)).sort((a, b) => (a.at < b.at ? 1 : -1))); },
 };
