@@ -45,20 +45,21 @@ ok(!/#\/system/.test(p.url()), `an exception opens its record (${p.url().split('
 await p.goto(`${base}#/system/alerts?view=inbox`); await p.reload(); await p.locator('.feed li').first().waitFor({ timeout: 20_000 }); await p.waitForTimeout(600);
 const dayGroups = (await p.locator('.day .gh').allTextContents()).map((x) => x.replace(/\d+$/, '').trim());
 ok(dayGroups.length > 0 && dayGroups.every((g) => ['Today', 'Yesterday', 'This week', 'Older'].includes(g)), `Inbox as activity, grouped by day (${dayGroups.join(', ')})`);
-const unread0 = await p.locator('.feed li.unread').count();
+// an item's message parts are a list inside it (ul.parts), so count the items only
+const unread0 = await p.locator('.feed > li.unread').count();
 // on a shared database the alerts may all be read already: the unread steps need at least one
 if (unread0 > 0) {
-  await p.locator('.feed li.unread').first().getByRole('button', { name: /Mark .* as read/ }).click(); await p.waitForTimeout(500);
-  ok(await p.locator('.feed li.unread').count() === unread0 - 1, 'Mark read on one item');
+  await p.locator('.feed > li.unread').first().getByRole('button', { name: /Mark .* as read/ }).click(); await p.waitForTimeout(500);
+  ok(await p.locator('.feed > li.unread').count() === unread0 - 1, 'Mark read on one item');
   await p.getByRole('button', { name: 'Unread only' }).click(); await p.waitForTimeout(300);
-  ok(await p.locator('.feed li').count() === unread0 - 1 && /unread=1/.test(p.url()), 'Unread only shows the unread ones');
+  ok(await p.locator('.feed > li').count() === unread0 - 1 && /unread=1/.test(p.url()), 'Unread only shows the unread ones');
   await p.getByRole('button', { name: 'Unread only' }).click(); await p.waitForTimeout(300);
 } else console.log('     (no unread alert on this database: mark-read steps skipped)');
 ok(unread0 === 0 || await p.getByRole('button', { name: 'Mark all read' }).isEnabled(), `Inbox: unread alerts highlighted (${unread0})`);
 await p.locator('select', { has: p.locator('option[value="today"]') }).first().selectOption('30'); await p.waitForTimeout(400);
 ok(/since=30/.test(p.url()), 'the date filter is kept in the address');
 if (unread0 > 0) { await p.getByRole('button', { name: 'Mark all read' }).click(); await p.waitForTimeout(800); }
-ok(await p.locator('.feed li.unread').count() === 0, 'Mark all read clears the highlight');
+ok(await p.locator('.feed > li.unread').count() === 0, 'Mark all read clears the highlight');
 await p.screenshot({ path: `${out}/ws-inbox.png` });
 // Approvals: the business rules, read-only
 await p.goto(`${base}#/system/approvals`); await p.locator('.rules dl div').first().waitFor({ timeout: 15_000 });
@@ -103,7 +104,10 @@ await p.screenshot({ path: `${out}/ws-thresholds.png` });
 // a planner sees thresholds but cannot change them
 const k = await signIn('Kabonge');
 await k.goto(`${base}#/system/thresholds`); await k.locator('#th-pv').waitFor({ timeout: 15_000 });
-ok(await k.locator('input[type=number]').first().isDisabled() && await k.getByRole('button', { name: 'Save' }).count() === 0, 'planner: thresholds visible, not editable');
+// the planner may edit Expected days (WA-31, its own section); the thresholds are read-only for him
+const thr = k.locator('section:has(input[type=number])').filter({ hasNot: k.locator('#ed-h') });
+const thrIn = await thr.locator('input[type=number]').evaluateAll((xs) => xs.map((x) => x.disabled));
+ok(thrIn.length >= 3 && thrIn.every(Boolean) && await thr.getByRole('button', { name: 'Save' }).count() === 0, 'planner: thresholds visible, not editable');
 // a warehouse user: only the inbox
 const q = await signIn('Yonas');
 await q.goto(`${base}#/system/alerts`); await q.waitForTimeout(2500);
