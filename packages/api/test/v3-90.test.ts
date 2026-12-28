@@ -7,6 +7,7 @@ import { fmtShortDate, dayMonYear } from '../../ui/src/format';
 import { monthLabel as chartMonth } from '../../../apps/web/src/components/charts/scale';
 import { monthLabel as cardMonth, cardSheetRows, balanceFigures } from '../src/stockcard';
 import type { StockCardEntry } from '../src/types';
+import { demoSnapshot } from '../src/mock/db';
 
 let fails = 0;
 const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { fails++; console.log('FAIL', m, d === undefined ? '' : JSON.stringify(d)?.slice(0, 600)); } else console.log('ok  ', m); };
@@ -38,6 +39,27 @@ ok(JSON.stringify(balanceFigures({ qty: 5, avg: 11.2, value: 56 })) === '{"avg":
 const sold: StockCardEntry = { at: '2026-09-10T08:00:00Z', reason: 'Sales', ref: 'S1', inQty: null, inCost: null, inAmount: null, outQty: 5, outCost: 11.2, outAmount: 56, qty: 0, avg: 11.2, value: 0 } as StockCardEntry;
 const sheet = cardSheetRows({ sku: '1', name: 'Tusker' }, '2026-09', { qty: 0, avg: 11.2, value: 0 }, [sold], { qty: 0, avg: 11.2, value: 0 });
 ok(sheet.every((r) => r[11] === '' && r[12] === ''), 'R-2: export leaves average and value blank at 0 cases', sheet.map((r) => [r[10], r[11], r[12]]));
+
+// ---- BUG-26: on any date, NUD has a planned order in the period plan's months, marked over plan with its note -------------
+const RealDate = Date;
+/** The clock on `t` (Date.now and new Date()), as the demo sees it when someone opens it that day. */
+const clockAt = (t: number) => { class D extends RealDate { constructor(...a: []) { if (a.length) super(...(a as [])); else super(t); } static now() { return t; } } globalThis.Date = D as DateConstructor; };
+const days: string[] = [];
+for (let m = 0; m < 14; m++) for (const dd of ['01', '10', '20']) { const y = 2027 + Math.floor((m + 0) / 12); days.push(`${y}-${String((m % 12) + 1).padStart(2, '0')}-${dd}`); }
+days.unshift('2026-12-28', '2027-02-28');
+const missing: string[] = [];
+for (const day of days) {
+  const t = Date.parse(`${day}T08:00:00Z`);
+  clockAt(t);
+  try {
+    const d = demoSnapshot();
+    const pp = d.periodPlans!.find((x) => x.entityId === 'e-nud')!;
+    const inPeriod = d.plans.filter((p) => p.entityId === 'e-nud' && p.supplierId !== 's-gbi' && p.date >= pp.from && p.date <= pp.to);
+    const marked = d.plans.filter((p) => p.entityId === 'e-nud' && p.lines.some((l) => l.exception === 'over' && l.exceptionReason));
+    if (!inPeriod.length || !pp.lines.length || !marked.length) missing.push(day);
+  } finally { globalThis.Date = RealDate; }
+}
+ok(missing.length === 0, `BUG-26: NUD order in the period, marked over plan, on ${days.length} dates (1 Mar 2027 included)`, missing);
 
 console.log(fails ? `\n${fails} failing` : '\nall ok');
 process.exit(fails ? 1 : 0);

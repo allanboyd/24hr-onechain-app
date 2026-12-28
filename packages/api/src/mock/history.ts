@@ -67,6 +67,7 @@ export function buildHistory(d: HistoryTarget, now = Date.now()) {
   const orders: Order[] = [];
   const opening: { wh: string; pid: string; qty: number }[] = [];
   const pick: Record<string, number> = {};
+  const onRoad = new Map<string, Order>(); // the first order of each supplier still on the road today
   for (const [wh, prods] of Object.entries(seed.salesPattern)) {
     for (const pid of Object.keys(prods)) {
       const k = `${wh}|${pid}`; const daily = sold.get(k) ?? new Array(N).fill(0);
@@ -95,12 +96,20 @@ export function buildHistory(d: HistoryTarget, now = Date.now()) {
             const arriveDay = i + Math.ceil(leadDays) + 4; // loading wait + border dwell variance
             const cap = capacity(truck[0]);
             pipe.push({ day: arriveDay, qty: cap - 8 });
-            if (start + arriveDay * DAY >= now - 2 * DAY) continue; // still on the road today: that part belongs to the live demo
+            if (start + arriveDay * DAY >= now - 2 * DAY) { if (!onRoad.has(supplierId)) onRoad.set(supplierId, { idx: i, wh, pid, supplierId, chain, truck, capacity: cap }); continue; } // still on the road today: that part belongs to the live demo
             orders.push({ idx: i, wh, pid, supplierId, chain, truck, capacity: cap });
           }
         }
       }
     }
+  }
+  // BUG-26: the period plans cover this month and the two before it. When a supplier's last delivered order is older
+  // than that (its next one is still on the road), it gets one more delivered order, so every company has an order in
+  // the period on any date. It is the order on the road, raised earlier so it has arrived.
+  for (const [supplierId, o] of onRoad) {
+    const last = Math.max(-1, ...orders.filter((x) => x.supplierId === supplierId).map((x) => x.idx));
+    const idx = N - Math.ceil(4 + chainHours(o.chain) / 24) - 7; // arrives 3 days before today
+    if (last < N - 55 && idx > last) orders.push({ ...o, idx });
   }
   for (const o of opening) d.stockMoves.push({ entityId: seed.entityOfProduct(o.pid), warehouseId: o.wh, productId: o.pid, kind: 'adjustment', qty: o.qty, at: iso(start - DAY), ref: 'Opening balance' });
   const fx = seed.seedFxRates(now);
