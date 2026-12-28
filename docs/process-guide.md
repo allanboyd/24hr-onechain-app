@@ -261,7 +261,7 @@ The card shows Pro-forma, Paid, Waiting for a director, Still open, Bank credit 
 
 **Who:** loaders at their own loading point (Joel and Eric at KBL, Moses at UBL); Testfie at GBI Mombasa and for every queue; Kabonge for his pairs' queues. Directors view. **Where:** Logistics → **Truck desk**.
 
-Tabs: **Board** (lanes Waiting & loading, On the road, Delayed, Arrived; views Lanes, Map, Table), **Queues**, **Costs**.
+Tabs: **Board** (lanes Waiting & loading, On the road, Delayed, Arrived; views Lanes, Map, Table), **Queues**, **Costs**, **Goods transfers** (Testfie and directors).
 
 ### Queue
 1. Truck desk → **Queues**, pick the loading point.
@@ -305,6 +305,23 @@ Checks: a truck is in one queue at a time; a truck on a trip joins a queue only 
 - Stock does not move yet: it moves when the goods are received.
 - Cases not loaded are added to supplier credit.
 - Notifications: "Truck loaded" to the office (with "agreed price not recorded yet" when there is none), "Part load" to the planner, "PO revised at loading" to the planner and directors.
+
+### Goods transfers on the Truck desk
+**Who:** Testfie and directors. Warehouse managers and loaders keep Logistics → **Goods transfers**. Receiving stays with the receiving warehouse manager or a director.
+
+1. Truck desk → **Goods transfers**. Tiles: To load (and how many need a truck), On the road, Trip costs missing, Unpaid.
+2. **New goods transfer** raises one from a warehouse's stock, with the new prices at the receiving warehouse.
+3. **To load** is grouped by warehouse: "Waiting to load at Kigali". Press **Assign truck**, then **Load**. Testfie can enter the agreed transport price in the load form.
+4. **On the road** shows where the truck is, its last check-in and the driver. **Truck** opens the truck, **Check in** opens the shipment.
+5. **Trip costs**: **Enter trip costs** (or No extra costs), **Agreed price**, **Pay**. Several trucks at once: Costs → **Record payment** → Several trucks.
+6. **Received** lists the transfers signed for.
+
+**Checks**
+- A truck assigned to a transfer waits to load at that warehouse: it can't join a PO queue or another transfer until it is loaded or changed.
+- The truck limits and "on a trip" apply as for PO trucks.
+- Costs → Fees has a filter: All trips, Purchase orders, Goods transfers.
+- Loaders and warehouse managers don't record payments.
+- Testfie's Home shows Goods transfers to load and Transfer trip costs missing.
 
 ---
 

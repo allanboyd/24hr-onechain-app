@@ -1,6 +1,6 @@
 // QA suite: security, cross-company isolation, business rules, offline sync, integrations and a light load test against
 // isolated databases (btw_qa_*) and API processes (:3290–3298). Never touches the `btw` database or :3101.
-// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,V3-74,V3-75,V3-80,V3-85,V3-87,load]  (needs `docker compose up -d`)
+// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,V3-74,V3-75,V3-80,V3-85,V3-87,V3-88,load]  (needs `docker compose up -d`)
 import { boot, summary } from './qa/harness';
 import { JWT_SECRET, productionSuite, securitySuite, webhookSecretSuite } from './qa/security';
 import { rulesSuite } from './qa/rules';
@@ -30,6 +30,7 @@ import { transferLandingSuite } from './qa/transfer-landing';
 import { transferLoadSuite } from './qa/transfer-load';
 import { payOfficerSuite } from './qa/pay-officer';
 import { stockCardSuite } from './qa/stock-card';
+import { deskTransfersSuite } from './qa/desk-transfers';
 import path from 'node:path';
 
 /** config.toml for the approval-flow suites: director approval on, ±5 % allowance, no alternatives. */
@@ -87,6 +88,8 @@ async function main() {
   if (want('V3-80') || want('pay-officer')) { const e = await boot('btw_qa_v380po', 3279, { JWT_SECRET }); try { await payOfficerSuite(e); } finally { await e.stop(); } }
   // V3-87: the stock card (client sheet): running average, returns, month close, who sees the average and the profit
   if (want('V3-87') || want('stock-card')) { const e = await boot('btw_qa_v387sc', 3279, { JWT_SECRET }); try { await stockCardSuite(e); } finally { await e.stop(); } }
+  // V3-88: the Truck desk Goods transfers tab: transfer trucks wait in a queue, agreed price at loading, costs and payments
+  if (want('V3-88') || want('desk-transfers')) { const e = await boot('btw_qa_v388dt', 3279, { JWT_SECRET }); try { await deskTransfersSuite(e); } finally { await e.stop(); } }
   if (want('trucks')) { const e = await boot('btw_qa_trucks', 3288, { JWT_SECRET }); try { await trucksSuite(e); } finally { await e.stop(); } }
   if (want('security')) {
     const prod = await boot('btw_qa_prod', 3292, { JWT_SECRET, NODE_ENV: 'production', WEBHOOK_SECRET: '' });
