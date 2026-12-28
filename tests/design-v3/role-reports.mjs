@@ -25,7 +25,22 @@ async function as(u, width) {
   return p;
 }
 const theme = async (p, t) => { await p.emulateMedia({ colorScheme: t }); await p.evaluate((t) => document.documentElement.setAttribute('data-theme', t), t); await p.waitForTimeout(500); };
-const shots = async (p, name, full = true) => { for (const t of ['light', 'dark']) { await theme(p, t); await p.screenshot({ path: `${out}/${name}-${t}.png`, fullPage: full }); } await theme(p, 'light'); };
+// V3-90 (R-3): a full-page capture draws the sticky top bar, the sidebar and the phone's bottom bar where the first screen
+// ended. Take what a person sees instead: one viewport screenshot per screen while scrolling (-1, -2, …, at most 8).
+const shots = async (p, name, full = true) => {
+  for (const t of ['light', 'dark']) {
+    await theme(p, t);
+    if (!full) { await p.screenshot({ path: `${out}/${name}-${t}.png` }); continue; }
+    const vh = p.viewportSize().height, step = vh - (vh < 900 ? 160 : 120);
+    const total = await p.evaluate(() => document.documentElement.scrollHeight);
+    for (let i = 0, y = 0; i < 8 && (i === 0 || y < total - step / 2); i++, y += step) {
+      await p.evaluate((y) => window.scrollTo(0, y), y); await p.waitForTimeout(350);
+      await p.screenshot({ path: `${out}/${name}-${t}-${i + 1}.png` });
+    }
+    await p.evaluate(() => window.scrollTo(0, 0));
+  }
+  await theme(p, 'light');
+};
 const text = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
 const open = async (p, hash, wait = 2500) => { await p.goto(`${base}${hash}`); await p.locator('.role-rep, .subs').first().waitFor({ timeout: 15000 }).catch(() => {}); await p.waitForTimeout(wait); return text(p.locator('main')); };
 const noNotes = (body, who) => ok(!/About these numbers/i.test(body), `${who}: no "About these numbers" note`);
