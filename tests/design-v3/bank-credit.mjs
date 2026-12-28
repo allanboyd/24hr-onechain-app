@@ -16,7 +16,7 @@ ok(await sm.getByRole('button', { name: 'Pay bank credit' }).count() === 0, 'no 
 await sm.getByRole('button', { name: 'Record payment' }).click(); await d.waitFor();
 const paid = d.getByLabel(/^Paid now/), bank = d.getByLabel(/^Bank credit/), name = d.getByLabel(/^Bank$/);
 ok(await bank.count() === 1 && await name.count() === 1, 'the payment form has Bank credit and Bank');
-await paid.fill('400'); await bank.fill('600'); await name.fill('Equity Bank'); await d.getByLabel('Reference').fill('LC-1');
+await paid.fill('400'); await bank.fill('600'); await name.fill('Equity Bank'); await d.getByLabel('Repay by').fill(new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10)); await d.getByLabel('Reference').fill('LC-1'); // V3-91: Repay by is asked for with bank credit
 await shot(p, 'bank-credit-form-1440');
 await d.getByRole('button', { name: 'Record payment' }).click(); await p.waitForTimeout(2000);
 ok(!/not fully paid/.test(await st.innerText()), 'paid now + bank credit cover the pro-forma: the steps no longer say not fully paid');

@@ -220,7 +220,7 @@
 </div>
 
 {#snippet poCell(r: Bank)}{#if r.poId}<a href="#/pos/{r.poId}">{r.poRef ?? '-'}</a>{:else}-{/if}{/snippet}
-{#snippet dueCell(r: Bank)}<span class="chip {r.state === 'overdue' ? 'bad' : r.state === 'soon' ? 'warn' : r.state === 'repaid' ? 'good' : ''}">{fmtDate(r.due)}</span>{#if r.estimated} <span class="small muted">estimated</span>{/if}{/snippet}
+{#snippet dueCell(r: Bank)}<span class="chip {r.state === 'overdue' ? 'bad' : r.state === 'soon' ? 'warn' : r.state === 'repaid' ? 'good' : ''}">{fmtDate(r.due)}</span>{#if r.estimated}<span class="small muted est">estimated</span>{/if}{/snippet}
 {#snippet shipCell(r: Transit)}<a href="#/shipments/{r.shipmentId}">{r.poRef}</a>{/snippet}
 {#snippet changeCell(r: Watch)}<span class:up={(r.change ?? 0) > 0} class:down={(r.change ?? 0) < 0}>{r.change === null ? '-' : signed(r.change)}</span>{/snippet}
 {#snippet coverCell(r: Cover)}<span class="chip {COVER_TONE[r.status]}">{r.status}</span>{/snippet}
@@ -232,4 +232,5 @@
   .flow h4 { margin: 0 0 var(--space-2); }
   .up { color: var(--danger); font-weight: 600; }
   .down { color: var(--success); font-weight: 600; }
+  .est { margin-left: var(--space-2); }
 </style>
