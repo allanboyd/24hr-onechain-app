@@ -1,5 +1,5 @@
 // V3-85: goods transfers as one guided flow. Who raises, assigns the truck, loads (loaders of the sending warehouse too),
-// the steps, the landing figures (full for directors and the truck follow-up officer, landing per case for the receiving
+// the steps, the landing figures (full for directors and the transport manager, landing per case for the receiving
 // warehouse's managers), the list over all of a person's companies, the truck rules, and (changed 21 Dec) the new prices at
 // the receiving warehouse set when the transfer is raised and applied when it is received; landing for information.
 import * as api from '../src/index';
@@ -15,7 +15,7 @@ const U = (roles: Role[], warehouseIds: string[] = []) => ({ roles, warehouseIds
 // ---- 1. the rules -----------------------------------------------------------------------------------------------------
 const dir = U(['director']), adm = U(['admin']), tf = U(['truck_planner']), asie = U(['receiver', 'reexport'], ['w-kgl', 'w-goma']), yon = U(['receiver'], ['w-juba']);
 const gl = U(['loader'], ['w-kgl']), joel = U(['loader']), drv = U(['driver']);
-ok([dir, adm, tf].every((u) => canRaiseReexport(u, 'w-kgl') && canRaiseReexport(u, 'w-juba')), 'directors, admin and the truck follow-up officer raise from any warehouse');
+ok([dir, adm, tf].every((u) => canRaiseReexport(u, 'w-kgl') && canRaiseReexport(u, 'w-juba')), 'directors, admin and the transport manager raise from any warehouse');
 ok(canRaiseReexport(asie, 'w-kgl') && !canRaiseReexport(asie, 'w-juba') && canRaiseReexport(yon, 'w-juba') && !canRaiseReexport(yon, 'w-kgl'), 'warehouse managers raise from their own warehouse only');
 ok(!canRaiseReexport(gl, 'w-kgl') && canLoadReexport(gl, 'w-kgl') && !canLoadReexport(gl, 'w-juba'), 'a loader loads from his warehouse only, and does not raise');
 ok(!canLoadReexport(joel, 'w-kgl') && !canLoadReexport(drv, 'w-kgl'), 'a supplier loader and a driver do not load transfers');
@@ -76,7 +76,8 @@ const edited = await api.reexports.prices(tr.id, { prices: { [pid]: 32 } });
 ok(edited.lines[0].price === 32, 'the price can change before loading');
 const busy = new Set((await api.loading.busyTrucks()).filter((x) => x.why === 'trip').map((x) => x.truckId));
 ok(busy.size > 0, 'the officer sees the trucks on a trip');
-const truck = api.ref().trucks.find((t) => t.active !== false && !busy.has(t.id))!;
+const anyBusy = new Set((await api.loading.busyTrucks()).map((x) => x.truckId)); // V3-88: queued trucks are taken too
+const truck = api.ref().trucks.find((t) => t.active !== false && !anyBusy.has(t.id))!;
 err = ''; try { await api.reexports.truck(tr.id, { truckId: [...busy][0], driverId: 'd1' }); } catch (e) { err = (e as Error).message; }
 ok(/on a trip/.test(err), 'a truck on a trip is refused', err);
 const withTruck = await api.reexports.truck(tr.id, { truckId: truck.id, driverId: truck.defaultDriverId ?? api.ref().drivers[0].id });

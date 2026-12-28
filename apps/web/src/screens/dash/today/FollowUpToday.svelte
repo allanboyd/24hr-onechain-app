@@ -1,7 +1,10 @@
 <script lang="ts">
-  // V3-42: the truck follow-up officer's Home (Testfie). Left (60): what the trucks are doing and the map. Right (40):
+  // V3-42: the transport manager's Home (Testfie). Left (60): what the trucks are doing and the map. Right (40):
   // the decisions (late, quiet, arrived, fees) and the trucks lane by lane. From the fleet board and the fee payments.
-  import { dashboards, shipments, type DashFilter, type DashResponse, type DashResult, type Shipment } from '@btw/api';
+  import { dashboards, finance, reexports, shipments, type DashFilter, type DashResponse, type DashResult, type ReexportOrder, type Shipment } from '@btw/api';
+  import { transferDesk, transferMoney } from '@btw/api/transfers';
+  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
+  import Receipt from '@lucide/svelte/icons/receipt';
   import { watch } from '../../../lib/load.svelte';
   import ErrorState from '../../../components/ErrorState.svelte';
   import './home.css';
@@ -24,9 +27,12 @@
   type Fee = { shipmentId: string; truck: string; provider: string; ageDays: number; balance: number | null; status: string; flag: string };
   let res = $state<DashResponse['results']>({});
   let trips = $state<Shipment[] | null>(null);
+  // V3-88: the goods transfers she runs from the Truck desk (to load, trip costs missing)
+  let rx = $state<ReturnType<typeof transferDesk>['tiles'] | null>(null);
   const w = watch(async () => {
-    const [r, list] = await Promise.all([dashboards.get(['fleet-board', 'fee-payments'], filter), shipments.list().catch(() => [] as Shipment[])]);
-    res = r.results; trips = list; onload?.(r.options);
+    const [r, list, orders] = await Promise.all([dashboards.get(['fleet-board', 'fee-payments'], filter), shipments.list().catch(() => [] as Shipment[]), reexports.list().catch(() => [] as ReexportOrder[])]);
+    const money = orders.some((o) => o.shipmentId && o.status !== 'Delivered' && o.status !== 'Cancelled') ? await finance.trips().catch(() => null) : null;
+    res = r.results; trips = list; rx = transferDesk(orders, transferMoney(money, null)).tiles; onload?.(r.options);
   }, () => JSON.stringify(filter));
 
   const data = <T,>(k: string) => (res[k as keyof typeof res] as DashResult<T> | undefined)?.data;
@@ -51,6 +57,8 @@
     { key: 'quiet', icon: RadioTower, label: 'No recent update', detail: quiet.length ? `Call the driver: ${names(quiet)}` : 'Every truck checked in', count: quiet.length, severity: sev(quiet.length, 'high'), href: '#/trucks' },
     { key: 'arrived', icon: CircleCheck, label: 'Arrived, not signed for', detail: arrived.length ? `Remind the warehouse: ${names(arrived)}` : 'Nothing waiting', count: arrived.length, severity: sev(arrived.length, 'medium'), href: '#/shipments' },
     { key: 'fees', icon: Banknote, label: 'Transport fees overdue', detail: oldFees.length ? `USD ${usd(oldFees.reduce((a, f) => a + Math.max(0, f.balance ?? 0), 0))} open on ${names(oldFees)}` : 'None overdue', count: oldFees.length, severity: sev(oldFees.length, 'high'), href: '#/trucks?tab=costs' },
+    { key: 'transfers', icon: ArrowLeftRight, label: 'Goods transfers to load', detail: rx?.toLoad ? (rx.noTruck ? `${rx.noTruck} without a truck` : 'Every one has a truck') : 'Nothing to load', count: rx?.toLoad ?? 0, severity: sev(rx?.noTruck ?? 0, 'medium'), href: '#/trucks?tab=transfers' },
+    { key: 'transfer-costs', icon: Receipt, label: 'Transfer trip costs missing', detail: rx?.costsMissing ? 'Enter them before the goods are received' : 'All entered', count: rx?.costsMissing ?? 0, severity: sev(rx?.costsMissing ?? 0, 'high'), href: '#/trucks?tab=transfers&list=costs&only=nocosts' },
     { key: 'price', icon: Clock, label: 'Agreed price not recorded', detail: noPrice.length ? names(noPrice) : 'Every trip has its price', count: noPrice.length, severity: sev(noPrice.length, 'medium'), href: '#/trucks?tab=costs' },
   ].sort((a, b) => ['critical', 'high', 'medium', 'low'].indexOf(a.severity) - ['critical', 'high', 'medium', 'low'].indexOf(b.severity)));
   const decRows = () => [['Decision', 'Count', 'Detail', 'Link'], ...decisions.map((x) => [x.label, x.count ?? '-', x.detail, x.href])];

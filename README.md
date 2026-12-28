@@ -88,7 +88,7 @@ Demo sign-in — the client's roster (docs/12-roles-access.md). Web password `de
 | Daniel | `daniel` | +254700000001 | Director (full access, group-wide) |
 | Michael | `michael` | +254700000020 | Director |
 | Kabonge | `kabonge` | +254700000002 | Purchase planner (BTW–KBL, Nihna–UBL, Kivu–SBL) + static data |
-| Testfie | `testfie` | +254700000006 | Truck follow-up officer; loads at GBI Mombasa |
+| Testfie | `testfie` | +254700000006 | Transport manager; loads at GBI Mombasa |
 | Joel, Eric | `joel`, `eric` | +254700000003, +254700000004 | Loaders, KBL Nairobi |
 | Moses | `moses` | +256700000005 | Loader, UBL Kampala |
 | SBL loader (to confirm) | `sbl-loader` | +255700000021 | Loader, SBL Tanzania (placeholder) |

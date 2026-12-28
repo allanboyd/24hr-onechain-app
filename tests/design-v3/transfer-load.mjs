@@ -1,7 +1,7 @@
 // V3-85: a goods transfer as one guided flow, for every person who works on it, at 1440 and 390 px, light and dark.
 // Raised (with the new prices at the receiving warehouse) → truck assigned → loaded → on the road → trip costs → received
-// (the new prices apply). Load is on the page and on every To load row for the people who load (directors, the truck
-// follow-up officer, the sending warehouse's managers and loaders); Trip costs for directors and the officer; the landing,
+// (the new prices apply). Load is on the page and on every To load row for the people who load (directors, the
+// transport manager, the sending warehouse's managers and loaders); Trip costs for directors and the officer; the landing,
 // for information, for them and the managers of either warehouse; loaders see no prices.
 // Run on the demo build: node tests/design-v3/transfer-load.mjs http://localhost:5350/ <outDir>
 import { chromium } from 'playwright';

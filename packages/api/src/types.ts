@@ -362,7 +362,7 @@ export interface LoadingLine { planLineId: ID; productId: ID; orderedQty: number
 export interface Loading {
   /** V3-23: why it may not be loaded yet (pending trucks of an unpaid order) */ blocked?: string;
   id: ID; entityId: ID; poId: ID; truckNo: number; truckId: ID; driverId: ID; loadingPointId: ID;
-  /** docs/12 A-04: agreed transport price, recorded by the truck follow-up officer AFTER loading (null = not recorded yet).
+  /** docs/12 A-04: agreed transport price, recorded by the transport manager AFTER loading (null = not recorded yet).
    *  Hidden (absent) for loaders, receivers and drivers. */
   loadedAt?: ISODate; lines: LoadingLine[]; agreedTransport: number | null; transportCurrency: Currency;
   documents: DocumentRef[]; status: 'Pending' | 'Loaded';
@@ -606,7 +606,8 @@ export interface ReexportInput { entityId?: ID; fromWarehouseId: ID; toWarehouse
 export interface TransferEstimateLine { productId: ID; base: number | null; estTransfer: number | null; estLanding: number | null; priceHere: number | null; recommended: number | null }
 export interface TransferEstimate { fromWarehouseId: ID; toWarehouseId: ID; entityId: ID; lines: TransferEstimateLine[]; /** trips behind the estimate */ trips: number }
 /** Hand-over of a re-export (like the loader's, no prices): a truck from the list or a market truck. */
-export interface ReexportLoadInput { truckId?: ID; driverId?: ID; market?: { company?: string; reg: string; trailer?: string; driverName: string; driverPhone?: string; capacityCases?: number }; loadedQty?: Record<ID, number>; documents?: string[] }
+export interface ReexportLoadInput { truckId?: ID; driverId?: ID; market?: { company?: string; reg: string; trailer?: string; driverName: string; driverPhone?: string; capacityCases?: number }; loadedQty?: Record<ID, number>; documents?: string[];
+  /** V3-88: the agreed transport price at loading, taken only from people with truck expenses (like Record loading) */ agreedTransport?: number | null; transportCurrency?: Currency; confirmUnusual?: boolean }
 /** B-05: selling price per product, per warehouse (warehouseId) or company-wide (warehouseId null), from an effective date. */
 export interface SellingPrice { id: ID; entityId: ID; productId: ID; warehouseId: ID | null; price: number; currency: Currency; /** YYYY-MM-DD */ from: string; note?: string | null; byUserId: ID; at: ISODate; /** V3-75: set on receiving this transfer */ shipmentId?: ID | null }
 export interface SellingPriceInput { entityId?: ID; productId: ID; warehouseId?: ID | null; price: number; from?: string; note?: string; /** V3-75: the transfer received (the receiving warehouse manager) */ shipmentId?: ID | null; /** V3-75: the recommended price shown, for the audit */ recommended?: number | null }
@@ -622,7 +623,7 @@ export interface TransferPriceLine {
 export interface TransferView {
   shipmentId: ID; ref: string; entityId: ID; fromWarehouseId: ID; toWarehouseId: ID; received: boolean; stages: TransferStage[]; lines: TransferPriceLine[];
   /** the person may set prices at the receiving warehouse now (V3-85: from loading) */ canSetPrice: boolean; showsLanding: boolean; targetMargin?: number; orderId?: ID | null;
-  /** V3-85: base and transfer costs per case shown (directors, truck follow-up officer); `showsLanding` alone = landing per case only */ showsBuildUp?: boolean;
+  /** V3-85: base and transfer costs per case shown (directors, transport manager); `showsLanding` alone = landing per case only */ showsBuildUp?: boolean;
   /** V3-85: the trip costs of the truck are entered (or it is marked "No extra costs") */ costsEntered?: boolean;
 }
 export type FeeStatus = 'Not recorded' | 'Unpaid' | 'Part paid' | 'Paid';

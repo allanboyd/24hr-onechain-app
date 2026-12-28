@@ -1,6 +1,6 @@
 // V3-85: goods transfers as one flow. Who raises, assigns the truck and loads (loaders of the sending warehouse too), the
 // list over all of a person's companies, the truck rules, prices from loading, and who sees the landing figures: full for
-// directors and the truck follow-up officer, the landing per case for the receiving warehouse's managers, none for others.
+// directors and the transport manager, the landing per case for the receiving warehouse's managers, none for others.
 import { client, expectStatus, ok, section, type Env } from './harness';
 
 export async function transferLoadSuite(env: Env) {
@@ -17,7 +17,7 @@ export async function transferLoadSuite(env: Env) {
   ok(st.status === 200 && (st.body as any[]).some((x) => x.warehouseId === 'w-kgl' && x.held > 0), 'Testfie: cases held per warehouse (for the new transfer form)', st.status);
 
   section('V3-85 · who raises a goods transfer');
-  let r = await raise(T.tf); ok(r.status === 201, 'the truck follow-up officer raises (any warehouse)', r.body); const a = r.body;
+  let r = await raise(T.tf); ok(r.status === 201, 'the transport manager raises (any warehouse)', r.body); const a = r.body;
   r = await raise(T.asie); ok(r.status === 201, 'Asie raises from Gisenyi', r.body); const b = r.body;
   r = await raise(T.dir); ok(r.status === 201, 'a director raises', r.body); const d = r.body;
   expectStatus(await raise(T.yonas), 403, 'Yonas: not from Gisenyi, 403');
@@ -29,7 +29,8 @@ export async function transferLoadSuite(env: Env) {
   const trucks = (await req('GET', '/ref', T.dir)).body.trucks as any[];
   const busy = new Set(((await req('GET', '/trucks/busy', T.tf)).body as any[]).filter((x) => x.why === 'trip').map((x) => x.truckId));
   ok(busy.size > 0, 'the officer sees the trucks on a trip', [...busy]);
-  const free = trucks.find((t) => t.active !== false && !busy.has(t.id) && t.defaultDriverId);
+  const taken = new Set(((await req('GET', '/trucks/busy', T.tf)).body as any[]).map((x) => x.truckId)); // V3-88: queued trucks are taken too
+  const free = trucks.find((t) => t.active !== false && !taken.has(t.id) && t.defaultDriverId);
   const onTrip = trucks.find((t) => busy.has(t.id));
   r = await req('POST', `/reexports/${a.id}/truck`, T.tf, { truckId: onTrip.id, driverId: free.defaultDriverId });
   ok(r.status === 409 && /on a trip/.test(r.body?.message ?? JSON.stringify(r.body)), 'a truck on a trip is refused', r.body);

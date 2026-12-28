@@ -1,4 +1,4 @@
-// Truck follow-up officer (Testfie; role id truck_planner, docs/10 reshaped by docs/12): every truck and queue, truck
+// Transport manager (Testfie; role id truck_planner, docs/10 reshaped by docs/12): every truck and queue, truck
 // expenses, the agreed transport price after loading, loading at GBI Mombasa only; transport master data view-only —
 // onboarding is Kabonge's (static data). Queue reorder / remove with a reason (loader notified, audited).
 import { payPo } from './pay';
@@ -14,7 +14,7 @@ export async function trucksSuite(env: Env) {
 
   section('Truck follow-up (Testfie) · role and features');
   const me = await get('/me');
-  ok(me.roles?.join() === 'truck_planner' && me.allowedEntityIds?.length === 3 && me.canGroup === false && me.loadingPointIds?.join() === 's-gbi', 'Testfie: truck follow-up officer, all companies, loads at GBI Mombasa only', me);
+  ok(me.roles?.join() === 'truck_planner' && me.allowedEntityIds?.length === 3 && me.canGroup === false && me.loadingPointIds?.join() === 's-gbi', 'Testfie: transport manager, all companies, loads at GBI Mombasa only', me);
   ok(['logistics', 'loading', 'fleet', 'trucks', 'truck-expenses', 'purchase-orders', 'master-data', 'transport-fees'].every((f) => me.features.includes(f)), 'features: shipments, loading, fleet, truck desk, truck expenses, POs (GBI), transport (view)', me.features);
   ok(!['finance', 'finance.approve', 'sales', 'master-data.transport', 'master-data.static', 'users', 'dashboard', 'reports', 'period-plans', 'inventory', 'audit'].some((f) => me.features.includes(f)), 'no trip financials, sales, static-data edits, users, dashboard, reports, plans, stock or audit', me.features);
 

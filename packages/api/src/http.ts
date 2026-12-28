@@ -270,7 +270,7 @@ export const loading = {
   list: (loadingPointId?: ID) => get<Loading[]>(`/loadings${loadingPointId ? `?loadingPointId=${loadingPointId}` : ''}`),
   /** V3-47: trucks in a queue or on a trip in any company (only where they are), for the "add truck" pickers. */
   busyTrucks: () => get<import('./checks').BusyTruck[]>('/trucks/busy'),
-  /** docs/12 A-04: no price at hand-over; `agreedTransport` is taken only from the truck follow-up officer (else ignored).
+  /** docs/12 A-04: no price at hand-over; `agreedTransport` is taken only from the transport manager (else ignored).
    *  V3-47 (QA-14): `partLoadReason` (rules.PART_LOAD_REASONS) when the load is below the truck minimum. */
   confirm: (id: ID, input: { truckId: ID; driverId: ID; loadedQty: Record<ID, number>; agreedTransport?: number | null; transportCurrency?: string; documents: string[]; loadedAt?: string; alternatives?: import('./types').LoadingAlternative[]; confirmUnusual?: boolean; partLoadReason?: string }) => mutate(post<Shipment>(`/loadings/${id}/confirm`, input, key()).then(async (s) => { await loadRef(); return s; })),
 };

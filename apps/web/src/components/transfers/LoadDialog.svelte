@@ -1,7 +1,11 @@
 <script lang="ts">
   // V3-75 (UI-3): load a goods transfer (wide form): the truck on the left (from the list, or a market truck), the cases
-  // loaded per product on the right. No prices: the agreed transport is recorded by the truck follow-up officer.
-  import { loading, lookup, ref, reexports, settings, type MoneySettings, type ReexportOrder } from '@btw/api';
+  // loaded per product on the right. No goods prices. V3-88: the people with truck expenses (the transport manager,
+  // directors) may give the agreed transport price here, like Record loading for PO trucks; a loader never sees it.
+  import { loading, lookup, ref, reexports, settings, type Currency, type MoneySettings, type ReexportOrder } from '@btw/api';
+  import { withUnusualConfirm } from '@btw/api/amounts';
+  import { canAny } from '../../lib/features';
+  import { session } from '../../lib/session.svelte';
   import { transferTruckError } from '@btw/api/money';
   import { fmtNum, say } from '@btw/ui';
   import { attempt } from '../../lib/load.svelte';
@@ -27,7 +31,10 @@
     loading.busyTrucks().then((b) => (onTrip = new Map(b.map((x) => [x.truckId, x.place])))).catch(() => {});
     settings.money().then((m) => (limits = m)).catch(() => {});
   });
-  const why = (id: string) => { const t = lookup.truck(id); return t ? transferTruckError(t, total, onTrip.has(id), limits) : undefined; };
+  // V3-88: this transfer's own assigned truck waits here, it is not busy for it
+  const why = (id: string) => { const t = lookup.truck(id); return t ? transferTruckError(t, total, id !== start.truckId && onTrip.has(id), limits) : undefined; };
+  const priceHere = $derived(!!session.user && canAny(session.user, ['truck-expenses']));
+  let transport = $state(''); let currency = $state<Currency>('USD');
 
   async function submit(e: Event) {
     e.preventDefault(); err = '';
@@ -35,8 +42,10 @@
     if (mode === 'list' && why(truckId)) { err = `${why(truckId)}.`; return; }
     if (mode === 'market' && (!reg.trim() || !driverName.trim())) { err = 'Type the truck registration and the driver name.'; return; }
     const input = mode === 'market' ? { market: { company, reg, driverName, driverPhone }, loadedQty: qty } : { truckId, driverId, loadedQty: qty };
-    busy = true; err = await attempt(() => reexports.load(order.id, input)); busy = false;
-    if (!err) { say(`${order.ref} loaded. Hand it over to the driver`); ondone(); dlg?.close(); }
+    const price = priceHere && Number(transport) > 0 ? { agreedTransport: Number(transport), transportCurrency: currency } : {};
+    let done: unknown;
+    busy = true; err = await attempt(async () => { done = await withUnusualConfirm((confirmUnusual) => reexports.load(order.id, { ...input, ...price, ...(price.agreedTransport ? { confirmUnusual } : {}) })); }); busy = false;
+    if (!err && done !== undefined) { say(`${order.ref} loaded. Hand it over to the driver`); ondone(); dlg?.close(); }
   }
 </script>
 
@@ -60,6 +69,10 @@
               <label class="field"><span>Transporter</span><input class="input" bind:value={company} placeholder="Company or owner" /></label>
               <label class="field"><span>Driver name</span><input class="input" bind:value={driverName} /></label>
               <label class="field"><span>Driver phone</span><input class="input" bind:value={driverPhone} placeholder="+250…" /></label>
+            {/if}
+            {#if priceHere}
+              <label class="field"><span>Agreed transport price (optional)</span><input class="input num" type="number" min="0" step="0.01" bind:value={transport} /></label>
+              <label class="field"><span>Currency</span><select class="select" bind:value={currency}>{#each ['USD', 'KES', 'UGX', 'TZS', 'RWF'] as c}<option>{c}</option>{/each}</select></label>
             {/if}
           </section>
         </div>

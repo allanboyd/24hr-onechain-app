@@ -25,7 +25,7 @@ export async function costFollowUpsSuite(env: Env) {
   expectStatus(await mark(true, T.asie), 403, 'the receiver cannot mark it');
   expectStatus(await mark('yes'), 422, 'on must be true or false');
   r = await mark(true);
-  ok(r.status === 200 && r.body.noExtraCosts === true, 'the truck follow-up officer marks "No extra costs"', r.body);
+  ok(r.status === 200 && r.body.noExtraCosts === true, 'the transport manager marks "No extra costs"', r.body);
   ok((await env.sql`select bool_and(no_extra_costs) b from legs where shipment_id = ${sh.id}`)[0].b === true, 'stored on the legs');
   ok(await waitFor(async () => (await env.sql`select count(*)::int n from audit_log where record_id = ${sh.id} and summary = ${sh.ref + ': no extra costs'}`)[0].n === 1), 'audited');
   r = await req('GET', `/finance/legs/${leg.id}/costs-entered`, T.asie);

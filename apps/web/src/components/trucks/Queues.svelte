@@ -2,7 +2,7 @@
   // Truck desk · Queues (was "Loading & waiting list"): per loading point, the truck waiting list (first in, first
   // loaded — reorder, remove with a reason, add a regular or market truck) and the PO truck lines waiting to be loaded.
   // Access as the API: queues — truck planners anywhere, planners on their pairs' points, loaders at their own points;
-  // loadings are recorded by the loaders of that point (and the truck follow-up officer at GBI); directors view.
+  // loadings are recorded by the loaders of that point (and the transport manager at GBI); directors view.
   import { loading, lookup, pos, queue as q, ref, shipments, type Loading, type PurchaseOrder, type Shipment, type User, type WaitingEntry } from '@btw/api';
   import { QUEUE_REMOVE_REASONS, seesLoadingPoint } from '@btw/api/rules';
   import { canEditQueue, canRecordLoading } from '@btw/api/access';
@@ -42,7 +42,7 @@
   const waitH = (w: WaitingEntry) => Math.max(0, (Date.now() - Date.parse(w.arrivedAt)) / 36e5);
   const canQueue = $derived(!!lp && canEditQueue(user, lp));
   const canRecord = $derived(!!lp && canRecordLoading(user, lp));
-  // The agreed transport price is recorded after loading by the truck follow-up officer — never by a loader.
+  // The agreed transport price is recorded after loading by the transport manager — never by a loader.
   const priceAtLoading = $derived(can(user, 'truck-expenses'));
 
   // V3-44: every point's queue in one load (the chips show each point's count); the chosen point filters on screen

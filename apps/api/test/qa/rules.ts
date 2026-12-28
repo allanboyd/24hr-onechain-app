@@ -81,7 +81,7 @@ export async function rulesSuite(env: Env) {
   const stockAt = async (wh: string, pid: string, entityId: string = sh.entityId) => ((await c.req('GET', '/stock', { token: T.dir })).body as any[]).find((x) => x.entityId === entityId && x.warehouseId === wh && x.productId === pid) ?? { received: 0, closing: 0, inTransit: 0, transfersIn: 0, transfersOut: 0 };
   const kglBefore = await stockAt('w-kgl', 'p-a300'); const gomaBefore = await stockAt('w-goma', 'p-a300');
   ok(gomaBefore.inTransit >= 1000, 'in-transit stock shows at the final warehouse before arrival (IN-01)', gomaBefore);
-  expectStatus(await c.req('POST', `/legs/${leg1.id}/split`, { token: T.tf, body: { checkpointId: 'cp-gisenyi-wh' } }), 200, 'the truck follow-up officer makes the Gisenyi warehouse the first destination');
+  expectStatus(await c.req('POST', `/legs/${leg1.id}/split`, { token: T.tf, body: { checkpointId: 'cp-gisenyi-wh' } }), 200, 'the transport manager makes the Gisenyi warehouse the first destination');
   await c.req('POST', `/legs/${leg1.id}/dispatch`, { token: T.joel, body: {} });
   const lines1 = [{ productId: 'p-a300', expected: 1, received: 990, damaged: 4, reason: 'Breakage in transit', remarks: '10 short' }, { productId: 'p-b500', expected: 1, received: 880, damaged: 0 }];
   await enterTripCosts(env, sh.id); // V3-67: receiving waits for the trip costs
@@ -146,7 +146,7 @@ export async function rulesSuite(env: Env) {
   ok(r.body.status === 'Paid', `payment ≤ threshold (${threshold}) is paid at once`, r.body);
   r = await c.req('POST', '/finance/payments', { token: T.acc, body: { shipmentId: sh.id, costId: cost.id, amount: threshold + 1, reference: 'QA big' } });
   ok(r.body.status === 'Pending approval', 'payment above threshold waits for a director (FN-03)', r.body);
-  expectStatus(await c.req('POST', `/finance/payments/${r.body.id}/approve`, { token: T.tf }), 403, 'the truck follow-up officer cannot approve');
+  expectStatus(await c.req('POST', `/finance/payments/${r.body.id}/approve`, { token: T.tf }), 403, 'the transport manager cannot approve');
   expectStatus(await c.req('POST', `/finance/payments/${r.body.id}/approve`, { token: T.dir }), 200, 'director approves');
   expectStatus(await c.req('POST', '/finance/payments', { token: T.acc, body: { shipmentId: sh.id, costId: cost.id, amount: 1500, reference: 'QA overpay' } }), 422, 'overpaying a cost is refused');
   expectStatus(await c.req('POST', '/finance/payments', { token: T.acc, body: { shipmentId: sh.id, costId: 'cost-of-another-trip', amount: 1, reference: 'QA' } }), 422, 'cost line must belong to the trip');

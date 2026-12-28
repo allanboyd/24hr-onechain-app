@@ -27,7 +27,7 @@
   const layout = $derived((['map', 'table'].includes(f.values.layout) ? f.values.layout : '') as '' | 'map' | 'table');
   const group = $derived(company.active === GROUP);
 
-  // loading points this person follows (truck follow-up officers with their own points see those; office roles all)
+  // loading points this person follows (transport managers with their own points see those; office roles all)
   const myPoints = $derived(r.suppliers.filter((s) => !user.roles.includes('truck_planner') || !user.loadingPointIds.length || user.loadingPointIds.includes(s.id) || user.roles.some((x) => ['director', 'admin', 'planner', 'fleet', 'operations'].includes(x))));
   const usedProviders = $derived(r.providers.filter((p) => rows.some((x) => x.truck.providerId === p.id)).sort((a, b) => a.name.localeCompare(b.name)));
   const atPoint = (x: TruckRow, lp: string) => x.loadingPointId === lp

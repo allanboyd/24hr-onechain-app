@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Truck desk · Costs (V3-44): the one place for transport money, for the truck follow-up officer and anyone who handles
+  // Truck desk · Costs (V3-44): the one place for transport money, for the transport manager and anyone who handles
   // it. Everything the Transport costs page did, with its words: Fees (each trip's agreed price against its payments),
   // Trips (trip financials and landing cost), Other costs (every cost line), and the totals By provider and By truck.
   // One summary strip on top (the registry figures, the same as Home · Fees). Who sees which list: rules.transportMoney.
@@ -31,7 +31,7 @@
 
   // ---- who sees what (rules.transportMoney, the same rules the server checks) ----
   const m = $derived(transportMoney(features(user)));
-  const canPay = $derived(canRecordPayment(user)); // directors, the truck follow-up officer (V3-80) and accounts; big ones wait for approval
+  const canPay = $derived(canRecordPayment(user)); // directors, the transport manager (V3-80) and accounts; big ones wait for approval
   const cfg = feesConfig(ref().config);
 
   // ---- lists (?by=) ----

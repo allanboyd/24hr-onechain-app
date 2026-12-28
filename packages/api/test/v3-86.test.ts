@@ -9,7 +9,7 @@ const ok = (c: unknown, m: string) => { if (!c) { fails++; console.log('FAIL', m
 const u = (roles: string[], warehouseIds: string[] = []) => ({ id: 'u', roles, entityIds: ['e-btw'], warehouseIds, pairs: [], loadingPointIds: [] }) as never;
 
 ok(seesStockLanding(u(['director']), 'w-juba'), 'director: any warehouse');
-ok(seesStockLanding(u(['truck_planner']), 'w-juba'), 'truck follow-up officer: any warehouse');
+ok(seesStockLanding(u(['truck_planner']), 'w-juba'), 'transport manager: any warehouse');
 ok(seesStockLanding(u(['receiver'], ['w-juba']), 'w-juba'), 'warehouse manager: own warehouse');
 ok(!seesStockLanding(u(['receiver'], ['w-juba']), 'w-gis'), 'warehouse manager: not another warehouse');
 ok(!seesStockLanding(u(['loader'], ['w-juba']), 'w-juba'), 'loader: never');

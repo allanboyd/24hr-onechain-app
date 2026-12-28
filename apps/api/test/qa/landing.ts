@@ -21,7 +21,7 @@ export async function landingSuite(env: Env) {
   let r = await req('GET', `/finance/legs/${leg.id}/costs-entered`, T.asie);
   ok(r.status === 200 && r.body.entered === false && r.body.shipmentId === sh.id, 'the receiver reads that the costs are not entered (no amounts)', r.body);
   r = await req('POST', `/legs/${leg.id}/acknowledgement`, T.asie, { receiverName: 'QA Uwase', lines: full });
-  ok(r.status === 409 && r.body.code === 'costs-missing' && r.body.title === 'Trip costs are not entered yet. Ask the truck follow-up officer to enter them.', 'no receipt before the trip costs are entered → 409', r.body);
+  ok(r.status === 409 && r.body.code === 'costs-missing' && r.body.title === 'Trip costs are not entered yet. Ask the transport manager to enter them.', 'no receipt before the trip costs are entered → 409', r.body);
   r = await req('POST', `/legs/${leg.id}/acknowledgement`, T.dir, { receiverName: 'QA Daniel', lines: full });
   ok(r.status === 409, 'a director neither', r.status);
 
@@ -31,7 +31,7 @@ export async function landingSuite(env: Env) {
   expectStatus(await put([{ item: 'Tax clearance', qty: 1, unitPrice: 5, productId: 'p-not-on-truck' }]), 422, 'a product that is not on the truck is refused');
   expectStatus(await put([{ item: 'Tax clearance', qty: 1, unitPrice: 5, productId: 42 }]), 422, 'a product that is not text is refused');
   r = await put([{ item: 'Entry cards', qty: 1, unitPrice: 100 }, { item: 'Tax clearance', qty: 1, unitPrice: 120, productId: pa }, { item: 'Tax clearance', qty: 1, unitPrice: 1000, productId: pb }]);
-  ok(r.status === 200 && r.body.costs.filter((x: any) => x.item).length === 3 && r.body.costs.some((x: any) => x.productId === pa && x.amount === 120) && r.body.costs.some((x: any) => x.productId === pb && x.amount === 1000) && r.body.costs.some((x: any) => x.item === 'Entry cards' && !x.productId), 'the truck follow-up officer saves common and product costs, each line keeps its product', r.body);
+  ok(r.status === 200 && r.body.costs.filter((x: any) => x.item).length === 3 && r.body.costs.some((x: any) => x.productId === pa && x.amount === 120) && r.body.costs.some((x: any) => x.productId === pb && x.amount === 1000) && r.body.costs.some((x: any) => x.item === 'Entry cards' && !x.productId), 'the transport manager saves common and product costs, each line keeps its product', r.body);
   const stored = await env.sql`select item, product_id from trip_costs where shipment_id = ${sh.id} and item is not null order by amount`;
   ok(stored.map((x) => x.product_id).join() === `,${pa},${pb}`, 'stored: product_id empty for common, set for product lines', stored);
   r = await req('GET', `/finance/legs/${leg.id}/costs-entered`, T.asie);
@@ -48,7 +48,7 @@ export async function landingSuite(env: Env) {
   ok(t.commonSplit === 'cases' && t.landingLines?.length >= 2, 'directors see the landing per product, split "by cases" by default (V3-72)', t.landingLines);
   ok(near(line(pa).perCase, line(pa).base + common / all + 120 / cases(pa)) && near(line(pb).perCase, line(pb).base + common / all + 1000 / cases(pb)), 'by cases: common ÷ all cases + own ÷ its cases (V3-72)', { common, all, a: line(pa), b: line(pb) });
   const tfTrip = ((await req('GET', '/finance/trips', T.tf)).body as any[]).find((x) => x.shipment.id === sh.id);
-  ok(tfTrip && (tfTrip.landingLines?.length ?? 0) >= 2 && tfTrip.goods === undefined, 'V3-85: the truck follow-up officer sees the landing per product (cost sheet), not the goods value', tfTrip && { landingLines: tfTrip.landingLines?.length, goods: tfTrip.goods });
+  ok(tfTrip && (tfTrip.landingLines?.length ?? 0) >= 2 && tfTrip.goods === undefined, 'V3-85: the transport manager sees the landing per product (cost sheet), not the goods value', tfTrip && { landingLines: tfTrip.landingLines?.length, goods: tfTrip.goods });
 
   expectStatus(await req('PUT', '/settings/money', T.dir, { commonSplit: 'half' }), 422, 'the split must be one of the list');
   expectStatus(await req('PUT', '/settings/money', T.dir, { targetMargin: 1.2 }), 422, 'target margin 0 to 90 %');

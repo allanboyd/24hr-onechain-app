@@ -12,8 +12,8 @@ const ok = (c: unknown, m: string, d?: unknown) => { if (!c) { failed++; console
 
 // ---- access: who sees which tab ------------------------------------------------------------------------------------
 const tabs = (...roles: Role[]) => truckDeskTabs(featuresFor(roles)).join(',');
-ok(tabs('director') === 'board,queues,costs' && tabs('admin') === 'board,queues,costs', 'directors and admin: Board, Queues, Costs');
-ok(tabs('truck_planner') === 'board,queues,costs', 'truck follow-up officer (Testfie): Board, Queues, Costs');
+ok(tabs('director') === 'board,queues,costs,transfers' && tabs('admin') === 'board,queues,costs,transfers', 'directors and admin: Board, Queues, Costs, Goods transfers (V3-88)');
+ok(tabs('truck_planner') === 'board,queues,costs,transfers', 'transport manager (Testfie): Board, Queues, Costs, Goods transfers (V3-88)');
 ok(tabs('planner') === 'board,queues', 'planner (Kabonge): Board and Queues, no money');
 ok(tabs('loader') === 'queues', 'loader (Eric): Queues only, no money');
 ok(tabs('fleet') === 'board,queues,costs' && tabs('operations') === 'board,queues,costs', 'fleet and operations: Board, Queues, Costs (as before)');

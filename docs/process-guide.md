@@ -36,7 +36,7 @@ Period plan → Purchase order → Supplier money (pro-forma, payment) → Loadi
 |---|---|---|---|
 | Daniel, Michael | Director | Everything, approvals, money | All three companies (BTW, Nihna, Kivu) |
 | Kabonge | Purchase planner | Period plans, purchase orders, supplier money | Pairs BTW–KBL, Nihna–UBL, Kivu–SBL |
-| Testfie | Truck follow-up officer | Trucks, check-ins, trip costs, agreed transport price | All trucks; loads at GBI Mombasa |
+| Testfie | Transport manager | Trucks, check-ins, trip costs, agreed transport price | All trucks; loads at GBI Mombasa |
 | Joel, Eric | Loader | Queue and loading at KBL Nairobi | BTW |
 | Moses | Loader | Queue and loading at UBL Kampala | Nihna |
 | Asie | Warehouse manager, goods transfer planner | Receiving, stock, sales, expenses, transfers | Gisenyi and Goma warehouses |
@@ -74,7 +74,7 @@ The menu is in process order: Home · Procurement (Period plans, Purchase orders
 |---|---|
 | Directors | All entries. Truck desk: Board, Queues, Costs |
 | Kabonge (planner) | Home, Period plans, Purchase orders, Truck desk (Board, Queues), Shipments, Reports & analytics, Master data, Settings & alerts |
-| Testfie (truck follow-up) | Home, Purchase orders (view), Truck desk (Board, Queues, Costs), Shipments, Goods transfers, Reports & analytics, Master data (view), Settings & alerts |
+| Testfie (transport manager) | Home, Purchase orders (view), Truck desk (Board, Queues, Costs, Goods transfers), Shipments, Goods transfers, Reports & analytics, Master data (view), Settings & alerts |
 | Loaders | Home, Purchase orders (no prices), Truck desk (Queues), Shipments, Reports & analytics, Master data (view), Settings & alerts |
 | Asie, Yonas (warehouse) | Home, Purchase orders (no prices), Shipments, Goods transfers, Stock, Warehouse expenses, Sales (own warehouses), Reports & analytics, Master data (view), Settings & alerts |
 | Drivers | Only My trip (section 7) |
@@ -86,8 +86,8 @@ The menu is in process order: Home · Procurement (Period plans, Purchase orders
 | Director Home | Planner Home |
 |---|---|
 | ![Director Home](process-guide/img/01-home-director.jpg) | ![Planner Home](process-guide/img/01-home-planner.jpg) |
-| **Truck follow-up officer Home** | **Warehouse manager Home** |
-| ![Truck follow-up Home](process-guide/img/01-home-truck-officer.jpg) | ![Warehouse Home](process-guide/img/01-home-warehouse.jpg) |
+| **Transport manager Home** | **Warehouse manager Home** |
+| ![Transport manager Home](process-guide/img/01-home-truck-officer.jpg) | ![Warehouse Home](process-guide/img/01-home-warehouse.jpg) |
 | **Loader Home** | **Sign-in on a phone** |
 | ![Loader Home](process-guide/img/01-home-loader.jpg) | ![Sign-in on a phone](process-guide/img/01-sign-in-phone.jpg) |
 
@@ -261,7 +261,7 @@ The card shows Pro-forma, Paid, Waiting for a director, Still open, Bank credit 
 
 **Who:** loaders at their own loading point (Joel and Eric at KBL, Moses at UBL); Testfie at GBI Mombasa and for every queue; Kabonge for his pairs' queues. Directors view. **Where:** Logistics → **Truck desk**.
 
-Tabs: **Board** (lanes Waiting & loading, On the road, Delayed, Arrived; views Lanes, Map, Table), **Queues**, **Costs**.
+Tabs: **Board** (lanes Waiting & loading, On the road, Delayed, Arrived; views Lanes, Map, Table), **Queues**, **Costs**, **Goods transfers** (Testfie and directors).
 
 ### Queue
 1. Truck desk → **Queues**, pick the loading point.
@@ -305,6 +305,23 @@ Checks: a truck is in one queue at a time; a truck on a trip joins a queue only 
 - Stock does not move yet: it moves when the goods are received.
 - Cases not loaded are added to supplier credit.
 - Notifications: "Truck loaded" to the office (with "agreed price not recorded yet" when there is none), "Part load" to the planner, "PO revised at loading" to the planner and directors.
+
+### Goods transfers on the Truck desk
+**Who:** Testfie and directors. Warehouse managers and loaders keep Logistics → **Goods transfers**. Receiving stays with the receiving warehouse manager or a director.
+
+1. Truck desk → **Goods transfers**. Tiles: To load (and how many need a truck), On the road, Trip costs missing, Unpaid.
+2. **New goods transfer** raises one from a warehouse's stock, with the new prices at the receiving warehouse.
+3. **To load** is grouped by warehouse: "Waiting to load at Kigali". Press **Assign truck**, then **Load**. Testfie can enter the agreed transport price in the load form.
+4. **On the road** shows where the truck is, its last check-in and the driver. **Truck** opens the truck, **Check in** opens the shipment.
+5. **Trip costs**: **Enter trip costs** (or No extra costs), **Agreed price**, **Pay**. Several trucks at once: Costs → **Record payment** → Several trucks.
+6. **Received** lists the transfers signed for.
+
+**Checks**
+- A truck assigned to a transfer waits to load at that warehouse: it can't join a PO queue or another transfer until it is loaded or changed.
+- The truck limits and "on a trip" apply as for PO trucks.
+- Costs → Fees has a filter: All trips, Purchase orders, Goods transfers.
+- Loaders and warehouse managers don't record payments.
+- Testfie's Home shows Goods transfers to load and Transfer trip costs missing.
 
 ---
 
@@ -466,7 +483,7 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 **Who:** the warehouse manager of the destination (Asie at Gisenyi and Goma, Yonas at Juba), or a director. **Where:** Shipments → the shipment → **Receive goods** (also **Receive** on the list, map and Home once the truck has arrived).
 
 ### The trip costs gate
-- Until trip costs are entered, the dialog says "**Trip costs are not entered yet.** Ask the truck follow-up officer to enter them." and both receive buttons are off.
+- Until trip costs are entered, the dialog says "**Trip costs are not entered yet.** Ask the transport manager to enter them." and both receive buttons are off.
 - Testfie and directors get **No extra costs** and **Enter trip costs** right in the dialog.
 - Why: the landing cost must be known before the goods go into stock.
 
@@ -499,12 +516,12 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 
 | Step | Who | Where |
 |---|---|---|
-| Raise, with the new prices at the receiving warehouse | directors, the truck follow-up officer (any warehouse), the manager of the sending warehouse (Asie, Yonas) | **New goods transfer** |
+| Raise, with the new prices at the receiving warehouse | directors, the transport manager (any warehouse), the manager of the sending warehouse (Asie, Yonas) | **New goods transfer** |
 | Change the new prices | the same people, until it is loaded | **Save prices** on the transfer |
 | Assign truck | the same people | the transfer's steps, **Assign truck** (or in the new transfer form) |
 | Load | the same people, and the **loaders of the sending warehouse** | **Load on a truck** on the transfer, or **Load** on its To load row |
-| Check in (the truck leaves) | the truck follow-up officer, directors, the sending warehouse's people | the shipment page, **Check in** |
-| Trip costs | the truck follow-up officer, directors | **Trip costs** on the transfer, its row, or its shipment |
+| Check in (the truck leaves) | the transport manager, directors, the sending warehouse's people | the shipment page, **Check in** |
+| Trip costs | the transport manager, directors | **Trip costs** on the transfer, its row, or its shipment |
 | Receive | the manager of the receiving warehouse, directors | **Receive** (section 9) |
 | Cancel | the people who raise, while it is To load | **Cancel** |
 
@@ -517,7 +534,7 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 **The landing cost, for information**
 - In the new transfer form, next to each price: the landing at the sending warehouse, the landing at the receiving warehouse **estimated** (sending landing + the transfer cost per case of the recent trips on that route; `-` when there are none), and the price there now. A price below the estimated landing shows a warning.
 - On the transfer page: the landing at both warehouses, the new price and the difference, orange when the price is below the landing. The estimate until the trip costs are entered, then the actual landing.
-- Who sees it: directors, the truck follow-up officer, and the managers of the sending or the receiving warehouse. The trip cost lines stay with directors and the officer. Loaders and drivers see no prices.
+- Who sees it: directors, the transport manager, and the managers of the sending or the receiving warehouse. The trip cost lines stay with directors and the officer. Loaders and drivers see no prices.
 
 People without the Group view see the transfers of all their companies. Opening or loading one of another company switches to that company.
 
@@ -543,7 +560,7 @@ People without the Group view see the transfers of all their companies. Opening 
 
 **What changes afterwards**
 - Stock leaves the sending warehouse at loading and arrives at the receiving warehouse on receipt, with the new prices.
-- Notifications: "Goods transfer raised" to the truck follow-up officer and directors, "Goods transfer loaded" to the receiving warehouse.
+- Notifications: "Goods transfer raised" to the transport manager and directors, "Goods transfer loaded" to the receiving warehouse.
 
 ---
 
@@ -659,7 +676,7 @@ Tiles show missing prices and prices below the target margin.
 
 ## 14. Transport payments
 
-**Who:** directors and Testfie (truck follow-up officer) record agreed prices, costs and payments; only directors approve. **Where:** Logistics → Truck desk → **Costs**. Lists: Fees, Trips, Other costs, By provider, By truck.
+**Who:** directors and Testfie (transport manager) record agreed prices, costs and payments; only directors approve. **Where:** Logistics → Truck desk → **Costs**. Lists: Fees, Trips, Other costs, By provider, By truck.
 
 ![Costs by trip](process-guide/img/14-costs-trips.jpg)
 
@@ -752,7 +769,7 @@ Tiles show missing prices and prices below the target margin.
 ### Home per role
 - **Directors**: filters (warehouse, period, supplier, route, product, currency), Profit, What is moving (orders, trucks, transport costs, stock, expenses, sales), Decisions (delayed trucks, payments to approve, fees unpaid, not signed for, low stock, sellers below target), loading order by order.
 - **Planner**: Plan in force today, What is moving, Decisions, **New purchase order**.
-- **Truck follow-up officer**: trucks by stage, where the trucks are, fees open, Decisions.
+- **Transport manager**: trucks by stage, where the trucks are, fees open, Decisions.
 - **Warehouse manager**: Your warehouse (arriving, running late, to sign, damaged or short, open stock, low stock, not selling, goods transfers), arrivals, Decisions.
 - **Loader**: Your loading point today (ready to load, waiting, queue, loaded today), To do, the queue.
 

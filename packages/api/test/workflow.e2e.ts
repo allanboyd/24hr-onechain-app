@@ -29,7 +29,7 @@ const sh = await api.loading.confirm(ld.id, { truckId: 't6', driverId: 'd6', loa
 ok(sh.legs[0].lines[0].loadedQty === 1780, 'shipment created with loaded qty');
 ok(api.lookup.poRef(sh.poId) === `${p.ref}-rev001`, 'loaded 1,780 of 1,800 → PO revised automatically to ' + api.lookup.poRef(sh.poId));
 const leg = sh.legs[0];
-// the receiver sees Gisenyi stock; the truck follow-up officer follows the trip
+// the receiver sees Gisenyi stock; the transport manager follows the trip
 await api.auth.login('u-asie', '');
 const before = (await api.inventory.stock()).find((r) => r.warehouseId === 'w-kgl' && r.productId === 'p-e330')!;
 await api.auth.login('u-testfie', '');

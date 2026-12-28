@@ -13,7 +13,7 @@ Web password `demo1234`; phone PIN `1234` (field app and team PWA). Usernames ar
 | Daniel — Director | `daniel` | +254700000001 | `director` | Every company (Group view) |
 | Michael — Director | `michael` | +254700000020 | `director` | Same as Daniel (Q10: same access — to confirm) |
 | Kabonge — Purchase planner + static data | `kabonge` | +254700000002 | `planner` | Pairs BTW–KBL, Nihna–UBL, Kivu–SBL (**not** Nihna–GBI) |
-| Testfie — Truck follow-up officer | `testfie` | +254700000006 | `truck_planner` (relabelled) | Every truck / route / company; loads at GBI Mombasa (`loadingPointIds: [s-gbi]`) |
+| Testfie — Transport manager | `testfie` | +254700000006 | `truck_planner` (relabelled) | Every truck / route / company; loads at GBI Mombasa (`loadingPointIds: [s-gbi]`) |
 | Joel, Eric — Loaders | `joel`, `eric` | +254700000003, +254700000004 | `loader` | BTW, KBL Nairobi |
 | Moses — Loader | `moses` | +256700000005 | `loader` | Nihna, UBL Kampala |
 | SBL loader (to confirm) | `sbl-loader` | +255700000021 | `loader` | Kivu, SBL Tanzania — placeholder until Q2 is answered |
@@ -61,7 +61,7 @@ F = view + change · O = own scope only · V = read only · — = no access.
 **Rules worth knowing**
 - **Directors view loading, dispatch, fleet and acknowledgement** (§7 says View): they cannot record a loading, check a truck in, report an issue or acknowledge. They can still raise orders (incl. Nihna–GBI, Q2), edit static data, record truck expenses and the agreed price, record and approve payments, sell, and manage users. Easy to widen if the client wants "full access" to mean operational too (Q10).
 - **Loading queue order:** Testfie on every loading point, and Kabonge on the loading points of his pairs (Q11: both — to confirm). Loaders add trucks at their own point. Directors view.
-- **Testfie loads only at GBI Mombasa** (`canRecordLoading` = loader or truck follow-up officer **and** the point is on the profile), but follows every queue and truck.
+- **Testfie loads only at GBI Mombasa** (`canRecordLoading` = loader or transport manager **and** the point is on the profile), but follows every queue and truck.
 - **Pairs** (`users.pairs`, jsonb): plans, POs, loadings, queues, shipments and reports of a pair-scoped planner are limited to them. Period plans are per company: Kabonge sees and edits only his pairs' lines; lines of other pairs are kept untouched when he saves.
 - **Routes** (`users.route_ids`, optional): an empty list = every route; a list narrows the shipments the user sees.
 - **Receivers** see shipments delivered to (or sent on from) their warehouses only; Asie never sees Yonas's deliveries except her own onward moves.

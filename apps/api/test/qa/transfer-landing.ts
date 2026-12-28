@@ -70,7 +70,7 @@ export async function transferLandingSuite(env: Env) {
   expectStatus(await req('POST', '/selling-prices', T.yonas, { productId: P, warehouseId: 'w-kgl', price: 20, entityId: E }), 403, 'Yonas: Gisenyi\'s price, 403');
   expectStatus(await req('POST', '/selling-prices', T.yonas, { productId: P, price: 20, entityId: E }), 403, 'Yonas: a company-wide price, 403');
   expectStatus(await req('POST', '/selling-prices', T.asie, { productId: P, warehouseId: 'w-juba', price: 20, entityId: E }), 403, 'Asie: Juba\'s price, 403');
-  expectStatus(await req('POST', '/selling-prices', T.tf, { productId: P, warehouseId: 'w-juba', price: 20, entityId: E }), 403, 'the truck follow-up officer: 403');
+  expectStatus(await req('POST', '/selling-prices', T.tf, { productId: P, warehouseId: 'w-juba', price: 20, entityId: E }), 403, 'the transport manager: 403');
   expectStatus(await req('POST', '/selling-prices', T.yonas, { productId: P, warehouseId: 'w-kgl', price: 20, shipmentId: shId }), 403, 'a transfer does not open another warehouse');
   expectStatus(await req('POST', '/selling-prices', T.dir, { productId: P, warehouseId: 'w-kgl', price: 20, shipmentId: shId, entityId: E }), 422, 'a price naming a transfer must be for the warehouse it came to');
   r = await req('POST', '/selling-prices', T.yonas, { productId: P, warehouseId: 'w-juba', price: rec, shipmentId: shId, recommended: rec });

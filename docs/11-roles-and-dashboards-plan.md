@@ -48,7 +48,7 @@ Already matching, so no change is needed:
 1. **Real roster in the seed and the demo.** Daniel and Michael (director), Kabonge, Testfie, Joel, Eric, Moses, Asie, Yonas and the ETS Sabrina drivers. Retire the made-up per-company planners and accounts users. The `accounts`, `sales` and `operations` roles stay in the code, unassigned.
 2. **Role definitions from §4 of the roles document.**
    - `planner` + static-data rights for **Kabonge**.
-   - The current `truck_planner` role becomes **"Truck follow-up officer"** for **Testfie**:
+   - The current `truck_planner` role becomes **"Transport manager"** for **Testfie**:
      - follow-up: full
      - truck expenses: full
      - agreed price after loading: yes

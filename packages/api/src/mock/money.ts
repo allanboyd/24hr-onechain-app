@@ -174,7 +174,7 @@ export async function adjustments(c: Ctx, f: { warehouseId?: ID } = {}): Promise
 const orderOut = (o: ReexportOrder): ReexportOrder => ({ ...o, status: M.reexportStatus(o, o.shipmentId ? m.db.shipments.find((s) => s.id === o.shipmentId) : null) });
 const seesOrder = (c: Ctx, o: ReexportOrder) => c.inScope(o.entityId) && M.seesReexport(u(c), o);
 export async function listReexports(c: Ctx, f: { all?: boolean } = {}): Promise<ReexportOrder[]> {
-  start(c); feat(c, 're-export', 'Goods transfers are for Asie, Yonas, the truck follow-up officer and the directors');
+  start(c); feat(c, 're-export', 'Goods transfers are for Asie, Yonas, the transport manager and the directors');
   m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
   const prices = m.db.sellingPrices ?? [];
   const toPrice = (o: ReexportOrder) => { const sh = o.shipmentId ? m.db.shipments.find((s) => s.id === o.shipmentId) : undefined; return sh ? { toPrice: productsToPrice(sh, prices) } : {}; }; // V3-75
@@ -234,6 +234,9 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   if (!M.canLoadReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The warehouse that sends it loads it', 403);
   if (o.status !== 'Open') throw c.httpErr('This order is already loaded', 409);
   let truckId = input?.truckId, driverId = input?.driverId;
+  // V3-88: the agreed transport price at loading (people with truck expenses only, like Record loading)
+  const price = R.hasFeature(u(c).roles, 'truck-expenses') && Number(input?.agreedTransport) > 0 ? Number(input!.agreedTransport) : null;
+  const priced = price === null ? null : mockSane('transport', price, input?.transportCurrency, Date.now(), input?.confirmUnusual);
   if (input?.market) {
     const reg = R.normReg(input.market.reg);
     if (!reg || !input.market.driverName?.trim()) throw c.httpErr('Truck registration and driver name are required', 422);
@@ -247,7 +250,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   }
   if (!m.db.trucks.some((t) => t.id === truckId)) throw c.httpErr('Pick the truck', 422);
   if (!m.db.drivers.some((d) => d.id === driverId)) throw c.httpErr('Pick the driver', 422);
-  if (!input?.market) { const lim = M.transferTruckError(m.db.trucks.find((x) => x.id === truckId)!, o.lines.reduce((a, l) => a + (Number(input?.loadedQty?.[l.productId] ?? l.qty) || 0), 0), false, m.db.moneySettings); if (lim) throw c.httpErr(lim, 422); } // V3-85
+  if (!input?.market) { const lim = M.transferTruckError(m.db.trucks.find((x) => x.id === truckId)!, o.lines.reduce((a, l) => a + (Number(input?.loadedQty?.[l.productId] ?? l.qty) || 0), 0), false, m.db.moneySettings); if (lim) throw c.httpErr(lim, 422); if (truckBusy(truckId!, o.id)) throw c.httpErr(M.transferTruckError(m.db.trucks.find((x) => x.id === truckId)!, 0, 'queued')!, 409); } // V3-85, V3-88
   { const t = m.db.trucks.find((x) => x.id === truckId)!; const e = onTripError(t, m.db.shipments.flatMap((s) => s.legs)); if (e) throw c.httpErr(e, 409); } // V3-47 (QA-9)
   const lines = o.lines.map((l) => { const q = input.loadedQty?.[l.productId]; return { productId: l.productId, qty: q === undefined ? l.qty : Math.round(Number(q)) }; });
   if (lines.some((l) => !(Number.isInteger(l.qty) && l.qty >= 0))) throw c.httpErr('Loaded cases must be whole numbers ≥ 0', 422);
@@ -263,6 +266,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   low();
   const leg = m.addLeg(sh.id, o.routeId, truckId!, driverId!, at + 2 * 36e5, loaded.map((l) => ({ productId: l.productId, loadedQty: l.qty })));
   leg.status = 'Loaded'; sh.status = m.deriveShipmentStatus(sh);
+  if (price !== null) { const cur = priced!.check.currency as import('../types').Currency; const rate = R.fxFor(m.db.fxRates ?? seed.seedFxRates(), cur, at); m.db.costs.push({ id: m.uid('cost'), entityId: sh.entityId, shipmentId: sh.id, legId: leg.id, kind: 'Transport', amount: price, currency: cur, docRef: `Agreed at loading ${new Date(at).toISOString().slice(0, 10)}`, fxRate: rate, amountUsd: Math.round((price / rate) * 100) / 100 }); }
   Object.assign(o, { status: 'Loaded', shipmentId: sh.id, truckId, driverId, loadedById: c.current!.id, loadedAt: new Date(at).toISOString(), lines: o.lines.map((l) => ({ ...l, loadedQty: lines.find((x) => x.productId === l.productId)!.qty })) });
   m.notify('Goods transfer loaded', `${o.ref}: ${m.truckReg(truckId!)} loaded at ${warehouseName(from)} for ${warehouseName(to)}`, `#/shipments/${sh.id}`, ['receiver', 'truck_planner', 'director'], o.entityId);
   c.log('POST', `/reexports/${id}/load`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} loaded on ${m.truckReg(truckId!)}` });
@@ -297,18 +301,21 @@ export async function transferView(c: Ctx, shipmentId: ID): Promise<TransferView
   });
 }
 /** V3-85: a truck from the list for a transfer (same checks as the API). */
-function checkTruck(c: Ctx, truckId: unknown, driverId: unknown, cases: number) {
+function checkTruck(c: Ctx, truckId: unknown, driverId: unknown, cases: number, except?: ID) {
   const t = m.db.trucks.find((x) => x.id === truckId); if (!t) throw c.httpErr('Pick the truck', 422);
   if (!m.db.drivers.some((d) => d.id === driverId)) throw c.httpErr('Pick the driver', 422);
-  const e = M.transferTruckError(t, cases, m.db.shipments.some((s) => s.legs.some((l) => l.truckId === t.id && l.status !== 'Acknowledged' && l.status !== 'Cancelled')), m.db.moneySettings);
+  const e = M.transferTruckError(t, cases, truckBusy(t.id, except) ?? m.db.shipments.some((s) => s.legs.some((l) => l.truckId === t.id && l.status !== 'Acknowledged' && l.status !== 'Cancelled')), m.db.moneySettings);
   if (e) throw c.httpErr(e, 409);
 }
+/** V3-88: in a PO loading queue or assigned to another open transfer (the API's truckBusy). */
+const truckBusy = (truckId: ID, except?: ID): 'queued' | undefined =>
+  m.db.waiting.some((w) => w.truckId === truckId && (w.status === 'Waiting' || w.status === 'Assigned')) || R.transferWaiting(m.db.reexports ?? [], except).some((w) => w.truckId === truckId) ? 'queued' : undefined;
 /** V3-85: change the new prices of an open transfer (the people who raise it; same rules as the API). */
 export async function setReexportPrices(c: Ctx, id: ID, input: { prices?: Record<ID, number> }): Promise<ReexportOrder> {
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
   if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
-  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The prices are set by the warehouse that sends it, the truck follow-up officer or a director', 403);
+  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The prices are set by the warehouse that sends it, the transport manager or a director', 403);
   if (o.status !== 'Open') throw c.httpErr('This transfer is already loaded. Change the prices in Selling prices', 409);
   const lines = o.lines.map((l) => (input?.prices && l.productId in input.prices ? { ...l, price: Number(input.prices[l.productId]), priceById: c.current!.id } : l));
   { const e = M.transferPriceError(lines, warehouseName(wh(o.toWarehouseId)!)); if (e) throw c.httpErr(e, 422); }
@@ -340,9 +347,9 @@ export async function assignReexportTruck(c: Ctx, id: ID, input: { truckId?: ID;
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
   if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
-  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The truck is assigned by the warehouse that sends it, the truck follow-up officer or a director', 403);
+  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The truck is assigned by the warehouse that sends it, the transport manager or a director', 403);
   if (o.status !== 'Open') throw c.httpErr('This transfer is already loaded', 409);
-  checkTruck(c, input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0));
+  checkTruck(c, input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0), o.id);
   const before = { truckId: o.truckId ?? null, driverId: o.driverId ?? null };
   Object.assign(o, { truckId: input.truckId, driverId: input.driverId });
   c.log('POST', `/reexports/${id}/truck`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref}: truck ${m.truckReg(input.truckId!)}`, before, after: { truckId: o.truckId, driverId: o.driverId } });
@@ -381,7 +388,7 @@ export async function setPrice(c: Ctx, input: SellingPriceInput): Promise<Sellin
 // ---- B-04 transport fees ----------------------------------------------------------------------------------------------------
 export async function fees(c: Ctx) {
   start(c);
-  if (!c.current || !R.hasFeature(c.current.roles, 'transport-fees')) throw c.httpErr('Transport fees are for the truck follow-up officer and the directors', 403);
+  if (!c.current || !R.hasFeature(c.current.roles, 'transport-fees')) throw c.httpErr('Transport fees are for the transport manager and the directors', 403);
   const shs = m.db.shipments.filter((s) => c.inScope(s.entityId) && c.seesSh(s) && s.legs.length);
   shs.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
   const rx = new Map((m.db.reexports ?? []).filter((o) => o.shipmentId).map((o) => [o.shipmentId!, o]));
@@ -406,6 +413,8 @@ export function busyTrucks(roles: Role[]): BusyTruck[] {
   const cp = (id: ID) => (seed.checkpoints.find((c) => c.id === id)?.name ?? '').split(' (')[0];
   for (const sh of m.db.shipments) for (const l of sh.legs) if (l.truckId && l.status !== 'Acknowledged' && l.status !== 'Cancelled') out.set(l.truckId, { truckId: l.truckId, why: 'trip', place: `on a trip to ${cp(l.toId)}`.trim() });
   for (const w of m.db.waiting) if (w.status === 'Waiting' || w.status === 'Assigned') { const s = seed.suppliers.find((x) => x.id === w.loadingPointId); out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' ') }); }
+  // V3-88: a truck assigned to an open goods transfer waits to load at the sending warehouse
+  for (const w of R.transferWaiting(m.db.reexports ?? [])) { const x = wh(w.warehouseId); out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: `waiting to load at ${x ? warehouseName(x) : 'a warehouse'}` }); }
   return [...out.values()];
 }
 

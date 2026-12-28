@@ -181,7 +181,7 @@ await as('u-testfie'); ok((await api.warehouse.stock()).every((r) => typeof r.he
   ok(JSON.stringify(reverseStops(reverseStops(R0.stops)).map((s) => [s.checkpointId, s.plannedHours])) === JSON.stringify(R0.stops.map((s) => [s.checkpointId, s.plannedHours])), 'there and back gives the same road and times');
   ok(joinStops(reverseStops(R0.stops), R0.stops).at(-1)!.plannedHours === 2 * R0.stops.at(-1)!.plannedHours, 'joined roads add up');
   const u = (roles: string[], warehouseIds: string[] = []) => ({ roles, warehouseIds }) as never;
-  ok(canRaiseReexport(u(['receiver'], ['w-juba']), 'w-juba') && !canRaiseReexport(u(['receiver'], ['w-juba']), 'w-kgl') && canRaiseReexport(u(['admin']), 'w-kgl') && canRaiseReexport(u(['director']), 'w-goma') && canRaiseReexport(u(['truck_planner']), 'w-kgl') && !['planner', 'loader', 'accounts', 'driver'].some((r) => canRaiseReexport(u([r], ['w-kgl']), 'w-kgl')), 'who sends: the warehouse itself, directors, the administrator, the truck follow-up officer (V3-85)');
+  ok(canRaiseReexport(u(['receiver'], ['w-juba']), 'w-juba') && !canRaiseReexport(u(['receiver'], ['w-juba']), 'w-kgl') && canRaiseReexport(u(['admin']), 'w-kgl') && canRaiseReexport(u(['director']), 'w-goma') && canRaiseReexport(u(['truck_planner']), 'w-kgl') && !['planner', 'loader', 'accounts', 'driver'].some((r) => canRaiseReexport(u([r], ['w-kgl']), 'w-kgl')), 'who sends: the warehouse itself, directors, the administrator, the transport manager (V3-85)');
 }
 // ---- B-03 re-export Asie → Yonas end to end ------------------------------------------------------------------------------
 await as('u-asie');
@@ -228,7 +228,7 @@ ok(nr2.status === 'Unpaid' && nr2.agreedUsd === 1800, 'after the agreed price: u
 const legId = nr2.legs[0].id;
 await api.finance.addCost({ shipmentId: nr.shipmentId, legId, kind: 'Taxes & duties', amount: 200, currency: 'USD', docRef: 'RRA-9' } as never);
 ok((await api.finance.fees()).find((f) => f.shipmentId === nr.shipmentId)!.costs.some((c) => c.legId === legId && c.kind === 'Taxes & duties'), 'Testfie adds a truck expense on a leg');
-// V3-80 (PB-2): the truck follow-up officer records transport payments; over the limit it waits for a director
+// V3-80 (PB-2): the transport manager records transport payments; over the limit it waits for a director
 const p1 = await api.finance.pay(nr.shipmentId, nr2.costs.find((c) => c.kind === 'Transport')!.id, 400, 'MPESA QA1');
 ok(p1.status === 'Paid', 'V3-80: Testfie pays $400 (under the limit: paid)');
 const nr3 = (await api.finance.fees()).find((f) => f.shipmentId === nr.shipmentId)!;

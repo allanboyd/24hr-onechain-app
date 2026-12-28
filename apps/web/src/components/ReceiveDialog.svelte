@@ -85,7 +85,7 @@
 
     {#if step === 'check'}
       {#if blocked}
-        <div class="gate" role="alert"><TriangleAlert size={18} aria-hidden="true" /><div><strong>Trip costs are not entered yet.</strong> {mayEnter ? 'Enter them before the goods are received.' : 'Ask the truck follow-up officer to enter them.'}</div></div>
+        <div class="gate" role="alert"><TriangleAlert size={18} aria-hidden="true" /><div><strong>Trip costs are not entered yet.</strong> {mayEnter ? 'Enter them before the goods are received.' : 'Ask the transport manager to enter them.'}</div></div>
       {:else}<p class="small">Count the cases, then say how they arrived.</p>{/if}
       <ul class="cargo">{#each lines as l (l.productId)}<li><span>{prod(l.productId)}</span><strong>{fmtNum(l.expected)}</strong></li>{/each}</ul>
       <div class="row end">

@@ -1,7 +1,7 @@
 <script lang="ts">
   // V3-13 Settings & alerts → Alerts. Two views:
   //  · Open exceptions: worked out from the records (the Alerts centre data, dashboards key `alerts`): type, severity,
-  //    status, owner, area, date. For the people who see the Alerts centre (directors, the truck follow-up officer, the planner).
+  //    status, owner, area, date. For the people who see the Alerts centre (directors, the transport manager, the planner).
   //  · Inbox: the notifications sent to me (read / unread, Mark all read), with area (from the link) and date filters.
   import { dashboards, notifications, type Notification, type User } from '@btw/api';
   import { canSeeDash, type DashAlert } from '@btw/api/dashboards';

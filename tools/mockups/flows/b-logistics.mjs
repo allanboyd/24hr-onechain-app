@@ -25,7 +25,7 @@ await dlg(s).getByRole('button', { name: 'Confirm loading' }).click(); await s.p
 const shipUrl = await s.page.evaluate(() => location.hash);
 await shot(s, 'B05-web-shipment-new-loaded-loader', 'New shipment after loading (loader view)', 'Loading creates the shipment and leg 1 with loaded quantities (−20 variance) and the agreed transport cost; loaders see status only. DS-01.');
 
-await as(s, 'u-testfie'); // truck follow-up officer: every truck, route and company (docs/12)
+await as(s, 'u-testfie'); // transport manager: every truck, route and company (docs/12)
 await shot(s, 'B06-web-shipment-office-actions', 'Shipment — office actions (Testfie, truck follow-up)', 'Dispatch, record arrival/departure for drivers without the app, plan an unload-and-transfer point at an intermediate warehouse, and log truck issues. DS-02, §17.5.');
 await s.page.getByRole('button', { name: /Unload & transfer at/ }).first().click(); await s.page.waitForTimeout(500);
 await s.page.getByRole('button', { name: /Dispatch from/ }).click(); await s.page.waitForTimeout(500);

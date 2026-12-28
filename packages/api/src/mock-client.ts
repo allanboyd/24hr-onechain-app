@@ -345,7 +345,7 @@ const httpErr = (msg: string, code: number) => Object.assign(new Error(msg), { s
 /** Queues and loadings this user may see: their loading points, and a planner's pairs (Kabonge: not Nihna–GBI). */
 const seesLp = (lp: ID, entityId?: ID) => !!current && R.seesLoadingPoint(current, lp) && (!entityId || !current.roles.includes('planner') || A.seesPair(me(), entityId, lp));
 const assertLp = (lp: ID) => { if (!seesLp(lp)) throw httpErr('Not your loading point', 403); };
-const canQueue = (lp: ID) => { assertLp(lp); if (!A.canEditQueue(me(), lp)) throw httpErr('Only the truck follow-up officer, the planner of that loading point and its loaders change the waiting list', 403); };
+const canQueue = (lp: ID) => { assertLp(lp); if (!A.canEditQueue(me(), lp)) throw httpErr('Only the transport manager, the planner of that loading point and its loaders change the waiting list', 403); };
 const loadingOut = <T extends import('./types').Loading>(l: T): T => (A.seesPrices(me()) ? l : (A.loadingWithoutPrice(l) as T));
 const queueAt = (lp: ID) => m.db.waiting.filter((w) => w.loadingPointId === lp && w.status === 'Waiting').sort((a, b) => a.position - b.position);
 /** V3-23, V3-62: why a pending truck may not be loaded yet (the payments do not cover it). */
@@ -367,7 +367,7 @@ export const loading = {
     const truck = m.db.trucks.find((x) => x.id === truckId); if (!truck) throw httpErr('Truck not found', 404);
     if (!m.db.drivers.some((x) => x.id === driverId)) throw httpErr('Driver not found', 404);
     if (truck.active === false || m.db.providers.find((p) => p.id === truck.providerId)?.active === false) throw httpErr(`${truck.reg} is deactivated. Reactivate it in master data first`, 409);
-    { const e = R.queueAddError(truck, m.db.waiting, m.db.shipments.flatMap((s) => s.legs)); if (e) throw httpErr(e, 409); } // V3-46 (QO-1)
+    { const e = R.queueAddError(truck, [...m.db.waiting, ...R.transferWaiting(m.db.reexports ?? [])], m.db.shipments.flatMap((s) => s.legs)); if (e) throw httpErr(e, 409); } // V3-46 (QO-1), V3-88: trucks waiting for a transfer
     const pos = queueAt(loadingPointId).length + 1;
     const e = { id: m.uid('wl'), entityId: company, loadingPointId, truckId, driverId, arrivedAt: new Date().toISOString(), position: pos, status: 'Waiting' as const };
     m.db.waiting.push(e); log('POST', `/loading-points/${loadingPointId}/waiting`, { recordType: 'waiting', recordId: e.id, entityId: company }); return commit(e);
@@ -460,7 +460,7 @@ const shipments0 = {
     ensure(); const from = m.db.shipments.find((s) => s.id === fromShipmentId && seesSh(s));
     if (!from) throw new Error('Shipment not found');
     const fromWh = seed.warehouses.find((w) => w.checkpointId === from.legs.at(-1)?.toId);
-    if (!A.canSendOn(me(), fromWh?.id ?? '')) throw forbid('Only the truck follow-up officer (or the goods transfer planner of that warehouse) sends goods on');
+    if (!A.canSendOn(me(), fromWh?.id ?? '')) throw forbid('Only the transport manager (or the goods transfer planner of that warehouse) sends goods on');
     (await money()).freeTruck({ httpErr }, input?.truckId); // V3-47 (QA-9)
     const out = m.sendOn(from.id, input, Date.now() + 2 * 36e5);
     await m.landedReady; const av = m.valuation(); out.transferBase = (await import('./landed')).transferBaseFor(m.landingData(), fromWh!.id, out.legs[0].lines.map((l) => l.productId), (pid) => av?.of(pid, fromWh!.id, out.entityId)); // V3-75, V3-87
@@ -811,7 +811,7 @@ export const finance = {
     log('POST', '/finance/costs', { recordType: 'cost', recordId: x.id, entityId: x.entityId, summary: `${x.kind} ${x.currency} ${x.amount}${note}`, after: { kind: x.kind, amount: x.amount, currency: x.currency } }); return commit(x);
   },
   async pay(shipmentId: ID, costId: ID, amount: number, reference: string, threshold = 500, opts: { confirmUnusual?: boolean } & TripPayInfo = {}) {
-    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the truck follow-up officer record transport payments', 403);
+    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the transport manager record transport payments', 403);
     const info = { kind: opts.kind, method: opts.method, paidOn: opts.paidOn || undefined, clearedOn: opts.clearedOn || undefined };
     const bad = (await import('./money')).payInfoError(info, new Date().toISOString().slice(0, 10)); if (bad) throw httpErr(bad, 422);
     const sh = m.db.shipments.find((x) => x.id === shipmentId); assertScope(sh?.entityId);
@@ -832,13 +832,13 @@ export const finance = {
   },
   /** PM-1 PM-2: several transport payments at once, one per truck, all or none (the same checks as the API). */
   async payMany(input: TripPayManyInput, threshold = 500): Promise<TripPayManyResult> {
-    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the truck follow-up officer record transport payments', 403);
+    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the transport manager record transport payments', 403);
     return (await admin()).payMany(adminCtx(), input, threshold, (sh) => seesSh(sh), (e) => assertScope(e));
   },
   /** docs/14 B-04: each trip's transport fee — paid / part paid / unpaid against references, with its age (Testfie, directors). */
   fees: mo('fees'),
   async clear(paymentId: ID, clearedOn: string | null) {
-    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the truck follow-up officer record transport payments', 403);
+    ensure(); if (!current || !A.canRecordPayment(me())) throw httpErr('Only directors and the transport manager record transport payments', 403);
     const p = m.db.payments.find((x) => x.id === paymentId); if (!p) throw httpErr('Payment not found', 404); assertScope(p.entityId);
     const M = await import('./money'); const bad = clearedOn ? M.payInfoError({ paidOn: M.paidDay(p), clearedOn }, new Date().toISOString().slice(0, 10)) : null; if (bad) throw httpErr(bad, 422);
     p.clearedOn = clearedOn ?? undefined; log('POST', `/finance/payments/${p.id}/cleared`, { recordType: 'payment', recordId: p.id, entityId: p.entityId, summary: `${p.reference}: ${clearedOn ? `cleared ${clearedOn}` : 'clearing date removed'}` });
@@ -964,7 +964,7 @@ const tracking0 = {
   /** DS-02: end this leg at an intermediate warehouse where goods are unloaded and reloaded onto another truck. */
   async splitAt(legId: ID, checkpointId: ID) {
     ensure(); const { sh, leg } = tripLeg(legId);
-    if (!A.canSplitLeg(me())) throw forbid('Only the truck follow-up officer sets a transfer point');
+    if (!A.canSplitLeg(me())) throw forbid('Only the transport manager sets a transfer point');
     const k = leg.passes.findIndex((p) => p.checkpointId === checkpointId);
     if (k <= 0 || k >= leg.passes.length - 1) throw new Error('Pick a point between origin and destination');
     if (leg.passes[k].arrivedAt) throw new Error('The truck has already reached that point');
@@ -1297,7 +1297,7 @@ export const sync = {
 // ---- Reports (same pure functions as the server: packages/api/src/reports.ts) -------------------
 function reportData(): RP.ReportData {
   ensure(); const r = ref();
-  // Own scope (docs/12): a planner's pairs; the truck follow-up officer every truck; the rest as their features allow
+  // Own scope (docs/12): a planner's pairs; the transport manager every truck; the rest as their features allow
   const u = me(), director = A.isDirector(u);
   const shipments = m.db.shipments.filter((s) => director || seesSh(s));
   const shipIds = new Set(shipments.map((s) => s.id));

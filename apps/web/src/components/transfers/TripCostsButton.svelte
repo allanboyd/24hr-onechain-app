@@ -1,7 +1,7 @@
 <script lang="ts">
   // V3-85 (C-1): "Trip costs" of one truck (a goods transfer's shipment): opens its cost sheet right here, common costs and
-  // costs per product, or "No extra costs". The sheet and the trips load when pressed. Directors and the truck follow-up
-  // officer ('truck-expenses'); the screens hide it from everyone else.
+  // costs per product, or "No extra costs". The sheet and the trips load when pressed. Directors and the transport
+  // manager ('truck-expenses'); the screens hide it from everyone else.
   import { finance } from '@btw/api';
   import { describe } from '../../lib/errors';
   import { say } from '@btw/ui';
