@@ -1041,7 +1041,7 @@ export interface PlannedVsActual {
 export const PV_METHOD = 'Expected to date follows each line\'s monthly split (whole past months plus the elapsed share of the current month); lines without a split are spread evenly over the days of the plan. Ordered = cases on submitted, issued or approved purchase orders dated in the period (a PO revised at loading counts once, as its latest revision).';
 const dms = (d: string) => Date.parse(d.slice(0, 10) + 'T00:00:00Z');
 /** Share of a line planned inside [from, to] by month (monthly split, else even per day). */
-function lineByMonth(pp: PeriodPlan, l: PeriodPlanLine): Record<string, number> {
+export function lineByMonth(pp: PeriodPlan, l: PeriodPlanLine): Record<string, number> {
   if (l.months && Object.keys(l.months).length) return { ...l.months };
   const days = Math.max(1, Math.round((dms(pp.to) - dms(pp.from)) / DAY) + 1);
   const out: Record<string, number> = {};

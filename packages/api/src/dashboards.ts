@@ -7,9 +7,10 @@
 //   empty     = there is nothing to show yet — screens then say "No data yet", never a zero (values are null, not 0).
 // Scope: `scopeSource` cuts the company-wide data down to what one person may see (roles document §7, access.ts / money.ts),
 // then `narrow` applies the dashboard filters (company, supplier, route, warehouse, product, date range).
-import { DAY, H, etaOf, featuresFor, hasFeature, fxFor } from './rules';
+import { DAY, H, etaOf, featuresFor, hasFeature, fxFor, toUsdSoft, monthsIn, ORDER_COUNTS } from './rules';
 import { warehouseName } from './names';
-import { resolvePeriod, scopeReportData, planningReport, plannedVsActual, PV_METHOD, type ReportData, type PvMeasures, type PvFlag } from './reports';
+import { resolvePeriod, scopeReportData, planningReport, plannedVsActual, PV_METHOD, lineByMonth, type ReportData, type PvMeasures, type PvFlag } from './reports';
+import * as RR from './role-reports';
 import { performanceReport, PERFORMANCE_METHOD, type PerformanceReport } from './performance';
 import * as M from './money';
 import * as A from './access';
@@ -58,7 +59,9 @@ export type DashKey =
   | 'orders-analysis' | 'plan-vs-actual-report' | 'purchase-planning' | 'loading-queues' | 'shipment-analysis' | 'logistics-report'
   | 'trip-costs' | 'finance-report' | 'stock-analysis' | 'inventory-report' | 'sales-velocity' | 'sales-report' | 'quarterly-review'
   // design v3 Management pages on live data (V3-10): same data, scoping and builders as the dashboards above
-  | 'mgmt-overview' | 'mgmt-plans' | 'mgmt-clients' | 'mgmt-perf' | 'mgmt-suppliers' | 'mgmt-cash' | 'mgmt-exec';
+  | 'mgmt-overview' | 'mgmt-plans' | 'mgmt-clients' | 'mgmt-perf' | 'mgmt-suppliers' | 'mgmt-cash' | 'mgmt-exec'
+  // V3-89: role reports in Reports & analytics (the client's planner, loader and driver report files)
+  | 'role-planner' | 'role-loader' | 'role-driver';
 export interface DashDef {
   key: DashKey; id: string; title: string; group: DashGroup; who: Who[];
   /** the business question it answers */ question: string; /** the visual */ visual: string;
@@ -77,6 +80,10 @@ export const DASHBOARDS: DashDef[] = [
   { key: 'mgmt-clients', id: 'M-04', title: 'Sales and clients', group: 'management', who: ['dir'], features: ['reports'], question: 'Who buys, how do they pay, and who owes us?', visual: 'KPIs, clients by frequency, how clients pay, balances within credit time vs overdue, sales records', link: '#/management/clients' },
   { key: 'mgmt-plans', id: 'M-03', title: 'Plans and orders', group: 'management', who: ['dir'], features: ['reports'], question: 'Are we ordering what we planned, by month and by brand?', visual: 'KPIs, planned vs PO issued by month, by brand', link: '#/management/plans' },
   { key: 'mgmt-overview', id: 'M-01', title: 'Overview', group: 'management', who: ['dir'], features: ['reports'], question: 'How does the company make profit, and what needs action first?', visual: 'KPI cards with sparklines, profit waterfall, act-on-these-first, sales and profit by month and warehouse, where each $100 went, best and weakest brands', link: '#/management/overview' },
+  // V3-89: the client's role report files, as reports in Reports & analytics (never on a Home)
+  { key: 'role-planner', id: 'R-01', title: 'Purchase planner', group: 'management', who: ['dir', 'kab'], question: 'Are we buying to plan, from whom, at what price, and how long will stock last?', visual: 'Plan year tiles, planned vs ordered, suppliers, bank credit, orders in transit, brand prices, profit by brand, stock cover', link: '#/dashboards/planner' },
+  { key: 'role-loader', id: 'R-02', title: 'Loader', group: 'management', who: ['dir', 'kab', 'tf', 'ld'], question: 'How much did we load against the orders, where and on which trucks?', visual: 'Tiles, ordered vs loaded by month, short by loading point, loaded by point and truck, trucks loaded, loads on the road', link: '#/dashboards/loader' },
+  { key: 'role-driver', id: 'R-03', title: 'Driver', group: 'management', who: ['dir', 'tf'], question: 'How many trips did a driver make, and were they on time?', visual: 'Tiles, trucks driven, days late by trip, trips, cases by month, stops', link: '#/dashboards/driver' },
   d('director-today', 'C-05', 'Today', 'home', ['dir'], 'What needs a director\'s decision today, and where does the business stand?', 'KPI strip with sparklines, daily sales and profit, decision list, stock health, sales by company / warehouse, top products'),
   // V3-45: the system administrator's Home, about the platform (people, activity, data quality, services); built in the browser
   // from the users, audit, alerts and data-completeness endpoints with `adminToday` below
@@ -169,8 +176,8 @@ export function homeFor(u: { roles: Role[] }): DashKey[] {
 // ======================================================================================================
 // INPUT, SCOPE AND FILTERS
 // ======================================================================================================
-export interface DashFilter { entityId?: ID; supplierId?: ID; routeId?: ID; warehouseId?: ID; productId?: ID; from?: string; to?: string }
-export const FILTER_KEYS: (keyof DashFilter)[] = ['entityId', 'supplierId', 'routeId', 'warehouseId', 'productId', 'from', 'to'];
+export interface DashFilter { entityId?: ID; supplierId?: ID; routeId?: ID; warehouseId?: ID; productId?: ID; from?: string; to?: string; /** V3-89: the driver report's driver */ driverId?: ID }
+export const FILTER_KEYS: (keyof DashFilter)[] = ['entityId', 'supplierId', 'routeId', 'warehouseId', 'productId', 'from', 'to', 'driverId'];
 /** Company-wide data of the caller's companies (server: ReportsService.data for the company scope; mock: its database). */
 export interface DashSource extends ReportData {
   expenses?: WarehouseExpense[]; sellingPrices?: SellingPrice[]; reexports?: ReexportOrder[];
@@ -1297,6 +1304,174 @@ function dataCompleteness(c: Ctx): Out {
 }
 
 // ======================================================================================================
+// V3-89: role reports (the client's purchase planner, loader and driver report files), figures in role-reports.ts
+// ======================================================================================================
+export type { PlanYear, PlanYearTiles, PlanVsOrder, BankCreditRow, CoverRow, CoverStatus } from './role-reports';
+export { lateBand, PLAN_YEAR_START, BANK_CREDIT_DAYS, BANK_DUE_SOON_DAYS, planYearOf } from './role-reports';
+const ymdOf = (ms: number) => iso(ms).slice(0, 10);
+const supCode = (c: Ctx, id: ID) => c.src.suppliers.find((s) => s.id === id)?.code ?? names(c.src).supplier(id);
+const brandOf = (c: Ctx, id: ID) => c.src.products.find((p) => p.id === id)?.brand ?? id;
+const CATEGORY: Record<string, string> = { spirits: 'Spirits', beer: 'Beer', wine: 'Wine', rtd: 'Ready to drink', other: 'Other' };
+const categoryLabel = (k: string) => CATEGORY[k] ?? (k ? k[0].toUpperCase() + k.slice(1) : 'Other');
+const legLeft = (l: Leg) => l.departedAt ?? l.passes[0]?.departedAt ?? null;
+
+export interface RolePlanner {
+  year: RR.PlanYear; today: string; years: { key: string; from: string }[]; pricesHidden: boolean;
+  tiles: RR.PlanYearTiles;
+  months: RR.PlanVsOrder[];
+  bySupplier: (RR.PlanVsOrder & { label: string })[]; byCategory: (RR.PlanVsOrder & { label: string })[];
+  money: { suppliers: { supplierId: ID; label: string; usd: number; orders: number }[]; byMonth: { month: string; bySupplier: Record<ID, number> }[] };
+  bank: { outstanding: number; dueSoon: number; overdue: number; rows: (RR.BankCreditRow & { supplier: string })[] };
+  creditNotes: { supplierId: ID; label: string; usd: number; count: number }[];
+  transit: { shipmentId: ID; poRef: string; brands: string; cases: number; truck: string; driver: string; expected: string; value: number | null }[];
+  prices: (ReturnType<typeof RR.priceBySupplier>[number] & { supplier: string })[];
+  dearer: (ReturnType<typeof RR.supplierPriceChange>[number] & { label: string })[];
+  flows: { brand: string; cases: number; from: { label: string; cases: number }[]; to: { label: string; cases: number }[] }[];
+  /** directors only (sales and margins) */ profit: null | { brands: ReturnType<typeof RR.brandProfit>['brands']; most: ReturnType<typeof RR.brandProfit>['most']; least: ReturnType<typeof RR.brandProfit>['least']; where: { brands: string[]; warehouses: string[]; cases: number[][] } };
+  cover: (RR.CoverRow & { label: string })[];
+}
+function rolePlanner(c: Ctx): Out {
+  const n = names(c.src); const today = ymdOf(c.now);
+  const py = RR.planYearOf(c.f.from ? c.f.from.slice(0, 10) : today);
+  const rates = c.raw.fxRates ?? [];
+  const cat = (pid: ID) => n.category(pid) || 'other';
+  const planned: RR.PlanFact[] = [];
+  for (const pp of (c.src.periodPlans ?? []).filter((p) => p.status === 'Active' && p.from <= py.to && p.to >= py.from)) {
+    if (c.f.entityId && pp.entityId !== c.f.entityId) continue;
+    for (const l of pp.lines) for (const [month, cases] of Object.entries(lineByMonth(pp, l))) {
+      if (!py.months.includes(month)) continue;
+      planned.push({ month, supplierId: l.supplierId, productId: l.productId, category: cat(l.productId), cases, usd: cases * (l.price ?? 0) });
+    }
+  }
+  const orders = c.src.plans.filter((o) => ORDER_COUNTS(o) && o.date.slice(0, 10) >= py.from && o.date.slice(0, 10) <= py.to && (!c.f.entityId || o.entityId === c.f.entityId));
+  const usdOf = (o: Plan, amount: number) => toUsdSoft(amount, o.currency, rates, o.date);
+  const ordered: RR.PlanFact[] = orders.flatMap((o) => o.lines.map((l) => ({ month: o.date.slice(0, 7), supplierId: o.supplierId, productId: l.productId, category: cat(l.productId), cases: l.qty, usd: usdOf(o, l.qty * (l.price ?? 0)), orderId: o.poId ?? o.id })));
+  const sup = RR.planVsOrder(planned, ordered, (f) => f.supplierId).map((r) => ({ ...r, label: supCode(c, r.key) }));
+  const cats = RR.planVsOrder(planned, ordered, (f) => f.category).map((r) => ({ ...r, label: categoryLabel(r.key) }));
+  const money = RR.ordersBySupplier(ordered, py.months);
+  const entries: RR.MoneyEntry[] = (c.src.supplierEntries ?? []).filter((e) => !c.f.entityId || e.entityId === c.f.entityId)
+    .map((e) => ({ id: e.id, kind: e.kind, status: e.status, supplierId: e.supplierId, poId: e.poId, poRef: e.poRef, bank: e.bank, amountUsd: e.amountUsd, date: e.date }));
+  const bank = RR.bankCredit(entries, today);
+  // orders in transit: trucks from a supplier on the road now
+  const planOf = new Map(c.src.plans.map((p) => [p.poId ?? p.id, p]));
+  const poRef = new Map(c.src.pos.map((p) => [p.id, p.ref]));
+  const transit = c.src.shipments.filter((s) => !s.fromWarehouseId && MX.LEFT_LOADING.includes(MX.currentLeg(s)?.status ?? 'Planned')).map((s) => {
+    const leg = MX.currentLeg(s)!; const first = s.legs[0]; const plan = planOf.get(s.poId);
+    const lines = first?.lines ?? [];
+    const value = c.src.pricesHidden || !plan || plan.pricesHidden ? null : r2(sum(lines, (x) => usdOf(plan, x.loadedQty * (plan.lines.find((pl) => pl.productId === x.productId && pl.truckNo === s.truckNo)?.price ?? plan.lines.find((pl) => pl.productId === x.productId)?.price ?? 0))));
+    return { shipmentId: s.id, poRef: poRef.get(s.poId) ?? s.ref, brands: [...new Set(lines.map((x) => brandOf(c, x.productId)))].join(', '), cases: casesOn(s), truck: n.truck(leg.truckId), driver: n.driver(leg.driverId), expected: s.legs.at(-1)?.plannedArrival ?? leg.plannedArrival, value };
+  }).sort((a, b) => a.expected.localeCompare(b.expected));
+  // brand sourcing: every order line of the plan year with its USD price per case
+  const prod = new Map(c.src.products.map((p) => [p.id, p]));
+  const whOfRoute = (rid: ID) => { const cp = c.src.routes.find((r) => r.id === rid)?.stops.at(-1)?.checkpointId; return c.src.warehouses.find((w) => w.checkpointId === cp)?.id ?? null; };
+  const buy: RR.BuyLine[] = c.src.pricesHidden ? [] : orders.flatMap((o) => o.lines.filter((l) => l.price != null).map((l) => ({ date: o.date, supplierId: o.supplierId, productId: l.productId, brand: prod.get(l.productId)?.brand ?? l.productId, pack: prod.get(l.productId)?.pack ?? '', cases: l.qty, price: usdOf(o, l.price), destinationId: whOfRoute(l.routeId) })));
+  const prices = RR.priceBySupplier(buy);
+  // profit by brand: directors (sales and margins are theirs), the performance report's landed cost of what was sold
+  const pf = c.src.sales.length ? perf(c, t(`${py.from}T00:00:00Z`), Math.min(c.now, t(`${py.to}T00:00:00Z`) + DAY), 'product') : null;
+  let profit: RolePlanner['profit'] = null;
+  if (pf) {
+    const pyFrom = t(`${py.from}T00:00:00Z`), pyTo = t(`${py.to}T00:00:00Z`) + DAY;
+    const sold: RR.BrandSold[] = c.usd.sales.filter((s) => { const x = t(s.at); return x >= pyFrom && x < pyTo && (!c.f.warehouseId || s.warehouseId === c.f.warehouseId); })
+      .flatMap((s) => s.lines.map((l) => ({ brand: brandOf(c, l.productId), warehouseId: s.warehouseId, cases: l.qty })));
+    const bp = RR.brandProfit(pf.rows.filter((r) => r.productId).map((r) => ({ brand: brandOf(c, r.productId!), cases: r.qtySold, revenue: r.revenue, cost: r.cogs })), sold);
+    profit = { brands: bp.brands, most: bp.most, least: bp.least, where: { ...bp.where, warehouses: bp.where.warehouses.map((w) => n.warehouse(w)) } };
+  }
+  // stock cover: cases on hand and sold (no values), the same reach as the planning report
+  const inWh = (w: ID) => !c.f.warehouseId || w === c.f.warehouseId;
+  const inCo = (e: ID) => !c.f.entityId || e === c.f.entityId;
+  const onHand = new Map<ID, number>(); const sold90 = new Map<ID, number>();
+  for (const r of c.raw.stock) if (inWh(r.warehouseId) && inCo(r.entityId)) onHand.set(r.productId, (onHand.get(r.productId) ?? 0) + Math.max(0, r.closing));
+  for (const s of c.raw.sales) { const x = t(s.at); if (x < c.now - 90 * DAY || x > c.now || !inWh(s.warehouseId) || !inCo(s.entityId)) continue; for (const l of s.lines) sold90.set(l.productId, (sold90.get(l.productId) ?? 0) + l.qty); }
+  const prev = RR.planYearOf(RR.planYearOf(today).from.replace(/^(\d{4})/, (y) => String(+y - 1)));
+  const data: RolePlanner = {
+    year: py, today, years: [RR.planYearOf(today), prev].map((y) => ({ key: y.key, from: y.from })), pricesHidden: c.src.pricesHidden,
+    tiles: RR.planYearTiles(planned, ordered, RR.planDueMonths(py, today)),
+    months: RR.planVsOrder(planned, ordered, (f) => f.month, py.months),
+    bySupplier: sup, byCategory: cats,
+    money: { suppliers: money.suppliers.map((s) => ({ ...s, label: supCode(c, s.supplierId) })), byMonth: money.byMonth },
+    bank: { ...bank, rows: bank.rows.map((r) => ({ ...r, supplier: supCode(c, r.supplierId) })) },
+    creditNotes: RR.creditNotesBySupplier(entries).map((r) => ({ ...r, label: supCode(c, r.supplierId) })),
+    transit,
+    prices: prices.map((r) => ({ ...r, supplier: supCode(c, r.supplierId) })),
+    dearer: RR.supplierPriceChange(prices).map((r) => ({ ...r, label: supCode(c, r.supplierId) })),
+    flows: RR.brandFlows(buy).map((f) => ({ brand: f.brand, cases: f.cases, from: f.from.map((x) => ({ label: x.id ? supCode(c, x.id) : '-', cases: x.cases })), to: f.to.map((x) => ({ label: x.id ? n.warehouse(x.id) : '-', cases: x.cases })) })),
+    profit,
+    cover: RR.stockCover(onHand, sold90).map((r) => ({ ...r, label: n.product(r.productId) })),
+  };
+  return out(data, {
+    definition: 'Plan year May to April. Plan due = plan lines of the months up to this month. Plan used = ordered ÷ plan due. Ordered = submitted or issued purchase orders dated in the plan year, in USD at the month\'s rate.',
+    unit: 'USD · cases', currency: 'USD', period: { from: `${py.from}T00:00:00.000Z`, to: iso(t(`${py.to}T00:00:00Z`) + DAY), label: `Plan year ${py.label}` },
+    freshness: newest(c.src.pos.map((p) => p.date), (c.src.supplierEntries ?? []).map((e) => e.at)),
+    empty: !planned.length && !ordered.length,
+  });
+}
+
+export interface RoleLoader {
+  tiles: { loaded: number; ordered: number; loadedVsOrdered: number | null; loadings: number };
+  months: { month: string; ordered: number; loaded: number }[];
+  byPoint: { id: ID; label: string; ordered: number; loaded: number; short: number; loadings: number }[];
+  shortByPoint: { id: ID; label: string; short: number }[];
+  byTruck: { id: ID; label: string; loaded: number; loadings: number }[];
+  trucks: { id: ID; at: string; poRef: string; point: string; truck: string; driver: string; ordered: number; loaded: number; short: number }[];
+  onRoad: { shipmentId: ID; poRef: string; point: string; truck: string; driver: string; left: string | null; expected: string; cases: number; status: string }[];
+}
+function roleLoader(c: Ctx): Out {
+  const n = names(c.src);
+  const poRef = new Map(c.src.pos.map((p) => [p.id, p.ref]));
+  const done = c.src.loadings.filter((l) => l.status === 'Loaded' && inPeriod(c, l.loadedAt));
+  const facts: RR.LoadFact[] = done.map((l) => ({ id: l.id, at: l.loadedAt!, poId: l.poId, poRef: l.poRef ?? poRef.get(l.poId) ?? null, loadingPointId: l.loadingPointId, truckId: l.truckId, driverId: l.driverId, ordered: sum(l.lines, (x) => x.orderedQty), loaded: sum(l.lines, (x) => x.loadedQty) }));
+  const fig = RR.loaderFigures(facts, monthsIn(ymdOf(c.from), ymdOf(c.to - 1)));
+  const point = (id: ID) => supCode(c, id);
+  const mine = new Map(c.src.loadings.filter((l) => l.status === 'Loaded').map((l) => [`${l.poId}|${l.truckNo}`, l]));
+  const onRoad = c.src.shipments.filter((s) => !s.fromWarehouseId && mine.has(`${s.poId}|${s.truckNo}`) && MX.LEFT_LOADING.includes(MX.currentLeg(s)?.status ?? 'Planned')).map((s) => {
+    const l = mine.get(`${s.poId}|${s.truckNo}`)!; const leg = MX.currentLeg(s)!;
+    return { shipmentId: s.id, poRef: l.poRef ?? poRef.get(s.poId) ?? s.ref, point: point(l.loadingPointId), truck: n.truck(leg.truckId), driver: n.driver(leg.driverId), left: legLeft(s.legs[0]), expected: s.legs.at(-1)?.plannedArrival ?? leg.plannedArrival, cases: casesOn(s), status: leg.status };
+  }).sort((a, b) => a.expected.localeCompare(b.expected));
+  const data: RoleLoader = {
+    tiles: fig.tiles, months: fig.months,
+    byPoint: fig.byPoint.map((x) => ({ id: x.key, label: point(x.key), ordered: x.ordered, loaded: x.loaded, short: x.short, loadings: x.loadings })),
+    shortByPoint: fig.shortByPoint.map((x) => ({ id: x.key, label: point(x.key), short: x.short })),
+    byTruck: fig.byTruck.map((x) => ({ id: x.key, label: n.truck(x.key), loaded: x.loaded, loadings: x.loadings })),
+    trucks: facts.sort((a, b) => b.at.localeCompare(a.at)).map((f) => ({ id: f.id, at: f.at, poRef: f.poRef ?? '-', point: point(f.loadingPointId), truck: n.truck(f.truckId), driver: n.driver(f.driverId), ordered: f.ordered, loaded: f.loaded, short: Math.max(0, f.ordered - f.loaded) })),
+    onRoad,
+  };
+  return out(data, { definition: 'Loaded vs ordered = cases loaded ÷ cases ordered on the same loadings. Short = ordered less loaded, per loading.', unit: 'cases', currency: null, period: c.period,
+    freshness: newest(done.map((l) => l.loadedAt)), empty: !done.length && !onRoad.length });
+}
+
+export interface RoleDriver {
+  drivers: { id: ID; name: string; trips: number }[]; driverId: ID | null; driver: string | null;
+  tiles: { trips: number; cases: number; onTime: number | null; avgDaysLate: number | null };
+  trucks: { truckId: ID; truck: string; company: string; trips: number; cases: number }[];
+  trips: { legId: ID; left: string; poRef: string; route: string; truck: string; company: string; expected: string; arrived: string | null; daysLate: number | null; cases: number }[];
+  months: { month: string; cases: number }[];
+  stops: { legId: ID; at: string; place: string; reason: string; days: number }[];
+}
+function roleDriver(c: Ctx): Out {
+  const n = names(c.src);
+  const office = A.isDirector(c.v) || has(c.v, 'truck_planner', 'fleet', 'operations');
+  const poRef = new Map(c.src.pos.map((p) => [p.id, p.ref]));
+  const legs = c.src.shipments.flatMap((s) => s.legs.filter((l) => l.status !== 'Cancelled' && legLeft(l) && inPeriod(c, legLeft(l))).map((l) => ({ s, l })));
+  const count = new Map<ID, number>();
+  for (const { l } of legs) count.set(l.driverId, (count.get(l.driverId) ?? 0) + 1);
+  const drivers = office ? [...count].map(([id, trips]) => ({ id, name: n.driver(id) || id, trips })).sort((a, b) => b.trips - a.trips || a.name.localeCompare(b.name)) : [];
+  // a driver (if ever given this report) sees only their own trips
+  const pick = office ? (c.f.driverId && count.has(c.f.driverId) ? c.f.driverId : drivers[0]?.id ?? null) : c.v.driverId ?? null;
+  const mine = legs.filter(({ l }) => !!pick && l.driverId === pick);
+  const trips: RR.TripFact[] = mine.map(({ s, l }) => ({ legId: l.id, driverId: l.driverId, left: legLeft(l)!, poRef: poRef.get(s.poId) ?? s.ref, routeId: l.routeId, truckId: l.truckId, providerId: n.truckProvider(l.truckId), expected: l.plannedArrival, arrived: MX.arrivalOf(l) ?? null, cases: sum(l.lines, (x) => x.loadedQty) }));
+  const stops: RR.StopFact[] = mine.flatMap(({ l }) => l.issues.map((i) => ({ legId: l.id, at: i.at, place: i.place || n.checkpoint(i.checkpointId), reason: i.reason, fixedAt: i.fixedAt ?? null })));
+  const fig = RR.driverFigures(trips, stops, c.now);
+  const data: RoleDriver = {
+    drivers, driverId: pick, driver: pick ? n.driver(pick) || null : null, tiles: fig.tiles,
+    trucks: fig.trucks.map((x) => ({ truckId: x.truckId, truck: n.truck(x.truckId), company: n.provider(x.providerId), trips: x.trips, cases: x.cases })),
+    trips: fig.trips.map((x) => ({ legId: x.legId, left: x.left, poRef: x.poRef ?? '-', route: n.route(x.routeId), truck: n.truck(x.truckId), company: n.provider(x.providerId), expected: x.expected, arrived: x.arrived, daysLate: x.daysLate, cases: x.cases })),
+    months: fig.months, stops: fig.stops.map((x) => ({ legId: x.legId, at: x.at, place: x.place, reason: x.reason, days: x.days })),
+  };
+  return out(data, { definition: 'On time = arrived on or before the expected day. Days late = whole days after the expected day.', unit: 'trips · cases', currency: null, period: c.period,
+    freshness: newest(mine.flatMap(({ l }) => legStamps(l))), empty: !mine.length });
+}
+
+// ======================================================================================================
 // BUILDERS (one per dashboard)
 // ======================================================================================================
 const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
@@ -1308,6 +1483,9 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
   'mgmt-suppliers': mgmtSuppliers,
   'mgmt-cash': mgmtCash,
   'mgmt-exec': mgmtExec,
+  'role-planner': rolePlanner,
+  'role-loader': roleLoader,
+  'role-driver': roleDriver,
   'warehouse-today': warehouseToday,
   'order-this-week': orderThisWeek,
   'stock-movements': stockMovements,
