@@ -226,12 +226,12 @@ The card shows Pro-forma, Paid, Waiting for a director, Still open, Bank credit 
 **Checks**
 - "Add the supplier's pro-forma first: a payment is made against it".
 - Supplier credit used cannot be more than the credit held, or more than what is open on the pro-forma.
-- Bank credit needs the bank's name.
+- Bank credit needs the bank's name and a **Repay by** date.
 - Paying more than the pro-forma is allowed: the extra is kept as supplier credit for a later order.
 
 ### Bank credit and paying the bank
 - Bank credit counts as paid, so the order and its trucks may load.
-- The card then shows **Bank credit owed** and the button **Pay bank credit**. Paying the bank does not change what the supplier was paid.
+- The card then shows **Bank credit owed** with its **Repay by** date (Change to move it) and the button **Pay bank credit**. Paying the bank does not change what the supplier was paid.
 
 ### Credit notes and supplier credit
 - **Record credit note**: Amount, Date, Reference, Document. No approval needed.

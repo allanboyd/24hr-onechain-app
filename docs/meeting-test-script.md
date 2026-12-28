@@ -38,7 +38,7 @@ A click-through of the whole platform for the client meeting. Each step says who
 |---|---|---|---|
 | 14 | Joel | Truck desk → Queues → **To load**, **Record loading** on the new order | Refused: "This truck cannot be loaded yet: the supplier's pro-forma is not recorded" (badge "Waiting for pro-forma") |
 | 15 | Michael | Open the new order → Supplier money → **Add pro-forma**, the order amount, **Add pro-forma** | Pro-forma shows the amount; Steps card: "… needs USD x more" and **Record payment** |
-| 16 | Michael | **Record payment**: Paid now half, Bank credit the other half, Bank "Equity Bank", a reference | The card shows Paid, **Bank credit owed** and **Pay bank credit**; the "not fully paid" note is gone |
+| 16 | Michael | **Record payment**: Paid now half, Bank credit the other half, Bank "Equity Bank", Repay by a date in 60 days, a reference | The card shows Paid, **Bank credit owed** with the Repay by date and **Pay bank credit**; the "not fully paid" note is gone |
 | 17 | Michael | **Record credit note**, 100 | Supplier credit goes up by 100 |
 | 18 | Joel | Truck desk → Queues → To load → **Record loading** on the new order | The loading form: truck (queue order first), driver, cases per line, ±10% allowance, supplier documents |
 | 19 | Joel | Pick truck and driver, load 50 fewer cases, **Confirm loading** | "Loading confirmed, SHP-… created · PO revised → …-revNNN" |
