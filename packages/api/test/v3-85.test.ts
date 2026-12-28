@@ -1,5 +1,5 @@
 // V3-85: goods transfers as one guided flow. Who raises, assigns the truck, loads (loaders of the sending warehouse too),
-// the steps, the landing figures (full for directors and the truck follow-up officer, landing per case for the receiving
+// the steps, the landing figures (full for directors and the transport manager, landing per case for the receiving
 // warehouse's managers), the list over all of a person's companies, the truck rules, and (changed 21 Dec) the new prices at
 // the receiving warehouse set when the transfer is raised and applied when it is received; landing for information.
 import * as api from '../src/index';
@@ -15,7 +15,7 @@ const U = (roles: Role[], warehouseIds: string[] = []) => ({ roles, warehouseIds
 // ---- 1. the rules -----------------------------------------------------------------------------------------------------
 const dir = U(['director']), adm = U(['admin']), tf = U(['truck_planner']), asie = U(['receiver', 'reexport'], ['w-kgl', 'w-goma']), yon = U(['receiver'], ['w-juba']);
 const gl = U(['loader'], ['w-kgl']), joel = U(['loader']), drv = U(['driver']);
-ok([dir, adm, tf].every((u) => canRaiseReexport(u, 'w-kgl') && canRaiseReexport(u, 'w-juba')), 'directors, admin and the truck follow-up officer raise from any warehouse');
+ok([dir, adm, tf].every((u) => canRaiseReexport(u, 'w-kgl') && canRaiseReexport(u, 'w-juba')), 'directors, admin and the transport manager raise from any warehouse');
 ok(canRaiseReexport(asie, 'w-kgl') && !canRaiseReexport(asie, 'w-juba') && canRaiseReexport(yon, 'w-juba') && !canRaiseReexport(yon, 'w-kgl'), 'warehouse managers raise from their own warehouse only');
 ok(!canRaiseReexport(gl, 'w-kgl') && canLoadReexport(gl, 'w-kgl') && !canLoadReexport(gl, 'w-juba'), 'a loader loads from his warehouse only, and does not raise');
 ok(!canLoadReexport(joel, 'w-kgl') && !canLoadReexport(drv, 'w-kgl'), 'a supplier loader and a driver do not load transfers');

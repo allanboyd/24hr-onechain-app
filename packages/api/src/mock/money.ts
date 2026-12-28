@@ -174,7 +174,7 @@ export async function adjustments(c: Ctx, f: { warehouseId?: ID } = {}): Promise
 const orderOut = (o: ReexportOrder): ReexportOrder => ({ ...o, status: M.reexportStatus(o, o.shipmentId ? m.db.shipments.find((s) => s.id === o.shipmentId) : null) });
 const seesOrder = (c: Ctx, o: ReexportOrder) => c.inScope(o.entityId) && M.seesReexport(u(c), o);
 export async function listReexports(c: Ctx, f: { all?: boolean } = {}): Promise<ReexportOrder[]> {
-  start(c); feat(c, 're-export', 'Goods transfers are for Asie, Yonas, the truck follow-up officer and the directors');
+  start(c); feat(c, 're-export', 'Goods transfers are for Asie, Yonas, the transport manager and the directors');
   m.db.shipments.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
   const prices = m.db.sellingPrices ?? [];
   const toPrice = (o: ReexportOrder) => { const sh = o.shipmentId ? m.db.shipments.find((s) => s.id === o.shipmentId) : undefined; return sh ? { toPrice: productsToPrice(sh, prices) } : {}; }; // V3-75
@@ -315,7 +315,7 @@ export async function setReexportPrices(c: Ctx, id: ID, input: { prices?: Record
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
   if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
-  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The prices are set by the warehouse that sends it, the truck follow-up officer or a director', 403);
+  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The prices are set by the warehouse that sends it, the transport manager or a director', 403);
   if (o.status !== 'Open') throw c.httpErr('This transfer is already loaded. Change the prices in Selling prices', 409);
   const lines = o.lines.map((l) => (input?.prices && l.productId in input.prices ? { ...l, price: Number(input.prices[l.productId]), priceById: c.current!.id } : l));
   { const e = M.transferPriceError(lines, warehouseName(wh(o.toWarehouseId)!)); if (e) throw c.httpErr(e, 422); }
@@ -347,7 +347,7 @@ export async function assignReexportTruck(c: Ctx, id: ID, input: { truckId?: ID;
   start(c); feat(c, 're-export');
   const o = (m.db.reexports ?? []).find((x) => x.id === id);
   if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
-  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The truck is assigned by the warehouse that sends it, the truck follow-up officer or a director', 403);
+  if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The truck is assigned by the warehouse that sends it, the transport manager or a director', 403);
   if (o.status !== 'Open') throw c.httpErr('This transfer is already loaded', 409);
   checkTruck(c, input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0), o.id);
   const before = { truckId: o.truckId ?? null, driverId: o.driverId ?? null };
@@ -388,7 +388,7 @@ export async function setPrice(c: Ctx, input: SellingPriceInput): Promise<Sellin
 // ---- B-04 transport fees ----------------------------------------------------------------------------------------------------
 export async function fees(c: Ctx) {
   start(c);
-  if (!c.current || !R.hasFeature(c.current.roles, 'transport-fees')) throw c.httpErr('Transport fees are for the truck follow-up officer and the directors', 403);
+  if (!c.current || !R.hasFeature(c.current.roles, 'transport-fees')) throw c.httpErr('Transport fees are for the transport manager and the directors', 403);
   const shs = m.db.shipments.filter((s) => c.inScope(s.entityId) && c.seesSh(s) && s.legs.length);
   shs.forEach((s) => (s.status = m.deriveShipmentStatus(s)));
   const rx = new Map((m.db.reexports ?? []).filter((o) => o.shipmentId).map((o) => [o.shipmentId!, o]));

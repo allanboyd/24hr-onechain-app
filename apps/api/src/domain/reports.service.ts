@@ -48,7 +48,7 @@ export class ReportsService {
     const planStock = has(p, 'planner') && PLANNER_STOCK_REPORTS.includes(opts.report ?? '');
     const wh = (id: string) => canSeeWarehouse(p, id) || planStock || (!!opts.group && p.canGroup);
     const office = isGlobal(p) || has(p, 'planner', 'fleet', 'operations', 'accounts', 'truck_planner');
-    // "Own" scope (§7): Kabonge his buyer–supplier pairs; the truck follow-up officer every truck (no stock or sales)
+    // "Own" scope (§7): Kabonge his buyer–supplier pairs; the transport manager every truck (no stock or sales)
     const pairOk = (o: { entityId: string; supplierId: string }) => isGlobal(p) || seesPair(p, o.entityId, o.supplierId);
     const cps = bundle.warehouses.filter((w) => p.warehouseIds.includes(w.id)).map((w) => w.checkpointId);
     const shipments = ships.filter((s) => inE(s.entityId) && (isGlobal(p) || seesShipment(p, s, { loadingPointId: s.loadingPointId, myWarehouseCps: cps })))

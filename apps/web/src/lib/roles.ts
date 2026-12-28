@@ -2,7 +2,7 @@
 import type { Role } from '@btw/api';
 
 export const ROLE_LABEL: Record<Role, string> = {
-  director: 'Director', planner: 'Purchase planner', truck_planner: 'Truck follow-up officer', loader: 'Loader',
+  director: 'Director', planner: 'Purchase planner', truck_planner: 'Transport manager', loader: 'Loader',
   receiver: 'Warehouse', reexport: 'Goods transfer planner', driver: 'Driver',
   fleet: 'Fleet', operations: 'Operations', accounts: 'Accounts', sales: 'Sales', admin: 'System administrator',
 };

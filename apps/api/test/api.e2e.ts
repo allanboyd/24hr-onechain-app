@@ -99,7 +99,7 @@ async function main() {
     await api.auth.signIn({ username: 'yonas', password: 'demo1234' });
     await rejects(api.shipments.acknowledge(leg.id, { receiverName: 'X', lines: [{ productId: 'p-e330', expected: 1780, received: 1780, damaged: 0 }] }), /Not allowed|not coming to your warehouse/, 'receiver of another warehouse cannot acknowledge (403)');
 
-    // V3-67: receiving waits for the trip costs (the truck follow-up officer enters them)
+    // V3-67: receiving waits for the trip costs (the transport manager enters them)
     await api.auth.signIn({ username: 'asie', password: 'demo1234' });
     await rejects(api.shipments.acknowledge(leg.id, { receiverName: 'Test', lines: [{ productId: 'p-e330', expected: 1780, received: 1780, damaged: 0 }] }), /Trip costs are not entered yet/, 'no receipt before the trip costs (409)');
     await api.auth.signIn({ username: 'testfie', password: 'demo1234' });

@@ -39,16 +39,16 @@ type U = { roles: Role[]; warehouseIds: ID[] };
 export const seesWarehouse = (u: U, wh: ID) => isDirector(u) || (has(u, 'receiver') && u.warehouseIds.includes(wh));
 /** Record an expense / a stock count at `wh`: the warehouse's receiver; directors (Full). */
 export const canRecordWarehouse = (u: U, wh: ID) => seesWarehouse(u, wh);
-/** V3-85: the cases held at a warehouse, read to raise a goods transfer: its people, directors, the truck follow-up officer (any warehouse). */
+/** V3-85: the cases held at a warehouse, read to raise a goods transfer: its people, directors, the transport manager (any warehouse). */
 export const readsTransferStock = (u: U, wh: ID) => seesWarehouse(u, wh) || has(u, 'truck_planner');
 /** Change or delete an expense: directors, or the person who recorded it (own warehouse). */
 export const canEditExpense = (u: U & { id?: ID }, e: Pick<WarehouseExpense, 'warehouseId' | 'byUserId'> & { ackId?: ID | null }) => isDirector(u) || (!e.ackId && seesWarehouse(u, e.warehouseId) && !!u.id && e.byUserId === u.id); // V3-68: the expense from a receipt, directors only
-/** Raise / cancel a goods transfer from `wh`: directors and the administrator (V3-21), the truck follow-up officer (any
+/** Raise / cancel a goods transfer from `wh`: directors and the administrator (V3-21), the transport manager (any
  *  warehouse of her companies, V3-85), the warehouse managers and reexport users of that warehouse. */
 export const canRaiseReexport = (u: U, wh: ID) => isDirector(u) || has(u, 'truck_planner') || (has(u, 'reexport', 'receiver') && u.warehouseIds.includes(wh));
 /** V3-85: load a goods transfer leaving `wh`: the people who raise it, and the loaders of that warehouse (load only). */
 export const canLoadReexport = (u: U, wh: ID) => canRaiseReexport(u, wh) || (has(u, 'loader') && u.warehouseIds.includes(wh));
-/** V3-85: the landing figures of a transfer (base, transfer costs, landing per case): directors, admin, the truck follow-up officer. */
+/** V3-85: the landing figures of a transfer (base, transfer costs, landing per case): directors, admin, the transport manager. */
 export const seesTransferLanding = (u: { roles: Role[] }) => isDirector(u) || has(u, 'truck_planner');
 /** V3-85: why a truck may not take a goods transfer of `cases`: on a trip, or over its cases limit (its own, else Settings). */
 export function transferTruckError(truck: { reg: string; minCases?: number | null; maxCases?: number | null }, cases: number, onTrip: boolean | 'queued', limits?: Partial<Pick<import('./types').MoneySettings, 'maxTruckCases' | 'minTruckCases'>>): string | undefined {
@@ -58,7 +58,7 @@ export function transferTruckError(truck: { reg: string; minCases?: number | nul
   if (max > 0 && cases > max) return `${truck.reg} takes ${max.toLocaleString('en-US')} cases at most. This transfer has ${cases.toLocaleString('en-US')}`;
 }
 /** V3-85 (answered 21 Dec): warehouse managers see the landing figures of a transfer from or to their own warehouse (for
- *  information; never the trip cost lines). The one switch: false = directors and the truck follow-up officer only. */
+ *  information; never the trip cost lines). The one switch: false = directors and the transport manager only. */
 export const MANAGERS_SEE_TRANSFER_LANDING = true;
 /** What a person sees of a transfer's landing between `fromWarehouseId` and `toWarehouseId`: 'full' (base, transfer costs per
  *  case, landing per case) or 'none'. Trip cost lines stay with directors and the officer. */
@@ -629,7 +629,7 @@ export const tripCostsEntered = (costs: { shipmentId: ID; kind: string; item?: s
 export const hasCostLines = (costs: Parameters<typeof tripCostsEntered>[0], shipmentId: ID) => tripCostsEntered(costs, shipmentId);
 /** V3-70: is the truck marked "No extra costs" (on any of its legs)? */
 export const noExtraCosts = (sh: { legs: { noExtraCosts?: boolean | null }[] } | null | undefined) => !!sh?.legs.some((l) => l.noExtraCosts);
-export const TRIP_COSTS_MISSING = 'Trip costs are not entered yet. Ask the truck follow-up officer to enter them.';
+export const TRIP_COSTS_MISSING = 'Trip costs are not entered yet. Ask the transport manager to enter them.';
 /** The demo's receipt check: throws 409 while the trip costs are not entered. */
 export function tripCostsGate(costs: Parameters<typeof tripCostsEntered>[0], shipmentId: ID, err: (m: string, code: number) => Error, noExtra = false) { if (!tripCostsEntered(costs, shipmentId, noExtra)) throw err(TRIP_COSTS_MISSING, 409); }
 /** The landing cost per case of each product on one shipment (rounded to cents). */

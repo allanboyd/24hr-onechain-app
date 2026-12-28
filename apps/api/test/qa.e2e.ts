@@ -84,7 +84,7 @@ async function main() {
   if (want('V3-75') || want('transfer-landing')) { const e = await boot('btw_qa_v375tl', 3279, { JWT_SECRET }); try { await transferLandingSuite(e); } finally { await e.stop(); } }
   // V3-85: goods transfers as one flow: who raises, assigns the truck and loads, the list over companies, landing figures
   if (want('V3-85') || want('transfer-load')) { const e = await boot('btw_qa_v385tl', 3279, { JWT_SECRET }); try { await transferLoadSuite(e); } finally { await e.stop(); } }
-  // V3-80: the truck follow-up officer records transport payments (single and bulk); over the limit they wait for a director
+  // V3-80: the transport manager records transport payments (single and bulk); over the limit they wait for a director
   if (want('V3-80') || want('pay-officer')) { const e = await boot('btw_qa_v380po', 3279, { JWT_SECRET }); try { await payOfficerSuite(e); } finally { await e.stop(); } }
   // V3-87: the stock card (client sheet): running average, returns, month close, who sees the average and the profit
   if (want('V3-87') || want('stock-card')) { const e = await boot('btw_qa_v387sc', 3279, { JWT_SECRET }); try { await stockCardSuite(e); } finally { await e.stop(); } }

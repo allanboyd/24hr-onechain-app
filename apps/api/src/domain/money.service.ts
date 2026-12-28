@@ -176,7 +176,7 @@ export class MoneyService {
     return { ...o, status: M.reexportStatus(o, sh) };
   }
   async listReexports(p: Principal, all = false) {
-    this.feat(p, 're-export', 'Goods transfers are for Asie, Yonas, the truck follow-up officer and the directors');
+    this.feat(p, 're-export', 'Goods transfers are for Asie, Yonas, the transport manager and the directors');
     // V3-85: `all` = every company the person works for, not only the active one (people without the Group view)
     const inCo = (e: string) => (all ? p.allowedEntityIds.includes(e) : canSeeEntity(p, e));
     const rows = (await db.select().from(t.reexportOrders).orderBy(desc(t.reexportOrders.createdAt))).map(toOrder).filter((o) => inCo(o.entityId) && M.seesReexport(p, o));
@@ -363,7 +363,7 @@ export class MoneyService {
   async setReexportPrices(p: Principal, id: string, input: { prices?: Record<string, number> }) {
     this.feat(p, 're-export');
     const o = await this.order(p, id);
-    if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The prices are set by the warehouse that sends it, the truck follow-up officer or a director');
+    if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The prices are set by the warehouse that sends it, the transport manager or a director');
     if (o.status !== 'Open') fail('This transfer is already loaded. Change the prices in Selling prices', 409, 'state');
     const { bundle } = await this.ref.get();
     const lines = o.lines.map((l) => (input?.prices && l.productId in input.prices ? { ...l, price: Number(input.prices[l.productId]), priceById: p.id } : l));
@@ -392,7 +392,7 @@ export class MoneyService {
   async assignReexportTruck(p: Principal, id: string, input: { truckId?: string; driverId?: string }) {
     this.feat(p, 're-export');
     const o = await this.order(p, id);
-    if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The truck is assigned by the warehouse that sends it, the truck follow-up officer or a director');
+    if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The truck is assigned by the warehouse that sends it, the transport manager or a director');
     if (o.status !== 'Open') fail('This transfer is already loaded', 409, 'state');
     await this.checkTruck(input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0), o.id);
     await db.update(t.reexportOrders).set({ truckId: input.truckId!, driverId: input.driverId! }).where(eq(t.reexportOrders.id, id));
@@ -434,7 +434,7 @@ export class MoneyService {
 
   // ---- B-04 transport fees -----------------------------------------------------------------------------------------------------------------
   async fees(p: Principal) {
-    if (!hasFeature(p.roles, 'transport-fees')) forbidden('Transport fees are for the truck follow-up officer and the directors');
+    if (!hasFeature(p.roles, 'transport-fees')) forbidden('Transport fees are for the transport manager and the directors');
     const { bundle } = await this.ref.get();
     const cps = bundle.warehouses.filter((w) => p.warehouseIds.includes(w.id)).map((w) => w.checkpointId);
     const shs = (await loadShipments(db)).filter((s) => canSeeEntity(p, s.entityId) && s.legs.length && seesShipment(p, s, { loadingPointId: s.loadingPointId, myWarehouseCps: cps }));

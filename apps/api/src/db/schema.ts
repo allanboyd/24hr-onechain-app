@@ -153,7 +153,7 @@ export const waitingEntries = pgTable('waiting_entries', {
 export const loadings = pgTable('loadings', {
   id: text('id').primaryKey(), entityId: text('entity_id').notNull(), poId: text('po_id').notNull(), truckNo: integer('truck_no').notNull(), truckId: text('truck_id').notNull().default(''), driverId: text('driver_id').notNull().default(''),
   loadingPointId: text('loading_point_id').notNull(), loadedAt: ts('loaded_at'), lines: jsonb('lines').$type<LoadingLine[]>().notNull(),
-  /** docs/12 A-04: recorded after loading by the truck follow-up officer; null = not recorded yet. */
+  /** docs/12 A-04: recorded after loading by the transport manager; null = not recorded yet. */
   agreedTransport: doublePrecision('agreed_transport'), transportCurrency: text('transport_currency').notNull().default('USD'),
   documents: jsonb('documents').$type<DocumentRef[]>().notNull().default(sql`'[]'`), status: text('status').notNull(),
 }, (t) => [index('loadings_entity_idx').on(t.entityId, t.loadingPointId)]);

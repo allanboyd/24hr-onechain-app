@@ -1,6 +1,6 @@
 <script lang="ts">
   // V3-75 (UI-3): load a goods transfer (wide form): the truck on the left (from the list, or a market truck), the cases
-  // loaded per product on the right. No goods prices. V3-88: the people with truck expenses (the truck follow-up officer,
+  // loaded per product on the right. No goods prices. V3-88: the people with truck expenses (the transport manager,
   // directors) may give the agreed transport price here, like Record loading for PO trucks; a loader never sees it.
   import { loading, lookup, ref, reexports, settings, type Currency, type MoneySettings, type ReexportOrder } from '@btw/api';
   import { withUnusualConfirm } from '@btw/api/amounts';

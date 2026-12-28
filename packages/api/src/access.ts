@@ -14,7 +14,7 @@ const has = (u: Pick<Subject, 'roles'>, ...roles: Role[]) => u.roles.some((r) =>
 export const isDirector = (u: Pick<Subject, 'roles'>) => has(u, 'director', 'admin');
 /** Office roles kept in code but not assigned to anyone today (docs/12): they keep their earlier company-wide reach. */
 export const LEGACY_OFFICE: Role[] = ['fleet', 'operations', 'accounts', 'sales'];
-/** Roles that update every trip (truck follow-up officer = `truck_planner`; the unassigned fleet / operations roles). */
+/** Roles that update every trip (transport manager = `truck_planner`; the unassigned fleet / operations roles). */
 export const TRIP_ROLES: Role[] = ['truck_planner', 'fleet', 'operations'];
 
 // ---- Buyer–supplier pairs ------------------------------------------------------------------------------------
@@ -48,10 +48,10 @@ const ALL_LP_VIEW: Role[] = ['director', 'admin', 'planner', 'truck_planner', ..
 export function seesLoadingPoint(u: Pick<Subject, 'roles' | 'loadingPointIds'>, lp: ID): boolean {
   return has(u, ...ALL_LP_VIEW) || u.loadingPointIds.includes(lp);
 }
-/** May record a loading (hand-over) at `lp`: loaders and the truck follow-up officer at the points on their profile
+/** May record a loading (hand-over) at `lp`: loaders and the transport manager at the points on their profile
  *  (Joel/Eric KBL, Moses UBL, Testfie GBI). Directors and Kabonge only VIEW loadings (§7). */
 export const canRecordLoading = (u: Pick<Subject, 'roles' | 'loadingPointIds'>, lp: ID) => has(u, 'admin') || (has(u, 'loader', 'truck_planner') && u.loadingPointIds.includes(lp)); // V3-33: the administrator anywhere
-/** Change a loading queue at `lp` (add, reorder, remove): the truck follow-up officer anywhere, a planner on the loading
+/** Change a loading queue at `lp` (add, reorder, remove): the transport manager anywhere, a planner on the loading
  *  points of their pairs (Q11 — both Testfie and Kabonge, to confirm), a loader at their own point (a truck arrives). */
 export function canEditQueue(u: Pick<Subject, 'roles' | 'loadingPointIds' | 'pairs'>, lp: ID): boolean {
   if (has(u, 'truck_planner', 'fleet', 'operations')) return true;
@@ -61,8 +61,8 @@ export function canEditQueue(u: Pick<Subject, 'roles' | 'loadingPointIds' | 'pai
 
 // ---- Purchase plans and orders --------------------------------------------------------------------------------------
 export interface OrderLike { entityId: ID; supplierId: ID; lines?: { deliveredToId: ID }[] }
-/** 'edit' (raise / change / issue), 'view' or null. Directors all; planners their pairs; loaders and the truck
- *  follow-up officer the orders loading at their points (no prices for loaders); receivers the orders delivering to
+/** 'edit' (raise / change / issue), 'view' or null. Directors all; planners their pairs; loaders and the
+ *  transport manager the orders loading at their points (no prices for loaders); receivers the orders delivering to
  *  their receiving company (`myReceivingCompanies`), only their lines, no prices. */
 export function orderAccess(u: Subject, o: OrderLike, myReceivingCompanies: ID[] = []): 'edit' | 'view' | null {
   if (isDirector(u)) return 'edit';
@@ -100,7 +100,7 @@ export function seesShipment(u: Subject, sh: ShipmentLike, ctx: { loadingPointId
   if (has(u, 'driver') && u.driverId && sh.legs.some((l) => l.driverId === u.driverId)) return true;
   return false;
 }
-/** Check-ins, issues, fixes, undo and GPS on a leg: the truck follow-up officer (all trucks) or the leg's own driver. */
+/** Check-ins, issues, fixes, undo and GPS on a leg: the transport manager (all trucks) or the leg's own driver. */
 export const canUpdateTrip = (u: Subject, leg: { driverId: ID }) => has(u, 'admin', ...TRIP_ROLES) || (has(u, 'driver') && !!u.driverId && leg.driverId === u.driverId);
 /** Dispatch (leaves the first checkpoint): also the loader at that loading point and the re-export planner at that warehouse. */
 export const canDispatch = (u: Subject, leg: { driverId: ID; fromId: ID }, ctx: { myLoadingCps: ID[]; myWarehouseCps: ID[] }) =>
@@ -125,7 +125,7 @@ export const pairPlanners = <U extends Person>(users: U[], entityId: ID, supplie
 export const warehouseManagers = <U extends Person>(users: U[], warehouseId: ID): U[] =>
   users.filter((u) => u.active !== false && has(u, 'receiver') && (u.warehouseIds ?? []).includes(warehouseId));
 /** RC-2: who hears about goods received short or damaged: directors and the office roles by role; by name the planner of
- *  that pair (to order again) and every truck follow-up officer (they deal with the transporter). */
+ *  that pair (to order again) and every transport manager (they deal with the transporter). */
 export function discrepancyRecipients<U extends Person>(users: U[], entityId: ID, supplierId: ID | null | undefined) {
   const named = [...pairPlanners(users, entityId, supplierId), ...users.filter((u) => u.active !== false && has(u, 'truck_planner') && !isDirector(u))];
   return { roles: ['director', 'operations', 'accounts'] as Role[], userIds: [...new Set(named.map((u) => u.id))] };
@@ -138,6 +138,6 @@ export const seesStockLanding = (u: Subject, wh: ID) => seesPrices(u) || (has(u,
 export const seesWarehouseStock = (u: Subject, wh: ID) => isDirector(u) || has(u, 'accounts', 'fleet', 'operations') || (has(u, 'receiver', 'sales') && u.warehouseIds.includes(wh)) || (has(u, 'sales') && !u.warehouseIds.length);
 /** Record a sale: directors (sales, selling prices and trip financials are directors-only, §7); the unassigned sales/accounts roles. */
 export const canSell = (u: Subject, wh: ID) => (has(u, 'receiver') && u.warehouseIds.includes(wh)) || isDirector(u) || has(u, 'accounts') || (has(u, 'sales') && (!u.warehouseIds.length || u.warehouseIds.includes(wh)));
-/** Record payments of trip costs (transport): directors, the truck follow-up officer (V3-80, 17 Dec) and the unassigned
+/** Record payments of trip costs (transport): directors, the transport manager (V3-80, 17 Dec) and the unassigned
  *  accounts role, in their own companies. Approving one above the limit stays with the directors ('finance.approve'). */
 export const canRecordPayment = (u: Subject) => has(u, 'director', 'admin', 'accounts', 'truck_planner');

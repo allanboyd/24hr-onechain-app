@@ -1,6 +1,6 @@
-# 10 — Truck planner role → Truck follow-up officer (Testfie)
+# 10 — Truck planner role → Transport manager (Testfie)
 
-> **Update 25 Oct 2026 ([12](12-roles-access.md)):** the role id `truck_planner` is kept and relabelled **"Truck follow-up officer"**; it is **Testfie**'s role (roles document §4). Changes from what follows:
+> **Update 25 Oct 2026 ([12](12-roles-access.md)):** the role id `truck_planner` is kept and relabelled **"Transport manager"**; it is **Testfie**'s role (roles document §4). Changes from what follows:
 > - **Scope:** every truck, route and company; **loads only at GBI Mombasa** (`loadingPointIds: [s-gbi]`, `access.canRecordLoading`) while following every queue (`access.seesLoadingPoint` = all points).
 > - **Transport master data is view-only.** Onboarding providers, trucks and drivers moved to **Kabonge** (planner, static data) and the directors (`TRANSPORT_EDITORS`).
 > - **Features:** `logistics`, `loading`, `fleet`, `trucks`, **`truck-expenses`** (trip expenses, agreed price, transport side of trip costs — no goods value or landed cost), `purchase-orders` (view, GBI only), `master-data` (view), `transport-fees` (hook). **No** `finance` (trip financials are the directors'), no reports except the logistics report.
@@ -81,7 +81,7 @@ All of this is enforced in both places, identically:
 - **Expenses tab:**
   - **Per provider and per truck:** agreed transport, extra costs, payments made, payments waiting for approval, balance owed, and trip cost per case.
   - Uses the same pure functions as the team app: `packages/api/src/trucks.ts`.
-- **Trip expense:** "Trip expense" adds a cost to a trip (`finance.addCost`). The truck follow-up officer, a director or accounts then record the payment (V3-80), and payments above the limit wait for a director, as before.
+- **Trip expense:** "Trip expense" adds a cost to a trip (`finance.addCost`). The transport manager, a director or accounts then record the payment (V3-80), and payments above the limit wait for a director, as before.
 - **Export:** CSV of the filtered trucks, or of the cost tables.
 
 ## 6. Team app (PWA, `apps/field/src/team`)
@@ -100,7 +100,7 @@ All of this is enforced in both places, identically:
 
 | Username | Phone | Scope |
 |---|---|---|
-| `testfie` — Testfie (truck follow-up officer, since 25 Oct) | +254700000006 | BTW · Nihna · Kivu, every queue; loads at GBI Mombasa |
+| `testfie` — Testfie (transport manager, since 25 Oct) | +254700000006 | BTW · Nihna · Kivu, every queue; loads at GBI Mombasa |
 | ~~`btw-trucks`, `trucks`~~ | — | retired 25 Oct (doc 12) |
 
 - **Seed data:**

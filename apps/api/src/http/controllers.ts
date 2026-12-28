@@ -285,7 +285,7 @@ export class LoadingController {
 @Controller()
 export class ShipmentsController {
   constructor(private logistics: LogisticsService, private finance: FinanceService, @Inject(PDF) private pdf: PdfPort) {}
-  /** docs/12 A-04: the agreed transport price, recorded after loading (truck follow-up officer, directors). */
+  /** docs/12 A-04: the agreed transport price, recorded after loading (transport manager, directors). */
   @Post('shipments/:id/agreed-price') @HttpCode(200) agreed(@Me() p: Principal, @Param('id') id: string, @Body() b: { amount?: number; currency?: string; docRef?: string }) { return this.finance.setAgreedPrice(p, id, b ?? {}); }
   @Get('shipments') list(@Me() p: Principal) { return this.logistics.list(p); }
   @Get('shipments/:id') get(@Me() p: Principal, @Param('id') id: string) { return this.logistics.get(p, id); }

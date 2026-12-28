@@ -1,5 +1,5 @@
 // V3-80 (PB-1, PB-2): Truck desk → Costs has one "Record payment" button; its dialog switches between "One truck" and
-// "Several trucks" (oldest first). The truck follow-up officer (Testfie) records payments, one truck and several.
+// "Several trucks" (oldest first). The transport manager (Testfie) records payments, one truck and several.
 // Headless. Run on the demo build: node tests/design-v3/pay-button.mjs http://localhost:5346/ <outDir>
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -73,7 +73,7 @@ async function openPay(p) {
   await p.close();
 }
 
-// ---- PB-2 the truck follow-up officer pays (Testfie) -------------------------------------------------------------------------------
+// ---- PB-2 the transport manager pays (Testfie) -------------------------------------------------------------------------------
 {
   const p = await page('testfie');
   await costs(p);

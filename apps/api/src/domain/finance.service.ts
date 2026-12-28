@@ -21,10 +21,10 @@ import { deductionsOf } from './transport-deduction';
 @Injectable()
 export class FinanceService {
   constructor(private ref: RefService, private notify: NotifyService) {}
-  /** Roles document §7: trip financials (goods value, landed cost, payments approval) are the directors'; the truck
-   *  follow-up officer reads the transport side (agreed price, expenses, payments against references) and adds expenses. */
+  /** Roles document §7: trip financials (goods value, landed cost, payments approval) are the directors'; the
+   *  transport manager reads the transport side (agreed price, expenses, payments against references) and adds expenses. */
   private assert(p: Principal) { if (!seesTrips(p.roles)) forbidden(); } // the Truck desk Costs tab (rules.transportMoney)
-  private assertExpenses(p: Principal) { if (!hasFeature(p.roles, 'truck-expenses')) forbidden('Truck expenses are recorded by the truck follow-up officer and the directors'); }
+  private assertExpenses(p: Principal) { if (!hasFeature(p.roles, 'truck-expenses')) forbidden('Truck expenses are recorded by the transport manager and the directors'); }
 
   async trips(p: Principal) {
     this.assert(p);
@@ -38,7 +38,7 @@ export class FinanceService {
       db.select().from(t.plans), db.select().from(t.pos), deductionsOf(db, ids),
     ]);
     // V3-67: landing cost per case per product of each truck (directors), with the common cost split of Settings
-    const lands = full || seesTransferLanding(p); // V3-85: the truck follow-up officer sees the per-case landing too
+    const lands = full || seesTransferLanding(p); // V3-85: the transport manager sees the per-case landing too
     const ld = lands ? await landingData(this.ref) : null;
     return shs.map((s) => {
       // totals in USD (stored amountUsd at the approved month-average rate); lines keep their own currency
@@ -174,7 +174,7 @@ export class FinanceService {
   }
   /** FN-02/03: payments above the director-set threshold wait for approval. */
   async pay(p: Principal, input: { shipmentId: string; costId: string; amount: number; reference: string; receiptFileId?: string; confirmUnusual?: boolean } & TripPayInfo) {
-    if (!canRecordPayment(p)) forbidden('Only directors and the truck follow-up officer record transport payments');
+    if (!canRecordPayment(p)) forbidden('Only directors and the transport manager record transport payments');
     const info = { kind: input.kind ?? undefined, method: input.method ?? undefined, paidOn: input.paidOn || undefined, clearedOn: input.clearedOn || undefined };
     const bad = payInfoError(info, iso().slice(0, 10));
     if (bad) fail(bad, 422);
@@ -210,7 +210,7 @@ export class FinanceService {
   /** PM-1 PM-2: several transport payments at once (one per truck, the Transport line of each), all or none, with the same
    *  reference, date and method. Each truck must be the provider's, still owe, and not get more than its balance. */
   async payMany(p: Principal, input: TripPayManyInput): Promise<TripPayManyResult> {
-    if (!canRecordPayment(p)) forbidden('Only directors and the truck follow-up officer record transport payments');
+    if (!canRecordPayment(p)) forbidden('Only directors and the transport manager record transport payments');
     const bad = payManyError(input, iso().slice(0, 10)); if (bad) fail(bad, 422);
     const info = { kind: input.kind ?? undefined, method: input.method ?? undefined, paidOn: input.paidOn || undefined, clearedOn: input.clearedOn || undefined };
     const reference = input.reference.trim(), note = input.note?.trim() || null;
@@ -272,7 +272,7 @@ export class FinanceService {
   }
   /** V3-22: the day the bank cleared a payment (null takes it back). Does not change what is paid or owed. */
   async clear(p: Principal, paymentId: string, clearedOn: string | null) {
-    if (!canRecordPayment(p)) forbidden('Only directors and the truck follow-up officer record transport payments');
+    if (!canRecordPayment(p)) forbidden('Only directors and the transport manager record transport payments');
     const [x] = await db.select().from(t.tripPayments).where(eq(t.tripPayments.id, paymentId));
     if (!x) return notFound('Payment');
     assertEntity(p, x.entityId);

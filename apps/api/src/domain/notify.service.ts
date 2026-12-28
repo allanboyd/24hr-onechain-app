@@ -58,7 +58,7 @@ export class NotifyService {
     for (const phone of to.sms) await this.smsTo(phone, `${title}: ${body}`);
   }
 
-  /** V3-46: everyone who may be told by name (planners by pair, warehouse managers, truck follow-up officers). */
+  /** V3-46: everyone who may be told by name (planners by pair, warehouse managers, transport managers). */
   async people(q: typeof db | Tx = db) {
     return (await q.select({ id: t.users.id, roles: t.users.roles, entityIds: t.users.entityIds, pairs: t.users.pairs, warehouseIds: t.users.warehouseIds, active: t.users.active }).from(t.users))
       .map((u) => ({ ...u, roles: u.roles as Role[] }));

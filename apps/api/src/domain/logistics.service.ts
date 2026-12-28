@@ -65,7 +65,7 @@ export class LogisticsService implements InboundHandler {
     const { bundle } = await this.ref.get();
     return bundle.suppliers.filter((s) => p.loadingPointIds.includes(s.id)).map((s) => s.checkpointId);
   }
-  /** Roles document §7 (shared rule @btw/api/access): directors and the truck follow-up officer every shipment; Kabonge
+  /** Roles document §7 (shared rule @btw/api/access): directors and the transport manager every shipment; Kabonge
    *  his pairs; loaders what they loaded; receivers what comes to (or leaves) their warehouses; drivers their trips. */
   private async canSeeShipment(p: Principal, sh: ShipmentRow) {
     if (!canSeeEntity(p, sh.entityId)) return false; // company scope first (X-Entity-Id / allowed companies)
@@ -117,11 +117,11 @@ export class LogisticsService implements InboundHandler {
     return writeEntity(p, last?.entityId);
   }
   private assertLp(p: Principal, lp: string) { if (!canSeeLoadingPoint(p, lp)) forbidden('Not your loading point'); }
-  /** Changing a loading queue (§7 Loading): the truck follow-up officer, the planner of that point's pairs, its loaders.
+  /** Changing a loading queue (§7 Loading): the transport manager, the planner of that point's pairs, its loaders.
    *  Directors view queues. */
   private assertLpWrite(p: Principal, lp: string) {
     this.assertLp(p, lp);
-    if (!canEditQueue(p, lp)) forbidden('Only the truck follow-up officer, the planner of that loading point and its loaders change the waiting list');
+    if (!canEditQueue(p, lp)) forbidden('Only the transport manager, the planner of that loading point and its loaders change the waiting list');
   }
   private async lpCode(lp: string) { return (await this.ref.get()).bundle.suppliers.find((x) => x.id === lp)?.code ?? lp; }
   private async renumber(tx: Tx, lp: string) {
@@ -256,7 +256,7 @@ export class LogisticsService implements InboundHandler {
     if (inactiveTruck(bundle, truck)) fail(`${truck.reg} is deactivated. Reactivate it in master data first`, 409, 'inactive');
     { const e = eventDateError(input.loadedAt, Date.now(), 'loading time'); if (e) fail(e, 422); }
     if (input.partLoadReason !== undefined && input.partLoadReason !== null && input.partLoadReason !== '' && !partLoadReasonOk(input.partLoadReason)) fail(`Pick why it loads less: ${PART_LOAD_REASONS.join(', ')}`, 422);
-    // A-04: the agreed price is recorded after loading by the truck follow-up officer; a loader's value is ignored
+    // A-04: the agreed price is recorded after loading by the transport manager; a loader's value is ignored
     const price = hasFeature(p.roles, 'truck-expenses') && Number(input.agreedTransport) > 0 ? Number(input.agreedTransport) : null;
     // docs/17 F4: a price comes with its currency (never assumed) and must be plausible for it
     const priceCheck: AmountCheck | null = price === null ? null : await saneAmount(db, 'transport', price, input.transportCurrency, Date.now(), input.confirmUnusual);
@@ -528,7 +528,7 @@ export class LogisticsService implements InboundHandler {
       await recordTransportDeduction(tx, ack, sh, p.id, bundle as never);
       await this.derive(sh); await saveShipment(tx, sh);
       auditNote({ recordType: 'ack', recordId: ack.id, summary: `${sh.ref} leg ${leg.seq} received at ${wh ? warehouseName(wh) : ''}`, entityId: sh.entityId });
-      if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the truck follow-up officer, by name
+      if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the transport manager, by name
         const text = `${sh.ref} leg ${leg.seq}: ${discrepancyText(input.lines, (pid) => bundle.products.find((x) => x.id === pid)?.brand ?? pid)}`;
         const to = discrepancyRecipients(await this.notify.people(tx), sh.entityId, sh.loadingPointId ?? null);
         await this.notify.notify(tx, 'Delivery discrepancy', text, `#/shipments/${sh.id}`, to.roles, { email: true, entityId: sh.entityId });
@@ -548,7 +548,7 @@ export class LogisticsService implements InboundHandler {
   /** Doc 08 §2: move goods on from the warehouse where `fromShipmentId` was received, as a NEW shipment.
    *  Stock leaves that warehouse now (transferOut) and posts into the next one on acknowledgement (transferIn). */
   async sendOn(p: Principal, fromShipmentId: string, input: { routeId: string; truckId: string; driverId: string; lines?: Leg['lines'] }) {
-    if (!has(p, ...TRIP_ROLES, 'reexport')) forbidden('Only the truck follow-up officer (or the goods transfer planner of that warehouse) sends goods on');
+    if (!has(p, ...TRIP_ROLES, 'reexport')) forbidden('Only the transport manager (or the goods transfer planner of that warehouse) sends goods on');
     if (typeof input?.routeId !== 'string' || typeof input.truckId !== 'string' || typeof input.driverId !== 'string') fail('Pick the route, truck and driver');
     const { bundle } = await this.ref.get();
     const onward = bundle.trucks.find((x) => x.id === input.truckId);
@@ -611,7 +611,7 @@ export class LogisticsService implements InboundHandler {
   /** V3-66: change the truck, driver or route of a shipment not yet received. A route ending at another warehouse reroutes
    *  it: the new warehouse's managers receive it, the old ones are told; passed checkpoints stay, the rest follow the route. */
   async edit(p: Principal, id: string, input: ShipmentEditInput) {
-    if (!canEditShipment(p)) forbidden('Only the truck follow-up officer or a director changes a shipment');
+    if (!canEditShipment(p)) forbidden('Only the transport manager or a director changes a shipment');
     const { bundle } = await this.ref.get();
     const res = await db.transaction(async (tx) => {
       const sh = await loadShipment(tx, id, true);
@@ -664,7 +664,7 @@ export class LogisticsService implements InboundHandler {
   }
 
   async splitAt(p: Principal, legId: string, checkpointId: string) {
-    if (!canSplitLeg(p)) forbidden('Only the truck follow-up officer sets a transfer point');
+    if (!canSplitLeg(p)) forbidden('Only the transport manager sets a transfer point');
     return db.transaction(async (tx) => {
       const { sh, leg } = await this.shipmentForLeg(tx, p, legId);
       const k = leg.passes.findIndex((x) => x.checkpointId === checkpointId);
@@ -677,7 +677,7 @@ export class LogisticsService implements InboundHandler {
     });
   }
 
-  /** §7 Delivery acknowledgement: directors and Kabonge view, receivers their own; the truck follow-up officer, loaders and drivers see none. */
+  /** §7 Delivery acknowledgement: directors and Kabonge view, receivers their own; the transport manager, loaders and drivers see none. */
   private seesAcks(p: Principal) { return isGlobal(p) || has(p, 'planner', 'receiver', 'fleet', 'operations', 'accounts', 'sales'); }
   async acks(p: Principal, shipmentId: string) {
     await this.get(p, shipmentId);

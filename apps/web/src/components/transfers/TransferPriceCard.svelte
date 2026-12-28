@@ -2,7 +2,7 @@
   // V3-85: the new prices of a goods transfer at the receiving warehouse, set when it was raised and put in force when it is
   // received. Next to them, for information only: the landing at the sending warehouse and at the receiving one (estimated
   // from past trips on that route until the trip costs are entered, then the real one) and the difference, orange when the
-  // price is under the landing. Directors, the truck follow-up officer and the managers of either warehouse see the landing;
+  // price is under the landing. Directors, the transport manager and the managers of either warehouse see the landing;
   // the people who raise it may change the prices until it is loaded.
   import { lookup, reexports, type ReexportOrder, type TransferEstimate, type TransferView, type User } from '@btw/api';
   import { canRaiseReexport, transferFigures } from '@btw/api/money';

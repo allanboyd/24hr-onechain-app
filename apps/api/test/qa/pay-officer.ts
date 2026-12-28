@@ -1,4 +1,4 @@
-// V3-80 (PB-2, 17 Dec): the truck follow-up officer (Testfie, truck_planner) records transport payments, one truck or
+// V3-80 (PB-2, 17 Dec): the transport manager (Testfie, truck_planner) records transport payments, one truck or
 // several at once, in the companies she works in. Over the approval limit a payment still waits for a director, she
 // cannot approve, and the other roles keep the rights they had. Supplier payments on purchase orders do not change.
 import { client, expectStatus, ok, section, type Env } from './harness';
@@ -19,7 +19,7 @@ export async function payOfficerSuite(env: Env) {
   const many = (groups: any[], reference: string) => ({ reference, method: 'Bank transfer', paidOn: today, confirmUnusual: true, groups });
   const status = async (id: string) => (await env.sql`select status from trip_payments where id = ${id}`)[0]?.status;
 
-  section('V3-80 · the truck follow-up officer pays one truck');
+  section('V3-80 · the transport manager pays one truck');
   let fees = await owing();
   ok(fees.length >= 4, 'seed: at least four USD trucks still owed', fees.length);
   const small = fees[0];
@@ -40,7 +40,7 @@ export async function payOfficerSuite(env: Env) {
   }
   expectStatus(await req('POST', '/finance/payments', T.tf, one(small, small.balanceUsd + 1000, 'QA-V380-3')), 422, 'more than the balance is refused for her too');
 
-  section('V3-80 · the truck follow-up officer pays several trucks at once');
+  section('V3-80 · the transport manager pays several trucks at once');
   fees = await owing();
   const byProv = new Map<string, any[]>(); for (const f of fees) byProv.set(f.providerId, [...(byProv.get(f.providerId) ?? []), f]);
   const pair = [...byProv.values()].find((xs) => xs.length >= 2 && xs.some((x) => x.balanceUsd > threshold + 10));

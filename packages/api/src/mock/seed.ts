@@ -18,7 +18,7 @@ const rawUsers: RawUser[] = [
   // Kabonge, purchase planner for BTW–KBL, Nihna–UBL and Kivu–SBL (not Nihna–GBI) + static-data manager
   { id: 'u-kabonge', name: 'Kabonge', phone: '+254700000002', roles: ['planner'], entityIds: ALL, loadingPointIds: [], warehouseIds: [],
     pairs: [{ entityId: 'e-btw', supplierId: 's-kbl' }, { entityId: 'e-nud', supplierId: 's-ubl' }, { entityId: 'e-kivu', supplierId: 's-sbl' }] },
-  // Testfie, truck follow-up officer (role id truck_planner): every truck and route, truck expenses, agreed price; loads at GBI Mombasa only
+  // Testfie, transport manager (role id truck_planner): every truck and route, truck expenses, agreed price; loads at GBI Mombasa only
   { id: 'u-testfie', name: 'Testfie', phone: '+254700000006', roles: ['truck_planner'], entityIds: ALL, loadingPointIds: ['s-gbi'], warehouseIds: [] },
   // Loaders
   { id: 'u-joel', name: 'Joel', phone: '+254700000003', roles: ['loader'], entityIds: ['e-btw'], loadingPointIds: ['s-kbl'], warehouseIds: [] },

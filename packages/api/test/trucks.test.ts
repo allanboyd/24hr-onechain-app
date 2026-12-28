@@ -11,7 +11,7 @@ const rejects = async (p: Promise<unknown>, re: RegExp, m: string) => {
   try { await p; ok(false, `${m} (no error)`); } catch (e) { const msg = `${(e as Error).message} ${(e as { status?: number }).status ?? ''}`; ok(re.test(msg), `${m} → ${msg.trim()}`); }
 };
 
-// ---- the role × feature matrix (docs/12: the truck planner role is now Testfie's "Truck follow-up officer") ------
+// ---- the role × feature matrix (docs/12: the truck planner role is now Testfie's "Transport manager") ------
 const tp = featuresFor(['truck_planner']);
 ok(['logistics', 'loading', 'fleet', 'trucks', 'truck-expenses', 'purchase-orders', 'master-data', 'transport-fees'].every((f) => tp.includes(f as never)), 'truck follow-up: shipments, loading, fleet, truck desk, truck expenses, POs (GBI), transport view');
 ok(!['purchase-orders.approve', 'finance', 'finance.approve', 'sales', 'master-data.transport', 'master-data.static', 'users', 'period-plans', 'inventory', 'dashboard', 'reports', 'audit'].some((f) => tp.includes(f as never)), 'truck follow-up: no trip financials, sales, static-data edits, users, plans, stock or reports');
@@ -37,7 +37,7 @@ ok(validateDriver({ providerId: 'pr-1', name: 'A', phone: '+254702750019' }, { p
 ok(normPhone('0712 345 678') === '+254712345678' && normPhone('+256 711 000 002') === '+256711000002', 'phones normalised to E.164');
 ok(reorderQueue(['a', 'b', 'c', 'd'], 'd', 1).join('') === 'dabc' && reorderQueue(['a', 'b', 'c'], 'a', 99).join('') === 'bca', 'reorderQueue: move to a position (clamped)');
 
-// ---- mock: Testfie, the truck follow-up officer ---------------------------------------------------------------------
+// ---- mock: Testfie, the transport manager ---------------------------------------------------------------------
 api.demo.reset();
 await api.auth.login('u-testfie', '');
 const me = api.auth.me()!;

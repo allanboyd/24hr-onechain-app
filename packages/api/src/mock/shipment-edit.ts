@@ -10,7 +10,7 @@ type Err = (msg: string, code: number) => Error;
 type Audit = (method: string, path: string, x: { recordType: string; recordId: string; entityId: ID; summary: string; before: unknown; after: unknown }) => void;
 export function edit(c: { sh: Shipment; me: A.Subject; httpErr: Err; forbid: (msg: string) => Error; log: Audit; cpName: (id: ID) => string }, input: ShipmentEditInput) {
   const { sh } = c;
-  if (!A.canEditShipment(c.me)) throw c.forbid('Only the truck follow-up officer or a director changes a shipment');
+  if (!A.canEditShipment(c.me)) throw c.forbid('Only the transport manager or a director changes a shipment');
   const off = (pid: ID) => (m.db.providers.find((p) => p.id === pid) as { active?: boolean } | undefined)?.active === false;
   const res = editShipment(sh, input, {
     routes: m.db.routes, warehouses: seed.warehouses, drivers: m.db.drivers, checkpointName: c.cpName,

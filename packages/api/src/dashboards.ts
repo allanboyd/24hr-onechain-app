@@ -404,7 +404,7 @@ function desk(c: Ctx): TruckRow[] {
   });
 }
 const legOf = (c: Ctx, r: TruckRow) => c.src.shipments.find((s) => s.id === r.shipmentId)?.legs.find((l) => l.id === r.legId);
-const followUp = (c: Ctx) => c.src.people?.find((p) => p.roles.includes('truck_planner'))?.name ?? 'Truck follow-up officer';
+const followUp = (c: Ctx) => c.src.people?.find((p) => p.roles.includes('truck_planner'))?.name ?? 'Transport manager';
 const receiverOf = (c: Ctx, wh: ID) => c.src.people?.find((p) => p.roles.includes('receiver') && p.warehouseIds?.includes(wh))?.name ?? null;
 const plannerOf = (c: Ctx, e: ID, s: ID) => (c.src.people?.find((p) => p.roles.includes('planner') && (p.pairs ?? []).some((x) => x.entityId === e && x.supplierId === s)) ?? c.src.people?.find((p) => p.roles.includes('planner') && !p.pairs?.length))?.name ?? null; // a planner without pairs buys from everyone
 const casesOn = (s: Shipment) => sum(s.legs[0]?.lines ?? [], (l) => l.loadedQty);
@@ -1283,7 +1283,7 @@ function dataCompleteness(c: Ctx): Out {
     check('acks', 'Arrived, not signed', arrived.length, live.length, '#/shipments', 'Warehouse', arrived.length ? arrived.slice(0, 3).map((s) => n.warehouse(s.warehouseId)).join(', ') : 'No arrived truck waiting'),
     check('ack-photos', 'Damage or shortage without photos', noAckPhoto.length, lossAcks.length, '#/shipments?show=delivered', 'Warehouse', noAckPhoto.length ? `${noAckPhoto.length} loss acknowledgement(s) with no photo` : 'Losses have photos, or none recorded'),
     check('unsigned', 'Acknowledgements without a signature', unsigned.length, acks.length, '#/shipments?show=delivered', 'Warehouse', unsigned.length ? `${unsigned.length} of ${acks.length} unsigned` : acks.length ? 'Every acknowledgement is signed' : 'No acknowledgement in the period'),
-    check('agreed', 'Trips without an agreed price', noAgreed.length, fees.length, '#/trucks?tab=costs', 'Truck follow-up', noAgreed.length ? `${noAgreed.length} of ${fees.length} trips` : fees.length ? 'Every trip has an agreed price' : 'No trip in the period'),
+    check('agreed', 'Trips without an agreed price', noAgreed.length, fees.length, '#/trucks?tab=costs', 'Transport manager', noAgreed.length ? `${noAgreed.length} of ${fees.length} trips` : fees.length ? 'Every trip has an agreed price' : 'No trip in the period'),
     check('expenses', 'Warehouses with no expense this month', noExp.length, warehouses.length, '#/warehouse-expenses', 'Warehouse', noExp.length ? noExp.map((w) => w.name).join(', ') : 'Every warehouse has an entry'),
   ];
   const scored = checks.filter((x) => x.of > 0);
@@ -1775,7 +1775,7 @@ export function adminToday(x: AdminInput): AdminToday {
   const withRole = (...r: Role[]) => people.filter((u) => u.roles.some((y) => r.includes(y)));
   const gap = (key: string, label: string, all: { name: string }[], missing: { name: string }[], href: string): AdminGap => ({ key, label, count: missing.length, of: all.length, names: missing.map((m) => m.name), href });
   // a warehouse is covered by an active warehouse manager (receiver) on it; a loading point (supplier) by a loader or a
-  // truck follow-up officer on it; a supplier by a purchase planner with no pair limit or a pair with that supplier
+  // transport manager on it; a supplier by a purchase planner with no pair limit or a pair with that supplier
   const whs = live(x.warehouses), sups = live(x.suppliers);
   const receivers = withRole('receiver'), loaders = withRole('loader', 'truck_planner'), planners = withRole('planner');
   const coverage = [

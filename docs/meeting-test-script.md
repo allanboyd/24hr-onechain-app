@@ -62,7 +62,7 @@ A click-through of the whole platform for the client meeting. Each step says who
 
 | # | Who | Click | Expected result |
 |---|---|---|---|
-| 30 | Asie | Shipments → search SHP-2026-0044 → open → **Receive goods** | "Trip costs are not entered yet. Ask the truck follow-up officer to enter them." Both receive buttons are off |
+| 30 | Asie | Shipments → search SHP-2026-0044 → open → **Receive goods** | "Trip costs are not entered yet. Ask the transport manager to enter them." Both receive buttons are off |
 | 31 | Michael | Truck desk → Costs → **Record costs**, pick a truck with two products | Common costs and one section per product; the table Price, Common costs, Product costs, Landing cost per case |
 | 32 | Michael | Add a product cost on one product | Only that product's landing cost per case goes up |
 | 33 | - | Check the formula on paper | PO 10 + (100 + 900) / 1,000 + 120 / 600 = 11.20 |

@@ -179,7 +179,7 @@ async function checkIn(p, re, { undoFirst = false } = {}) {
   await until(async () => (await actionLabel(page)) !== label || AT_DEST.test(await text(page)), `still “${label}” after sending`, 15000);
   return label;
 }
-/** V3-67: receiving waits for the trip costs: the truck follow-up officer enters a line for every truck on its way that has none. */
+/** V3-67: receiving waits for the trip costs: the transport manager enters a line for every truck on its way that has none. */
 async function enterTripCosts() {
   const tok = await apiLogin({ username: 'testfie', password: PASS });
   for (const t of await apiGet(tok, '/finance/trips')) {

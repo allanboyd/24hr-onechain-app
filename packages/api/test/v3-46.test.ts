@@ -89,7 +89,7 @@ const users = [
   { id: 'u-daniel', roles: ['director'] as Role[] },
 ];
 ok(pairPlanners(users, 'e-btw', 's-kbl').map((u) => u.id).join() === 'u-kabonge,u-free', 'RC-2 the planner of that pair (and one without pairs), not another pair, not an inactive one');
-{ const r = discrepancyRecipients(users, 'e-btw', 's-kbl'); ok(r.userIds.includes('u-kabonge') && r.userIds.includes('u-testfie') && !r.userIds.includes('u-other') && r.roles.includes('director'), 'RC-2 a shortage reaches the pair planner and the truck follow-up officer, directors by role'); }
+{ const r = discrepancyRecipients(users, 'e-btw', 's-kbl'); ok(r.userIds.includes('u-kabonge') && r.userIds.includes('u-testfie') && !r.userIds.includes('u-other') && r.roles.includes('director'), 'RC-2 a shortage reaches the pair planner and the transport manager, directors by role'); }
 ok(warehouseManagers(users, 'w-goma').map((u) => u.id).join() === 'u-asie', 'RC-3 the warehouse manager of that warehouse');
 // low stock: once when it drops into Low, not on every sale; again after it recovered
 ok(lowStockCrossed({ closing: 500, perDay: 20, daysSinceSale: 1 }, { closing: 260, perDay: 22, daysSinceSale: 0 }), 'RC-3 a sale that brings cover under 14 days notifies');

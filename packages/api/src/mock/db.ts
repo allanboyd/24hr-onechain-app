@@ -510,7 +510,7 @@ export function acknowledge(legId: ID, input: { receiverName: string; lines: Ack
       if (l.damaged) db.stockMoves.push({ entityId: sh.entityId, warehouseId: ack.warehouseId, productId: l.productId, kind: 'damaged', qty: l.damaged, at: ack.at, ref: sh.ref });
     }
   }
-  if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the truck follow-up officer, by name
+  if (hasDiscrepancy) { // V3-46 (RC-2): also the planner of the pair and the transport manager, by name
     const text = `${sh.ref} leg ${leg.seq}: ${input.note ?? input.lines.map((l) => `${l.expected - l.received + l.damaged} cases short/damaged`).join(', ')}`; // V3-47: the demo client sends the planner's text
     const to = A.discrepancyRecipients(people(), sh.entityId, supplierOf(sh));
     notify('Delivery discrepancy', text, `#/shipments/${sh.id}`, to.roles, sh.entityId);

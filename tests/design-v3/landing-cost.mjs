@@ -14,7 +14,7 @@ const REF = 'SHP-2026-0044'; // Gisenyi → Goma, on its way, no trip costs yet
   const p = await page('Asie'); await openShipment(p, REF);
   await p.getByRole('button', { name: 'Receive goods' }).click(); const d = p.locator('dialog.rcv[open]'); await d.waitFor(); await p.waitForTimeout(500);
   const t = await d.innerText();
-  ok(/Trip costs are not entered yet\. Ask the truck follow-up officer to enter them\./.test(t), 'the receiver reads why and who to ask');
+  ok(/Trip costs are not entered yet\. Ask the transport manager to enter them\./.test(t), 'the receiver reads why and who to ask');
   ok(await d.getByRole('button', { name: 'Everything arrived OK' }).isDisabled() && await d.getByRole('button', { name: 'Something is short or damaged' }).isDisabled(), 'receiving is off until the costs are entered');
   ok(await d.getByRole('button', { name: 'Enter trip costs' }).count() === 0, 'the receiver has no button to enter them');
   await shot(p, 'receive-gate'); await p.close();

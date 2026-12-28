@@ -73,7 +73,7 @@ await api.masterdata.saveCheckpoint(target, { lat: null, lng: null });
 ok(!R.hasPin(api.lookup.checkpoint(target)), 'PIN-1 demo: pin removed');
 const res = await api.tracking.positions([{ legId: leg.id, ...at }]);
 ok(!res.events.some((e) => e.checkpointId === target), 'PIN-1 demo: GPS at the old spot, no automatic check-in, no error');
-await api.auth.login('u-testfie', ''); // truck follow-up officer (trip roles)
+await api.auth.login('u-testfie', ''); // transport manager (trip roles)
 await api.shipments.pass(leg.id, target, 'arrived', 'office');
 await api.auth.login('u-kabonge', '');
 ok((await api.shipments.list()).flatMap((s) => s.legs).find((l) => l.id === leg.id)!.passes.find((p) => p.checkpointId === target)?.arrivedAt, 'PIN-1 demo: a check-in passes it');

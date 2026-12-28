@@ -47,7 +47,7 @@ export const FIELD_ROLES: { role: Role; label: string; hint: string }[] = [
 export const OFFICE_ROLES: { role: Role; label: string; hint?: string }[] = [
   { role: 'director', label: 'Director', hint: 'Full access, every company; payments and selling prices' },
   { role: 'planner', label: 'Purchase planner', hint: 'Plans and POs for their buyer–supplier pairs; companies, suppliers, goods, transport data' },
-  { role: 'truck_planner', label: 'Truck follow-up officer', hint: 'Follows every truck, truck expenses, agreed transport price; loads at the loading points on the profile' },
+  { role: 'truck_planner', label: 'Transport manager', hint: 'Follows every truck, truck expenses, agreed transport price; loads at the loading points on the profile' },
   { role: 'operations', label: 'Operations' }, { role: 'fleet', label: 'Fleet' },
   { role: 'accounts', label: 'Accounts' }, { role: 'sales', label: 'Sales' }, { role: 'admin', label: 'System administrator' },
 ];

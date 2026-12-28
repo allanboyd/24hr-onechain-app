@@ -372,7 +372,7 @@ export function parseMapLink(text: string): { lat: number; lng: number } | 'shor
 // ---- Role × feature matrix (roles document §7, docs/12-roles-access.md) ---------------------------------------
 /** Who may open each feature. The API enforces the same keys plus the "Own" scopes in ./access.ts (pairs, loading
  *  points, warehouses, routes). Roles: director (Daniel, Michael), planner (Kabonge), truck_planner (Testfie — "Truck
- *  follow-up officer"), loader (Joel, Eric, Moses), receiver (Asie, Yonas), reexport (Asie), driver. The fleet,
+ *  transport manager"), loader (Joel, Eric, Moses), receiver (Asie, Yonas), reexport (Asie), driver. The fleet,
  *  operations, accounts, sales and admin roles stay in code, unassigned. */
 export const FEATURES: Record<FeatureKey, Role[]> = {
   'dashboard': ['director', 'admin', 'fleet', 'operations', 'accounts', 'sales'],
@@ -420,7 +420,7 @@ export const TRANSPORT_MONEY: FeatureKey[] = ['finance', 'transport-fees', 'truc
 export const TRUCK_DESK_FEATURES: FeatureKey[] = ['trucks', 'loading', ...TRANSPORT_MONEY];
 export type TruckDeskTab = 'board' | 'queues' | 'costs' | 'transfers';
 /** The Truck desk tabs a person sees, in order: Board ('trucks'), Queues ('loading'), Costs (any transport money), Goods
- *  transfers (V3-88: 're-export' with the truck board or transport money: directors, admin, the truck follow-up officer).
+ *  transfers (V3-88: 're-export' with the truck board or transport money: directors, admin, the transport manager).
  *  A finance-only role opens the desk on Costs alone; the planner and the loader never get Costs; loaders keep the Goods
  *  transfers screen. */
 export function truckDeskTabs(features: Iterable<FeatureKey>): TruckDeskTab[] {
@@ -950,7 +950,7 @@ export const REPORT_FEATURES: Record<string, FeatureKey[]> = {
 export const canOpenReport = (roles: Role[], report: string) => (REPORT_FEATURES[report] ?? ['reports']).some((f) => hasFeature(roles, f));
 
 // ---- Truck planning (docs/10-truck-planner-role.md, reshaped by docs/12) ------------------------------------------
-/** Who onboards transport providers, trucks and drivers (add / edit / deactivate). The truck follow-up officer views only (§7). */
+/** Who onboards transport providers, trucks and drivers (add / edit / deactivate). The transport manager views only (§7). */
 export const TRANSPORT_EDITORS: Role[] = ['planner', 'fleet', 'director', 'admin'];
 export const canEditTransport = (roles: Role[]) => roles.some((r) => TRANSPORT_EDITORS.includes(r));
 /** WH-1 (V3-54): who adds, edits and deactivates warehouses: static master data (Kabonge), the directors and the administrator. */

@@ -15,7 +15,7 @@
   let { lp, poRef, priceAtLoading }: {
     lp: string;
     poRef: (poId: string) => string;
-    /** the agreed transport price may be given here (truck follow-up officer, never a loader) */ priceAtLoading: boolean;
+    /** the agreed transport price may be given here (transport manager, never a loader) */ priceAtLoading: boolean;
   } = $props();
 
   const r = ref();

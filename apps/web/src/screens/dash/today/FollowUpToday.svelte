@@ -1,5 +1,5 @@
 <script lang="ts">
-  // V3-42: the truck follow-up officer's Home (Testfie). Left (60): what the trucks are doing and the map. Right (40):
+  // V3-42: the transport manager's Home (Testfie). Left (60): what the trucks are doing and the map. Right (40):
   // the decisions (late, quiet, arrived, fees) and the trucks lane by lane. From the fleet board and the fee payments.
   import { dashboards, finance, reexports, shipments, type DashFilter, type DashResponse, type DashResult, type ReexportOrder, type Shipment } from '@btw/api';
   import { transferDesk, transferMoney } from '@btw/api/transfers';
