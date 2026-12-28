@@ -390,29 +390,30 @@ After a warehouse receives, **Send on as a new shipment** sends the goods on fro
 
 ## 7. Driver app on the phone
 
-> **To refresh:** the driver app is being reorganised today (bottom tabs Trip, My trips, Map, Profile, and the list of past trips). This section shows what is on `design-v3` now.
+**Who:** drivers (demo: Mawazi K, phone +254702750019, PIN 1234). **Where:** the same web address as the office, on the phone. A driver sees only their own trips.
 
-**Who:** drivers (demo: Mawazi K, phone +254702750019, PIN 1234). **Where:** the same web address as the office, on the phone. A driver sees only **My trip**.
+**Tabs at the bottom:** **Trip**, **My trips**, **Map**, **Profile**.
 
-**What is on the screen**
-- Header: "Hi Mawazi", Online or Offline, and the menu.
-- Trip card: shipment, truck, cases, from → to, late or on time, arrival time, **Share location**.
-- Next stop and its expected time, the map, and the list of stops with times in and out.
+**Trip**
+- Header: "Hi Mawazi", Online or Offline.
+- Trip card: shipment, truck, cases, from → to, on time or late, arrival time, **Share location** (then "Location on").
+- Next stop and its expected time, the map, and the list of stops with times in and out and who recorded each one.
 - One big button at the bottom, in order: **Start trip** → **Check in at X** → **Leave X** → **Arrived at …**.
 - **Report a problem**.
 
-| My trip | Undo after a check-in |
+| Trip | Undo after a check-in |
 |---|---|
-| ![My trip](process-guide/img/07-driver-trip.jpg) | ![Undo](process-guide/img/07-driver-undo.jpg) |
+| ![Trip](process-guide/img/07-driver-trip.jpg) | ![Undo](process-guide/img/07-driver-undo.jpg) |
 
 **Steps for a check-in**
-1. Press the big button (for example **Check in at Mbarara**).
+1. Press the big button (for example **Check in at Gilgil weighbridge**).
 2. An **Undo** bar counts down 5 seconds. Undo: nothing is recorded.
-3. Then: "Checked in at Mbarara". With no signal: "Saved on the phone, sends when there is signal".
+3. Then: "Checked in at Gilgil weighbridge". With no signal: "Saved on the phone, sends when there is signal".
 
 **Location**
-- **Share location** lets the phone send its position while My trip is open (at most every 5 minutes).
+- **Share location** lets the phone send its position while the app is open (at most every 5 minutes).
 - At a stop it starts the same check-in with Undo by itself; leaving the stop records leaving.
+- At a border the trip shows the time waited and the usual wait.
 - A browser cannot track in the background: the screen must be open.
 
 **Report a problem**
@@ -421,21 +422,29 @@ After a warehouse receives, **Send on as a new shipment** sends the goods on fro
 3. Press **Tell the office**. The office gets "Truck issue reported".
 4. The big button becomes **Fixed, moving again**.
 
-| Report a problem | Open problem: Fixed, moving again | Menu |
-|---|---|---|
-| ![Report a problem](process-guide/img/07-driver-problem.jpg) | ![Fixed](process-guide/img/07-driver-fixed.jpg) | ![Menu](process-guide/img/07-driver-menu.jpg) |
-
-**Menu:** name and phone, **Call the office** (once the office phone is set in Settings), Waiting to send with **Send now**, Theme, **Install the app**, **Sign out**.
-
-**Install:** the browser offers "Install BTW"; the menu has **Install the app**. The app has no iPhone steps: on an iPhone, use Safari's Share, then Add to Home Screen.
-
-**No trip:** a driver with no active trip sees "No trip right now".
-
-| The whole trip screen, with the stops | No trip |
+| Report a problem | Open problem: Fixed, moving again |
 |---|---|
-| ![Whole trip screen](process-guide/img/07-driver-trip-full.jpg) | ![No trip](process-guide/img/07-driver-no-trip.jpg) |
+| ![Report a problem](process-guide/img/07-driver-problem.jpg) | ![Fixed](process-guide/img/07-driver-fixed.jpg) |
 
-**Not there yet** (in the reorganisation): My trips with past trips, a separate Map tab, a Profile page.
+**My trips:** the trip now, then every trip by month (shipment, route, truck, dates, cases, status), with filters All, This month, Done, Cancelled. A past trip shows its route, truck, cases, when it left and arrived, the time on the road, the receipt, and its stops with the times in and out and who recorded each one.
+
+**Map:** the route, the stops passed and the next ones, the truck and you; the big button stays. With no trip on the go it shows the last trip.
+
+| My trips | A past trip, its stops | Map |
+|---|---|---|
+| ![My trips](process-guide/img/07-driver-my-trips.jpg) | ![A past trip](process-guide/img/07-driver-past-trip.jpg) | ![Map](process-guide/img/07-driver-map.jpg) |
+
+**Profile:** name and phone, trips done and this month, company and usual truck, **Notices** (what the office sent), **Settings**, **Call the office** (once the office phone is set in Settings & alerts), **Sign out**.
+
+**Settings:** Theme (Light, Dark, Phone), location, **Waiting to send** with **Send now**, **Install the app**, the version.
+
+| Profile | Settings |
+|---|---|
+| ![Profile](process-guide/img/07-driver-profile.jpg) | ![Settings](process-guide/img/07-driver-settings.jpg) |
+
+**Install:** the browser offers "Install BTW"; Settings has **Install the app**. On an iPhone, use Safari's Share, then Add to Home Screen.
+
+**No trip:** a driver with no active trip sees "No trip right now" on the Trip tab, with a link to My trips.
 
 ---
 
@@ -510,7 +519,7 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 
 ## 10. Goods transfers
 
-**Where:** Logistics → **Goods transfers**. A transfer moves stock from one warehouse to another, on a truck, as a shipment.
+**Where:** Logistics → **Goods transfers**, and for the transport manager and directors also Truck desk → **Goods transfers** (section 5). A transfer moves stock from one warehouse to another, on a truck, as a shipment.
 
 **Who does what**
 
@@ -534,7 +543,7 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 **The landing cost, for information**
 - In the new transfer form, next to each price: the landing at the sending warehouse, the landing at the receiving warehouse **estimated** (sending landing + the transfer cost per case of the recent trips on that route; `-` when there are none), and the price there now. A price below the estimated landing shows a warning.
 - On the transfer page: the landing at both warehouses, the new price and the difference, orange when the price is below the landing. The estimate until the trip costs are entered, then the actual landing.
-- Who sees it: directors, the transport manager, and the managers of the sending or the receiving warehouse. The trip cost lines stay with directors and the officer. Loaders and drivers see no prices.
+- Who sees it: directors, the transport manager, and the managers of the sending or the receiving warehouse. The trip cost lines stay with directors and the transport manager. Loaders and drivers see no prices.
 
 People without the Group view see the transfers of all their companies. Opening or loading one of another company switches to that company.
 
@@ -547,6 +556,8 @@ People without the Group view see the transfers of all their companies. Opening 
 4. **On the road**: **Check in** on the shipment when the truck leaves; the driver's My trip and the map show it.
 5. **Trip costs entered**: **Enter trip costs**: common costs and costs per product, or **No extra costs**. The transfer page then shows the actual landing at the receiving warehouse: starting cost + transfer costs per case.
 6. **Received**: **Receive** at the receiving warehouse (needs the trip costs). No price step: the prices set when raising apply now.
+
+![Transfer page with its steps](process-guide/img/10-transfer-steps.jpg)
 
 | New goods transfer | Load a transfer |
 |---|---|
@@ -566,15 +577,13 @@ People without the Group view see the transfers of all their companies. Opening 
 
 ## 11. Stock and stock value
 
-**Who:** directors (with values), warehouse managers (their own warehouses, cases only). **Where:** Stock & sales → **Stock**.
+**Who:** directors (with values), warehouse managers (their own warehouses; **Stock** opens their stock card, below). **Where:** **Stock**.
 
 - Tiles: Stock value (directors), Cases on hand, In transit, Needs attention.
 - One card per warehouse; **By warehouse** or **By product**.
 - Columns: on hand and cover (days of sales), in transit, level (Out of stock, Low, Overstock, OK), what to do ("Order more", "Move from …", "Arriving: follow the truck", "Stop ordering; sell or move it"), and for directors landed per case and value.
 
-| Director | Warehouse manager |
-|---|---|
-| ![Stock, director](process-guide/img/11-stock-director.jpg) | ![Stock, warehouse](process-guide/img/11-stock-warehouse.jpg) |
+![Stock, director](process-guide/img/11-stock-director.jpg)
 
 **Stock value** = cases on hand × average cost per case of that product at that warehouse (the running average of the stock card below).
 
@@ -590,6 +599,11 @@ People without the Group view see the transfers of all their companies. Opening 
 - **Return goods** (from a sale in Sales, or Return on the stock card): pick the cases, up to what is still on the sale. They come back into stock at the cost the sale took them out at; their value comes off the client's balance, and on a paid sale the extra money is paid back in cash.
 - **Close month** (directors, after the month has ended): the ending balances are kept and the next month starts from them. Sales, receipts, counts, returns and expenses dated in a closed month are refused; record the correction in an open month.
 - The stock list's side panel shows the chosen month's beginning balance.
+- A product with no cases shows `-` for its average cost and value.
+
+| Stock card (warehouse manager) | A product's card |
+|---|---|
+| ![Stock card](process-guide/img/11-stock-warehouse.jpg) | ![A product's card](process-guide/img/11-stock-card.jpg) |
 
 **Count or adjust**
 1. **Count / adjust stock** (or on a row).
@@ -681,6 +695,7 @@ Tiles show missing prices and prices below the target margin.
 ![Costs by trip](process-guide/img/14-costs-trips.jpg)
 
 ### One payment
+Costs has one **Record payment** button; its dialog switches between **One truck** and **Several trucks**.
 **Record payment**, then **One truck**: the trip, amount, reference, method, date. The trip's balance goes down.
 **Pay** on a trip row, or **Record payment** in the trip, opens it on that trip.
 
