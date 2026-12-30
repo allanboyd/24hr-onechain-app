@@ -12,6 +12,8 @@ import { DAY, H, etaOf, featuresFor, hasFeature, fxFor, toUsdSoft, monthsIn, ORD
 import { warehouseName } from './names';
 import { resolvePeriod, scopeReportData, planningReport, plannedVsActual, PV_METHOD, lineByMonth, type ReportData, type PvMeasures, type PvFlag } from './reports';
 import * as RR from './role-reports';
+import * as MR from './manager-reports';
+import * as SC from './stockcard';
 import { performanceReport, PERFORMANCE_METHOD, type PerformanceReport } from './performance';
 import * as M from './money';
 import * as A from './access';
@@ -62,7 +64,9 @@ export type DashKey =
   // design v3 Management pages on live data (V3-10): same data, scoping and builders as the dashboards above
   | 'mgmt-overview' | 'mgmt-plans' | 'mgmt-clients' | 'mgmt-perf' | 'mgmt-suppliers' | 'mgmt-cash' | 'mgmt-exec'
   // V3-89: role reports in Reports & analytics (the client's planner, loader and driver report files)
-  | 'role-planner' | 'role-loader' | 'role-driver';
+  | 'role-planner' | 'role-loader' | 'role-driver'
+  // V3-92: the client's transport manager and warehouse manager report files
+  | 'role-transport' | 'role-warehouse';
 export interface DashDef {
   key: DashKey; id: string; title: string; group: DashGroup; who: Who[];
   /** the business question it answers */ question: string; /** the visual */ visual: string;
@@ -85,6 +89,9 @@ export const DASHBOARDS: DashDef[] = [
   { key: 'role-planner', id: 'R-01', title: 'Purchase planner', group: 'management', who: ['dir', 'kab'], question: 'Are we buying to plan, from whom, at what price, and how long will stock last?', visual: 'Plan year tiles, planned vs ordered, suppliers, bank credit, orders in transit, brand prices, profit by brand, stock cover', link: '#/dashboards/planner' },
   { key: 'role-loader', id: 'R-02', title: 'Loader', group: 'management', who: ['dir', 'kab', 'tf', 'ld'], question: 'How much did we load against the orders, where and on which trucks?', visual: 'Tiles, ordered vs loaded by month, short by loading point, loaded by point and truck, trucks loaded, loads on the road', link: '#/dashboards/loader' },
   { key: 'role-driver', id: 'R-03', title: 'Driver', group: 'management', who: ['dir', 'tf'], question: 'How many trips did a driver make, and were they on time?', visual: 'Tiles, trucks driven, days late by trip, trips, cases by month, stops', link: '#/dashboards/driver' },
+  // V3-92: the client's transport manager and warehouse manager report files (Reports & analytics only)
+  { key: 'role-transport', id: 'R-04', title: 'Transport manager', group: 'management', who: ['dir', 'tf'], question: 'How many trips, on time, at what cost, and what do we owe the truck suppliers?', visual: 'Tiles, trips and delays, routes and cost, bills and providers, balances, trucks', link: '#/dashboards/transport' },
+  { key: 'role-warehouse', id: 'R-05', title: 'Warehouse manager', group: 'management', who: ['dir', 'rcv'], question: 'How did cash, stock, sales and client balances move at the warehouse?', visual: 'Cash and closing, opening to closing, sales and profit, stock, clients', link: '#/dashboards/warehouse-manager' },
   d('director-today', 'C-05', 'Today', 'home', ['dir'], 'What needs a director\'s decision today, and where does the business stand?', 'KPI strip with sparklines, daily sales and profit, decision list, stock health, sales by company / warehouse, top products'),
   // V3-45: the system administrator's Home, about the platform (people, activity, data quality, services); built in the browser
   // from the users, audit, alerts and data-completeness endpoints with `adminToday` below
@@ -191,6 +198,8 @@ export interface DashSource extends ReportData {
   /** names and roles of the roster, for owners ("who acts") */ people?: { id: ID; name: string; roles: Role[]; warehouseIds?: ID[]; loadingPointIds?: ID[]; pairs?: { entityId: ID; supplierId: ID }[] }[];
   waiting?: WaitingEntry[]; config?: Pick<AppConfig, 'fees' | 'costs'> & Partial<Pick<AppConfig, 'approvals'>>;
   /** V3-70: Settings → Landing cost split (the performance report shares trip costs the same way) */ commonSplit?: import('./types').CommonSplit;
+  /** V3-92: what costs the stock card (landing data, receipts, sales, closed months), loaded for the warehouse manager report */
+  cardCost?: { dt: SC.CostData; closes: SC.MonthClose[]; balances: { entityId: ID; warehouseId: ID; productId: ID; month: string; qty: number; avg: number; value: number }[] };
 }
 export interface Viewer extends A.Subject { id: ID; name?: string }
 export interface DashPeriod { from: string; to: string; label: string }
@@ -1484,6 +1493,196 @@ function roleDriver(c: Ctx): Out {
 }
 
 // ======================================================================================================
+// V3-92: Transport manager and Warehouse manager reports (the client's report files of 30 Dec), figures in manager-reports.ts
+// ======================================================================================================
+export type { Band as ManagerBand, FeeAge } from './manager-reports';
+export { delayBand, DELAY_BANDS, FEE_AGE, OWED_AGE } from './manager-reports';
+const usdOf = (x: { amountUsd?: number; amount: number }) => x.amountUsd ?? x.amount;
+const monthsOfPeriod = (c: Ctx) => monthsIn(ymdOf(c.from), ymdOf(Math.min(c.to, c.now + 1) - 1));
+
+export interface RoleTransport {
+  tiles: { trips: number; onTime: number | null; spend: number; costPerCase: number | null };
+  months: { month: string; onTime: number; late: number; open: number }[];
+  delay: { routeId: ID; route: string; avgDelay: number; trips: number; band: MR.Band }[];
+  byRoute: { routeId: ID; route: string; trips: number }[];
+  costByRoute: { routeId: ID; route: string; perCase: number }[];
+  trucks: { truckId: ID; truck: string; company: string; route: string; onRoute: number; trips: number }[];
+  trips: { shipmentId: ID; ref: string; poRef: string; left: string; route: string; truck: string; company: string; expected: string; arrived: string | null; daysLate: number | null; cases: number; cost: number | null }[];
+  providers: { label: string; usd: number }[];
+  kinds: { kind: string; usd: number }[];
+  payments: { month: string; usd: number }[];
+  /** the fee rows of the Truck desk Costs tab (null = not for this person) */
+  balances: null | {
+    owed: number; over60: number; paidShare: number | null;
+    providers: { label: string; trips: number; charged: number; paid: number; owing: number; ages: Record<MR.FeeAge, number> }[];
+    unpaid: { shipmentId: ID; ref: string; provider: string; route: string; truck: string; charged: number; paid: number; owing: number; ageDays: number; age: MR.FeeAge }[];
+  };
+  onRoad: { shipmentId: ID; truck: string; route: string; from: string; cases: number; left: string | null; expected: string }[];
+  lost: { reason: string; days: number; stops: number }[];
+}
+function roleTransport(c: Ctx): Out {
+  const n = names(c.src);
+  const poRef = new Map(c.src.pos.map((p) => [p.id, p.ref]));
+  const lpOfPo = new Map(c.src.pos.map((p) => [p.id, p.supplierId]));
+  const costsOf = new Map<ID, number>();
+  for (const x of c.src.costs) costsOf.set(x.shipmentId, (costsOf.get(x.shipmentId) ?? 0) + usdOf(x));
+  const moneyShown = !c.src.pricesHidden && (c.src.costs.length > 0 || c.src.fees !== null);
+  const ships = c.src.shipments.filter((s) => s.status !== 'Cancelled' && s.legs[0] && legLeft(s.legs[0]) && inPeriod(c, legLeft(s.legs[0])));
+  const trips: MR.TmTrip[] = ships.map((s) => {
+    const first = s.legs[0], last = s.legs.at(-1)!;
+    return { shipmentId: s.id, ref: s.ref, poRef: poRef.get(s.poId) ?? null, routeId: first.routeId, truckId: first.truckId, providerId: n.truckProvider(first.truckId),
+      left: legLeft(first)!, expected: last.plannedArrival, arrived: MX.arrivalOf(last) ?? null, cases: casesOn(s), cost: moneyShown && costsOf.has(s.id) ? r2(costsOf.get(s.id)!) : null };
+  });
+  const fig = MR.tripFigures(trips, monthsOfPeriod(c));
+  const ids = new Set(ships.map((s) => s.id));
+  const fees = c.src.fees;
+  const bal = fees ? MR.feeBalances(fees.map((f) => ({ shipmentId: f.shipmentId, ref: f.ref, providerId: f.providerId, routeId: f.routeId, truckId: f.truckId, ageDays: f.ageDays, loadedAt: f.loadedAt, agreedUsd: f.agreedUsd, deductedUsd: f.deductedUsd, paidUsd: f.paidUsd }))) : null;
+  const onRoad = c.src.shipments.filter((s) => MX.LEFT_LOADING.includes(MX.currentLeg(s)?.status ?? 'Planned')).map((s) => {
+    const leg = MX.currentLeg(s)!; const lp = lpOfPo.get(s.poId);
+    return { shipmentId: s.id, truck: n.truck(leg.truckId), route: n.route(leg.routeId), from: s.fromWarehouseId ? n.warehouse(s.fromWarehouseId) : lp ? supCode(c, lp) : '-', cases: casesOn(s), left: legLeft(s.legs[0]), expected: s.legs.at(-1)?.plannedArrival ?? leg.plannedArrival };
+  }).sort((a, b) => a.expected.localeCompare(b.expected));
+  const stops = ships.flatMap((s) => s.legs.flatMap((l) => l.issues.map((i) => ({ reason: i.reason, at: i.at, fixedAt: i.fixedAt ?? null }))));
+  const data: RoleTransport = {
+    tiles: { trips: fig.tiles.trips, onTime: fig.tiles.onTime, spend: fig.tiles.spend, costPerCase: fig.tiles.costPerCase },
+    months: fig.months,
+    delay: fig.delay.map((x) => ({ routeId: x.routeId, route: n.route(x.routeId), avgDelay: x.avgDelay!, trips: x.arrived, band: x.band! })),
+    byRoute: fig.byRoute.map((x) => ({ routeId: x.routeId, route: n.route(x.routeId), trips: x.trips })),
+    costByRoute: fig.costByRoute.map((x) => ({ routeId: x.routeId, route: n.route(x.routeId), perCase: x.perCase! })),
+    trucks: fig.trucks.map((x) => ({ truckId: x.truckId, truck: n.truck(x.truckId), company: n.provider(x.providerId), route: n.route(x.routeId), onRoute: x.onRoute, trips: x.trips })),
+    trips: fig.rows.map((x) => ({ shipmentId: x.shipmentId, ref: x.ref, poRef: x.poRef ?? '-', left: x.left, route: n.route(x.routeId), truck: n.truck(x.truckId), company: n.provider(x.providerId), expected: x.expected, arrived: x.arrived, daysLate: x.daysLate, cases: x.cases, cost: x.cost })),
+    providers: moneyShown ? MR.spendByProvider(trips).map((x) => ({ label: n.provider(x.providerId), usd: x.usd })) : [],
+    kinds: moneyShown ? MR.billsByKind(c.src.costs.filter((x) => ids.has(x.shipmentId)).map((x) => ({ kind: x.kind, usd: usdOf(x) }))) : [],
+    payments: moneyShown ? MR.paymentsByMonth(c.src.payments.map((p) => ({ at: p.at, usd: usdOf(p), status: p.status })), monthsOfPeriod(c)) : [],
+    balances: bal && {
+      owed: bal.owed, over60: bal.over60, paidShare: bal.paidShare,
+      providers: bal.providers.map((x) => ({ label: n.provider(x.providerId), trips: x.trips, charged: x.charged, paid: x.paid, owing: x.owing, ages: x.ages })),
+      unpaid: bal.unpaid.map((x) => ({ shipmentId: x.shipmentId, ref: x.ref, provider: n.provider(x.providerId), route: n.route(x.routeId), truck: n.truck(x.truckId), charged: x.charged, paid: x.paid, owing: x.owing, ageDays: x.ageDays, age: x.age })),
+    },
+    onRoad,
+    lost: MR.daysLost(stops, c.now),
+  };
+  return out(data, {
+    definition: 'Trip = a truck that left in the period. On time = arrived on or before the expected day. Spend = every trip cost, USD. Cost per case = spend ÷ cases on the trips with a cost. Owed = agreed price less missing cases charged and approved payments, the same as the Truck desk Costs tab.',
+    unit: 'trips · USD', currency: 'USD', period: c.period,
+    freshness: newest(ships.flatMap((s) => legStamps(s.legs[0])), (fees ?? []).map((f) => f.loadedAt), c.src.payments.map((p) => p.at)),
+    empty: !trips.length && !onRoad.length && !(bal && bal.unpaid.length),
+  });
+}
+
+export interface RoleWarehouse {
+  /** the warehouse shown (null = all, directors); the warehouses this person may pick */ warehouseId: ID | null; warehouses: { id: ID; label: string }[];
+  /** transport bills and trip costs are shown (directors) */ trips: boolean;
+  cash: {
+    kpis: { received: number; toCollect: number; warehouseBills: number; transportPaid: number | null; net: number };
+    statement: MgmtCash['statement']; atStart: number | null; inHand: number | null; sent: number;
+    months: { month: string; inHand: number | null; received: number; sent: number }[];
+  };
+  stock: null | { opening: MR.QtyValue; received: MR.QtyValue; sold: MR.QtyValue; out: MR.QtyValue; closing: MR.QtyValue };
+  clients: { opening: number; added: number; paid: number; closing: number };
+  collected: { total: number; collected: number; toCollect: number; cases: number };
+  bills: null | { opening: number; added: number; paid: number; closing: number };
+  sales: { total: number; cash: number; credit: number; cashShare: number | null; cases: number; byMonth: { month: string; cash: number; credit: number }[] };
+  profit: { month: string; netProfit: number; grossProfit: number }[];
+  top: { productId: ID; label: string; cases: number; landed: number; price: number; margin: number | null }[];
+  stockMonths: { month: string; cases: number }[];
+  categories: { label: string; cases: number }[];
+  cover: { productId: ID; label: string; onHand: number; weeks: number; band: MR.Band }[];
+  /** products sold in the last 90 days with no cases left */ soldOut: number;
+  received: { month: string; good: number; damaged: number; short: number }[];
+  onTheWay: { shipmentId: ID; ref: string; brands: string; cases: number; expected: string }[];
+  pay: { paid: number; unpaid: number; modes: { cash: number; credit: number; both: number }; byMonth: { month: string; cash: number; credit: number }[] };
+  terms: { customer: string; terms: number; within: number; overdue: number; daysLate: number }[];
+  frequent: { customer: string; purchases: number; total: number; paid: number; unpaid: number; mode: 'cash' | 'credit' | 'both' }[];
+  owed: { total: number; overdue: number; ages: { key: string; label: string; usd: number }[] };
+}
+/** V3-92: the warehouse manager report's data. Directors: their scope, one warehouse or all. A warehouse manager: one of
+ *  their own warehouses at a time (the first until they pick another), with that warehouse's sales, client payments, cash,
+ *  stock card and expenses (what they record and sell there); never trip costs or transport bills. */
+function wmCtx(c: Ctx): { c2: Ctx; wh: ID | null; mine: ID[] } {
+  const dir = A.isDirector(c.v);
+  const mine = dir ? c.src.warehouses.map((w) => w.id) : c.v.warehouseIds.filter((w) => c.src.warehouses.some((x) => x.id === w));
+  const wh = dir ? c.f.warehouseId ?? null : c.f.warehouseId && mine.includes(c.f.warehouseId) ? c.f.warehouseId : mine[0] ?? null;
+  const f2: DashFilter = { ...c.f, warehouseId: wh ?? undefined };
+  if (dir) { if (wh === (c.f.warehouseId ?? null)) return { c2: c, wh, mine }; const src = narrow(c.src, f2); return { c2: { ...c, f: f2, src, usd: scopeReportData(src, { entityId: c.f.entityId }), memo: new Map() }, wh, mine }; }
+  const own = narrow({ ...c.raw, pricesHidden: c.src.pricesHidden }, f2);
+  const ok = (w: ID) => !!wh && w === wh;
+  const src: Src = { ...narrow(c.src, f2), sales: own.sales.filter((s) => ok(s.warehouseId)), clientPayments: (own.clientPayments ?? []).filter((p) => ok(p.warehouseId)), costs: [], payments: [], fees: null };
+  if (!wh) Object.assign(src, { moves: [], stock: [], acks: [], expenses: [], cashEntries: [] });
+  return { c2: { ...c, f: f2, src, usd: scopeReportData(src, { entityId: c.f.entityId }), memo: new Map() }, wh, mine };
+}
+function roleWarehouse(c: Ctx): Out {
+  const { c2, wh, mine } = wmCtx(c);
+  const n = names(c2.src);
+  const seesTrips = A.isDirector(c.v) || has(c.v, 'truck_planner');
+  const end = Math.min(c2.to, c2.now + 1);
+  const months = monthsOfPeriod(c2);
+  const whs = new Set(wh ? [wh] : mine);
+  // ---- cash: Cash and closing (mgmt-cash) over this view, and the same per month
+  const cashOf = (x: Ctx) => mgmtCash(x).data as MgmtCash;
+  const cash = cashOf(c2);
+  const monthCtx = (m: string) => { const a = Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1), b = Math.min(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1), c2.now + 1); return { ...c2, from: a, to: b, period: periodOf(a, b), memo: new Map() } as Ctx; };
+  const cashMonths = months.map((m) => { const x = cashOf(monthCtx(m)); return { month: m, inHand: x.cash.inHand, received: x.kpis.received, sent: x.cash.transfers }; });
+  // ---- stock card over the period and per month (running average, the same as Warehouse → Stock card)
+  const cc = c2.raw.cardCost;
+  const key = (m: { warehouseId: ID; productId: ID; entityId: ID }) => whs.has(m.warehouseId) && (!c2.f.productId || m.productId === c2.f.productId) && (!c2.f.entityId || m.entityId === c2.f.entityId);
+  const moves = c2.src.moves.filter(key);
+  const costing = cc ? SC.costing(cc.dt) : null;
+  const cardsIn = (from: number, to: number) => (costing && cc ? [...SC.stockCards(moves, costing, { from, to, keys: key, starts: SC.startsFrom(cc.closes, cc.balances.filter(key), SC.monthOf(from)) }).values()] : []);
+  const period = cardsIn(c2.from, end);
+  const stock = cc ? MR.stockRoll(period) : null;
+  const monthCards = months.map((m) => { const r = SC.monthRange(m); return { month: m, cards: r.from < c2.now ? cardsIn(r.from, Math.min(r.to, c2.now + 1)) : [] }; });
+  const expenses = (c2.src.expenses ?? []).filter((e) => whs.has(e.warehouseId));
+  // ---- sales (USD at the approved month rate, as Sales and Cash and closing)
+  const facts: MR.SaleFact[] = c2.usd.sales.filter((s) => whs.has(s.warehouseId)).map((s) => ({ id: s.id, at: s.at, customer: s.customer, kind: s.kind, value: sum(s.lines, (l) => l.qty * l.price), paid: s.paid, status: s.status, termsDays: s.termsDays }));
+  const mix = MR.salesMix(facts, months, c2.from, c2.to);
+  const owed = MR.owedNow(facts, c2.now);
+  // ---- transport bills: directors (the fee rows and the transport payments)
+  let bills: RoleWarehouse['bills'] = null;
+  if (seesTrips && c2.src.fees) {
+    const tr = new Set(c2.src.costs.filter((x) => x.kind === 'Transport').map((x) => x.id));
+    bills = MR.billsRoll(c2.src.fees, c2.src.payments.filter((p) => tr.has(p.costId)).map((p) => ({ at: p.at, usd: usdOf(p), status: p.status })), c2.from, end);
+  }
+  // ---- stock: cover (weeks), category, goods received and on the way
+  const onHand = new Map<ID, number>(); for (const r of period) onHand.set(r.productId, (onHand.get(r.productId) ?? 0) + r.end.qty);
+  const sold90 = new Map<ID, number>();
+  for (const s of c2.usd.sales) { const x = t(s.at); if (!whs.has(s.warehouseId) || x < c2.now - 90 * DAY || x > c2.now) continue; for (const l of s.lines) sold90.set(l.productId, (sold90.get(l.productId) ?? 0) + l.qty); }
+  const cat = new Map<string, number>(); for (const [pid, q] of onHand) if (q > 0) { const k = categoryLabel(n.category(pid)); cat.set(k, (cat.get(k) ?? 0) + q); }
+  const acks = c2.src.acks.filter((a) => whs.has(a.warehouseId));
+  const received = months.map((m) => { const xs = acks.filter((a) => a.at.slice(0, 7) === m).flatMap((a) => a.lines); return { month: m, good: sum(xs, (l) => Math.max(0, l.received - l.damaged)), damaged: sum(xs, (l) => l.damaged), short: sum(xs, (l) => Math.max(0, l.expected - l.received)) }; });
+  const poRef = new Map(c2.src.pos.map((p) => [p.id, p.ref]));
+  const onTheWay = c2.src.shipments.filter((s) => whs.has(s.warehouseId) && MX.LEFT_LOADING.includes(MX.currentLeg(s)?.status ?? 'Planned')).map((s) => {
+    const lines = s.legs[0]?.lines ?? [];
+    return { shipmentId: s.id, ref: poRef.get(s.poId) ?? s.ref, brands: [...new Set(lines.map((x) => brandOf(c2, x.productId)))].join(', '), cases: casesOn(s), expected: s.legs.at(-1)?.plannedArrival ?? '' };
+  }).sort((a, b) => a.expected.localeCompare(b.expected));
+  const statement = seesTrips ? cash.statement : cash.statement.filter((x) => x.label !== 'Transport bills paid');
+  const data: RoleWarehouse = {
+    warehouseId: wh, warehouses: mine.map((id) => ({ id, label: n.warehouse(id) })), trips: seesTrips,
+    cash: { kpis: { received: cash.kpis.received, toCollect: cash.kpis.toCollect, warehouseBills: cash.kpis.warehouseBills, transportPaid: seesTrips ? cash.kpis.transportPaid : null, net: cash.kpis.net },
+      statement, atStart: cash.cash.atStart, inHand: cash.cash.inHand, sent: cash.cash.transfers, months: cashMonths },
+    stock,
+    clients: MR.clientRoll(facts, c2.src.clientPayments, c2.from, end),
+    collected: { total: mix.total, collected: mix.paid, toCollect: mix.unpaid, cases: MX.casesSold(c2.usd.sales.filter((s) => whs.has(s.warehouseId)), { from: c2.from, to: c2.to }) },
+    bills,
+    sales: { total: mix.total, cash: mix.cash, credit: mix.credit, cashShare: mix.cashShare, cases: MX.casesSold(c2.usd.sales.filter((s) => whs.has(s.warehouseId)), { from: c2.from, to: c2.to }), byMonth: mix.byMonth },
+    profit: monthCards.map(({ month, cards }) => { const p = SC.profitTotal([...whs].map((w) => SC.monthProfit(w, month, cards, expenses)), month); return { month, netProfit: p.netProfit, grossProfit: p.grossProfit }; }),
+    top: MR.topProducts(period).map((x) => ({ ...x, label: n.product(x.productId) })),
+    stockMonths: monthCards.map(({ month, cards }) => ({ month, cards: sum(cards, (r) => r.end.qty) })).map((x) => ({ month: x.month, cases: x.cards })),
+    categories: [...cat].map(([label, cases]) => ({ label, cases })).sort((a, b) => b.cases - a.cases),
+    cover: MR.coverWeeks(onHand, sold90).slice(0, 12).map((x) => ({ productId: x.productId, label: n.product(x.productId), onHand: x.onHand, weeks: x.weeks!, band: x.band! })),
+    soldOut: [...sold90.keys()].filter((pid) => (onHand.get(pid) ?? 0) <= 0).length,
+    received, onTheWay,
+    pay: { paid: mix.paid, unpaid: mix.unpaid, modes: mix.modes, byMonth: mix.byMonth },
+    terms: owed.clients, frequent: mix.clients, owed: { total: owed.total, overdue: owed.overdue, ages: owed.ages },
+  };
+  return out(data, {
+    definition: 'Cash = Cash and closing for this warehouse. Stock and profit = the stock card (running average cost). Client balances: opening + put on credit − payments = closing. USD at the approved month rate.',
+    unit: 'USD · cases', currency: 'USD', period: c2.period,
+    freshness: newest(c2.usd.sales.map((s) => s.at), moves.map((m) => m.at), expenses.map((e) => e.at)),
+    empty: !wh && !A.isDirector(c.v) || (!facts.length && !moves.length && !expenses.length),
+  });
+}
+
+// ======================================================================================================
 // BUILDERS (one per dashboard)
 // ======================================================================================================
 const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
@@ -1498,6 +1697,8 @@ const BUILDERS: Partial<Record<DashKey, (c: Ctx) => Out>> = {
   'role-planner': rolePlanner,
   'role-loader': roleLoader,
   'role-driver': roleDriver,
+  'role-transport': roleTransport,
+  'role-warehouse': roleWarehouse,
   'warehouse-today': warehouseToday,
   'order-this-week': orderThisWeek,
   'stock-movements': stockMovements,

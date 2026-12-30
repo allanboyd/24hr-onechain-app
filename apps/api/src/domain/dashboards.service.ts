@@ -16,12 +16,14 @@ import { PlatformService } from './platform.service';
 import { ReportsService } from './reports.service';
 import { map } from './store';
 import { moneySettingsNow } from './landing';
+import { RefService } from './ref.service';
+import { costInputs } from './stockcard.service';
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
 @Injectable()
 export class DashboardsService {
-  constructor(private reports: ReportsService, private money: MoneyService, private platform: PlatformService) {}
+  constructor(private reports: ReportsService, private money: MoneyService, private platform: PlatformService, private ref: RefService) {}
 
   async get(p: Principal, keys: string[], f: DashFilter): Promise<DashResponse> {
     const unknown = keys.filter((k) => !dashDef(k));
@@ -38,6 +40,9 @@ export class DashboardsService {
     // V3-91: the purchase planner's report shows profit by brand: the landed cost needs the warehouse expenses (and selling
     // prices). The shared builders keep them out of everything else the planner sees.
     const brandProfit = p.roles.includes('planner') && want.includes('role-planner');
+    // V3-92: the warehouse manager report: the client payments of their own warehouses (the shared builder keeps them to
+    // those) and what costs the stock card
+    const wm = want.includes('role-warehouse');
     const [expenses, prices, orders, waiting, people, fees, users, cps, ses, ces, exp] = await Promise.all([
       hasFeature(p.roles, 'warehouse-expenses') || brandProfit ? db.select().from(t.warehouseExpenses) : Promise.resolve([]),
       hasFeature(p.roles, 'selling-prices') || brandProfit ? db.select().from(t.sellingPrices).where(inArray(t.sellingPrices.entityId, scope)) : Promise.resolve([]),
@@ -47,13 +52,14 @@ export class DashboardsService {
       hasFeature(p.roles, 'transport-fees') ? this.money.fees(p) : Promise.resolve(null),
       hasFeature(p.roles, 'users') ? this.platform.users(p) : Promise.resolve(null),
       // V3-12 step 2: client payments by date (Cash and closing: money received in the period)
-      hasFeature(p.roles, 'sales') ? db.select().from(t.clientPayments).where(inArray(t.clientPayments.entityId, scope)) : Promise.resolve([]),
+      hasFeature(p.roles, 'sales') || (wm && p.roles.includes('receiver')) ? db.select().from(t.clientPayments).where(inArray(t.clientPayments.entityId, scope)) : Promise.resolve([]),
       // V3-12 step 3: supplier money recorded on the POs (Supplier balances)
       this.money.supplierEntries(p),
       // V3-12 step 4: cash at start and cash sent to the company account (Cash and closing)
       this.money.cashEntries(p),
       expectedDays(),
     ]);
+    const cardCost = wm ? await costInputs(this.ref) : undefined;
     return buildDashboards({
       ...data,
       expenses: expenses.map((r): WarehouseExpense => ({ ...r, category: r.category as WarehouseExpense['category'], currency: r.currency as WarehouseExpense['currency'], at: iso(r.at)!, receipt: r.receipt ?? null })),
@@ -66,6 +72,7 @@ export class DashboardsService {
       clientPayments: cps.map((r): ClientPayment => ({ id: r.id, entityId: r.entityId, saleId: r.saleId, saleRef: '', clientId: r.clientId ?? undefined, customer: '', warehouseId: r.warehouseId, amount: r.amount, currency: r.currency as ClientPayment['currency'], amountUsd: r.amountUsd, at: iso(r.at)!, method: (r.method as ClientPayment['method']) ?? null, reference: r.reference ?? undefined })),
       people: people.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, roles: u.roles as Role[], warehouseIds: u.warehouseIds, loadingPointIds: u.loadingPointIds, pairs: u.pairs })),
       fees, users: users ? (users.map((u) => ({ ...u, lastLoginAt: iso(u.lastLoginAt) })) as unknown as UserAdmin[]) : null,
+      cardCost: cardCost && { dt: cardCost.dt, closes: cardCost.closes, balances: cardCost.balances },
       config: appConfig, commonSplit: (await moneySettingsNow()).commonSplit ?? 'cases', // V3-70: performance shares trip costs as the landing cost
     }, { ...p, id: p.id, name: p.name }, want, f);
   }
