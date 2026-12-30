@@ -2,6 +2,16 @@
 .role-rep .hd { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .role-rep .hd h1 { margin: 0; font-size: var(--fs-h2, 24px); }
 .role-rep .fbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-3) 0 var(--space-4); }
+/* V3-95 (user, 30 Dec): the page filter row looks like the other report tabs (dash/Filters.svelte): a card, small labels,
+   32 px fields sharing one row and wrapping when narrow. Doubled class to win over the scoped ReportFilters styles. */
+.role-rep.role-rep > .fbar { background: var(--surface); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); padding: 10px 14px; margin: var(--space-4) 0 18px; gap: 10px 14px; flex-wrap: nowrap; }
+.role-rep.role-rep > .fbar > .filters { flex: 1 1 auto; gap: 10px 14px; min-width: 0; }
+.role-rep.role-rep > .fbar .field { flex: 1 1 150px; min-width: 128px; max-width: none; height: 48px; justify-content: space-between; gap: 2px; }
+.role-rep.role-rep > .fbar .field > span { font-size: 11px; font-weight: 600; color: var(--text-muted); line-height: 1.2; }
+.role-rep.role-rep > .fbar .select, .role-rep.role-rep > .fbar .input { width: 100%; min-width: 0; max-width: none; height: 32px; font-size: 13px; padding-top: 0; padding-bottom: 0; }
+.role-rep.role-rep > .fbar .btn { align-self: flex-end; flex: none; }
+.role-rep.role-rep > .fbar > .field:only-child { flex: 0 1 220px; }
+@media (max-width: 700px) { .role-rep.role-rep > .fbar { flex-wrap: wrap; } }
 .role-rep .tiles.three { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .role-rep .tiles.four { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .role-rep .block { padding: var(--space-4); margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }

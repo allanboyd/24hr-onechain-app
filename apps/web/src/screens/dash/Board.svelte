@@ -38,9 +38,11 @@ const groupLabel = (g: string) => (room && ROOM[g]) || DASH_GROUPS.find((x) => x
   // Wide charts and opening summaries keep the whole row. A short card stretches up to its neighbour.
   const FULL = ['exec-overview', 'fleet-board', 'alerts', 'fast-slow', 'border-stops', 'warehouse-today', 'order-this-week', 'stock-movements', 'data-completeness'];
   const spans = $derived.by(() => {
-    const out: Record<string, 'full' | undefined> = {};
+    const out: Record<string, 'full' | 1 | undefined> = {};
     if (cols !== 2) return out;
     for (const k of keys) if (FULL.includes(k)) out[k] = 'full';
+    // V3-95 (user, 30 Dec): on the Warehouse tab, Stock movements sits beside Where expenses went instead of a row of its own
+    if (keys.includes('warehouse-expenses') && keys.includes('stock-movements')) out['stock-movements'] = 1;
     return out;
   });
   // Shipments scrolls, with the truck map under the stats. The old locked grid hid that map.
