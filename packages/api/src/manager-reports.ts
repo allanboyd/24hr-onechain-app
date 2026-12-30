@@ -158,7 +158,7 @@ export interface SaleFact { id: ID; at: string; customer: string; kind: string; 
 const isCredit = (s: Pick<SaleFact, 'kind'>) => s.kind === 'Credit';
 const inR = (at: string, from: number, to: number) => { const x = ms(at); return x >= from && x < to; };
 /** Sales of the period: totals, cash and credit by month, paid and unpaid, how each client pays, clients by frequency. */
-export function salesMix(sales: SaleFact[], months: string[], from: number, to: number) {
+export function salesMix(sales: SaleFact[], months: string[], from: number, to: number, monthKey: (at: string) => string = (at) => at.slice(0, 7)) {
   const xs = sales.filter((s) => inR(s.at, from, to));
   const paidOf = (s: SaleFact) => Math.min(s.paid, s.value);
   const cl = new Map<string, { customer: string; purchases: number; total: number; paid: number; unpaid: number; cash: number; credit: number }>();
@@ -169,7 +169,7 @@ export function salesMix(sales: SaleFact[], months: string[], from: number, to: 
   return {
     total: r2(cash + credit), cash, credit, cashShare: share(cash, cash + credit), purchases: xs.length,
     paid: r2(sum(xs, paidOf)), unpaid: r2(sum(xs, (s) => Math.max(0, s.value - s.paid))),
-    byMonth: months.map((month) => { const m = xs.filter((s) => s.at.slice(0, 7) === month); return { month, cash: r2(sum(m.filter((s) => !isCredit(s)), (s) => s.value)), credit: r2(sum(m.filter(isCredit), (s) => s.value)) }; }),
+    byMonth: months.map((month) => { const m = xs.filter((s) => monthKey(s.at) === month); return { month, cash: r2(sum(m.filter((s) => !isCredit(s)), (s) => s.value)), credit: r2(sum(m.filter(isCredit), (s) => s.value)) }; }),
     modes: { cash: clients.filter((c) => c.mode === 'cash').length, credit: clients.filter((c) => c.mode === 'credit').length, both: clients.filter((c) => c.mode === 'both').length },
     clients,
   };

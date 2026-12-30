@@ -43,6 +43,10 @@
     {#await import('../../components/reports/role/LoaderReport.svelte') then M}<M.default />{/await}
   {:else if report?.key === 'driver'}
     {#await import('../../components/reports/role/DriverReport.svelte') then M}<M.default />{/await}
+  {:else if report?.key === 'transport'}
+    {#await import('../../components/reports/role/TransportReport.svelte') then M}<M.default />{/await}
+  {:else if report?.key === 'warehouse-manager'}
+    {#await import('../../components/reports/role/WarehouseReport.svelte') then M}<M.default />{/await}
   {:else if report?.key === 'companies'}
     {#await import('../../components/group/GroupDashboard.svelte') then m}<m.default {user} embedded />{/await}
   {:else if report}

@@ -1615,12 +1615,13 @@ function roleWarehouse(c: Ctx): Out {
   const n = names(c2.src);
   const seesTrips = A.isDirector(c.v) || has(c.v, 'truck_planner');
   const end = Math.min(c2.to, c2.now + 1);
-  const months = monthsOfPeriod(c2);
+  // months run on East Africa Time, as the stock card's
+  const months = SC.monthsBetween(SC.monthOf(c2.from), SC.monthOf(Math.max(c2.from, end - 1)));
   const whs = new Set(wh ? [wh] : mine);
   // ---- cash: Cash and closing (mgmt-cash) over this view, and the same per month
   const cashOf = (x: Ctx) => mgmtCash(x).data as MgmtCash;
   const cash = cashOf(c2);
-  const monthCtx = (m: string) => { const a = Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1), b = Math.min(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1), c2.now + 1); return { ...c2, from: a, to: b, period: periodOf(a, b), memo: new Map() } as Ctx; };
+  const monthCtx = (m: string) => { const r = SC.monthRange(m), a = r.from, b = Math.min(r.to, c2.now + 1); return { ...c2, from: a, to: b, period: periodOf(a, b), memo: new Map() } as Ctx; };
   const cashMonths = months.map((m) => { const x = cashOf(monthCtx(m)); return { month: m, inHand: x.cash.inHand, received: x.kpis.received, sent: x.cash.transfers }; });
   // ---- stock card over the period and per month (running average, the same as Warehouse → Stock card)
   const cc = c2.raw.cardCost;
@@ -1634,7 +1635,7 @@ function roleWarehouse(c: Ctx): Out {
   const expenses = (c2.src.expenses ?? []).filter((e) => whs.has(e.warehouseId));
   // ---- sales (USD at the approved month rate, as Sales and Cash and closing)
   const facts: MR.SaleFact[] = c2.usd.sales.filter((s) => whs.has(s.warehouseId)).map((s) => ({ id: s.id, at: s.at, customer: s.customer, kind: s.kind, value: sum(s.lines, (l) => l.qty * l.price), paid: s.paid, status: s.status, termsDays: s.termsDays }));
-  const mix = MR.salesMix(facts, months, c2.from, c2.to);
+  const mix = MR.salesMix(facts, months, c2.from, c2.to, SC.monthOf);
   const owed = MR.owedNow(facts, c2.now);
   // ---- transport bills: directors (the fee rows and the transport payments)
   let bills: RoleWarehouse['bills'] = null;
@@ -1648,7 +1649,7 @@ function roleWarehouse(c: Ctx): Out {
   for (const s of c2.usd.sales) { const x = t(s.at); if (!whs.has(s.warehouseId) || x < c2.now - 90 * DAY || x > c2.now) continue; for (const l of s.lines) sold90.set(l.productId, (sold90.get(l.productId) ?? 0) + l.qty); }
   const cat = new Map<string, number>(); for (const [pid, q] of onHand) if (q > 0) { const k = categoryLabel(n.category(pid)); cat.set(k, (cat.get(k) ?? 0) + q); }
   const acks = c2.src.acks.filter((a) => whs.has(a.warehouseId));
-  const received = months.map((m) => { const xs = acks.filter((a) => a.at.slice(0, 7) === m).flatMap((a) => a.lines); return { month: m, good: sum(xs, (l) => Math.max(0, l.received - l.damaged)), damaged: sum(xs, (l) => l.damaged), short: sum(xs, (l) => Math.max(0, l.expected - l.received)) }; });
+  const received = months.map((m) => { const xs = acks.filter((a) => SC.monthOf(a.at) === m).flatMap((a) => a.lines); return { month: m, good: sum(xs, (l) => Math.max(0, l.received - l.damaged)), damaged: sum(xs, (l) => l.damaged), short: sum(xs, (l) => Math.max(0, l.expected - l.received)) }; });
   const poRef = new Map(c2.src.pos.map((p) => [p.id, p.ref]));
   const onTheWay = c2.src.shipments.filter((s) => whs.has(s.warehouseId) && MX.LEFT_LOADING.includes(MX.currentLeg(s)?.status ?? 'Planned')).map((s) => {
     const lines = s.legs[0]?.lines ?? [];

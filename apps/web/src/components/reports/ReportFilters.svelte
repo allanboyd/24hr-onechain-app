@@ -1,15 +1,19 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { destinationLabel } from '../../lib/planning';
   // One filter row above the charts: period preset (or custom dates), warehouse, brand, and grouping where it applies.
   import { ref, reports, type GroupBy, type PeriodPreset } from '@btw/api';
   let {
     preset = $bindable('last-90'), from = $bindable(''), to = $bindable(''), wh = $bindable(''), prod = $bindable(''), group = $bindable<GroupBy | ''>(''),
     presets = ['last-30', 'last-90', 'this-quarter', 'last-quarter', 'ytd', 'last-12m'] as (PeriodPreset | 'custom')[], showGroup = false, showBrand = true, showWarehouse = true, showPeriod = true,
+    warehouseIds = null, allWarehouses = true, brandLabel = 'Brand', children,
   }: {
     preset?: PeriodPreset | 'custom'; from?: string; to?: string; wh?: string; prod?: string; group?: GroupBy | '';
     presets?: (PeriodPreset | 'custom')[]; showGroup?: boolean; showBrand?: boolean; showWarehouse?: boolean; showPeriod?: boolean;
+    /** V3-92: only these warehouses (the person's scope); no "All warehouses" choice when `allWarehouses` is false */ warehouseIds?: string[] | null; allWarehouses?: boolean; brandLabel?: string; /** more fields at the end of the row */ children?: Snippet;
   } = $props();
   const r = ref();
+  const whList = $derived(warehouseIds ? r.warehouses.filter((w) => warehouseIds.includes(w.id)) : r.warehouses);
   const label = (p: PeriodPreset | 'custom') => (p === 'custom' ? 'Custom dates' : reports.resolvePeriod(p, Date.now()).label);
   const all = $derived([...presets, ...(presets.includes('custom') ? [] : ['custom' as const])]);
   function pick(p: PeriodPreset | 'custom') {
@@ -27,8 +31,9 @@
   <label class="field dt"><span>From</span><input class="input" type="date" bind:value={from} oninput={() => (preset = 'custom')} /></label>
   <label class="field dt"><span>To</span><input class="input" type="date" bind:value={to} oninput={() => (preset = 'custom')} /></label>
   {/if}
-  {#if showWarehouse}<label class="field"><span>Warehouse</span><select class="select" bind:value={wh}><option value="">All warehouses</option>{#each r.warehouses as w}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select></label>{/if}
-  {#if showBrand}<label class="field"><span>Brand</span><select class="select" bind:value={prod}><option value="">All brands</option>{#each r.products as p}<option value={p.id}>{p.brand} · {p.pack}</option>{/each}</select></label>{/if}
+  {#if showWarehouse}<label class="field"><span>Warehouse</span><select class="select" bind:value={wh}>{#if allWarehouses}<option value="">All warehouses</option>{/if}{#each whList as w}<option value={w.id}>{destinationLabel(w.id)}</option>{/each}</select></label>{/if}
+  {#if showBrand}<label class="field"><span>{brandLabel}</span><select class="select" bind:value={prod}><option value="">All {brandLabel === 'Brand' ? 'brands' : `${brandLabel.toLowerCase()}s`}</option>{#each r.products as p}<option value={p.id}>{p.brand} · {p.pack}</option>{/each}</select></label>{/if}
+  {@render children?.()}
   {#if showGroup}<label class="field"><span>Group by</span><select class="select" bind:value={group}><option value="">Automatic</option><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="quarter">Quarter</option></select></label>{/if}
 </div>
 <style>
