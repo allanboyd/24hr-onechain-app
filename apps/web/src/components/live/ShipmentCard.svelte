@@ -2,6 +2,7 @@
   // V3-15: one shipment as a card: truck and shipment, route, the checkpoint progress bar, where it is and when it was
   // last seen, what is next with the ETA, and a red line when something is wrong.
   import { lookup, type Shipment } from '@btw/api';
+  import { isTransfer } from '@btw/api/transfers';
   import { Badge, fmtDateTime, hoursLabel } from '@btw/ui';
   import Progress from './Progress.svelte';
   import { activeLeg, view } from './legs';
@@ -20,7 +21,7 @@
     <span class="grow"></span>
     <Badge status={sh.status} />
   </div>
-  <div class="route">{lookup.route(leg.routeId)?.name ?? ''}</div>
+  <div class="route">{#if isTransfer(sh)}<Badge tone="info">Goods transfer</Badge> {/if}{lookup.route(leg.routeId)?.name ?? ''}</div>
   <Progress {v} />
   <div class="now">
     <span><strong>{v.where}</strong> <span class="muted">· {v.last}</span></span>

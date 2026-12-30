@@ -834,9 +834,10 @@ export async function reexport(ctx) {
     await until(async () => /Juba/.test(await f.locator('.road').innerText().catch(() => '')), async () => `no route shown: ${await f.locator('.road').innerText().catch(() => '-')}`);
     const qty = f.locator('input[aria-label^="Cases of"]').first(); await qty.fill('100'); await qty.press('Tab'); await sleep(200);
     must(/Total\s*100\s*cases/.test(await f.locator('.tot').innerText()), `total: ${await f.locator('.tot').innerText()}`);
-    // V3-85: the new price at Juba is set now (prefilled with the price there, else the recommended one), with the landing for information
+    // V3-85/V3-94: the new price at Juba is typed now, from the landing cost at Gisenyi shown next to it
     const price = f.locator('input[aria-label^="New price of"]').first();
-    await until(async () => /estimated/.test(await f.locator('[data-info]').first().innerText().catch(() => '')), 'no landing figures next to the price');
+    await until(async () => /Landing at .*\d/.test(await f.locator('[data-info]').first().innerText().catch(() => '')), 'no landing cost next to the price');
+    must(!/estimated|Price there now/.test(await f.locator('[data-info]').first().innerText()), 'V3-94: only the landing at the sending warehouse is shown');
     await price.fill('34.5'); await price.press('Tab');
     // V3-85: the truck and driver are picked with the transfer (or later, from its steps)
     const tk = f.locator('section[aria-label="Truck"] label.field', { hasText: 'Truck' }).locator('select');

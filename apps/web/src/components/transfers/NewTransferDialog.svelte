@@ -2,8 +2,8 @@
   // V3-75 (UI-2): a new goods transfer in the wide form (V3-55): the route on the left, the goods with the stock there on
   // the right. Lazy chunk, opened from Goods transfers.
   // V3-85: each product also gets its new price at the receiving warehouse (required; it applies when the goods are
-  // received), prefilled with the price there now or else the recommended one. Next to it, for information: the landing
-  // at the sending warehouse, the landing at the receiving one estimated from past trips on that route, the price now.
+  // received). V3-94 (user, 30 Dec): the sending warehouse sees only its own landing per case and sets the price from it;
+  // no estimate at the receiving warehouse, no price there now, nothing prefilled. A price below that landing is flagged.
   import { loading, lookup, ref, reexports, settings, type MoneySettings, type TransferEstimate, type User, type WarehouseStockRow } from '@btw/api';
   import { fmtNum, say } from '@btw/ui';
   import { ESTIMATED_ROUTES, canRaiseReexport, transferRoute, transferTruckError } from '@btw/api/money';
@@ -59,10 +59,8 @@
     reexports.estimate({ from: f, to: t, entityId: e, productIds: ids ? ids.split(',') : [] }).then((x) => { if (k === estKey) { est = x; prefill(); } }).catch(() => (est = null));
   });
   const estOf = (p: string) => est?.lines.find((x) => x.productId === p);
-  const suggested = (p: string) => { const e = estOf(p); return e?.priceHere ?? e?.recommended ?? null; };
-  // prefill each price the person hasn't typed (the price there now, else recommended), when the figures arrive
-  function prefill() { for (const l of lines) if (!l.typed && l.productId) { const v = suggested(l.productId); if (v !== null) l.price = v; } }
-  const under = (l: { productId: string; price: number | null }) => { const e = estOf(l.productId)?.estLanding; return e !== null && e !== undefined && !!l.price && l.price < e; };
+  function prefill() {} // V3-94: prices are typed from the landing cost, never prefilled
+  const under = (l: { productId: string; price: number | null }) => { const b = estOf(l.productId)?.base; return b !== null && b !== undefined && !!l.price && l.price < b; };
   const usd = (n: number | null | undefined) => (n === null || n === undefined ? '-' : fmtNum(n, 2));
   $effect(() => { if (!from && fromWhs.length) startAt((fromWhs.find((x) => stock.some((r) => r.warehouseId === x.id)) ?? fromWhs[0]).id); });
   const unused = (i: number) => mine.filter((r) => !lines.some((l, k) => k !== i && l.productId === r.productId));
@@ -127,9 +125,7 @@
                   {#if to && l.productId}
                     <div class="info caption" data-info>
                       <span>Landing at {whName(from)} <strong class="num">{usd(e?.base)}</strong></span>
-                      <span>At {whName(to)}, estimated <strong class="num">{usd(e?.estLanding)}</strong></span>
-                      <span>Price there now <strong class="num">{usd(e?.priceHere)}</strong></span>
-                      {#if under(l)}<span class="low" role="status"><TriangleAlert size={14} aria-hidden="true" />Below the estimated landing</span>{/if}
+                      {#if under(l)}<span class="low" role="status"><TriangleAlert size={14} aria-hidden="true" />Below the landing cost</span>{/if}
                     </div>
                   {/if}
                 </div>
