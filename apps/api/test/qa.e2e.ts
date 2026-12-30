@@ -1,6 +1,6 @@
 // QA suite: security, cross-company isolation, business rules, offline sync, integrations and a light load test against
 // isolated databases (btw_qa_*) and API processes (:3290–3298). Never touches the `btw` database or :3101.
-// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,V3-74,V3-75,V3-80,V3-85,V3-87,V3-88,V3-89,V3-91,load]  (needs `docker compose up -d`)
+// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,V3-74,V3-75,V3-80,V3-85,V3-87,V3-88,V3-89,V3-91,V3-92,load]  (needs `docker compose up -d`)
 import { boot, summary } from './qa/harness';
 import { JWT_SECRET, productionSuite, securitySuite, webhookSecretSuite } from './qa/security';
 import { rulesSuite } from './qa/rules';
@@ -32,6 +32,7 @@ import { payOfficerSuite } from './qa/pay-officer';
 import { stockCardSuite } from './qa/stock-card';
 import { deskTransfersSuite } from './qa/desk-transfers';
 import { roleReportsSuite } from './qa/role-reports';
+import { managerReportsSuite } from './qa/manager-reports';
 import { reportDecisionsSuite } from './qa/report-decisions';
 import path from 'node:path';
 
@@ -96,6 +97,8 @@ async function main() {
   if (want('V3-89') || want('role-reports')) { const e = await boot('btw_qa_v389rr', 3279, { JWT_SECRET }); try { await roleReportsSuite(e); } finally { await e.stop(); } }
   // V3-91: Repay by on bank credit, plan year January to December, the planner sees profit by brand (approvals on)
   if (want('V3-91') || want('report-decisions')) { const e = await boot('btw_qa_v391rd', 3279, { JWT_SECRET, CONFIG_FILE: APPROVALS_ON }); try { await reportDecisionsSuite(e); } finally { await e.stop(); } }
+  // V3-92: Transport manager and Warehouse manager reports, scoped by role, equal to the fee rows and the stock card (read only)
+  if (want('V3-92') || want('manager-reports')) { const e = await boot('btw_qa_v392mr', 3279, { JWT_SECRET }); try { await managerReportsSuite(e); } finally { await e.stop(); } }
   if (want('trucks')) { const e = await boot('btw_qa_trucks', 3288, { JWT_SECRET }); try { await trucksSuite(e); } finally { await e.stop(); } }
   if (want('security')) {
     const prod = await boot('btw_qa_prod', 3292, { JWT_SECRET, NODE_ENV: 'production', WEBHOOK_SECRET: '' });

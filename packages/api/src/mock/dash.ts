@@ -16,7 +16,7 @@ export interface DashCtx {
 }
 
 /** Company-wide data of the active company scope (no role filtering, `buildDashboards` applies the person's scope). */
-async function source(c: DashCtx): Promise<DashSource> {
+async function source(c: DashCtx, keys: DashKey[] = []): Promise<DashSource> {
   await m.landedReady; const sc = c.scopeIds(); const inS = (e?: ID | null) => !!e && sc.includes(e);
   const u = c.current!;
   const shipments = m.db.shipments.filter((s) => inS(s.entityId)).map((s) => ({ ...s, status: m.deriveShipmentStatus(s) }));
@@ -40,6 +40,8 @@ async function source(c: DashCtx): Promise<DashSource> {
     expenses: m.db.expenses ?? [], sellingPrices: (m.db.sellingPrices ?? []).filter((p) => inS(p.entityId)), reexports: (m.db.reexports ?? []).filter((o) => inS(o.entityId)),
     fees, users, people: c.people().map((p) => ({ id: p.id, name: p.name, roles: p.roles, warehouseIds: p.warehouseIds, loadingPointIds: p.loadingPointIds, pairs: p.pairs })),
     waiting: m.db.waiting.filter((w) => inS(w.entityId)), config: c.config,
+    // V3-92: the warehouse manager report reads the stock card (the same inputs as Warehouse → Stock card)
+    ...(keys.includes('role-warehouse') ? { cardCost: { dt: m.costData(), closes: m.db.monthCloses ?? [], balances: m.db.monthBalances ?? [] } } : {}),
   };
 }
 
@@ -52,5 +54,5 @@ export async function dashboards(c: DashCtx, keys: DashKey[], f: DashFilter = {}
   if (bad.length) throw c.httpErr(`Not available for your role: ${bad.join(', ')}`, 403);
   if (f.entityId && !c.scopeIds().includes(f.entityId)) throw c.httpErr('That belongs to another company', 403);
   const v = { ...c.me(), id: u.id, name: u.name };
-  return c.wait(buildDashboards(await source(c), v, keys, f));
+  return c.wait(buildDashboards(await source(c, keys), v, keys, f));
 }

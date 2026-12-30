@@ -137,3 +137,5 @@ ok(refused, 'demo · loader: the driver report is refused');
 if (fails) { console.log(`\n${fails} failed`); process.exit(1); } else console.log('\nall ok');
 // V3-91 (report decisions) runs with the role reports, so `pnpm test` covers it without a new entry in package.json
 await import('./v3-91.test');
+// V3-92 (transport manager and warehouse manager reports) runs here too, so `pnpm test` covers it without a new entry in package.json
+await import('./v3-92.test');

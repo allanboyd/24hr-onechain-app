@@ -16,7 +16,7 @@ export const TOPICS: { key: TopicKey; label: string }[] = [
   { key: 'money', label: 'Money' },
   { key: 'alerts', label: 'Records' },
 ];
-export interface Report { key: string; topic: TopicKey; label: string; href: string; /** live dashboards of this group */ group?: DashGroup; /** a Management page */ page?: string; /** V3-89: a role report (its dashboard key decides who opens it) */ role?: 'role-planner' | 'role-loader' | 'role-driver' }
+export interface Report { key: string; topic: TopicKey; label: string; href: string; /** live dashboards of this group */ group?: DashGroup; /** a Management page */ page?: string; /** V3-89: a role report (its dashboard key decides who opens it) */ role?: 'role-planner' | 'role-loader' | 'role-driver' | 'role-transport' | 'role-warehouse' }
 const live = (topic: TopicKey, group: DashGroup, label: string): Report => ({ key: `live-${group}`, topic, label, href: `#/dashboards/${group}`, group });
 const mgmt = (topic: TopicKey, page: string, label: string): Report => ({ key: `mgmt-${page}`, topic, label, href: `#/management/${page}`, page });
 /** Reading order inside each topic. */
@@ -36,9 +36,12 @@ export const REPORTS: Report[] = [
   live('trucks', 'fees', 'Fees & expenses'),
   { key: 'loader', topic: 'trucks', label: 'Loader', href: '#/dashboards/loader', role: 'role-loader' },
   { key: 'driver', topic: 'trucks', label: 'Driver', href: '#/dashboards/driver', role: 'role-driver' },
+  // V3-92: the client's transport manager and warehouse manager report files
+  { key: 'transport', topic: 'trucks', label: 'Transport manager', href: '#/dashboards/transport', role: 'role-transport' },
   live('warehouses', 'warehouse', 'Warehouse'),
   live('warehouses', 'deliveries', 'Deliveries'),
   mgmt('warehouses', 'perf', 'Warehouse performance'),
+  { key: 'warehouse-manager', topic: 'warehouses', label: 'Warehouse manager', href: '#/dashboards/warehouse-manager', role: 'role-warehouse' },
   mgmt('sales', 'clients', 'Sales and clients'),
   live('sales', 'sales', 'Sales'),
   mgmt('money', 'suppliers', 'Supplier balances'),
