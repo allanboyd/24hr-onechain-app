@@ -10,6 +10,7 @@
   import StackedBarH from '../../charts/StackedBarH.svelte';
   import ErrorState from '../../ErrorState.svelte';
   import ReportFilters from '../ReportFilters.svelte';
+  import FilterBar from './FilterBar.svelte';
   import { toFilter } from '../filter';
   import { DataTable, Tabs, readQuery, writeQuery, type Column } from '../../page';
   import { watch } from '../../../lib/load.svelte';
@@ -31,6 +32,9 @@
     res = r.results['role-transport'] ?? null; suppliers = r.options.suppliers;
   }, () => [from, to, wh, prod, sup]);
   const d = $derived(res?.data as RoleTransport | undefined);
+  const count = $derived([wh, prod, sup].filter(Boolean).length + (preset !== 'this-month' ? 1 : 0));
+  const clear = () => { wh = ''; prod = ''; sup = ''; from = ''; preset = 'this-month'; };
+  const when = $derived(from ? `${fmtDate(from)} to ${fmtDate(to || from)}` : '');
   const BAND = { good: 'Up to half a day', warn: 'Up to a day and a half', bad: 'More than a day and a half' } as const;
   const AGE = [['young', 'Under 30 days', 'good'], ['mid', '31 to 60 days', 'warn'], ['old', 'Over 60 days', 'bad']] as const;
 
@@ -87,14 +91,14 @@
 </script>
 
 <div class="role-rep">
-<header class="hd"><h1>Transport manager</h1></header>
-<div class="fbar">
+<header class="hd"><h1>Transport manager</h1>{#if when}<span class="muted small">{when}</span>{/if}</header>
+<FilterBar {count} caption={when} onclear={count ? clear : undefined}>
   <ReportFilters bind:preset bind:from bind:to bind:wh bind:prod presets={['this-month', 'last-month', 'last-90', 'this-quarter', 'ytd', 'last-12m']} brandLabel="Product">
     <label class="field"><span>Supplier</span><select class="select" bind:value={sup}><option value="">All suppliers</option>{#each suppliers as s (s)}<option value={s}>{lookup.supplier(s)?.code ?? s}</option>{/each}</select></label>
-    {#if wh || prod || sup || preset !== 'this-month'}<button class="btn btn-ghost" onclick={() => { wh = ''; prod = ''; sup = ''; from = ''; preset = 'this-month'; }}>Clear filters</button>{/if}
   </ReportFilters>
-</div>
+</FilterBar>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
+<Tabs label="Transport manager" tabs={SECTIONS.map(([key, label]) => ({ key, label }))} value={sec} onselect={go} hrefOf={(x) => `#/dashboards/transport${x === 'trips' ? '' : `?view=${x}`}`} />
 
 {#if !d}
   <div class="tiles four">{#each Array(4) as _}<div class="card"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
@@ -106,7 +110,6 @@
     <StatTile label="Transport spend" value={money(k.spend)} />
     <StatTile label="Cost per case" value={k.costPerCase === null ? '-' : money(k.costPerCase, true)} />
   </div>
-  <Tabs label="Transport manager" tabs={SECTIONS.map(([key, label]) => ({ key, label }))} value={sec} onselect={go} hrefOf={(x) => `#/dashboards/transport${x === 'trips' ? '' : `?view=${x}`}`} />
 
   {#if sec === 'trips'}
     <div class="charts-grid">

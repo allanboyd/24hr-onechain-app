@@ -12,6 +12,7 @@
   import { DataTable, Tabs, readQuery, writeQuery, type Column } from '../../page';
   import { watch } from '../../../lib/load.svelte';
   import { money, num, share, signed } from './fmt';
+  import FilterBar from './FilterBar.svelte';
   import './role.css';
 
   const SECTIONS = [['plan', 'Plan and orders'], ['suppliers', 'Suppliers'], ['brands', 'Brands'], ['stock', 'Stock cover']] as const;
@@ -92,17 +93,20 @@
 
 <div class="role-rep">
 <header class="hd"><h1>Purchase planner</h1>{#if d}<span class="muted small">Plan year {d.year.label}</span>{/if}</header>
-<Tabs label="Purchase planner" tabs={SECTIONS.map(([key, label]) => ({ key, label }))} value={sec} onselect={go} hrefOf={(k) => `#/dashboards/planner${k === 'plan' ? '' : `?view=${k}`}`} />
-<div class="fbar">
+<FilterBar count={(yearFrom ? 1 : 0) + (warehouseId ? 1 : 0)} caption={d ? `Plan year ${d.year.label}` : ''} onclear={yearFrom || warehouseId ? () => { yearFrom = ''; warehouseId = ''; } : undefined}>
   <label class="field"><span>Plan year</span><select class="select" bind:value={yearFrom}>{#if d}{#each d.years as y (y.key)}<option value={y.current ? '' : y.from}>{y.key}</option>{/each}{:else}<option value="">{yearFrom ? yearFrom.slice(0, 4) : new Date().getFullYear()}</option>{/if}</select></label>
   {#if sec === 'brands' || sec === 'stock'}
     <label class="field"><span>Warehouse</span><select class="select" bind:value={warehouseId}><option value="">All warehouses</option>{#each whs as x (x.id)}<option value={x.id}>{lookup.warehouse(x.id)?.name}</option>{/each}</select></label>
   {/if}
-</div>
+  {#if sec === 'brands' && d?.prices.length}
+    <label class="field"><span>Brand</span><select class="select" bind:value={brand}>{#each brands as b (b)}<option value={b}>{b}</option>{/each}</select></label>
+  {/if}
+</FilterBar>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
+<Tabs label="Purchase planner" tabs={SECTIONS.map(([key, label]) => ({ key, label }))} value={sec} onselect={go} hrefOf={(k) => `#/dashboards/planner${k === 'plan' ? '' : `?view=${k}`}`} />
 
 {#if !d}
-  <div class="tiles">{#each Array(3) as _}<div class="card"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
+  <div class="tiles three">{#each Array(3) as _}<div class="card"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
 {:else if sec === 'plan'}
   {@const k = d.tiles}
   <div class="tiles three">
@@ -159,9 +163,6 @@
       <DataTable id="planner-transit" label="Orders in transit" noun="trucks" rows={d.transit} columns={transitCols} rowKey={(r) => r.shipmentId} emptyTitle="No orders on the road" filename="orders-in-transit" maxHeight="360px" />
   </section>
 {:else if sec === 'brands'}
-  {#if d.prices.length}
-    <div class="fbar"><label class="field"><span>Brand</span><select class="select" bind:value={brand}>{#each brands as b (b)}<option value={b}>{b}</option>{/each}</select></label></div>
-  {/if}
   <div class="charts-grid">
     <ChartCard title="Price per case" subtitle="by pack and supplier, USD" rows={() => [['Pack', 'Supplier', 'Average', 'Cases'], ...priceRows.map((p) => [p.pack, p.supplier, p.avg, p.cases])]}>
       {#if priceRows.length}<GroupedBars label="Price per case by pack and supplier" categories={packs} series={priceSuppliers.map((s, i) => ({ name: s, slot: i, values: packs.map((pk) => priceRows.find((p) => p.supplier === s && packOf(p) === pk)?.avg ?? null) }))} format={(x) => money(x, true)} height={260} filename="price-per-case" />

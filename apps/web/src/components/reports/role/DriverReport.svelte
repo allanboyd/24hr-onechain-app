@@ -11,6 +11,7 @@
   import { watch } from '../../../lib/load.svelte';
   import { num, share } from './fmt';
   import { RANGES, rangeOf, type RangeKey } from './range';
+  import FilterBar from './FilterBar.svelte';
   import './role.css';
 
   let range = $state<RangeKey>('180');
@@ -54,12 +55,12 @@
 
 <div class="role-rep">
 <header class="hd"><h1>Driver</h1>{#if d?.driver}<span class="muted small">{d.driver}</span>{/if}</header>
-<div class="fbar">
+<FilterBar count={range !== '180' ? 1 : 0} caption={[d?.driver, RANGES.find(([k]) => k === range)?.[1]].filter(Boolean).join(' · ')} onclear={range !== '180' ? () => (range = '180') : undefined}>
   <label class="field"><span>Driver</span><select class="select" value={d?.driverId ?? driverId} onchange={(e) => pick(e.currentTarget.value)} disabled={!d?.drivers.length}>
     {#each d?.drivers ?? [] as x (x.id)}<option value={x.id}>{x.name} · {fmtNum(x.trips)} {x.trips === 1 ? 'trip' : 'trips'}</option>{:else}<option value="">-</option>{/each}
   </select></label>
   <label class="field"><span>Period</span><select class="select" bind:value={range}>{#each RANGES as [k, l] (k)}<option value={k}>{l}</option>{/each}</select></label>
-</div>
+</FilterBar>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 
 {#if !d}

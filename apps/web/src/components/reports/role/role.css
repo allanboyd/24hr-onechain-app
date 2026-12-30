@@ -1,12 +1,19 @@
 /* V3-89: the role reports in Reports & analytics (purchase planner, loader, driver). Tokens only. */
 .role-rep .hd { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .role-rep .hd h1 { margin: 0; font-size: var(--fs-h2, 24px); }
-.role-rep .fbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-3) 0 var(--space-4); }
-.role-rep .tiles.three { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.role-rep .tiles.four { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.role-rep .block { padding: var(--space-4); margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.role-rep .tiles.three { --n: 3; }
+.role-rep .tiles.four { --n: 4; }
+/* V3-95: the design pass. Tiles share one row (as many columns as tiles), the value never wraps; cards side by side are the
+   same height; card titles, padding and spacing are the chart cards' (ChartCard). */
+.role-rep .tiles { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); margin-top: var(--space-4); }
+.role-rep .block > .tiles { margin-top: 0; }
+.role-rep.role-rep.role-rep .tile .value { font-size: clamp(20px, 1.6vw, 26px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.role-rep .block { padding: var(--space-4) var(--space-5); margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.role-rep .charts-grid { align-items: stretch; }
+.role-rep .charts-grid > .chart-card { align-self: stretch; }
 .role-rep .charts-grid > .block { margin-top: 0; }
-.role-rep .ct { margin: 0; font-size: 15px; }
+.role-rep .chart-card > .empty { margin: auto; min-height: 120px; display: grid; place-items: center; text-align: center; }
+.role-rep .ct { margin: 0; min-height: 32px; font-size: var(--fs-h4); line-height: var(--lh-h4); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
 .role-rep .switch { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .role-rep .charts-grid.tight { margin-top: var(--space-3); }
 .role-rep .empty { color: var(--text-muted); margin: var(--space-3) 0; }
@@ -14,4 +21,15 @@
 .role-rep .chip.good { background: var(--success-subtle); color: var(--success); }
 .role-rep .chip.bad { background: var(--danger-subtle); color: var(--danger); }
 .role-rep .chip.warn { background: var(--warning-subtle); color: var(--warning); }
-@media (max-width: 480px) { .role-rep .tiles.three { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .role-rep .tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+@media (max-width: 480px) {
+  .role-rep .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .role-rep.role-rep.role-rep .tile .value { font-size: 20px; line-height: 28px; }
+  .role-rep .block { padding: var(--space-4); }
+  /* tiles inside a card are narrower: less padding, a smaller figure */
+  .role-rep.role-rep .block .tile { padding: var(--space-3); }
+  .role-rep.role-rep.role-rep .block .tile .value { font-size: 18px; line-height: 26px; }
+}
+/* V3-95: a card title never squeezes into one word per line next to its buttons; the buttons move under it */
+.role-rep .charts-grid .chart-card > header { flex-wrap: wrap; }
+.role-rep .charts-grid .chart-card > header > .title-row { flex: 1 1 200px; }

@@ -78,7 +78,7 @@ for (const w of [1440, 390]) {
     await shots(p, `planner-suppliers-director-${w}`);
     body = await open(p, '#/dashboards/planner?view=brands');
     ok(/Price per case/i.test(body) && /Supplier price change/i.test(body) && /Price watch/i.test(body) && /Where the brand comes from and goes/i.test(body), `Daniel @${w}: brand sourcing`);
-    ok(/Most profit/i.test(body) && /Least profit/i.test(body) && /Where the top brands sell/i.test(body) && /All brands, most to least profit/i.test(body) && /Warehouse/i.test(body), `Daniel @${w}: profit by brand with a warehouse filter`);
+    ok(/Most profit/i.test(body) && /Least profit/i.test(body) && /Where the top brands sell/i.test(body) && /All brands, most to least profit/i.test(body) && (w < 500 || /Warehouse/i.test(body)), `Daniel @${w}: profit by brand with a warehouse filter`);
     await shots(p, `planner-brands-director-${w}`);
     body = await open(p, '#/dashboards/planner?view=stock');
     ok(/Running out soonest/i.test(body) && /Stock cover by brand/i.test(body) && /Months of cover/i.test(body), `Daniel @${w}: stock cover in months with status`);
@@ -91,10 +91,12 @@ for (const w of [1440, 390]) {
     ok(/Driver/i.test(body) && /Trips on time/i.test(body) && /Average days late/i.test(body) && /Trucks driven/i.test(body) && /Days late by trip/i.test(body) && /Stops on trips/i.test(body), `Daniel @${w}: driver report`, body.slice(0, 300));
     ok(/On time/i.test(body) && /1 day late/i.test(body) && /2 or more days late/i.test(body), `Daniel @${w}: days late legend`);
     ok(!/\d{4}-\d{2}-\d{2}/i.test(body), `Daniel @${w}: dates in our format, not 2026-11-03`);
-    const sel = p.locator('.role-rep select').first();
+    // V3-95: on a phone the filters open from the Filters button (a bottom sheet), as the other report tabs
+    if (w < 500) { await p.getByRole('button', { name: /^Filters/ }).click(); await p.waitForTimeout(500); }
+    const sel = p.locator('[aria-label="Report filters"] select').first();
     const opts = await sel.locator('option').allInnerTexts();
     ok(opts.length > 1, `Daniel @${w}: driver picker`, opts.slice(0, 3));
-    if (opts.length > 1) { await sel.selectOption({ index: 1 }); await p.waitForTimeout(2500); ok((await text(p.locator('.role-rep .hd'))).includes(opts[1].split(' · ')[0]), `Daniel @${w}: picking a driver shows them`); }
+    if (opts.length > 1) { await sel.selectOption({ index: 1 }); await p.waitForTimeout(2500); if (w < 500) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); } ok((await text(p.locator('.role-rep .hd'))).includes(opts[1].split(' · ')[0]), `Daniel @${w}: picking a driver shows them`); }
     await shots(p, `driver-director-${w}`);
     if (w < 500) { const sw = await p.evaluate(() => document.documentElement.scrollWidth); ok(sw <= 392, `Daniel @390: no page-wide sideways scroll`, sw); }
     await p.context().close();

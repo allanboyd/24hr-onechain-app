@@ -12,6 +12,7 @@
   import { watch } from '../../../lib/load.svelte';
   import { num, share } from './fmt';
   import { RANGES, rangeOf, type RangeKey } from './range';
+  import FilterBar from './FilterBar.svelte';
   import './role.css';
 
   let range = $state<RangeKey>('180');
@@ -47,9 +48,9 @@
 
 <div class="role-rep">
 <header class="hd"><h1>Loader</h1></header>
-<div class="fbar">
+<FilterBar count={range !== '180' ? 1 : 0} caption={RANGES.find(([k]) => k === range)?.[1]} onclear={range !== '180' ? () => (range = '180') : undefined}>
   <label class="field"><span>Period</span><select class="select" bind:value={range}>{#each RANGES as [k, l] (k)}<option value={k}>{l}</option>{/each}</select></label>
-</div>
+</FilterBar>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 
 {#if !d}
