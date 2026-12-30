@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fullAccess } from '@btw/api/rules';
+  import { isTransfer } from '@btw/api/transfers';
   // Shipments work page (TR-02, docs/17 Phase 1–2): opens on the list with the fleet strip (metric registry, same numbers as
   // Home and the Truck desk), filters in the address, and a Map view toggle (replaces the separate Tracking page).
   // Needs-action default (no filter in the address): truck follow-up roles (Truck desk users) open on Delayed when any truck
@@ -42,9 +43,11 @@
   let list = $state<Shipment[] | null>(null);
   async function load() { list = await shipments.list(); }
   const w = watch(load);
-  const f = queryFilters({ show: '', route: '', company: '', q: '', view: '', status: '', entity: '', sh: '' });
+  const f = queryFilters({ show: '', route: '', company: '', q: '', view: '', status: '', entity: '', sh: '', type: '' });
   // V3-8: Status / Receiving company / Company filters in the table (same address names; ?status=, ?entity= new)
-  const tq = tableQuery(f, { search: 'q', filters: { status: 'status', recv: 'company', company: 'entity' } });
+  const tq = tableQuery(f, { search: 'q', filters: { status: 'status', recv: 'company', company: 'entity', type: 'type' } });
+  // V3-94: each shipment is a purchase order or a goods transfer (left a warehouse); a column with its filter (?type=)
+  const typeOf = (sh: Shipment) => (isTransfer(sh) ? 'Goods transfer' : 'Purchase order');
   let shown = $state(0);
   // V3-76 (SC-1, SC-3): from → to in short place names; one search over ref, PO, truck, driver, goods, route and places
   const short = (id?: string | null) => (id ? lookup.checkpoint(id)?.name?.split(' (')[0] ?? '' : '');
@@ -136,6 +139,7 @@
     { key: 'cases', label: 'Cases', align: 'right', sortValue: casesOn, value: casesOn, cell: casesCell, hideBelow: 900 },
     { key: 'last', label: 'Last check-in', sortValue: lastAt, csv: (sh) => where(activeLeg(sh)).cur, cell: lastCell, class: 'small' },
     // the status sits with the ETA (one column, nothing cut by the actions); the Status column stays for the filter
+    { key: 'type', label: 'Type', value: typeOf, filter: 'select', hidden: true }, // V3-94: the tag sits in the Shipment cell
     { key: 'status', label: 'Status', value: (sh) => sh.status, cell: statusCell, filter: 'select', filterLabel: said, hidden: true },
     { key: 'recv', label: 'Received by', value: (sh) => r.receivingCompanies.find((c) => c.id === sh.receivingCompanyId)?.name, hidden: true, filter: 'select', filterValue: (sh) => sh.receivingCompanyId ?? '', filterLabel: (id) => r.receivingCompanies.find((c) => c.id === id)?.name ?? id },
     { key: 'eta', label: 'Status · ETA', sortValue: etaOf, csv: (sh) => (sh.status === 'Acknowledged' ? 'Delivered' : shipments.eta(activeLeg(sh)).eta), cell: etaCell, class: 'nowrap' },
@@ -163,6 +167,7 @@
     {#if f.values.q}<button type="button" class="fx" aria-label="Clear the search" onclick={() => tq.search.set('')}><X size={14} /></button>{/if}
   </label>
   <select class="select froute" aria-label="Route" value={f.values.route} onchange={(e) => f.set('route', e.currentTarget.value)}><option value="">All routes</option>{#each r.routes as rt}<option value={rt.id}>{rt.name}</option>{/each}</select>
+  <select class="select froute" aria-label="Type" value={f.values.type} onchange={(e) => f.set('type', e.currentTarget.value)}><option value="">Purchase orders and transfers</option><option value="Purchase order">Purchase orders</option><option value="Goods transfer">Goods transfers</option></select>
   {#if narrowed}<button type="button" class="btn btn-ghost btn-sm" onclick={clearAll}>Clear all</button>{/if}
 </div>
 
@@ -227,7 +232,7 @@
 {#snippet refCell(sh: Shipment)}
   {@const chain = chainOf(list ?? [], sh)}{@const id = (sh as { entityId?: string }).entityId}
   <div class="refc">{#if company.active === GROUP}<CompanyMark entityId={id ?? null} size={16} />{/if}<a class="mono strong" href="#/shipments/{sh.id}" onclick={(e) => e.stopPropagation()}>{sh.ref}</a></div>
-  <div class="caption nowrap">PO <span class="mono">{lookup.poRef(sh.poId)}</span></div>
+  {#if isTransfer(sh)}<Badge tone="info">Goods transfer</Badge>{:else}<div class="caption nowrap">PO <span class="mono">{lookup.poRef(sh.poId)}</span></div>{/if}
   {#if chain.length > 1}<Badge tone="info">Shipment {chain.findIndex((c) => c.id === sh.id) + 1} of {chain.length}</Badge>{/if}
 {/snippet}
 {#snippet tripCell(sh: Shipment)}{@const leg = activeLeg(sh)}<span class="nowrap" title={lookup.route(leg.routeId)?.name}>{fromTo(sh)}</span>{#if sh.legs.length > 1}<div class="caption">Leg {leg.seq} of {sh.legs.length}</div>{/if}{/snippet}
@@ -250,7 +255,7 @@
 {#snippet phoneCard(sh: Shipment)}
   {@const leg = activeLeg(sh)}{@const eta = shipments.eta(leg)}{@const w = where(leg)}{@const od = tracking.overdue(leg)}
   <div class="row between"><a class="mono strong" href="#/shipments/{sh.id}" onclick={(e) => e.stopPropagation()}>{sh.ref}</a><Badge status={sh.status}>{said(sh.status)}</Badge></div>
-  <div class="trip">{fromTo(sh)}</div>
+  <div class="trip">{fromTo(sh)}{#if isTransfer(sh)} <Badge tone="info">Goods transfer</Badge>{/if}</div>
   <div class="caption">{lookup.truck(leg.truckId)?.reg ?? '-'} · {lookup.driver(leg.driverId)?.name ?? '-'} · {casesOn(sh).toLocaleString('en-US')} cases</div>
   <div class="caption">{w.cur} · {w.last}</div>
   <div class="row between">

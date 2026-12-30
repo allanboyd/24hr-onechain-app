@@ -42,13 +42,13 @@ await d.locator('.gl:not(.hd) input[aria-label^="Cases of"]').first().fill('40')
 const priceIn = d.locator('.gl:not(.hd) input[aria-label^="New price of"]').first();
 ok(await priceIn.count() === 1, 'each product has its new price at Juba');
 const pre = await priceIn.inputValue();
-ok(pre !== '', `the price is prefilled (the price at Juba now, or the recommended one): ${pre}`);
+ok(pre === '', `V3-94: the price is not prefilled (typed from the landing cost): '${pre}'`);
 const info = (await d.locator('[data-info]').first().innerText()).replace(/\s+/g, ' ');
-ok(/Landing at .*Gisenyi/.test(info) && /estimated/.test(info) && /Price there now/.test(info), `the figures for pricing are next to it: ${info}`);
-const estTxt = info.match(/estimated ([\d.,-]+)/)?.[1] ?? '-';
-if (estTxt !== '-') {
+ok(/Landing at .*Gisenyi/.test(info) && !/estimated/.test(info) && !/Price there now/.test(info), `V3-94: only the sending warehouse's landing is shown: ${info}`);
+const baseTxt = info.match(/Landing at [^\d]*([\d.,]+)/)?.[1] ?? '-';
+if (baseTxt !== '-') {
   await priceIn.fill('0.5'); await P.waitForTimeout(200);
-  ok(await d.locator('.low').count() === 1, 'a price below the estimated landing shows a warning');
+  ok(await d.locator('.low').count() === 1 && /Below the landing cost/.test(await d.locator('.low').innerText()), 'a price below the landing cost shows a warning');
   await shot('01b-new-transfer-low-price', d);
 }
 await priceIn.fill(''); await d.getByRole('button', { name: 'Raise transfer' }).click(); await P.waitForTimeout(400);

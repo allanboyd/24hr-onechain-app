@@ -535,13 +535,13 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 | Cancel | the people who raise, while it is To load | **Cancel** |
 
 **Prices at the receiving warehouse**
-- Set when the transfer is raised, one per product, in USD. It starts at the price there now, or the recommended price when there is none.
+- Set when the transfer is raised, one per product, in USD. The person raising it types it.
 - A sending warehouse manager (for example Yonas at Juba) sets the receiving warehouse's prices this way, only through the transfer. In **Selling prices** a manager still sets only their own warehouse's prices.
 - The prices apply when the goods are received, so stock not there yet is not sold at the new price. The audit log shows "Price at <warehouse> set on transfer <ref> by <name>".
 - After loading, directors change a price in **Selling prices** as for any other price.
 
 **The landing cost, for information**
-- In the new transfer form, next to each price: the landing at the sending warehouse, the landing at the receiving warehouse **estimated** (sending landing + the transfer cost per case of the recent trips on that route; `-` when there are none), and the price there now. A price below the estimated landing shows a warning.
+- In the new transfer form, next to each price: the **landing cost at the sending warehouse** only. A price below it shows "Below the landing cost".
 - On the transfer page: the landing at both warehouses, the new price and the difference, orange when the price is below the landing. The estimate until the trip costs are entered, then the actual landing.
 - Who sees it: directors, the transport manager, and the managers of the sending or the receiving warehouse. The trip cost lines stay with directors and the transport manager. Loaders and drivers see no prices.
 
