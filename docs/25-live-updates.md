@@ -47,6 +47,7 @@ Every update gets a date tag (`live-YYYY-MM-DD-HHMMSS`). Releases the client sho
 | `v2.0` | 22 Dec 2026 | Goods transfer steps, stock panel landing cost (up to V3-86) |
 | `v3.0` | 28 Dec 2026 | Stock control (stock card, running average, months, returns), Truck desk goods transfers tab, Transport manager, role reports (V3-87 to V3-89) |
 | `v3.1` | 30 Dec 2026 | Review fixes (V3-90) and report decisions: Repay by on bank credit, plan year January to December, planner sees brand profit (V3-91) |
+| `v3.2` | 30 Dec 2026 | Transport manager and Warehouse manager reports (V3-92), warehouses as loading points (V3-93), transfer price from the sending landing and shipment type filter (V3-94), report look and All my warehouses (V3-95), bank account link (V3-96) |
 
 After an update that is a release: `git tag -a vX.Y <live tag> -m "Version X.Y: …" && git push origin vX.Y`. A big change is the next major
 (v4.0), a fix or small change the next minor (v3.1). Go back to a version with `pnpm live rollback v2.0`; restore the database backup
