@@ -18,6 +18,8 @@
     <button type="button" class="btn btn-secondary" aria-haspopup="dialog" onclick={() => (open = true)}><SlidersHorizontal size={18} aria-hidden="true" />Filters{#if count}<span class="cnt">{count}</span>{/if}</button>
     {#if caption}<span class="caption">{caption}</span>{/if}
   </div>
+  <!-- the fields stay mounted while the sheet is closed: they set the starting period (ReportFilters) -->
+  {#if !open}<div class="fbar" hidden>{@render children()}</div>{/if}
   <Sheet bind:open label="Filters">
     <div class="fbar sheet" role="group" aria-label="Report filters">
       {@render children()}

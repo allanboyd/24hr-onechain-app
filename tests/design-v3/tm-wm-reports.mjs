@@ -73,7 +73,11 @@ for (const w of [1440, 390]) {
     let body = await sec(p, '#/dashboards/transport', `transport-trips-testfie-${w}`);
     ok(/Transport manager/i.test(body) && /Trips on time/i.test(body) && /Transport spend/i.test(body) && /Cost per case/i.test(body), `Testfie @${w}: tiles`, body.slice(0, 300));
     ok(/Trips by month/i.test(body) && /Average delay/i.test(body), `Testfie @${w}: trips and delays`);
-    ok(/Warehouse/.test(body) && /Supplier/.test(body) && /Product/.test(body) && /From/.test(body) && /To/.test(body), `Testfie @${w}: filter bar (warehouse, supplier, product, from, to)`);
+    // V3-95: the fields are in the Filters sheet on a phone
+    if (w < 500) { await p.getByRole('button', { name: /^Filters/ }).click(); await p.waitForTimeout(500); }
+    const bar = await text(p.locator('[aria-label="Report filters"]:visible').first());
+    if (w < 500) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+    ok(/Warehouse/.test(bar) && /Supplier/.test(bar) && /Product/.test(bar) && /From/.test(bar) && /To/.test(bar), `Testfie @${w}: filter bar (warehouse, supplier, product, from, to)`, bar);
     noExplain(body, `Testfie @${w}`);
     ok(!/\d{4}-\d{2}-\d{2}/.test(body), `Testfie @${w}: dates in our format`);
     body = await sec(p, '#/dashboards/transport?view=routes', `transport-routes-testfie-${w}`);

@@ -67,7 +67,7 @@ const measure = (p) => p.evaluate(() => {
   const wide = [...m.querySelectorAll('.card, section, table')].filter((x) => r(x).right > W + 1 && !scrolls(x)).map((x) => (x.querySelector('h2,h3')?.textContent ?? x.className).trim().slice(0, 40)).slice(0, 5);
   const heads = [...m.querySelectorAll('h1, h2, h3')].filter((h) => r(h).height).map((h) => `${h.tagName}:${getComputedStyle(h).fontSize}`);
   const tabs = !!m.querySelector('.tabs, [role=tablist]');
-  return { fbar, pbar, unevenTiles, wrapped, unevenCards, halfRows, wide, sw: document.documentElement.scrollWidth, W, heads: [...new Set(heads)], tabs };
+  return { loaded: !m.querySelector('.skeleton') && !!m.querySelector('.tile, .chart-card, .block'), fbar, pbar, unevenTiles, wrapped, unevenCards, halfRows, wide, sw: document.documentElement.scrollWidth, W, heads: [...new Set(heads)], tabs };
 });
 const audit = {};
 for (const w of [1440, 1024, 390]) for (const [u, list] of Object.entries(WHO)) {
@@ -75,11 +75,14 @@ for (const w of [1440, 1024, 390]) for (const [u, list] of Object.entries(WHO)) 
   for (const k of list) {
     const pages = ROLE[k] ? ROLE[k].map((q) => [`#/dashboards/${k}${q}`, `${k}${q ? '-' + q.split('=')[1] : ''}`]) : [[LIVE[k], `live-${k}`]];
     for (const [hash, name] of pages) {
-      await p.goto(`${base}${hash}`); await p.locator('.role-rep, .subs, .hd').first().waitFor({ timeout: 15000 }).catch(() => {}); await p.waitForTimeout(2600);
+      await p.goto(`${base}${hash}`); await p.locator('.role-rep, .subs, .hd').first().waitFor({ timeout: 15000 }).catch(() => {}); await p.waitForTimeout(1500);
+      // wait for the data, not a fixed time (a busy machine can take longer than the skeletons)
+      await p.waitForFunction(() => !document.querySelector('main .skeleton'), null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(900);
       const id = `${u}-${w}-${name}`;
       const mx = await measure(p); audit[id] = mx;
       if (ROLE[k]) {
         const where = `${id}`;
+        ok(mx.loaded, `${where}: the report loads its data`);
         ok(!mx.wrapped.length, `${where}: no tile value wraps`, mx.wrapped);
         ok(!mx.unevenTiles.length, `${where}: tiles in a row are the same height`, mx.unevenTiles);
         ok(!mx.wide.length && mx.sw <= w + 1, `${where}: nothing wider than the page`, { wide: mx.wide, sw: mx.sw });
