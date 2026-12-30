@@ -94,7 +94,7 @@
   <div class="tiles four">{#each Array(4) as _}<div class="card"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
 {:else if sec === 'cash'}
   {@const c = d.cash}
-  <div class="tiles" style:--n={c.kpis.transportPaid !== null ? 6 : 5}>
+  <div class="tiles" style:--n={c.kpis.transportPaid !== null ? 3 : 5}>
     <StatTile label="Cash received" value={money(c.kpis.received, true)} />
     <StatTile label="Still to collect" value={money(c.kpis.toCollect, true)} />
     <StatTile label="Warehouse expenses" value={money(c.kpis.warehouseBills, true)} />
@@ -226,14 +226,14 @@
     <div class="tiles four">
       <StatTile label="Paid so far" value={money(p.paid, true)} hint={p.paid + p.unpaid > 0 ? share(p.paid / (p.paid + p.unpaid)) : undefined} />
       <StatTile label="Still unpaid" value={money(p.unpaid, true)} hint={p.paid + p.unpaid > 0 ? share(p.unpaid / (p.paid + p.unpaid)) : undefined} />
-      <StatTile label="Cash only" value={`${num(p.modes.cash)} clients`} />
-      <StatTile label="Credit only" value={`${num(p.modes.credit)} clients`} hint={`${num(p.modes.both)} pay both ways`} />
+      <StatTile label="Cash only" value={`${num(p.modes.cash)} ${p.modes.cash === 1 ? 'client' : 'clients'}`} />
+      <StatTile label="Credit only" value={`${num(p.modes.credit)} ${p.modes.credit === 1 ? 'client' : 'clients'}`} hint={`${num(p.modes.both)} pay both ways`} />
     </div>
     {#if p.byMonth.some((m) => m.cash || m.credit)}<BarChart label="Cash and credit sales by month" stacked categories={p.byMonth.map((m) => monthLabel(m.month))} series={[{ name: 'Cash', values: p.byMonth.map((m) => m.cash), ink: 'good' }, { name: 'Credit', values: p.byMonth.map((m) => m.credit), ink: 'warn' }]} format={(x) => money(x)} height={260} filename="clients-pay-by-month" />{/if}
   </section>
   <div class="charts-grid tight">
     <ChartCard title="Client balances" subtitle="within the agreed credit time and overdue, USD" span={2} rows={() => [['Client', 'Agreed days', 'Within terms', 'Overdue', 'Days late'], ...d!.terms.map((x) => [x.customer, x.terms, x.within, x.overdue, x.daysLate])]}>
-      {#if topTerms.length}<StackedBarH label="Client balances within terms and overdue" categories={topTerms.map((x) => `${x.customer} · ${x.terms} days agreed${x.overdue > 0 ? ` · ${x.daysLate} days late` : ''}`)} parts={[{ name: 'Within terms', ink: 'good', values: topTerms.map((x) => x.within) }, { name: 'Overdue', ink: 'bad', values: topTerms.map((x) => x.overdue) }]} format={(x) => money(x)} filename="client-balances" />
+      {#if topTerms.length}<StackedBarH label="Client balances within terms and overdue" categories={topTerms.map((x) => (x.overdue > 0 ? `${x.customer} · ${num(x.daysLate)} days late` : x.customer))} parts={[{ name: 'Within terms', ink: 'good', values: topTerms.map((x) => x.within) }, { name: 'Overdue', ink: 'bad', values: topTerms.map((x) => x.overdue) }]} format={(x) => money(x)} filename="client-balances" />
       {:else}<p class="empty small">Nothing owed</p>{/if}
     </ChartCard>
   </div>
