@@ -58,6 +58,20 @@ export function canEditQueue(u: Pick<Subject, 'roles' | 'loadingPointIds' | 'pai
   if (has(u, 'planner') && (!u.pairs?.length || u.pairs.some((p) => p.supplierId === lp))) return true;
   return has(u, 'loader') && u.loadingPointIds.includes(lp);
 }
+// ---- V3-93: warehouses are loading points for goods transfers -------------------------------------------------------
+// A loading point is a supplier (PO trucks) or a warehouse (goods transfers leaving it). A loader at a warehouse has it in
+// `warehouseIds` (V3-85); the warehouse's managers (receiver, reexport) load there without any setup.
+type WhSubject = Pick<Subject, 'roles' | 'loadingPointIds' | 'warehouseIds'>;
+/** Loads goods transfers leaving warehouse `wh`: the administrator, the warehouse's managers, the loaders of that warehouse. */
+export const loadsAtWarehouse = (u: WhSubject, wh: ID) => has(u, 'admin') || (has(u, 'receiver', 'reexport', 'loader') && u.warehouseIds.includes(wh));
+/** Sees the queue at warehouse `wh`: every office role that sees queues, and the people who load there. */
+export const seesWarehouseQueue = (u: WhSubject, wh: ID) => has(u, ...ALL_LP_VIEW) || loadsAtWarehouse(u, wh);
+/** Changes the queue at warehouse `wh` (add, reorder, remove): the transport manager and directors anywhere, and the
+ *  people who load there (a truck arrives). */
+export const canEditWarehouseQueue = (u: WhSubject, wh: ID) => isDirector(u) || has(u, ...TRIP_ROLES) || loadsAtWarehouse(u, wh);
+/** The queue rules at any loading point: `warehouse` true when `lp` is a warehouse. */
+export const seesQueueAt = (u: WhSubject, lp: ID, warehouse: boolean) => (warehouse ? seesWarehouseQueue(u, lp) : seesLoadingPoint(u, lp));
+export const canEditQueueAt = (u: WhSubject & Pick<Subject, 'pairs'>, lp: ID, warehouse: boolean) => (warehouse ? canEditWarehouseQueue(u, lp) : canEditQueue(u, lp));
 
 // ---- Purchase plans and orders --------------------------------------------------------------------------------------
 export interface OrderLike { entityId: ID; supplierId: ID; lines?: { deliveredToId: ID }[] }

@@ -9,6 +9,7 @@ import type {
 } from './types';
 import type { StockMove } from './rules';
 import { fxFor, truckLimits } from './rules';
+import { loadsAtWarehouse } from './access'; // V3-93
 import type { BankAccount, BankAccountInput, TripPayInfo, CashEntry, CashOpeningInput, CashTransferInput, FxRate, Loading, Plan, PurchaseOrder, SupplierEntry, SupplierEntryInput } from './types';
 
 const DAY = 864e5;
@@ -47,7 +48,7 @@ export const canEditExpense = (u: U & { id?: ID }, e: Pick<WarehouseExpense, 'wa
  *  warehouse of her companies, V3-85), the warehouse managers and reexport users of that warehouse. */
 export const canRaiseReexport = (u: U, wh: ID) => isDirector(u) || has(u, 'truck_planner') || (has(u, 'reexport', 'receiver') && u.warehouseIds.includes(wh));
 /** V3-85: load a goods transfer leaving `wh`: the people who raise it, and the loaders of that warehouse (load only). */
-export const canLoadReexport = (u: U, wh: ID) => canRaiseReexport(u, wh) || (has(u, 'loader') && u.warehouseIds.includes(wh));
+export const canLoadReexport = (u: U, wh: ID) => canRaiseReexport(u, wh) || loadsAtWarehouse({ ...u, loadingPointIds: [] }, wh); // V3-93: the same rule as the warehouse queue
 /** V3-85: the landing figures of a transfer (base, transfer costs, landing per case): directors, admin, the transport manager. */
 export const seesTransferLanding = (u: { roles: Role[] }) => isDirector(u) || has(u, 'truck_planner');
 /** V3-85: why a truck may not take a goods transfer of `cases`: on a trip, or over its cases limit (its own, else Settings). */

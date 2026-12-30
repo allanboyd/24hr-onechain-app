@@ -12,9 +12,9 @@ import { performanceReport, type PerfFilter } from '@btw/api/performance';
 import { DEFAULT_SPLIT, transferBaseFor } from '@btw/api/landed';
 import { assertMonthOpen, dayAt, valuation } from './stockcard.service';
 import { landingData, moneySettingsNow } from './landing';
-import { estTransferPerCase, productsToPrice, transferEstimate, transferPriceLines, transferStages } from '@btw/api/transfers';
+import { estTransferPerCase, productsToPrice, transferEstimate, transferPriceLines, transferQueueOps, transferStages, transferTruckBusy, type QueueOp } from '@btw/api/transfers';
 import { deductionsOf } from './transport-deduction';
-import { hasFeature, normReg, transferWaiting, TRUCK_CASES, type StockMove } from '@btw/api/rules';
+import { hasFeature, normReg, TRUCK_CASES, type StockMove } from '@btw/api/rules';
 import { orderAccess, seesPrices, seesShipment } from '@btw/api/access';
 import { defaultMoneySettings, fxFor } from '@btw/api/rules';
 import type { TransferView } from '@btw/api/types';
@@ -26,7 +26,7 @@ import { canSeeEntity, isGlobal, writeEntity, type Principal } from '../auth/pri
 import { appConfig } from '../config/app-config';
 import { fxRates, saneAmount, usdOf } from './companies';
 import { unusualNote } from '@btw/api/amounts';
-import { assertNotOnTrip, LogisticsService, openTransferTrucks } from './logistics.service';
+import { assertNotOnTrip, LogisticsService } from './logistics.service';
 import { NotifyService } from './notify.service';
 import { RefService } from './ref.service';
 import { ReportsService } from './reports.service';
@@ -222,7 +222,7 @@ export class MoneyService {
     if (route!.stops[0].checkpointId !== from!.checkpointId || route!.stops.at(-1)!.checkpointId !== to!.checkpointId) fail(`The route must run from ${warehouseName(from!)} to ${warehouseName(to!)}`);
     if (input.note !== undefined && input.note !== null && (typeof input.note !== 'string' || input.note.length > 500)) fail('Note must be text (500 characters at most)');
     const entityId = writeEntity(p, typeof input.entityId === 'string' ? input.entityId : null);
-    if (input.truckId !== undefined || input.driverId !== undefined) await this.checkTruck(input.truckId, input.driverId, (input.lines ?? []).reduce((a, l) => a + (Number(l?.qty) || 0), 0)); // V3-85
+    if (input.truckId !== undefined || input.driverId !== undefined) await this.checkTruck(input.truckId, input.driverId, (input.lines ?? []).reduce((a, l) => a + (Number(l?.qty) || 0), 0), { fromWarehouseId: from!.id }); // V3-85
     const rc = bundle.receivingCompanies.find((x) => x.id === from!.receivingCompanyId)?.name ?? 'RX';
     const testfie = (await db.select({ id: t.users.id, roles: t.users.roles }).from(t.users).where(eq(t.users.active, true))).find((u) => u.roles.includes('truck_planner'))?.id ?? null;
     const o = await db.transaction(async (tx) => {
@@ -234,6 +234,7 @@ export class MoneyService {
         lines: input.lines.map((l) => ({ productId: l.productId, qty: l.qty, price: Math.round(Number(l.price) * 100) / 100, priceById: p.id })), status: 'Open', note: input.note?.trim() || null, createdById: p.id, createdAt: iso(), followUpById: testfie,
         truckId: typeof input.truckId === 'string' ? input.truckId : null, driverId: typeof input.driverId === 'string' ? input.driverId : null };
       await tx.insert(t.reexportOrders).values(row);
+      if (row.truckId) await this.queueOps(tx, from!.id, { kind: 'assign', truckId: row.truckId }, { entityId, driverId: row.driverId }); // V3-93: the truck waits there for it
       await this.notify.notify(tx, 'Goods transfer raised', `${row.ref}: ${row.lines.reduce((a, l) => a + l.qty, 0).toLocaleString('en-US')} cases ${warehouseName(from!)} → ${warehouseName(to!)}`, '#/re-exports', ['truck_planner', 'director'], { entityId });
       return row;
     });
@@ -271,7 +272,7 @@ export class MoneyService {
         if (!bundle.drivers.some((x) => x.id === driverId)) fail('Pick the driver');
         const lim = M.transferTruckError(bundle.trucks.find((x) => x.id === truckId)!, o.lines.reduce((a, l) => a + (Number(input?.loadedQty?.[l.productId] ?? l.qty) || 0), 0), false, await moneySettingsNow()); // V3-85
         if (lim) fail(lim, 422, 'truck-limit');
-        if (await this.truckBusy(tx, truckId!, o.id)) fail(M.transferTruckError(bundle.trucks.find((x) => x.id === truckId)!, 0, 'queued')!, 409, 'truck'); // V3-88
+        if (await this.truckBusy(tx, truckId!, o)) fail(M.transferTruckError(bundle.trucks.find((x) => x.id === truckId)!, 0, 'queued')!, 409, 'truck'); // V3-88
       }
       const lines = o.lines.map((l) => { const q = input?.loadedQty?.[l.productId]; return { productId: l.productId, qty: q === undefined ? l.qty : Number(q) }; });
       if (lines.some((l) => !(Number.isInteger(l.qty) && l.qty >= 0))) fail('Loaded cases must be whole numbers ≥ 0');
@@ -299,6 +300,7 @@ export class MoneyService {
       if (price !== null) await tx.insert(t.tripCosts).values({ id: uid('cost'), entityId: sh.entityId, shipmentId: sh.id, legId: leg.id, kind: 'Transport', amount: price, currency: priceCheck!.currency, docRef: `Agreed at loading ${iso(at).slice(0, 10)}`, ...(await usdOf(tx, price, priceCheck!.currency, at)) });
       const next = { status: 'Loaded', shipmentId: sh.id, truckId, driverId, loadedById: p.id, loadedAt: iso(at), lines: o.lines.map((l) => ({ ...l, loadedQty: lines.find((x) => x.productId === l.productId)!.qty })) };
       await tx.update(t.reexportOrders).set(next).where(eq(t.reexportOrders.id, id));
+      await this.queueOps(tx, o.fromWarehouseId, { kind: 'load', truckId, prevTruckId: o.truckId }, { entityId: o.entityId, driverId }); // V3-93: the truck leaves the warehouse queue
       const reg = input?.market ? normReg(input.market.reg) : bundle.trucks.find((x) => x.id === truckId)?.reg ?? '';
       await this.notify.notify(tx, 'Goods transfer loaded', `${o.ref}: ${reg} loaded at ${whName(bundle.warehouses.find((w) => w.id === o.fromWarehouseId))} for ${warehouseName(to)}`, `#/shipments/${sh.id}`, ['receiver', 'truck_planner', 'director'], { entityId: o.entityId });
       auditNote({ recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} loaded on ${reg}${price !== null ? `, agreed transport ${priceCheck!.currency} ${price}${unusualNote(priceCheck!)}` : ''}` });
@@ -314,7 +316,10 @@ export class MoneyService {
     if (!(M.canRaiseReexport(p, o.fromWarehouseId) || isGlobal(p))) forbidden('Only the warehouse that sends it or a director cancels it');
     if (o.status !== 'Open') fail('Only an order not loaded yet can be cancelled', 409, 'state');
     const note = [o.note, typeof reason === 'string' && reason.trim() ? `Cancelled: ${reason.trim().slice(0, 200)}` : 'Cancelled'].filter(Boolean).join(' · ');
-    await db.update(t.reexportOrders).set({ status: 'Cancelled', note }).where(eq(t.reexportOrders.id, id));
+    await db.transaction(async (tx) => {
+      await tx.update(t.reexportOrders).set({ status: 'Cancelled', note }).where(eq(t.reexportOrders.id, id));
+      await this.queueOps(tx, o.fromWarehouseId, { kind: 'cancel', truckId: o.truckId }, { entityId: o.entityId }); // V3-93: its truck waits again
+    });
     auditNote({ recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} cancelled` });
     return { ...o, status: 'Cancelled' as const, note };
   }
@@ -346,18 +351,31 @@ export class MoneyService {
     };
   }
   /** V3-85: a truck from the list for a transfer: known, active driver, not on a trip, within its cases limit. */
-  private async checkTruck(truckId: unknown, driverId: unknown, cases: number, except?: string, q: Q = db) {
+  private async checkTruck(truckId: unknown, driverId: unknown, cases: number, o: { fromWarehouseId: string; truckId?: string | null }, q: Q = db) {
     const { bundle } = await this.ref.get();
     const truck = bundle.trucks.find((x) => x.id === truckId); if (!truck) fail('Pick the truck');
     if (!bundle.drivers.some((x) => x.id === driverId)) fail('Pick the driver');
     const legs = await q.select({ truckId: t.legs.truckId, status: t.legs.status }).from(t.legs).where(eq(t.legs.truckId, truck!.id));
-    const e = M.transferTruckError(truck!, cases, (await this.truckBusy(q, truck!.id, except)) ?? legs.some((l) => l.status !== 'Acknowledged' && l.status !== 'Cancelled'), await moneySettingsNow());
+    const e = M.transferTruckError(truck!, cases, (await this.truckBusy(q, truck!.id, o)) ?? legs.some((l) => l.status !== 'Acknowledged' && l.status !== 'Cancelled'), await moneySettingsNow());
     if (e) fail(e, 409, 'truck');
   }
-  /** V3-88: a truck in a PO loading queue or assigned to another open transfer is in a waiting list ('queued'); else undefined. */
-  private async truckBusy(q: Q, truckId: string, except?: string): Promise<'queued' | undefined> {
-    const queued = await q.select({ id: t.waitingEntries.id }).from(t.waitingEntries).where(and(eq(t.waitingEntries.truckId, truckId), inArray(t.waitingEntries.status, ['Waiting', 'Assigned'])));
-    return queued.length || transferWaiting(await openTransferTrucks(q), except).some((w) => w.truckId === truckId) ? 'queued' : undefined;
+  /** V3-88, V3-93: a truck waiting in another queue or assigned to another open transfer is in a waiting list ('queued');
+   *  waiting in the sending warehouse's own queue, or this transfer's own truck, it is free. */
+  private async truckBusy(q: Q, truckId: string, o: { fromWarehouseId: string; truckId?: string | null }): Promise<'queued' | undefined> {
+    const queued = await q.select({ loadingPointId: t.waitingEntries.loadingPointId, truckId: t.waitingEntries.truckId, status: t.waitingEntries.status }).from(t.waitingEntries).where(and(eq(t.waitingEntries.truckId, truckId), inArray(t.waitingEntries.status, ['Waiting', 'Assigned'])));
+    return transferTruckBusy(queued, truckId, o);
+  }
+  /** V3-93: apply a transfer's queue changes at its sending warehouse (rules: transfers.transferQueueOps), then renumber the queue. */
+  private async queueOps(tx: Tx, wh: string, ev: Parameters<typeof transferQueueOps>[2], add: { entityId: string; driverId?: string | null }) {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'queue:' + wh}))`);
+    const rows = await tx.select().from(t.waitingEntries).where(and(eq(t.waitingEntries.loadingPointId, wh), inArray(t.waitingEntries.status, ['Waiting', 'Assigned'])));
+    const ops: QueueOp[] = transferQueueOps(rows, wh, ev);
+    for (const op of ops) {
+      if (op.kind === 'set') await tx.update(t.waitingEntries).set({ status: op.status, ...(op.position !== undefined ? { position: op.position } : {}), ...(op.status === 'Assigned' ? { entityId: add.entityId } : {}) }).where(eq(t.waitingEntries.id, op.id));
+      else await tx.insert(t.waitingEntries).values({ id: uid('wl'), entityId: add.entityId, loadingPointId: wh, truckId: op.truckId, driverId: add.driverId ?? '', arrivedAt: iso(), position: 0, status: op.status });
+    }
+    const q = (await tx.select().from(t.waitingEntries).where(and(eq(t.waitingEntries.loadingPointId, wh), eq(t.waitingEntries.status, 'Waiting')))).sort((a, b) => a.position - b.position || +new Date(a.arrivedAt) - +new Date(b.arrivedAt));
+    for (const [k, w] of q.entries()) if (w.position !== k + 1) await tx.update(t.waitingEntries).set({ position: k + 1 }).where(eq(t.waitingEntries.id, w.id));
   }
   /** V3-85: change the new prices of an open transfer (before loading). The people who raise it. */
   async setReexportPrices(p: Principal, id: string, input: { prices?: Record<string, number> }) {
@@ -394,8 +412,11 @@ export class MoneyService {
     const o = await this.order(p, id);
     if (!M.canRaiseReexport(p, o.fromWarehouseId)) forbidden('The truck is assigned by the warehouse that sends it, the transport manager or a director');
     if (o.status !== 'Open') fail('This transfer is already loaded', 409, 'state');
-    await this.checkTruck(input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0), o.id);
-    await db.update(t.reexportOrders).set({ truckId: input.truckId!, driverId: input.driverId! }).where(eq(t.reexportOrders.id, id));
+    await db.transaction(async (tx) => {
+      await this.checkTruck(input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0), o, tx);
+      await tx.update(t.reexportOrders).set({ truckId: input.truckId!, driverId: input.driverId! }).where(eq(t.reexportOrders.id, id));
+      await this.queueOps(tx, o.fromWarehouseId, { kind: 'assign', truckId: input.truckId, prevTruckId: o.truckId }, { entityId: o.entityId, driverId: input.driverId }); // V3-93: from the warehouse queue
+    });
     const { bundle } = await this.ref.get();
     const reg = bundle.trucks.find((x) => x.id === input.truckId)?.reg ?? '';
     auditNote({ recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref}: truck ${reg}`, before: { truckId: o.truckId ?? null, driverId: o.driverId ?? null }, after: { truckId: input.truckId, driverId: input.driverId } });

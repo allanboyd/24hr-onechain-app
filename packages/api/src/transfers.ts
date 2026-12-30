@@ -154,3 +154,32 @@ export function waitingByWarehouse<T extends { order: Pick<ReexportOrder, 'fromW
   const oldest = (g: { rows: T[] }) => g.rows.reduce((m, r) => (r.order.createdAt < m ? r.order.createdAt : m), '\uffff');
   return sorted.sort((a, b) => oldest(a).localeCompare(oldest(b)));
 }
+
+// ---- V3-93: warehouses are loading points; a goods transfer takes its truck from the warehouse queue -------------------
+type QEntry = { id: ID; loadingPointId: ID; truckId: ID; status: string; position: number };
+/** A change to a warehouse queue: `set` an entry's status (position 0 = the front of the queue, renumbered after), or
+ *  `add` an entry for a truck that was not in that queue. */
+export type QueueOp = { kind: 'set'; id: ID; status: 'Waiting' | 'Assigned' | 'Loaded'; position?: number } | { kind: 'add'; truckId: ID; status: 'Assigned' | 'Loaded' };
+/** What a goods transfer does to the queue at its sending warehouse `wh`:
+ *  - assign: the truck's Waiting entry there becomes Assigned (a truck not in that queue gets one); the transfer's previous
+ *    truck goes back to the front of the queue (it was waiting there);
+ *  - load: the truck's entry becomes Loaded (one is added when it was not queued there); another assigned truck goes back
+ *    to the front;
+ *  - cancel: the assigned truck goes back to the front. */
+export function transferQueueOps(waiting: QEntry[], wh: ID, ev: { kind: 'assign' | 'load' | 'cancel'; truckId?: ID | null; prevTruckId?: ID | null }): QueueOp[] {
+  const ops: QueueOp[] = [];
+  const at = (truckId: ID, ...st: string[]) => waiting.find((w) => w.loadingPointId === wh && w.truckId === truckId && st.includes(w.status));
+  const back = (truckId: ID | null | undefined) => { const e = truckId ? at(truckId, 'Assigned') : undefined; if (e) ops.push({ kind: 'set', id: e.id, status: 'Waiting', position: 0 }); };
+  if (ev.kind === 'cancel') { back(ev.prevTruckId ?? ev.truckId); return ops; }
+  if (ev.prevTruckId && ev.prevTruckId !== ev.truckId) back(ev.prevTruckId);
+  if (!ev.truckId) return ops;
+  const status = ev.kind === 'assign' ? 'Assigned' : 'Loaded';
+  const e = at(ev.truckId, 'Waiting', 'Assigned');
+  if (e) { if (e.status !== status) ops.push({ kind: 'set', id: e.id, status }); } else ops.push({ kind: 'add', truckId: ev.truckId, status });
+  return ops;
+}
+/** May `truckId` take a goods transfer leaving `o.fromWarehouseId`? Busy ('queued') when it waits in another queue or is
+ *  assigned to another transfer; free when it waits in that warehouse's queue or is this transfer's own truck. */
+export function transferTruckBusy(waiting: Pick<QEntry, 'loadingPointId' | 'truckId' | 'status'>[], truckId: ID, o: { fromWarehouseId: ID; truckId?: ID | null }): 'queued' | undefined {
+  return waiting.some((w) => w.truckId === truckId && (w.status === 'Waiting' ? w.loadingPointId !== o.fromWarehouseId : w.status === 'Assigned' && !(o.truckId === truckId && w.loadingPointId === o.fromWarehouseId))) ? 'queued' : undefined;
+}
