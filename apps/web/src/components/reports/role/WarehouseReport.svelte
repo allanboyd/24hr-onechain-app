@@ -1,7 +1,7 @@
 <script lang="ts">
   // V3-92: Reports & analytics · Warehouse manager (the client's warehouse manager report file): cash and closing, opening
   // to closing, sales and profit, stock and clients. Live data from GET /v1/dashboards (role-warehouse). A warehouse manager
-  // sees one of their own warehouses at a time and no trip costs; directors see every warehouse, or one.
+  // sees all their own warehouses combined, or one of them (V3-95), and no trip costs; directors see every warehouse, or one.
   import { dashboards, lookup, type DashResult, type PeriodPreset } from '@btw/api';
   import type { RoleWarehouse } from '@btw/api/dashboards';
   import { fmtDate, fmtNum } from '@btw/ui';
@@ -11,6 +11,7 @@
   import StackedBarH from '../../charts/StackedBarH.svelte';
   import ErrorState from '../../ErrorState.svelte';
   import ReportFilters from '../ReportFilters.svelte';
+  import FilterBar from './FilterBar.svelte';
   import { DataTable, Tabs, readQuery, writeQuery, type Column } from '../../page';
   import { watch } from '../../../lib/load.svelte';
   import { money, num, share } from './fmt';
@@ -33,9 +34,11 @@
     res = r.results['role-warehouse'] ?? null; suppliers = r.options.suppliers;
   }, () => [from, to, wh, prod, sup]);
   const d = $derived(res?.data as RoleWarehouse | undefined);
-  // a warehouse manager always sees one of their own warehouses: show the one the report picked
-  $effect(() => { if (d && !d.trips && !wh && d.warehouseId) wh = d.warehouseId; });
-  const place = $derived(d ? (d.warehouseId ? d.warehouses.find((x) => x.id === d!.warehouseId)?.label ?? lookup.warehouse(d.warehouseId)?.name ?? '' : 'All warehouses') : '');
+  // V3-95: a warehouse manager opens on all their own warehouses combined, then may pick one
+  const allLabel = $derived(d && !d.trips ? 'All my warehouses' : 'All warehouses');
+  const place = $derived(d ? (d.warehouseId ? d.warehouses.find((x) => x.id === d!.warehouseId)?.label ?? lookup.warehouse(d.warehouseId)?.name ?? '' : allLabel) : '');
+  const count = $derived([wh, prod, sup].filter(Boolean).length + (preset !== 'this-month' ? 1 : 0));
+  const clear = () => { wh = ''; prod = ''; sup = ''; from = ''; preset = 'this-month'; };
   const when = $derived(from ? `${fmtDate(from)} to ${fmtDate(to || from)}` : '');
   const flow = (rows: [string, number, string?][]) => rows;
   const BAND_INK = { good: 'var(--success)', warn: 'var(--warning)', bad: 'var(--danger)' } as const;
@@ -78,13 +81,12 @@
 
 <div class="role-rep">
 <header class="hd"><h1>Warehouse manager</h1>{#if d}<span class="muted small">{place} · {when}</span>{/if}</header>
-<div class="fbar">
+<FilterBar {count} caption={when} onclear={count ? clear : undefined}>
   <ReportFilters bind:preset bind:from bind:to bind:wh bind:prod presets={['this-month', 'last-month', 'last-90', 'this-quarter', 'ytd', 'last-12m']} brandLabel="Product"
-    warehouseIds={d ? d.warehouses.map((x) => x.id) : null} allWarehouses={d?.trips ?? true}>
+    warehouseIds={d ? d.warehouses.map((x) => x.id) : null} {allLabel}>
     <label class="field"><span>Supplier</span><select class="select" bind:value={sup}><option value="">All suppliers</option>{#each suppliers as s (s)}<option value={s}>{lookup.supplier(s)?.code ?? s}</option>{/each}</select></label>
-  {#if prod || sup || preset !== 'this-month' || (d?.trips && wh)}<button class="btn btn-ghost" onclick={() => { if (d?.trips) wh = ''; prod = ''; sup = ''; from = ''; preset = 'this-month'; }}>Clear filters</button>{/if}
   </ReportFilters>
-</div>
+</FilterBar>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 <Tabs label="Warehouse manager" tabs={SECTIONS.map(([key, label]) => ({ key, label }))} value={sec} onselect={go} hrefOf={(x) => `#/dashboards/warehouse-manager${x === 'cash' ? '' : `?view=${x}`}`} />
 
@@ -92,7 +94,7 @@
   <div class="tiles four">{#each Array(4) as _}<div class="card"><div class="skeleton" style="height:64px"></div></div>{/each}</div>
 {:else if sec === 'cash'}
   {@const c = d.cash}
-  <div class="tiles four">
+  <div class="tiles" style:--n={c.kpis.transportPaid !== null ? 6 : 5}>
     <StatTile label="Cash received" value={money(c.kpis.received, true)} />
     <StatTile label="Still to collect" value={money(c.kpis.toCollect, true)} />
     <StatTile label="Warehouse expenses" value={money(c.kpis.warehouseBills, true)} />
@@ -127,14 +129,6 @@
         <tr class="total"><td>Closing balance</td><td class="num">{money(d.clients.closing, true)}</td></tr>
       </tbody></table>
     </section>
-    <section class="card block" aria-labelledby="wm-coll">
-      <h3 id="wm-coll" class="ct">Sales this period: collected and still to collect<span class="chip">Total {money(d.collected.total, true)}</span></h3>
-      <table class="stmt"><tbody>
-        <tr class="total"><td>Total sales</td><td class="num">{money(d.collected.total, true)} · {num(d.collected.cases)} cases</td></tr>
-        <tr><td>Collected</td><td class="num">{money(d.collected.collected, true)}</td></tr>
-        <tr class="out"><td>Credit not collected yet</td><td class="num">{money(d.collected.toCollect, true)}</td></tr>
-      </tbody></table>
-    </section>
     {#if d.bills}
       <section class="card block" aria-labelledby="wm-bills">
         <h3 id="wm-bills" class="ct">Transport bills: opening to closing<span class="chip bad">Closing {money(d.bills.closing, true)}</span></h3>
@@ -146,6 +140,14 @@
         </tbody></table>
       </section>
     {/if}
+    <section class="card block" class:full={(3 + (d.stock ? 1 : 0) + (d.bills ? 1 : 0)) % 2 === 1} aria-labelledby="wm-coll">
+      <h3 id="wm-coll" class="ct">Sales this period: collected and still to collect</h3>
+      <dl class="trio">
+        <div><dt>Total sales</dt><dd>{money(d.collected.total, true)}</dd><dd class="small muted">{num(d.collected.cases)} cases</dd></div>
+        <div><dt>Collected</dt><dd>{money(d.collected.collected, true)}</dd><dd class="small muted">{d.collected.total > 0 ? share(d.collected.collected / d.collected.total) : '-'}</dd></div>
+        <div><dt>Credit not collected yet</dt><dd class="out">{money(d.collected.toCollect, true)}</dd><dd class="small muted">{d.collected.total > 0 ? share(d.collected.toCollect / d.collected.total) : '-'}</dd></div>
+      </dl>
+    </section>
   </div>
   <div class="charts-grid tight">
     <ChartCard title="Cash in hand" subtitle="month by month" rows={() => [['Month', 'Cash in hand'], ...c.months.map((m) => [monthLabel(m.month), m.inHand ?? ''])]}>
@@ -244,7 +246,7 @@
     <DataTable id="wm-freq" label="Clients from most to least frequent" noun="clients" rows={d.frequent} columns={freqCols} rowKey={(r) => r.customer} emptyTitle="No sales in this period" filename="clients-by-frequency" maxHeight="420px" searchable searchPlaceholder="Client" />
   </section>
   <div class="charts-grid tight">
-    <ChartCard title="Money owed by clients" subtitle="by age, USD" rows={() => [['Age', 'USD'], ...d!.owed.ages.map((a) => [a.label, a.usd])]}>
+    <ChartCard title="Money owed by clients" subtitle="by age, USD" span={2} rows={() => [['Age', 'USD'], ...d!.owed.ages.map((a) => [a.label, a.usd])]}>
       {#if d.owed.total > 0}<BarChart label="Money owed by clients by age" horizontal categories={d.owed.ages.map((a) => a.label)} series={[{ name: 'Owed', values: d.owed.ages.map((a) => a.usd), ink: 'warn' }]} format={(x) => money(x)} filename="owed-by-age" />
       {:else}<p class="empty small">Nothing owed</p>{/if}
     </ChartCard>
@@ -256,9 +258,20 @@
 {#snippet overdueCell(r: Term)}<span class:late={r.overdue > 0}>{money(r.overdue, true)}</span>{/snippet}
 
 <style>
-  .g2 { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-top: var(--space-4); }
+  /* V3-95: two even columns; an odd last card takes the whole row (no half-empty rows) */
+  .g2 { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-4); }
   .g2 > .block { margin-top: 0; }
+  .g2 > .full { grid-column: 1 / -1; }
+  @media (max-width: 900px) { .g2 { grid-template-columns: minmax(0, 1fr); } }
+  .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
+  .trio > div { min-width: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-sunken); }
+  .trio dt { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+  .trio dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trio dd.small { font-size: 12px; font-weight: 400; }
+  .trio dd.out { color: var(--danger); }
+  @media (max-width: 480px) { .trio { grid-template-columns: minmax(0, 1fr); } }
   .ct { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .ct .chip { font-family: var(--ff-body); }
   .stmt { width: 100%; border-collapse: collapse; font-size: 14px; }
   .stmt td { padding: 8px 0; border-top: 1px solid var(--border); }
   .stmt tr:first-child td { border-top: 0; }

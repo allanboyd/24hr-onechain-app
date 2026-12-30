@@ -115,13 +115,19 @@ ok(pRow && near(dw.profit.find((p) => p.month === month)?.netProfit, pRow.netPro
 await as('u-asie');
 const aw = await api.dashboards.get(['role-warehouse'], year);
 const ad = aw.results['role-warehouse']!.data as D.RoleWarehouse;
-ok(ad.warehouseId === 'w-kgl' && ad.warehouses.map((w) => w.id).sort().join() === 'w-goma,w-kgl', 'demo · warehouse manager: one of their own warehouses at a time, picker of their own', { wh: ad.warehouseId, list: ad.warehouses });
+ok(ad.warehouseId === null && ad.warehouses.map((w) => w.id).sort().join() === 'w-goma,w-kgl', 'demo · warehouse manager (V3-95): all their own warehouses by default, picker of their own', { wh: ad.warehouseId, list: ad.warehouses });
 ok(!ad.trips && ad.bills === null && ad.cash.kpis.transportPaid === null && !ad.cash.statement.some((x) => /transport/i.test(x.label)), 'demo · warehouse manager: no transport bills and no trip costs', ad.cash.statement);
 ok(ad.sales.total > 0 && ad.frequent.length > 0 && ad.stock !== null && ad.top.length > 0, 'demo · warehouse manager: their own sales, clients, stock and landed cost', ad.sales);
-const other = (await api.dashboards.get(['role-warehouse'], { ...year, warehouseId: 'w-juba' })).results['role-warehouse']!.data as D.RoleWarehouse;
-ok(other.warehouseId === 'w-kgl', 'demo · warehouse manager: another warehouse is not shown (stays on their own)', other.warehouseId);
+let refusedWh = false; try { await api.dashboards.get(['role-warehouse'], { ...year, warehouseId: 'w-juba' }); } catch (e) { refusedWh = (e as { status?: number }).status === 403; }
+ok(refusedWh, 'demo · warehouse manager (V3-95): another manager\'s warehouse is refused');
 const goma = (await api.dashboards.get(['role-warehouse'], { ...year, warehouseId: 'w-goma' })).results['role-warehouse']!.data as D.RoleWarehouse;
-ok(goma.warehouseId === 'w-goma' && goma.sales.total !== ad.sales.total, 'demo · warehouse manager: picking their other warehouse');
+const kgl = (await api.dashboards.get(['role-warehouse'], { ...year, warehouseId: 'w-kgl' })).results['role-warehouse']!.data as D.RoleWarehouse;
+ok(goma.warehouseId === 'w-goma' && kgl.warehouseId === 'w-kgl' && goma.sales.total !== ad.sales.total, 'demo · warehouse manager: picking one of their warehouses');
+// V3-95: All my warehouses = the sum of their warehouses
+const sumOf = (f: (d: D.RoleWarehouse) => number | null | undefined) => (f(goma) ?? 0) + (f(kgl) ?? 0);
+for (const [label, f] of [['cash received', (d: D.RoleWarehouse) => d.cash.kpis.received], ['warehouse expenses', (d: D.RoleWarehouse) => d.cash.kpis.warehouseBills], ['sent to the company', (d: D.RoleWarehouse) => d.cash.sent], ['total sales', (d: D.RoleWarehouse) => d.sales.total], ['cases sold', (d: D.RoleWarehouse) => d.sales.cases], ['client balance closing', (d: D.RoleWarehouse) => d.clients.closing], ['stock closing', (d: D.RoleWarehouse) => d.stock?.closing.qty], ['stock closing value', (d: D.RoleWarehouse) => d.stock?.closing.value], ['owed by clients', (d: D.RoleWarehouse) => d.owed.total]] as const)
+  ok(near(f(ad) ?? 0, sumOf(f), 0.1), `demo · warehouse manager: All my warehouses ${label} = the sum of their warehouses`, { all: f(ad), sum: sumOf(f) });
+ok((ad.cash.inHand === null && goma.cash.inHand === null && kgl.cash.inHand === null) || near(ad.cash.inHand, sumOf((d) => d.cash.inHand), 0.1), 'demo · warehouse manager: cash in hand = the sum of their warehouses', [ad.cash.inHand, goma.cash.inHand, kgl.cash.inHand]);
 let refused = false; try { await api.dashboards.get(['role-transport'], year); } catch { refused = true; }
 ok(refused, 'demo · warehouse manager: the transport report is refused');
 

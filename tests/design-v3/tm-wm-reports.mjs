@@ -95,10 +95,16 @@ for (const w of [1440, 390]) {
     let body = await sec(p, '#/dashboards/warehouse-manager', `warehouse-cash-asie-${w}`);
     ok(/Warehouse manager/i.test(body) && /Statement for this period/i.test(body) && /Stock: opening to closing/i.test(body) && /Client balances: opening to closing/i.test(body) && /collected and still to collect/i.test(body) && /Cash in hand/i.test(body) && /Cash in and cash sent/i.test(body), `Asie @${w}: cash and opening to closing`, body.slice(0, 500));
     ok(!/Transport bills/i.test(body) && !/Transport bills paid/i.test(body), `Asie @${w}: no transport bills`);
-    ok(/Gisenyi/i.test(await text(p.locator('.role-rep .hd'))), `Asie @${w}: one of her warehouses as the page context`);
+    // V3-95: all her warehouses combined first, then one of them
+    ok(/All my warehouses/i.test(await text(p.locator('.role-rep .hd'))), `Asie @${w}: All my warehouses as the page context`);
     noExplain(body, `Asie @${w}`);
-    const opts = await p.locator('.role-rep select').nth(1).locator('option').allInnerTexts();
-    ok(opts.length === 2 && !opts.some((o) => /All warehouses|Juba/i.test(o)), `Asie @${w}: warehouse picker has only her two warehouses`, opts);
+    if (w < 500) { await p.getByRole('button', { name: /^Filters/ }).click(); await p.waitForTimeout(500); }
+    const whSel = p.locator('[aria-label="Report filters"] label', { hasText: 'Warehouse' }).locator('select');
+    const opts = await whSel.locator('option').allInnerTexts();
+    ok(opts.length === 3 && opts[0] === 'All my warehouses' && !opts.some((o) => /All warehouses|Juba/i.test(o)), `Asie @${w}: picker is All my warehouses and her two warehouses`, opts);
+    await whSel.selectOption({ index: 1 }); await p.waitForTimeout(2000);
+    if (w < 500) await p.keyboard.press('Escape');
+    ok(/Gisenyi|Goma/i.test(await text(p.locator('.role-rep .hd'))) && !/All my warehouses/i.test(await text(p.locator('.role-rep .hd'))), `Asie @${w}: picking one of her warehouses`);
     body = await sec(p, '#/dashboards/warehouse-manager?view=sales', `warehouse-sales-asie-${w}`);
     ok(/Total sales/i.test(body) && /Paid in cash/i.test(body) && /Sold on credit/i.test(body) && /Cases sold/i.test(body) && /Net profit/i.test(body) && /top 12 products/i.test(body) && /Landed cost/i.test(body), `Asie @${w}: sales and profit`);
     body = await sec(p, '#/dashboards/warehouse-manager?view=stock', `warehouse-stock-asie-${w}`);

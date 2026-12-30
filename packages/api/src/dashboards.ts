@@ -342,6 +342,7 @@ interface Ctx {
   period: DashPeriod; prev: DashPeriod; from: number; to: number;
   /** USD, consolidated (scopeReportData) */ usd: ReportData;
   memo: Map<string, unknown>;
+  /** V3-95: a warehouse manager's own warehouses in view (All my warehouses): cash at start per warehouse, never the company's */ whSet?: ID[];
 }
 const memo = <T>(c: Ctx, k: string, fn: () => T): T => { if (!c.memo.has(k)) c.memo.set(k, fn()); return c.memo.get(k) as T; };
 /** docs/18: the shared figures (metrics.ts) over this dashboard's scoped, filtered data. */
@@ -860,7 +861,9 @@ function mgmtCash(c: Ctx): Out {
   const cps = c.src.clientPayments?.filter((p) => saleIds.has(p.saleId));
   // V3-12 step 4: cash sent from the warehouses to the company account (out of the warehouses' cash), by date
   const ces = c.src.cashEntries;
-  const transfersOut = (ces ?? []).filter((e) => e.kind === 'transfer');
+  // V3-95: only the warehouses in view (one chosen, or a warehouse manager's own)
+  const only = c.f.warehouseId ? [c.f.warehouseId] : c.whSet;
+  const transfersOut = (ces ?? []).filter((e) => e.kind === 'transfer' && (!only || (!!e.warehouseId && only.includes(e.warehouseId))));
   const inOut = (a: number, b: number, wh?: ID | ID[]) => {
     const okWh = (x: ID | null | undefined) => !wh || (Array.isArray(wh) ? !!x && wh.includes(x) : x === wh);
     const received = cps ? sum(cps.filter((p) => within(p.at, a, b) && okWh(p.warehouseId)), (p) => p.amountUsd)
@@ -878,8 +881,8 @@ function mgmtCash(c: Ctx): Out {
   const whRc = new Map(c.src.warehouses.map((w) => [w.id, (w as { receivingCompanyId?: ID }).receivingCompanyId ?? '']));
   const openings = (ces ?? []).filter((e) => e.kind === 'opening');
   type Pot = { amountUsd: number; date: string; whs: ID[] } | null;
-  const pots: Pot[] = c.f.warehouseId
-    ? [((e) => (e ? { amountUsd: e.amountUsd, date: e.date, whs: [c.f.warehouseId!] } : null))(openings.find((e) => e.warehouseId === c.f.warehouseId))]
+  const pots: Pot[] = only
+    ? only.map((w) => ((e) => (e ? { amountUsd: e.amountUsd, date: e.date, whs: [w] } : null))(openings.find((e) => e.warehouseId === w)))
     : [...new Set([...whRc.values()].filter(Boolean))].map((rc) => {
         const whs = [...whRc].filter(([, r]) => r === rc).map(([w]) => w);
         const co = openings.find((e) => e.receivingCompanyId === rc && !e.warehouseId);
@@ -899,7 +902,7 @@ function mgmtCash(c: Ctx): Out {
   const inPMoves = c.src.moves.filter((m) => within(m.at, c.from, end));
   const owedNow = sales.length ? MX.owedByCustomers(sales, now) : 0;
   const owedBefore = r2(sum(sales.filter((s) => t(s.at) < c.from && s.status !== 'Paid'), (s) => Math.max(0, val(s) - s.paid)));
-  const whIds = [...new Set([...sales.map((s) => s.warehouseId), ...expenses.map((e) => e.warehouseId)])].filter((w) => !c.f.warehouseId || w === c.f.warehouseId);
+  const whIds = [...new Set([...sales.map((s) => s.warehouseId), ...expenses.map((e) => e.warehouseId)])].filter((w) => !only || only.includes(w));
   const data: MgmtCash = {
     kpis: { received: cur.received, toCollect, transportPaid: cur.transport, warehouseBills: cur.wexp, net },
     statement: ces ? [
@@ -918,7 +921,7 @@ function mgmtCash(c: Ctx): Out {
       { label: 'Net cash movement', value: net, kind: 'total' },
     ],
     cash: { atStart, inHand: atStart === null ? null : r2(atStart + netAll), transfers: cur.sent, companies: pots.length, withOpening: set.length },
-    transfers: transfersOut.filter((e) => within(Date.parse(`${e.date}T12:00:00Z`), c.from, c.to) && (!c.f.warehouseId || e.warehouseId === c.f.warehouseId))
+    transfers: transfersOut.filter((e) => within(Date.parse(`${e.date}T12:00:00Z`), c.from, c.to))
       .sort((a, b) => (a.date < b.date ? 1 : -1)).map((e) => ({ id: e.id, date: e.date, warehouse: e.warehouseId ? whLabel(e.warehouseId) : '-', amountUsd: e.amountUsd, reference: e.reference ?? '-', by: c.src.people?.find((u) => u.id === e.byUserId)?.name ?? '-' })),
     byMonth: months(now, 12).map((m) => { const x = inOut(m.from, m.to); return { month: m.key, received: x.received, bills: r2(x.transport + x.wexp), net: r2(x.received - x.transport - x.wexp) }; }),
     byWarehouse: whIds.map((w) => { const x = inOut(c.from, c.to, w); return { warehouseId: w, label: whLabel(w), received: x.received, bills: r2(x.transport + x.wexp), net: r2(x.received - x.transport - x.wexp) }; }).sort((a, b) => b.net - a.net),
@@ -1595,20 +1598,29 @@ export interface RoleWarehouse {
   frequent: { customer: string; purchases: number; total: number; paid: number; unpaid: number; mode: 'cash' | 'credit' | 'both' }[];
   owed: { total: number; overdue: number; ages: { key: string; label: string; usd: number }[] };
 }
-/** V3-92: the warehouse manager report's data. Directors: their scope, one warehouse or all. A warehouse manager: one of
- *  their own warehouses at a time (the first until they pick another), with that warehouse's sales, client payments, cash,
- *  stock card and expenses (what they record and sell there); never trip costs or transport bills. */
+/** V3-92: the warehouse manager report's data. Directors: their scope, one warehouse or all. A warehouse manager (V3-95):
+ *  all their own warehouses combined, or one of them, with those warehouses' sales, client payments, cash, stock card and
+ *  expenses (what they record and sell there); never another warehouse, trip costs or transport bills. */
 function wmCtx(c: Ctx): { c2: Ctx; wh: ID | null; mine: ID[] } {
   const dir = A.isDirector(c.v);
   const mine = dir ? c.src.warehouses.map((w) => w.id) : c.v.warehouseIds.filter((w) => c.src.warehouses.some((x) => x.id === w));
-  const wh = dir ? c.f.warehouseId ?? null : c.f.warehouseId && mine.includes(c.f.warehouseId) ? c.f.warehouseId : mine[0] ?? null;
+  // a warehouse that is not theirs shows all of theirs (the server refuses it before this)
+  const wh = dir ? c.f.warehouseId ?? null : c.f.warehouseId && mine.includes(c.f.warehouseId) ? c.f.warehouseId : null;
   const f2: DashFilter = { ...c.f, warehouseId: wh ?? undefined };
   if (dir) { if (wh === (c.f.warehouseId ?? null)) return { c2: c, wh, mine }; const src = narrow(c.src, f2); return { c2: { ...c, f: f2, src, usd: scopeReportData(src, { entityId: c.f.entityId }), memo: new Map() }, wh, mine }; }
+  const set = new Set(wh ? [wh] : mine);
+  const ok = (w: ID | null | undefined) => !!w && set.has(w);
   const own = narrow({ ...c.raw, pricesHidden: c.src.pricesHidden }, f2);
-  const ok = (w: ID) => !!wh && w === wh;
-  const src: Src = { ...narrow(c.src, f2), sales: own.sales.filter((s) => ok(s.warehouseId)), clientPayments: (own.clientPayments ?? []).filter((p) => ok(p.warehouseId)), costs: [], payments: [], fees: null };
-  if (!wh) Object.assign(src, { moves: [], stock: [], acks: [], expenses: [], cashEntries: [] });
-  return { c2: { ...c, f: f2, src, usd: scopeReportData(src, { entityId: c.f.entityId }), memo: new Map() }, wh, mine };
+  const base = narrow(c.src, f2);
+  const src: Src = {
+    ...base, shipments: base.shipments.filter((s) => ok(s.warehouseId) || ok(s.fromWarehouseId)),
+    sales: own.sales.filter((s) => ok(s.warehouseId)), clientPayments: (own.clientPayments ?? []).filter((p) => ok(p.warehouseId)),
+    moves: base.moves.filter((m) => ok(m.warehouseId)), stock: base.stock.filter((r) => ok(r.warehouseId)), acks: base.acks.filter((a) => ok(a.warehouseId)),
+    expenses: (base.expenses ?? []).filter((e) => ok(e.warehouseId)), cashEntries: base.cashEntries?.filter((e) => ok(e.warehouseId)),
+    reexports: (base.reexports ?? []).filter((o) => ok(o.fromWarehouseId) || ok(o.toWarehouseId)),
+    costs: [], payments: [], fees: null,
+  };
+  return { c2: { ...c, f: f2, src, usd: scopeReportData(src, { entityId: c.f.entityId }), memo: new Map(), whSet: [...set] }, wh, mine };
 }
 function roleWarehouse(c: Ctx): Out {
   const { c2, wh, mine } = wmCtx(c);
@@ -1616,8 +1628,10 @@ function roleWarehouse(c: Ctx): Out {
   const seesTrips = A.isDirector(c.v) || has(c.v, 'truck_planner');
   const end = Math.min(c2.to, c2.now + 1);
   // months run on East Africa Time, as the stock card's
-  const months = SC.monthsBetween(SC.monthOf(c2.from), SC.monthOf(Math.max(c2.from, end - 1)));
   const whs = new Set(wh ? [wh] : mine);
+  // V3-95: months from the first record of these warehouses (a period from 2000 would build hundreds of empty months)
+  const firstAt = Math.min(...[...c2.src.sales, ...c2.src.moves, ...(c2.src.expenses ?? []), ...c2.src.acks].filter((x) => whs.has(x.warehouseId)).map((x) => t('at' in x && x.at ? x.at : (x as { date: string }).date)).filter(Number.isFinite), ...(c2.src.cashEntries ?? []).map((e) => Date.parse(`${e.date}T00:00:00Z`)));
+  const months = SC.monthsBetween(SC.monthOf(Math.min(Math.max(c2.from, Number.isFinite(firstAt) ? firstAt : c2.from), Math.max(c2.from, end - 1))), SC.monthOf(Math.max(c2.from, end - 1)));
   // ---- cash: Cash and closing (mgmt-cash) over this view, and the same per month
   const cashOf = (x: Ctx) => mgmtCash(x).data as MgmtCash;
   const cash = cashOf(c2);
@@ -1679,7 +1693,7 @@ function roleWarehouse(c: Ctx): Out {
     definition: 'Cash = Cash and closing for this warehouse. Stock and profit = the stock card (running average cost). Client balances: opening + put on credit − payments = closing. USD at the approved month rate.',
     unit: 'USD · cases', currency: 'USD', period: c2.period,
     freshness: newest(c2.usd.sales.map((s) => s.at), moves.map((m) => m.at), expenses.map((e) => e.at)),
-    empty: !wh && !A.isDirector(c.v) || (!facts.length && !moves.length && !expenses.length),
+    empty: !mine.length || (!facts.length && !moves.length && !expenses.length),
   });
 }
 

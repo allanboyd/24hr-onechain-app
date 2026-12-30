@@ -33,6 +33,8 @@ export class DashboardsService {
     const bad = invalidKeys(p, want);
     if (bad.length) forbidden(`Not available for your role: ${bad.join(', ')}`);
     if (f.entityId && !p.scope.includes(f.entityId)) forbidden('That company is not in your scope');
+    // V3-95: a warehouse manager opens the Warehouse manager report on their own warehouses only
+    if (want.includes('role-warehouse') && f.warehouseId && !p.roles.includes('director') && !p.roles.includes('admin') && !(p.warehouseIds ?? []).includes(f.warehouseId)) forbidden('That warehouse is not yours');
     // company-wide data of the caller's companies; the shared builders apply the person's own scope
     const office: Principal = { ...p, roles: ['director'] as Role[], pairs: [], routeIds: [] };
     const data = await this.reports.data(office, { report: 'reports' });

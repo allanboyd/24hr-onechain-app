@@ -12,7 +12,7 @@
   import Money from './panels/Money.svelte';
   import Stock from './panels/Stock.svelte';
   import Admin from './panels/Admin.svelte';
-  let { keys: allKeys, filter, cols = 2, sections = false, room = false, onload }: { keys: DashKey[]; filter: DashFilter; cols?: 1 | 2 | 3; /** a heading when the feature group changes */ sections?: boolean; /** control-room page names on the section headings */ room?: boolean; onload?: (r: DashResponse) => void } = $props();
+  let { keys: allKeys, filter, cols = 2, sections = false, room = false, pack = false, onload }: { keys: DashKey[]; filter: DashFilter; cols?: 1 | 2 | 3; /** V3-95: Reports & analytics tabs: no card alone in a half row */ pack?: boolean; /** a heading when the feature group changes */ sections?: boolean; /** control-room page names on the section headings */ room?: boolean; onload?: (r: DashResponse) => void } = $props();
 const sectionOf = (k?: string) => (k === 'order-this-week' ? 'purchasing' : k === 'warehouse-today' ? 'warehouse' : (k ? dashDef(k)?.group : '') ?? '');
 const ROOM: Record<string, string> = {
   business: 'Overview and executive report',
@@ -37,12 +37,28 @@ const groupLabel = (g: string) => (room && ROOM[g]) || DASH_GROUPS.find((x) => x
   }, () => JSON.stringify([serverKeys, filter]));
   // Wide charts and opening summaries keep the whole row. A short card stretches up to its neighbour.
   const FULL = ['exec-overview', 'fleet-board', 'alerts', 'fast-slow', 'border-stops', 'warehouse-today', 'order-this-week', 'stock-movements', 'data-completeness'];
+  // V3-95 (user, 30 Dec): on the Warehouse tab, Stock movements sits beside Where expenses went instead of a row of its own
+  const order = $derived.by((): DashKey[] => {
+    if (!pack || !keys.includes('warehouse-expenses') || !keys.includes('stock-movements')) return keys;
+    const rest: DashKey[] = keys.filter((k) => k !== 'stock-movements');
+    rest.splice(rest.indexOf('warehouse-expenses') + 1, 0, 'stock-movements' as DashKey);
+    return rest;
+  });
   const spans = $derived.by(() => {
     const out: Record<string, 'full' | 1 | undefined> = {};
     if (cols !== 2) return out;
     for (const k of keys) if (FULL.includes(k)) out[k] = 'full';
-    // V3-95 (user, 30 Dec): on the Warehouse tab, Stock movements sits beside Where expenses went instead of a row of its own
+    if (!pack) return out;
     if (keys.includes('warehouse-expenses') && keys.includes('stock-movements')) out['stock-movements'] = 1;
+    // a card that would sit alone in a half row takes the whole row
+    const shown = order.filter((k) => res?.results[k] || dashDef(k)?.client);
+    let col = 0;
+    shown.forEach((k, i) => {
+      if (out[k] === 'full') { col = 0; return; }
+      if (col === 1) { col = 0; return; }
+      const next = shown[i + 1];
+      if (!next || out[next] === 'full') out[k] = 'full'; else col = 1;
+    });
     return out;
   });
   // Shipments scrolls, with the truck map under the stats. The old locked grid hid that map.
@@ -73,10 +89,10 @@ const groupLabel = (g: string) => (room && ROOM[g]) || DASH_GROUPS.find((x) => x
   </div>
 {:else}
   <DashboardGrid {cols}>
-    {#each keys as k, i (k)}
+    {#each order as k, i (k)}
       {@const def = dashDef(k)}
       {@const r = res?.results[k]}
-      {#if sections && def && sectionOf(keys[i - 1]) !== sectionOf(k)}
+      {#if sections && def && sectionOf(order[i - 1]) !== sectionOf(k)}
         <h2 class="grp">{groupLabel(sectionOf(k))}</h2>
       {/if}
       {#if def && (r || def.client)}

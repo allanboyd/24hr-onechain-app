@@ -1,22 +1,19 @@
 /* V3-89: the role reports in Reports & analytics (purchase planner, loader, driver). Tokens only. */
 .role-rep .hd { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .role-rep .hd h1 { margin: 0; font-size: var(--fs-h2, 24px); }
-.role-rep .fbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-3) 0 var(--space-4); }
-/* V3-95 (user, 30 Dec): the page filter row looks like the other report tabs (dash/Filters.svelte): a card, small labels,
-   32 px fields sharing one row and wrapping when narrow. Doubled class to win over the scoped ReportFilters styles. */
-.role-rep.role-rep > .fbar { background: var(--surface); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--elevation-1); padding: 10px 14px; margin: var(--space-4) 0 18px; gap: 10px 14px; flex-wrap: nowrap; }
-.role-rep.role-rep > .fbar > .filters { flex: 1 1 auto; gap: 10px 14px; min-width: 0; }
-.role-rep.role-rep > .fbar .field { flex: 1 1 150px; min-width: 128px; max-width: none; height: 48px; justify-content: space-between; gap: 2px; }
-.role-rep.role-rep > .fbar .field > span { font-size: 11px; font-weight: 600; color: var(--text-muted); line-height: 1.2; }
-.role-rep.role-rep > .fbar .select, .role-rep.role-rep > .fbar .input { width: 100%; min-width: 0; max-width: none; height: 32px; font-size: 13px; padding-top: 0; padding-bottom: 0; }
-.role-rep.role-rep > .fbar .btn { align-self: flex-end; flex: none; }
-.role-rep.role-rep > .fbar > .field:only-child { flex: 0 1 220px; }
-@media (max-width: 700px) { .role-rep.role-rep > .fbar { flex-wrap: wrap; } }
-.role-rep .tiles.three { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.role-rep .tiles.four { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.role-rep .block { padding: var(--space-4); margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.role-rep .tiles.three { --n: 3; }
+.role-rep .tiles.four { --n: 4; }
+/* V3-95: the design pass. Tiles share one row (as many columns as tiles), the value never wraps; cards side by side are the
+   same height; card titles, padding and spacing are the chart cards' (ChartCard). */
+.role-rep .tiles { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); margin-top: var(--space-4); }
+.role-rep .block > .tiles { margin-top: 0; }
+.role-rep.role-rep.role-rep .tile .value { font-size: clamp(20px, 1.75vw, 26px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.role-rep .block { padding: var(--space-4) var(--space-5); margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.role-rep .charts-grid { align-items: stretch; }
+.role-rep .charts-grid > .chart-card { align-self: stretch; }
 .role-rep .charts-grid > .block { margin-top: 0; }
-.role-rep .ct { margin: 0; font-size: 15px; }
+.role-rep .chart-card > .empty { margin: auto; min-height: 120px; display: grid; place-items: center; text-align: center; }
+.role-rep .ct { margin: 0; min-height: 32px; font-size: var(--fs-h4); line-height: var(--lh-h4); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
 .role-rep .switch { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .role-rep .charts-grid.tight { margin-top: var(--space-3); }
 .role-rep .empty { color: var(--text-muted); margin: var(--space-3) 0; }
@@ -24,4 +21,9 @@
 .role-rep .chip.good { background: var(--success-subtle); color: var(--success); }
 .role-rep .chip.bad { background: var(--danger-subtle); color: var(--danger); }
 .role-rep .chip.warn { background: var(--warning-subtle); color: var(--warning); }
-@media (max-width: 480px) { .role-rep .tiles.three { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .role-rep .tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+@media (max-width: 480px) {
+  .role-rep .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .role-rep.role-rep.role-rep .tile .value { font-size: 20px; line-height: 28px; }
+  .role-rep .block { padding: var(--space-4); }
+}

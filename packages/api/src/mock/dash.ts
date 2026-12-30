@@ -53,6 +53,8 @@ export async function dashboards(c: DashCtx, keys: DashKey[], f: DashFilter = {}
   const bad = invalidKeys(u, keys);
   if (bad.length) throw c.httpErr(`Not available for your role: ${bad.join(', ')}`, 403);
   if (f.entityId && !c.scopeIds().includes(f.entityId)) throw c.httpErr('That belongs to another company', 403);
+  // V3-95: a warehouse manager opens the Warehouse manager report on their own warehouses only (as the API)
+  if (keys.includes('role-warehouse') && f.warehouseId && !u.roles.some((r) => r === 'director' || r === 'admin') && !u.warehouseIds.includes(f.warehouseId)) throw c.httpErr('That warehouse is not yours', 403);
   const v = { ...c.me(), id: u.id, name: u.name };
   return c.wait(buildDashboards(await source(c, keys), v, keys, f));
 }
