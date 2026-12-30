@@ -3,6 +3,8 @@
   // warehouses), each warehouse's part of it, and cash sent to the company account with the bank slip. Management →
   // Cash and closing reads these: cash in hand = cash at start + received − bills − cash sent.
   import { cash, lookup, onChange, type CashEntry, type CashOverview, type Currency } from '@btw/api';
+  import { fullAccess } from '@btw/api/rules';
+  import { session } from '../lib/session.svelte';
   import { CURRENCIES, bankLabel } from '@btw/api/money';
   import { fmtDate, fmtNum, say } from '@btw/ui';
   import { DataTable, type Column } from './page';
@@ -13,6 +15,8 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Landmark from '@lucide/svelte/icons/landmark';
   import FileDrop from './FileDrop.svelte';
+  // V3-96: the people who keep the bank accounts (Settings & alerts → Bank accounts) get a link there
+  const canBanks = $derived(fullAccess(session.user?.roles ?? []));
 
   let o = $state<CashOverview | null>(null);
   const w = watch(async () => { o = await cash.overview(); });
@@ -117,7 +121,7 @@
     <h3 id="sc-h">Send to the company account</h3>
     <div class="form-grid">
       <label class="field"><span>Warehouse</span><select class="select" bind:value={sf.warehouseId}>{#each o.canSend as id (id)}<option value={id}>{lookup.warehouse(id)?.name}</option>{/each}</select></label>
-      {#if o.accounts.length}<label class="field" style="grid-column:1/-1"><span>Bank account</span><select class="select" bind:value={sf.bankAccountId} required><option value="" disabled>Choose the account</option>{#each o.accounts as a (a.id)}<option value={a.id}>{bankLabel(a)} ({a.currency})</option>{/each}</select></label>{:else}<p class="caption">No bank account is set up yet. A director adds them in Settings & alerts, Bank accounts.</p>{/if}
+      {#if o.accounts.length}<label class="field" style="grid-column:1/-1"><span>Bank account</span><select class="select" bind:value={sf.bankAccountId} required><option value="" disabled>Choose the account</option>{#each o.accounts as a (a.id)}<option value={a.id}>{bankLabel(a)} ({a.currency})</option>{/each}</select></label>{:else}<div class="nobank" style="grid-column:1/-1"><p class="caption">No bank account is set up yet.</p>{#if canBanks}<a class="btn btn-secondary btn-sm" href="#/system/banks"><Landmark size={16} aria-hidden="true" />Add a bank account</a>{:else}<p class="caption">Ask a director to add one.</p>{/if}</div>{/if}
       <label class="field"><span>Date</span><input class="input" type="date" bind:value={sf.date} max={today()} /></label>
       <label class="field"><span>Amount</span><input class="input num" type="number" min="0.01" step="0.01" bind:value={sf.amount} required /></label>
       <label class="field"><span>Currency</span><select class="select" bind:value={sf.currency}>{#each CURRENCIES as c}<option>{c}</option>{/each}</select></label>
@@ -140,4 +144,5 @@
   .whs li { display: grid; grid-template-columns: 1fr auto 36px; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 14px; }
   .whs .num { text-align: right; font-variant-numeric: tabular-nums; }
   .sub { margin: 0 0 var(--space-3); }
+  .nobank { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 </style>
