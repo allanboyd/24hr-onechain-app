@@ -365,7 +365,7 @@ function blockedOf(l: { poId: ID; status: string; truckNo: number }): { blocked?
   return why ? { blocked: why } : {};
 }
 export const loading = {
-  async waiting(loadingPointId?: ID) { ensure(); if (!current || (!R.hasFeature(current.roles, 'loading') && !R.hasFeature(current.roles, 're-export'))) return wait([]); return wait(R.liveQueue(m.db.waiting).filter((w) => inScope(w.entityId) && seesLp(w.loadingPointId, w.entityId) && (!loadingPointId || w.loadingPointId === loadingPointId)).sort((a, b) => a.position - b.position)); }, // V3-44: live order
+  async waiting(loadingPointId?: ID) { ensure(); if (!current || (!R.hasFeature(current.roles, 'loading') && !R.hasFeature(current.roles, 're-export'))) return wait([]); return wait(R.liveQueue(m.db.waiting).filter((w) => (isWh(w.loadingPointId) ? !!current?.allowedEntityIds.includes(w.entityId) : inScope(w.entityId)) && seesLp(w.loadingPointId, w.entityId) && (!loadingPointId || w.loadingPointId === loadingPointId)).sort((a, b) => a.position - b.position)); }, // V3-44: live order
   async addWaiting(loadingPointId: ID, truckId: ID, driverId: ID, entityId?: ID) {
     ensure(); canQueue(loadingPointId); const company = waitingEntity(loadingPointId, entityId);
     if (!seed.suppliers.some((x) => x.id === loadingPointId) && !isWh(loadingPointId)) throw httpErr('Loading point not found', 404); // V3-93: or a warehouse
@@ -927,7 +927,7 @@ export const queue = {
   async moveTo(entryId: ID, position: number) {
     ensure(); const e = m.db.waiting.find((w) => w.id === entryId);
     if (!e) throw httpErr('Waiting entry not found', 404);
-    assertScope(e.entityId); canQueue(e.loadingPointId);
+    if (!isWh(e.loadingPointId) || !current?.allowedEntityIds.includes(e.entityId)) assertScope(e.entityId); canQueue(e.loadingPointId); // V3-93: a warehouse queue: any of the person's companies
     if (e.status !== 'Waiting') throw httpErr('This truck is no longer waiting', 409);
     if (!Number.isFinite(position)) throw httpErr('Give the new position as a number', 422);
     const q = queueAt(e.loadingPointId); const before = q.indexOf(e) + 1;
@@ -942,7 +942,7 @@ export const queue = {
     ensure();
     const e = m.db.waiting.find((w) => w.id === entryId);
     if (!e) throw httpErr('Waiting entry not found', 404);
-    assertScope(e.entityId); canQueue(e.loadingPointId);
+    if (!isWh(e.loadingPointId) || !current?.allowedEntityIds.includes(e.entityId)) assertScope(e.entityId); canQueue(e.loadingPointId); // V3-93: a warehouse queue: any of the person's companies
     if (reason !== undefined && (typeof reason !== 'string' || reason.length > 200)) throw httpErr('The reason must be text (200 characters at most)', 422);
     m.db.waiting = m.db.waiting.filter((w) => w.id !== entryId);
     // V3-93: a truck assigned to a goods transfer at that warehouse leaves the transfer too

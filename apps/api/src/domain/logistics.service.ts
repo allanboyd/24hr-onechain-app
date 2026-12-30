@@ -95,7 +95,8 @@ export class LogisticsService implements InboundHandler {
     const whs = await this.warehouseIds();
     // V3-44: the place shown everywhere is the order in the live queue (stored positions keep gaps after loading)
     const rows = liveQueue((await db.select().from(t.waitingEntries).orderBy(asc(t.waitingEntries.position))).map(map.waiting));
-    return rows.filter((w) => (!loadingPointId || w.loadingPointId === loadingPointId) && canSeeEntity(p, w.entityId) && this.seesLp(p, w.loadingPointId, w.entityId, whs.has(w.loadingPointId)));
+    // a warehouse queue is one line of trucks for every company whose goods leave it: all the person's companies
+    return rows.filter((w) => (!loadingPointId || w.loadingPointId === loadingPointId) && (whs.has(w.loadingPointId) ? p.allowedEntityIds.includes(w.entityId) : canSeeEntity(p, w.entityId)) && this.seesLp(p, w.loadingPointId, w.entityId, whs.has(w.loadingPointId)));
   }
   /** V3-93: the ids of the warehouses (loading points for goods transfers). */
   private async warehouseIds() { return new Set((await this.ref.get()).bundle.warehouses.map((w) => w.id)); }
@@ -165,7 +166,7 @@ export class LogisticsService implements InboundHandler {
     const out = await db.transaction(async (tx) => {
       const [e] = await tx.select().from(t.waitingEntries).where(eq(t.waitingEntries.id, entryId));
       if (!e) return notFound('Waiting entry');
-      assertEntity(p, e.entityId);
+      if (!(await this.warehouseIds()).has(e.loadingPointId) || !p.allowedEntityIds.includes(e.entityId)) assertEntity(p, e.entityId); // V3-93: a warehouse queue: any of the person's companies
       await this.assertLpWrite(p, e.loadingPointId);
       if (e.status !== 'Waiting') fail('This truck is no longer waiting', 409, 'state');
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'queue:' + e.loadingPointId}))`);
@@ -186,7 +187,7 @@ export class LogisticsService implements InboundHandler {
     return db.transaction(async (tx) => {
       const [e] = await tx.select().from(t.waitingEntries).where(eq(t.waitingEntries.id, entryId));
       if (!e) return notFound('Waiting entry');
-      assertEntity(p, e.entityId);
+      if (!(await this.warehouseIds()).has(e.loadingPointId) || !p.allowedEntityIds.includes(e.entityId)) assertEntity(p, e.entityId); // V3-93: a warehouse queue: any of the person's companies
       await this.assertLpWrite(p, e.loadingPointId);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'queue:' + e.loadingPointId}))`);
       await tx.delete(t.waitingEntries).where(eq(t.waitingEntries.id, entryId));

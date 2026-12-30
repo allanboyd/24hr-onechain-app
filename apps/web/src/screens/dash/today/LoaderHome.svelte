@@ -39,7 +39,7 @@
   const qty = (l: Loading) => l.lines.reduce((a, x) => a + (l.status === 'Loaded' ? x.loadedQty : x.orderedQty), 0);
   const cases = (xs: Loading[]) => xs.reduce((a, l) => a + qty(l), 0);
   const truckOf = (id: string) => lookup.truck(id)?.reg ?? '-';
-  const lpOf = (id: string) => lookup.supplier(id)?.code ?? lookup.supplier(id)?.name ?? '-';
+  const lpOf = (id: string) => lookup.supplier(id)?.code ?? lookup.warehouse(id)?.name ?? '-'; // V3-93: or a warehouse
   const refOf = (l: Loading) => l.poRef || orders?.find((p) => p.id === l.poId)?.ref || '-';
   const hoursSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 36e5));
   const waited = (iso: string) => { const h = hoursSince(iso); return h < 48 ? `${h} h` : `${Math.floor(h / 24)} days`; };
