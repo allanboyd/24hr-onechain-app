@@ -11,7 +11,7 @@
   import { truckDeskTabs, transportMoney } from '@btw/api/rules';
   import { canRecordPayment } from '@btw/api/access';
   import { laneOf, sortDesk, truckDesk, type TruckRow } from '@btw/api/trucks';
-  import { canEditQueue } from '@btw/api/access';
+  import { canEditQueueAt } from '@btw/api/access';
   import { PageHeader, AnalysisLink, ActionInCompany, Tabs, hashQuery, readQuery, writeQuery, takeIntent } from '../components/page';
   import ErrorState from '../components/ErrorState.svelte';
   import ExportMenu from '../components/ExportMenu.svelte';
@@ -92,7 +92,7 @@
   let board = $state<Board>();
   let costs = $state<Costs>();
   let qlp = $state(readQuery('lp'));
-  const canQueue = $derived(!!qlp && canEditQueue(user, qlp));
+  const canQueue = $derived(!!qlp && canEditQueueAt(user, qlp, ref().warehouses.some((x) => x.id === qlp))); // V3-93: a warehouse queue too
   const canPay = $derived(canRecordPayment(user));
 
   // Group view: the actions ask which company, switch to it and come back here with ?do= (see ActionInCompany)

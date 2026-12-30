@@ -288,6 +288,13 @@
       "when": 1798439255966,
       "tag": "0040_bank_credit_repay_by",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798640003547,
+      "tag": "0041_warehouse_queues",
+      "breakpoints": true
     }
   ]
 }

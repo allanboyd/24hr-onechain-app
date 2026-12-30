@@ -1,7 +1,7 @@
 // In-browser mock implementation of the client API (VITE_API=mock, the default).
 // http.ts implements the same exports against the real API; index.ts picks one. Screens import only '@btw/api'.
 import { fullAccess } from './rules';
-import { placedWarehouse } from './names';
+import { placedWarehouse, warehouseName } from './names';
 import * as m from './mock/db';
 import * as seed from './mock/seed';
 import * as R from './rules';
@@ -339,13 +339,18 @@ function withNextRevision<T extends import('./types').Loading>(l: T): T {
   return { ...l, nextRevisionRef: R.revisionRef(base.ref, mockConfig.loading.revisionSuffix, n) };
 }
 /** A queued truck loads for one company: the named one, the active one, or (several in scope) the loading point's. */
-const waitingEntity = (loadingPointId: ID, entityId?: ID) => writeEntity(entityId ?? (scopeIds().length > 1 ? seed.ENTITY_OF_SUPPLIER[loadingPointId] : undefined));
+const waitingEntity = (loadingPointId: ID, entityId?: ID) => writeEntity(entityId ?? (scopeIds().length > 1 ? seed.ENTITY_OF_SUPPLIER[loadingPointId] ?? oldestOpenTransfer(loadingPointId) : undefined));
+/** V3-93: a warehouse queue loads for the company of the oldest open transfer leaving it (as the API). */
+const oldestOpenTransfer = (wh: ID) => (m.db.reexports ?? []).filter((o) => o.fromWarehouseId === wh && o.status === 'Open' && scopeIds().includes(o.entityId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]?.entityId;
+/** V3-93: warehouses are loading points for goods transfers. */
+const isWh = (lp: ID) => seed.warehouses.some((w) => w.id === lp);
+const lpName = (lp: ID) => { const w = seed.warehouses.find((x) => x.id === lp); return w ? warehouseName(w) : seed.suppliers.find((x) => x.id === lp)?.code ?? ''; };
 const httpErr = (msg: string, code: number) => Object.assign(new Error(msg), { status: code });
 /** Loading-point scope (same rule as the API): loaders and truck planners see the points on their profile. */
 /** Queues and loadings this user may see: their loading points, and a planner's pairs (Kabonge: not Nihna–GBI). */
-const seesLp = (lp: ID, entityId?: ID) => !!current && R.seesLoadingPoint(current, lp) && (!entityId || !current.roles.includes('planner') || A.seesPair(me(), entityId, lp));
+const seesLp = (lp: ID, entityId?: ID) => !!current && (isWh(lp) ? fullAccess(current.roles) || A.seesWarehouseQueue(current, lp) : R.seesLoadingPoint(current, lp) && (!entityId || !current.roles.includes('planner') || A.seesPair(me(), entityId, lp)));
 const assertLp = (lp: ID) => { if (!seesLp(lp)) throw httpErr('Not your loading point', 403); };
-const canQueue = (lp: ID) => { assertLp(lp); if (!A.canEditQueue(me(), lp)) throw httpErr('Only the transport manager, the planner of that loading point and its loaders change the waiting list', 403); };
+const canQueue = (lp: ID) => { assertLp(lp); if (!A.canEditQueueAt(me(), lp, isWh(lp))) throw httpErr(isWh(lp) ? 'Only the transport manager, a director and the people who load at that warehouse change its queue' : 'Only the transport manager, the planner of that loading point and its loaders change the waiting list', 403); };
 const loadingOut = <T extends import('./types').Loading>(l: T): T => (A.seesPrices(me()) ? l : (A.loadingWithoutPrice(l) as T));
 const queueAt = (lp: ID) => m.db.waiting.filter((w) => w.loadingPointId === lp && w.status === 'Waiting').sort((a, b) => a.position - b.position);
 /** V3-23, V3-62: why a pending truck may not be loaded yet (the payments do not cover it). */
@@ -360,14 +365,14 @@ function blockedOf(l: { poId: ID; status: string; truckNo: number }): { blocked?
   return why ? { blocked: why } : {};
 }
 export const loading = {
-  async waiting(loadingPointId?: ID) { ensure(); if (!current || !R.hasFeature(current.roles, 'loading')) return wait([]); return wait(R.liveQueue(m.db.waiting).filter((w) => inScope(w.entityId) && seesLp(w.loadingPointId, w.entityId) && (!loadingPointId || w.loadingPointId === loadingPointId)).sort((a, b) => a.position - b.position)); }, // V3-44: live order
+  async waiting(loadingPointId?: ID) { ensure(); if (!current || (!R.hasFeature(current.roles, 'loading') && !R.hasFeature(current.roles, 're-export'))) return wait([]); return wait(R.liveQueue(m.db.waiting).filter((w) => (isWh(w.loadingPointId) ? !!current?.allowedEntityIds.includes(w.entityId) : inScope(w.entityId)) && seesLp(w.loadingPointId, w.entityId) && (!loadingPointId || w.loadingPointId === loadingPointId)).sort((a, b) => a.position - b.position)); }, // V3-44: live order
   async addWaiting(loadingPointId: ID, truckId: ID, driverId: ID, entityId?: ID) {
     ensure(); canQueue(loadingPointId); const company = waitingEntity(loadingPointId, entityId);
-    if (!seed.suppliers.some((x) => x.id === loadingPointId)) throw httpErr('Loading point not found', 404);
+    if (!seed.suppliers.some((x) => x.id === loadingPointId) && !isWh(loadingPointId)) throw httpErr('Loading point not found', 404); // V3-93: or a warehouse
     const truck = m.db.trucks.find((x) => x.id === truckId); if (!truck) throw httpErr('Truck not found', 404);
     if (!m.db.drivers.some((x) => x.id === driverId)) throw httpErr('Driver not found', 404);
     if (truck.active === false || m.db.providers.find((p) => p.id === truck.providerId)?.active === false) throw httpErr(`${truck.reg} is deactivated. Reactivate it in master data first`, 409);
-    { const e = R.queueAddError(truck, [...m.db.waiting, ...R.transferWaiting(m.db.reexports ?? [])], m.db.shipments.flatMap((s) => s.legs)); if (e) throw httpErr(e, 409); } // V3-46 (QO-1), V3-88: trucks waiting for a transfer
+    { const e = R.queueAddError(truck, m.db.waiting, m.db.shipments.flatMap((s) => s.legs)); if (e) throw httpErr(e, 409); } // V3-46 (QO-1), V3-93: transfer trucks are in the queue too
     const pos = queueAt(loadingPointId).length + 1;
     const e = { id: m.uid('wl'), entityId: company, loadingPointId, truckId, driverId, arrivedAt: new Date().toISOString(), position: pos, status: 'Waiting' as const };
     m.db.waiting.push(e); log('POST', `/loading-points/${loadingPointId}/waiting`, { recordType: 'waiting', recordId: e.id, entityId: company }); return commit(e);
@@ -922,14 +927,14 @@ export const queue = {
   async moveTo(entryId: ID, position: number) {
     ensure(); const e = m.db.waiting.find((w) => w.id === entryId);
     if (!e) throw httpErr('Waiting entry not found', 404);
-    assertScope(e.entityId); canQueue(e.loadingPointId);
+    if (!isWh(e.loadingPointId) || !current?.allowedEntityIds.includes(e.entityId)) assertScope(e.entityId); canQueue(e.loadingPointId); // V3-93: a warehouse queue: any of the person's companies
     if (e.status !== 'Waiting') throw httpErr('This truck is no longer waiting', 409);
     if (!Number.isFinite(position)) throw httpErr('Give the new position as a number', 422);
     const q = queueAt(e.loadingPointId); const before = q.indexOf(e) + 1;
     const ids = R.reorderQueue(q.map((w) => w.id), entryId, position);
     ids.forEach((id, k) => (m.db.waiting.find((w) => w.id === id)!.position = k + 1));
     if (e.position !== before) log('POST', `/waiting/${entryId}/move`, { recordType: 'waiting', recordId: entryId, entityId: e.entityId, before: { position: before }, after: { position: e.position } });
-    if (e.position !== before) m.notify('Loading queue changed', `${seed.suppliers.find((x) => x.id === e.loadingPointId)?.code ?? ''}: ${m.truckReg(e.truckId)} moved from #${before} to #${e.position} by ${current?.name ?? ''}`, `#/trucks?tab=queues&lp=${e.loadingPointId}`, ['loader'], e.entityId);
+    if (e.position !== before) m.notify('Loading queue changed', `${lpName(e.loadingPointId)}: ${m.truckReg(e.truckId)} moved from #${before} to #${e.position} by ${current?.name ?? ''}`, `#/trucks?tab=queues&lp=${e.loadingPointId}`, ['loader'], e.entityId);
     return commit(e);
   },
   /** Take a truck out of the queue, with the reason the loader sees. */
@@ -937,12 +942,14 @@ export const queue = {
     ensure();
     const e = m.db.waiting.find((w) => w.id === entryId);
     if (!e) throw httpErr('Waiting entry not found', 404);
-    assertScope(e.entityId); canQueue(e.loadingPointId);
+    if (!isWh(e.loadingPointId) || !current?.allowedEntityIds.includes(e.entityId)) assertScope(e.entityId); canQueue(e.loadingPointId); // V3-93: a warehouse queue: any of the person's companies
     if (reason !== undefined && (typeof reason !== 'string' || reason.length > 200)) throw httpErr('The reason must be text (200 characters at most)', 422);
     m.db.waiting = m.db.waiting.filter((w) => w.id !== entryId);
+    // V3-93: a truck assigned to a goods transfer at that warehouse leaves the transfer too
+    if (e.status === 'Assigned') for (const o of m.db.reexports ?? []) if (o.fromWarehouseId === e.loadingPointId && o.status === 'Open' && o.truckId === e.truckId) Object.assign(o, { truckId: null, driverId: null });
     log('DELETE', `/waiting/${entryId}`, { recordType: 'waiting', recordId: entryId, entityId: e.entityId, summary: reason?.trim() || 'removed' });
     queueAt(e.loadingPointId).forEach((w, k) => (w.position = k + 1));
-    m.notify('Truck removed from the queue', `${seed.suppliers.find((x) => x.id === e.loadingPointId)?.code ?? ''}: ${m.truckReg(e.truckId)} removed by ${current?.name ?? ''}${reason?.trim() ? `: ${reason.trim()}` : ''}`, `#/trucks?tab=queues&lp=${e.loadingPointId}`, ['loader'], e.entityId);
+    m.notify('Truck removed from the queue', `${lpName(e.loadingPointId)}: ${m.truckReg(e.truckId)} removed by ${current?.name ?? ''}${reason?.trim() ? `: ${reason.trim()}` : ''}`, `#/trucks?tab=queues&lp=${e.loadingPointId}`, ['loader'], e.entityId);
     return commit(true);
   },
   /** Register a non-regular (market) truck + driver on the spot and queue it (§17.4: company, truck, trailer, driver). */

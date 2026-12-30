@@ -55,6 +55,8 @@
   let dlg = $state<HTMLDialogElement>();
   let editing = $state<AdminUser | null>(null);
   let form = $state<UserInput>({ name: '', phone: '', roles: [], entityIds: [], loadingPointIds: [], warehouseIds: [], pairs: [], routeIds: [] });
+  // V3-93: a loader who is not a warehouse manager picks warehouses under Loading points (stored in warehouseIds, as V3-85)
+  const loaderOnly = $derived(form.roles.includes('loader') && !form.roles.some((x) => x === 'receiver' || x === 'reexport'));
   let formError = $state('');
   let busy = $state(false);
   let pinShown = $state('');
@@ -137,8 +139,10 @@
 
     <div class="scopes">
       <fieldset><legend class="label">Companies</legend>{#each r.entities as e}<label class="check"><input type="checkbox" checked={form.entityIds.includes(e.id)} onchange={() => (form.entityIds = toggle(form.entityIds, e.id))} />{e.shortName || e.code}<span class="caption">{e.name}</span></label>{/each}</fieldset>
-      <fieldset><legend class="label">Loading points {#if form.roles.includes('loader')}<span class="accent-text">· required</span>{/if}</legend>{#each r.suppliers as s}<label class="check"><input type="checkbox" checked={form.loadingPointIds.includes(s.id)} onchange={() => (form.loadingPointIds = toggle(form.loadingPointIds, s.id))} />{s.code}<span class="caption">{s.city}</span></label>{/each}</fieldset>
-      <fieldset><legend class="label">Warehouses {#if form.roles.includes('receiver')}<span class="accent-text">· required</span>{/if}</legend>{#each r.warehouses as wh}<label class="check"><input type="checkbox" checked={form.warehouseIds.includes(wh.id)} onchange={() => (form.warehouseIds = toggle(form.warehouseIds, wh.id))} />{lookup.warehouse(wh.id)?.name}</label>{/each}</fieldset>
+      <!-- V3-93: a loader's loading points are supplier points and warehouses (goods transfers leaving them); a warehouse manager loads at their warehouses without one -->
+      <fieldset><legend class="label">Loading points {#if form.roles.includes('loader')}<span class="accent-text">· required</span>{/if}</legend>{#each r.suppliers as s}<label class="check"><input type="checkbox" checked={form.loadingPointIds.includes(s.id)} onchange={() => (form.loadingPointIds = toggle(form.loadingPointIds, s.id))} />{s.code}<span class="caption">{s.city}</span></label>{/each}
+        {#if loaderOnly}<span class="label sub">Warehouses</span>{#each r.warehouses as wh}<label class="check"><input type="checkbox" checked={form.warehouseIds.includes(wh.id)} onchange={() => (form.warehouseIds = toggle(form.warehouseIds, wh.id))} />{lookup.warehouse(wh.id)?.name}</label>{/each}{/if}</fieldset>
+      {#if !loaderOnly}<fieldset><legend class="label">Warehouses {#if form.roles.includes('receiver')}<span class="accent-text">· required</span>{/if}</legend>{#each r.warehouses as wh}<label class="check"><input type="checkbox" checked={form.warehouseIds.includes(wh.id)} onchange={() => (form.warehouseIds = toggle(form.warehouseIds, wh.id))} />{lookup.warehouse(wh.id)?.name}</label>{/each}</fieldset>{/if}
     </div>
     <div class="scopes two">
       <fieldset><legend class="label">Buyer–supplier pairs <span class="caption">· none ticked = no pair limit</span></legend>
@@ -183,6 +187,7 @@
 <style>
   :global(dialog.sheet.wide) { width: min(760px, calc(100vw - 32px)); }
   fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+  .label.sub { margin-top: var(--space-2); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 6px 10px; cursor: pointer; font-weight: 500; }
   .chip:has(input:checked) { border-color: var(--primary); background: var(--primary-subtle); }

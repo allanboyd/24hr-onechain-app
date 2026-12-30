@@ -3,9 +3,11 @@
   // loaded — reorder, remove with a reason, add a regular or market truck) and the PO truck lines waiting to be loaded.
   // Access as the API: queues — truck planners anywhere, planners on their pairs' points, loaders at their own points;
   // loadings are recorded by the loaders of that point (and the transport manager at GBI); directors view.
-  import { loading, lookup, pos, queue as q, ref, shipments, type Loading, type PurchaseOrder, type Shipment, type User, type WaitingEntry } from '@btw/api';
+  // V3-93: warehouses are loading points for goods transfers: listed after the supplier points (for people with goods
+  // transfers), the same queue, and their To load / Recently loaded lists are the transfers leaving them (WarehouseLoads).
+  import { loading, lookup, pos, queue as q, ref, reexports, shipments, type Loading, type PurchaseOrder, type ReexportOrder, type Shipment, type User, type WaitingEntry } from '@btw/api';
   import { QUEUE_REMOVE_REASONS, seesLoadingPoint } from '@btw/api/rules';
-  import { canEditQueue, canRecordLoading } from '@btw/api/access';
+  import { canEditQueueAt, canRecordLoading, loadsAtWarehouse, seesWarehouseQueue } from '@btw/api/access';
   import { loadingBoard, trucksToLoad } from '@btw/api/metrics';
   import { waitLabel } from '@btw/api/trucks';
   import { loadBlockShort } from '@btw/api/po-steps';
@@ -14,7 +16,7 @@
   import RecordFor from '../RecordFor.svelte';
   import ErrorState from '../ErrorState.svelte';
   import RecordLoading from './RecordLoading.svelte';
-  import { scopeEntity } from '../../lib/company.svelte';
+  import { canGroup, scopeEntity } from '../../lib/company.svelte';
   import { watch } from '../../lib/load.svelte';
   import { can } from '../../lib/features';
   import { queueTiles, infoOf } from '../../lib/tiles';
@@ -27,21 +29,26 @@
   const r = ref();
   // Loading points this user works (same rule as the API): office roles all; loaders and truck planners their own.
   // A pair-scoped planner (Kabonge) sees the points of his pairs only; the user's own loading points come first.
-  const points = $derived(r.suppliers.filter((s) => (user.roles.some((x) => x === 'director' || x === 'admin') || seesLoadingPoint(user, s.id))
-    && (!user.roles.includes('planner') || !user.pairs?.length || user.pairs.some((p) => p.supplierId === s.id)))
-    .sort((a, b) => Number(user.loadingPointIds.includes(b.id)) - Number(user.loadingPointIds.includes(a.id))));
+  const showWh = $derived(can(user, 're-export'));
+  const own = (id: string) => user.loadingPointIds.includes(id) || loadsAtWarehouse(user, id);
+  const points = $derived([
+    ...r.suppliers.filter((s) => (user.roles.some((x) => x === 'director' || x === 'admin') || seesLoadingPoint(user, s.id))
+      && (!user.roles.includes('planner') || !user.pairs?.length || user.pairs.some((p) => p.supplierId === s.id))).map((s) => ({ id: s.id, label: `${s.code} ${s.city}`, wh: false })),
+    ...(showWh ? r.warehouses.filter((w) => w.active !== false && (user.roles.some((x) => x === 'director' || x === 'admin') || seesWarehouseQueue(user, w.id))).map((w) => ({ id: w.id, label: lookup.warehouse(w.id)?.name ?? w.name, wh: true })) : []),
+  ].sort((a, b) => Number(own(b.id)) - Number(own(a.id))));
+  const isWh = $derived(!!points.find((p) => p.id === lp)?.wh);
   // V3-44: open on the loading point with trucks or work (most trucks waiting, then most lines to load), not the first one
   $effect(() => {
     if ((lp && points.some((p) => p.id === lp)) || !points.length || !ready) return;
-    const work = (id: string) => [waitingAt(id), allPending.filter((l) => l.loadingPointId === id).length];
+    const work = (id: string) => [waitingAt(id), allPending.filter((l) => l.loadingPointId === id).length + (transfers ?? []).filter((o) => o.fromWarehouseId === id && o.status === 'Open').length];
     lp = [...points].sort((a, b) => { const [wa, la] = work(a.id), [wb, lb] = work(b.id); return wb - wa || lb - la; })[0].id;
   });
   $effect(() => { if (lp && readQuery('lp') !== lp) writeQuery({ lp }); });
 
   const LONG_WAIT_H = 24;
   const waitH = (w: WaitingEntry) => Math.max(0, (Date.now() - Date.parse(w.arrivedAt)) / 36e5);
-  const canQueue = $derived(!!lp && canEditQueue(user, lp));
-  const canRecord = $derived(!!lp && canRecordLoading(user, lp));
+  const canQueue = $derived(!!lp && canEditQueueAt(user, lp, isWh));
+  const canRecord = $derived(!!lp && !isWh && canRecordLoading(user, lp));
   // The agreed transport price is recorded after loading by the transport manager — never by a loader.
   const priceAtLoading = $derived(can(user, 'truck-expenses'));
 
@@ -50,9 +57,10 @@
   let allLoadings = $state<Loading[]>([]);
   let poList = $state<PurchaseOrder[]>([]);
   let shipList = $state<Shipment[]>([]);
+  let transfers = $state<ReexportOrder[] | null>(null);
   let ready = $state(false);
   async function load() {
-    [allWaiting, allLoadings, poList, shipList] = await Promise.all([loading.waiting(), loading.list(), pos.list(), shipments.list()]);
+    [allWaiting, allLoadings, poList, shipList, transfers] = await Promise.all([loading.waiting(), loading.list(), pos.list(), shipments.list(), showWh ? reexports.list({ all: !canGroup(user) }).catch(() => []) : Promise.resolve(null)]);
     ready = true;
   }
   const w = watch(load);
@@ -71,20 +79,26 @@
   const shipmentFor = (l: Loading) => shipList.find((sh) => sh.poId === l.poId && sh.truckNo === l.truckNo);
   const poRef = (id: string) => poList.find((p) => p.id === id)?.ref ?? loadings.find((l) => l.poId === id)?.poRef ?? id;
   const poEntity = (l: { poId: string; entityId?: string }) => l.entityId ?? poList.find((p) => p.id === l.poId)?.entityId;
-  const lpLabel = $derived(lookup.supplier(lp)?.code ?? '');
+  const lpLabel = $derived(lookup.supplier(lp)?.code ?? (lp ? lookup.warehouse(lp)?.name : '') ?? '');
+  // V3-93: at a warehouse, the goods transfers leaving it
+  const whOpen = $derived((transfers ?? []).filter((o) => o.fromWarehouseId === lp && o.status === 'Open'));
+  const whDone = $derived((transfers ?? []).filter((o) => o.fromWarehouseId === lp && !!o.loadedAt && o.status !== 'Cancelled'));
+  const today = new Date().toDateString();
 
   const fig = $derived(queueTiles(waiting, loadings, poList));
   const tiles = $derived<SummaryTile[]>([
     { key: 'waiting', label: 'Trucks waiting', value: ready ? fig.waiting : null, sub: lpLabel ? `at ${lpLabel}` : undefined, filter: false, info: infoOf('trucksWaiting') },
     { key: 'longest', label: 'Longest wait', value: ready ? fig.longest : null, format: (n) => (n ? waitLabel(n) : '-'), status: fig.longest > LONG_WAIT_H ? 'warn' : undefined, statusLabel: fig.longest > LONG_WAIT_H ? 'Long wait' : undefined, filter: false, info: infoOf('longestWait') },
     // V3-44: says how many of them can load now (the others wait for the order's pro-forma or payment)
-    { key: 'toLoad', label: 'Trucks to load', value: ready ? pending.length : null, sub: ready && pending.length ? (readyLines === pending.length ? 'all ready to load' : `${readyLines} ready to load`) : 'PO truck lines', status: ready && pending.length && !readyLines ? 'warn' : undefined, statusLabel: ready && pending.length && !readyLines ? 'None ready' : undefined, filter: false, info: infoOf('trucksToLoad') },
-    { key: 'loadedToday', label: 'Loaded today', value: ready ? fig.loadedToday : null, filter: false, info: infoOf('loadedToday') },
+    isWh ? { key: 'toLoad', label: 'Transfers to load', value: ready ? whOpen.length : null, sub: ready && whOpen.length ? `${whOpen.filter((o) => !o.truckId).length} need a truck` : 'Goods transfers', status: ready && whOpen.some((o) => !o.truckId) ? 'warn' : undefined, statusLabel: ready && whOpen.some((o) => !o.truckId) ? 'Assign a truck' : undefined, filter: false }
+    : { key: 'toLoad', label: 'Trucks to load', value: ready ? pending.length : null, sub: ready && pending.length ? (readyLines === pending.length ? 'all ready to load' : `${readyLines} ready to load`) : 'PO truck lines', status: ready && pending.length && !readyLines ? 'warn' : undefined, statusLabel: ready && pending.length && !readyLines ? 'None ready' : undefined, filter: false, info: infoOf('trucksToLoad') },
+    { key: 'loadedToday', label: 'Loaded today', value: ready ? (isWh ? whDone.filter((o) => new Date(o.loadedAt!).toDateString() === today).length : fig.loadedToday) : null, filter: false, info: infoOf('loadedToday') },
   ]);
 
   // ---- add to queue (V3-46: a searchable list of trucks in its own lazy dialog) ----
   let adding = $state(false);
   const AddTruckDialog = () => import('./AddTruckDialog.svelte');
+  const WarehouseLoads = () => import('./WarehouseLoads.svelte');
   export function openAdd() { adding = true; }
   // after a company switch from the "Add truck to queue" action (Group view), open the dialog once the queue is in
   let intentDone = false;
@@ -141,14 +155,14 @@
 
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
 {#if points.length > 1}
-  <div class="points"><ChipGroup label="Loading point" allowEmpty={false} bind:value={lp} options={points.map((p) => ({ value: p.id, label: `${p.code} ${p.city}`, n: ready ? waitingAt(p.id) : undefined }))} /></div>
+  <div class="points"><ChipGroup label="Loading point" allowEmpty={false} bind:value={lp} options={points.map((p) => ({ value: p.id, label: p.label, n: ready ? waitingAt(p.id) : undefined }))} /></div>
 {/if}
 <SummaryStrip {tiles} sync={false} label="Queue at {lpLabel || 'the loading point'}" />
 
 {#if !points.length}
   <EmptyState title="No loading point to show" hint="Your account is not linked to a loading point yet." />
 {:else}
-<Tabs label="Queue lists" tabs={[{ key: 'waiting', label: 'Waiting trucks', n: ready ? queue.length : null }, { key: 'load', label: 'To load', n: ready ? pending.length : null }, { key: 'done', label: 'Recently loaded', n: ready ? done.length : null }]} value={qtab} onselect={setQtab} />
+<Tabs label="Queue lists" tabs={[{ key: 'waiting', label: 'Waiting trucks', n: ready ? queue.length : null }, { key: 'load', label: 'To load', n: ready ? (isWh ? whOpen.length : pending.length) : null }, { key: 'done', label: 'Recently loaded', n: ready ? (isWh ? Math.min(10, whDone.length) : done.length) : null }]} value={qtab} onselect={setQtab} />
 <div class="qwrap">
   {#if qtab === 'waiting'}
   <section class="card flush">
@@ -177,6 +191,8 @@
       </tbody>
     </table></div>
   </section>
+  {:else if isWh}
+    {#await WarehouseLoads() then m}<m.default {user} wh={lp!} orders={ready ? transfers : null} waiting={allWaiting} view={qtab === 'load' ? 'load' : 'done'} onchanged={w.retry} />{/await}
   {:else if qtab === 'load'}
   <section class="card flush">
     <DataTable plain label="Truck lines to load" noun="truck lines" rows={ready ? pending : null} columns={loadCols} rowKey={(l) => l.id}>
@@ -200,7 +216,7 @@
 <dialog class="sheet" bind:this={rmDlg} aria-labelledby="rm-title">
   {#if rmEntry}
     <form class="body stack" onsubmit={confirmDrop}>
-      <div><h3 id="rm-title">Remove {lookup.truck(rmEntry.truckId)?.reg} from the queue</h3><div class="caption">#{queue.indexOf(rmEntry) + 1} at {lookup.supplier(rmEntry.loadingPointId)?.code} · waiting {waitLabel(waitH(rmEntry))}. The loader sees the reason.</div></div>
+      <div><h3 id="rm-title">Remove {lookup.truck(rmEntry.truckId)?.reg} from the queue</h3><div class="caption">#{queue.indexOf(rmEntry) + 1} at {lookup.supplier(rmEntry.loadingPointId)?.code ?? lookup.warehouse(rmEntry.loadingPointId)?.name} · waiting {waitLabel(waitH(rmEntry))}. The loader sees the reason.</div></div>
       <label class="field"><span>Reason</span><select class="select" bind:value={rmReason}>{#each QUEUE_REMOVE_REASONS as x}<option>{x}</option>{/each}</select></label>
       <label class="field"><span>{rmReason === 'Other' ? 'What happened' : 'Note (optional)'}</span><input class="input" bind:value={rmNote} maxlength="150" placeholder="e.g. clutch failure, towed to Athi River" /></label>
       {#if rmErr}<p class="alert-err" role="alert">{rmErr}</p>{/if}

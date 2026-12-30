@@ -4,7 +4,9 @@
   // ("Waiting to load at <warehouse>", trucks assigned first: their trucks count as queued, rules.transferWaiting). Every
   // row carries its actions with the dialogs of the Goods transfers screen (Assign truck, Load) and of the Costs tab (trip
   // costs, agreed price, payment). Who may press what: the same rules as the server (money.ts, access.ts).
-  import { lookup, type ReexportOrder, type TransportFeeRow, type User } from '@btw/api';
+  // V3-93: each warehouse is a loading point; its group reads the warehouse queue (the trucks waiting there, the assigned
+  // ones are the transfers' trucks) and links to it on the Queues tab.
+  import { loading, lookup, type ReexportOrder, type TransportFeeRow, type User, type WaitingEntry } from '@btw/api';
   import { canLoadReexport, canRaiseReexport } from '@btw/api/money';
   import { canRecordPayment } from '@btw/api/access';
   import { transferDesk, transferMoney, waitingByWarehouse, type DeskTransfer, type DeskTransferKey } from '@btw/api/transfers';
@@ -75,6 +77,9 @@
   const listed = $derived(inView(view).filter((r) => (!chip || chip.test(r))));
   const searched = $derived(f.values.q ? listed.filter((r) => text(r).includes(f.values.q.toLowerCase())) : listed);
   const groups = $derived(waitingByWarehouse(searched));
+  let waiting = $state<WaitingEntry[]>([]);
+  $effect(() => { void orders; loading.waiting().then((x) => (waiting = x)).catch(() => {}); });
+  const inQueue = (wh: string) => waiting.filter((x) => x.loadingPointId === wh && x.status === 'Waiting').length;
 
   // ---- who may do what (the server checks the same) ----
   const seesCosts = $derived(can(user, 'truck-expenses'));
@@ -133,8 +138,9 @@
   {:else}
     {#each groups as g (g.warehouseId)}
       {@const queued = g.rows.filter((r) => r.order.truckId).length}
+      {@const n = inQueue(g.warehouseId)}
       <section class="wq" aria-label="Waiting to load at {whName(g.warehouseId)}">
-        <h3 class="row"><Warehouse size={18} aria-hidden="true" />Waiting to load at {whName(g.warehouseId)}<span class="caption">{queued} with a truck, {g.rows.length - queued} need a truck</span></h3>
+        <h3 class="row"><Warehouse size={18} aria-hidden="true" />Waiting to load at {whName(g.warehouseId)}<span class="caption">{queued} with a truck, {g.rows.length - queued} need a truck</span><a class="caption qlink" href="#/trucks?tab=queues&lp={g.warehouseId}">{n} {n === 1 ? 'truck' : 'trucks'} in the queue</a></h3>
         <DataTable id="desk-transfers-load" label="Waiting to load at {whName(g.warehouseId)}" noun="transfers" rows={g.rows} columns={loadCols} rowKey={(r) => r.order.id} filename="transfers-to-load" />
       </section>
     {/each}
@@ -184,6 +190,8 @@
   .wq { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   .wq h3 { margin: 0; gap: var(--space-2); align-items: center; flex-wrap: wrap; font-size: var(--fs-h4); line-height: var(--lh-h4); }
   .wq h3 :global(svg) { color: var(--text-subtle); }
+  .qlink { color: var(--link); text-decoration: none; font-weight: 600; }
+  .qlink:hover { text-decoration: underline; text-underline-offset: 3px; }
   .sk { height: 160px; margin-top: var(--space-4); }
   .ref { font-weight: 700; color: var(--link); text-decoration: none; }
   .ref:hover { text-decoration: underline; text-underline-offset: 3px; }

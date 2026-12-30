@@ -58,7 +58,7 @@ export function onTripError(truck: { id: ID; reg: string }, legs: { truckId: ID;
   if (legs.some((l) => l.truckId === truck.id && BUSY_LEG(l.status))) return `${truck.reg} is on a trip. It can load again once its goods are received`;
 }
 /** A busy truck as every company sees it (V3-47, UI-A1 / FA-2): no refs or goods of another company, only where it is. */
-export interface BusyTruck { truckId: ID; why: 'queued' | 'trip'; place: string }
+export interface BusyTruck { truckId: ID; why: 'queued' | 'trip'; place: string; /** V3-93: the loading point (supplier or warehouse) of its queue */ at?: ID }
 
 
 export const NOT_COUNTED = 'Not on the receipt';

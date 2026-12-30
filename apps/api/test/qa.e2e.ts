@@ -1,6 +1,6 @@
 // QA suite: security, cross-company isolation, business rules, offline sync, integrations and a light load test against
 // isolated databases (btw_qa_*) and API processes (:3290–3298). Never touches the `btw` database or :3101.
-// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,V3-74,V3-75,V3-80,V3-85,V3-87,V3-88,V3-89,V3-91,V3-92,load]  (needs `docker compose up -d`)
+// Run: pnpm --filter @btw/server test:qa  [--only security,tenancy,fuzz,integrations,sync,rules,revisions,trucks,access,money,dashboards,server-rules,routes,masterdata,units,shipment-edit,damage-tax,landing,V3-70,V3-71,V3-72,V3-74,V3-75,V3-80,V3-85,V3-87,V3-88,V3-89,V3-91,V3-92,V3-93,load]  (needs `docker compose up -d`)
 import { boot, summary } from './qa/harness';
 import { JWT_SECRET, productionSuite, securitySuite, webhookSecretSuite } from './qa/security';
 import { rulesSuite } from './qa/rules';
@@ -31,6 +31,7 @@ import { transferLoadSuite } from './qa/transfer-load';
 import { payOfficerSuite } from './qa/pay-officer';
 import { stockCardSuite } from './qa/stock-card';
 import { deskTransfersSuite } from './qa/desk-transfers';
+import { warehouseQueuesSuite } from './qa/warehouse-queues';
 import { roleReportsSuite } from './qa/role-reports';
 import { managerReportsSuite } from './qa/manager-reports';
 import { reportDecisionsSuite } from './qa/report-decisions';
@@ -93,6 +94,8 @@ async function main() {
   if (want('V3-87') || want('stock-card')) { const e = await boot('btw_qa_v387sc', 3279, { JWT_SECRET }); try { await stockCardSuite(e); } finally { await e.stop(); } }
   // V3-88: the Truck desk Goods transfers tab: transfer trucks wait in a queue, agreed price at loading, costs and payments
   if (want('V3-88') || want('desk-transfers')) { const e = await boot('btw_qa_v388dt', 3279, { JWT_SECRET }); try { await deskTransfersSuite(e); } finally { await e.stop(); } }
+  // V3-93: warehouses are loading points: queues at warehouses, the manager and assigned loaders load there
+  if (want('V3-93') || want('warehouse-queues')) { const e = await boot('btw_qa_v393wq', 3299, { JWT_SECRET }); try { await warehouseQueuesSuite(e); } finally { await e.stop(); } }
   // V3-89: role reports in Reports & analytics, scoped by role (read only)
   if (want('V3-89') || want('role-reports')) { const e = await boot('btw_qa_v389rr', 3279, { JWT_SECRET }); try { await roleReportsSuite(e); } finally { await e.stop(); } }
   // V3-91: Repay by on bank credit, plan year January to December, the planner sees profit by brand (approvals on)

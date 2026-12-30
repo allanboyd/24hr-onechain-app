@@ -13,7 +13,7 @@
   import { scopeEntity } from '../../lib/company.svelte';
   import TruckIcon from '@lucide/svelte/icons/truck';
   let { lp, waiting, ships, onclose }: {
-    /** loading point (supplier) id */ lp: string; /** every waiting list entry */ waiting: WaitingEntry[]; ships: Shipment[]; onclose: () => void;
+    /** loading point (supplier or warehouse) id */ lp: string; /** every waiting list entry */ waiting: WaitingEntry[]; ships: Shipment[]; onclose: () => void;
   } = $props();
 
   const r = ref();
@@ -36,7 +36,8 @@
       const w = waiting.find((x) => x.truckId === t.id && (x.status === 'Waiting' || x.status === 'Assigned'));
       const s = w ? lookup.supplier(w.loadingPointId) : null;
       if (!w) return elsewhere.find((x) => x.truckId === t.id)?.place ?? '';
-      return w.loadingPointId === lp ? `#${w.position} in this queue` : `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' ');
+      if (w.loadingPointId === lp) return w.status === 'Assigned' ? 'waiting to load here' : `#${w.position} in this queue`;
+      return s ? `in the ${s.code} ${s.city} queue`.replace(/\s+/g, ' ') : elsewhere.find((x) => x.truckId === t.id)?.place ?? ''; // V3-93: a warehouse queue says its own place
     }
     if (b === 'trip') {
       const l = legs.find((x) => x.truckId === t.id && x.status !== 'Acknowledged' && x.status !== 'Cancelled');
@@ -97,7 +98,7 @@
       dlg?.close();
     } catch (x) { error = (x as Error).message; } finally { busyBtn = false; }
   }
-  const lpName = untrack(() => { const s = lookup.supplier(lp); return s ? `${s.name}, ${s.city}` : ''; });
+  const lpName = untrack(() => { const s = lookup.supplier(lp); return s ? `${s.name}, ${s.city}` : lookup.warehouse(lp)?.name ?? ''; }); // V3-93: or a warehouse
 </script>
 
 <dialog class="sheet atd" bind:this={dlg} aria-labelledby="atd-t" {onclose}>

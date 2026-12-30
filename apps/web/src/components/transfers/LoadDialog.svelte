@@ -2,7 +2,8 @@
   // V3-75 (UI-3): load a goods transfer (wide form): the truck on the left (from the list, or a market truck), the cases
   // loaded per product on the right. No goods prices. V3-88: the people with truck expenses (the transport manager,
   // directors) may give the agreed transport price here, like Record loading for PO trucks; a loader never sees it.
-  import { loading, lookup, ref, reexports, settings, type Currency, type MoneySettings, type ReexportOrder } from '@btw/api';
+  // V3-93: the trucks waiting in the warehouse queue come first, in queue order; the assigned truck, else #1, is picked.
+  import { loading, lookup, ref, reexports, settings, type Currency, type MoneySettings, type ReexportOrder, type WaitingEntry } from '@btw/api';
   import { withUnusualConfirm } from '@btw/api/amounts';
   import { canAny } from '../../lib/features';
   import { session } from '../../lib/session.svelte';
@@ -27,12 +28,20 @@
   const total = $derived(Object.values(qty).reduce((a, n) => a + (Number(n) || 0), 0));
   // V3-85: the same truck rules as the other pickers: not on a trip, within its cases limit
   let onTrip = $state<Map<string, string>>(new Map()); let limits = $state<Partial<MoneySettings> | undefined>(undefined);
+  let queue = $state<WaitingEntry[]>([]);
+  const here = $derived(new Map(queue.map((w) => [w.truckId, w.position])));
   $effect(() => {
     loading.busyTrucks().then((b) => (onTrip = new Map(b.map((x) => [x.truckId, x.place])))).catch(() => {});
+    loading.waiting(start.fromWarehouseId).then((q) => {
+      queue = q.filter((w) => w.status === 'Waiting').sort((a, b) => a.position - b.position);
+      if (!truckId && queue[0]) { truckId = queue[0].truckId; driverId = queue[0].driverId || ''; }
+    }).catch(() => {});
     settings.money().then((m) => (limits = m)).catch(() => {});
   });
   // V3-88: this transfer's own assigned truck waits here, it is not busy for it
-  const why = (id: string) => { const t = lookup.truck(id); return t ? transferTruckError(t, total, id !== start.truckId && onTrip.has(id), limits) : undefined; };
+  const why = (id: string) => { const t = lookup.truck(id); return t ? transferTruckError(t, total, id !== start.truckId && !here.has(id) && onTrip.has(id), limits) : undefined; };
+  const queued = $derived(queue.map((w) => trucks.find((t) => t.id === w.truckId)).filter((t) => !!t));
+  const others = $derived(trucks.filter((t) => !here.has(t.id)));
   const priceHere = $derived(!!session.user && canAny(session.user, ['truck-expenses']));
   let transport = $state(''); let currency = $state<Currency>('USD');
 
@@ -62,7 +71,7 @@
               <label><input class="sr-only" type="radio" value="market" bind:group={mode} />Market truck</label>
             </div>
             {#if mode === 'list'}
-              <label class="field full"><span>Truck</span><select class="select" bind:value={truckId}><option value="">Pick a truck</option>{#each trucks as t (t.id)}{@const w = why(t.id)}<option value={t.id} disabled={!!w}>{t.reg} · {lookup.provider(t.providerId)?.name}{onTrip.has(t.id) ? ` (${onTrip.get(t.id)})` : w ? ' (over its cases limit)' : ''}</option>{/each}</select></label>
+              <label class="field full"><span>Truck</span><select class="select" bind:value={truckId}><option value="">Pick a truck</option>{#if queued.length}<optgroup label="Waiting here">{#each queued as t (t.id)}{@const w = why(t.id)}<option value={t.id} disabled={!!w}>#{here.get(t.id)} {t.reg} · {lookup.provider(t.providerId)?.name}{w ? ' (over its cases limit)' : ''}</option>{/each}</optgroup>{/if}<optgroup label={queued.length ? 'Other trucks' : 'Trucks'}>{#each others as t (t.id)}{@const w = why(t.id)}<option value={t.id} disabled={!!w}>{t.reg} · {lookup.provider(t.providerId)?.name}{onTrip.has(t.id) && t.id !== start.truckId ? ` (${onTrip.get(t.id)})` : w ? ' (over its cases limit)' : ''}</option>{/each}</optgroup></select></label>
               <label class="field full"><span>Driver</span><select class="select" bind:value={driverId}><option value="">Pick the driver</option>{#each drivers as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</select></label>
             {:else}
               <label class="field"><span>Truck registration</span><input class="input" bind:value={reg} placeholder="RAD 123A" /></label>

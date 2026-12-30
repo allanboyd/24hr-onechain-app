@@ -11,7 +11,7 @@ import { placedWarehouse, warehouseName } from '../names';
 import { performanceReport, type PerfFilter } from '../performance';
 import { buildMoneyHistory } from './money-history';
 import { transferBaseFor } from '../landed';
-import { estTransferPerCase, pricesToApply, productsToPrice, transferEstimate as transferEstimateOf, transferPriceLines, transferStages } from '../transfers';
+import { estTransferPerCase, pricesToApply, productsToPrice, transferEstimate as transferEstimateOf, transferPriceLines, transferQueueOps, transferStages, transferTruckBusy } from '../transfers';
 import { seesPrices } from '../access';
 import * as A from '../access';
 import { mockSane } from './sanity';
@@ -215,7 +215,7 @@ export async function createReexport(c: Ctx, input: ReexportInput): Promise<Reex
   const entityId = c.writeEntity(input.entityId ?? null);
   checkLines(c, entityId, from.id, input.lines);
   { const e = M.transferPriceError(input.lines, warehouseName(to)); if (e) throw c.httpErr(e, 422); } // V3-85: the new prices there, set now
-  if (input.truckId !== undefined || input.driverId !== undefined) checkTruck(c, input.truckId, input.driverId, input.lines.reduce((a, l) => a + l.qty, 0)); // V3-85
+  if (input.truckId !== undefined || input.driverId !== undefined) checkTruck(c, input.truckId, input.driverId, input.lines.reduce((a, l) => a + l.qty, 0), { fromWarehouseId: from.id }); // V3-85
   if (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 500)) throw c.httpErr('Note must be text (500 characters at most)', 422);
   const at = new Date().toISOString();
   const rc = seed.receivingCompanies.find((x) => x.id === from.receivingCompanyId)?.name ?? 'RX';
@@ -223,6 +223,7 @@ export async function createReexport(c: Ctx, input: ReexportInput): Promise<Reex
     lines: input.lines.map((l) => ({ productId: l.productId, qty: l.qty, price: Math.round(Number(l.price) * 100) / 100, priceById: c.current!.id })), status: 'Open', note: input.note?.trim() || null, createdById: c.current!.id, createdAt: at,
     followUpById: seed.users.find((x) => x.roles.includes('truck_planner'))?.id ?? null, truckId: input.truckId ?? null, driverId: input.driverId ?? null };
   (m.db.reexports ??= []).push(o);
+  if (o.truckId) queueOps(from.id, { kind: 'assign', truckId: o.truckId }, o); // V3-93: the truck waits there for it
   m.notify('Goods transfer raised', `${o.ref}: ${o.lines.reduce((a, l) => a + l.qty, 0).toLocaleString('en-US')} cases ${warehouseName(from)} → ${warehouseName(to)}`, `#/re-exports`, ['truck_planner', 'director'], entityId);
   c.log('POST', '/reexports', { recordType: 'reexport', recordId: o.id, entityId, summary: `${o.ref} raised`, after: { lines: o.lines } });
   return c.commit(o);
@@ -250,7 +251,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   }
   if (!m.db.trucks.some((t) => t.id === truckId)) throw c.httpErr('Pick the truck', 422);
   if (!m.db.drivers.some((d) => d.id === driverId)) throw c.httpErr('Pick the driver', 422);
-  if (!input?.market) { const lim = M.transferTruckError(m.db.trucks.find((x) => x.id === truckId)!, o.lines.reduce((a, l) => a + (Number(input?.loadedQty?.[l.productId] ?? l.qty) || 0), 0), false, m.db.moneySettings); if (lim) throw c.httpErr(lim, 422); if (truckBusy(truckId!, o.id)) throw c.httpErr(M.transferTruckError(m.db.trucks.find((x) => x.id === truckId)!, 0, 'queued')!, 409); } // V3-85, V3-88
+  if (!input?.market) { const lim = M.transferTruckError(m.db.trucks.find((x) => x.id === truckId)!, o.lines.reduce((a, l) => a + (Number(input?.loadedQty?.[l.productId] ?? l.qty) || 0), 0), false, m.db.moneySettings); if (lim) throw c.httpErr(lim, 422); if (truckBusy(truckId!, o)) throw c.httpErr(M.transferTruckError(m.db.trucks.find((x) => x.id === truckId)!, 0, 'queued')!, 409); } // V3-85, V3-88
   { const t = m.db.trucks.find((x) => x.id === truckId)!; const e = onTripError(t, m.db.shipments.flatMap((s) => s.legs)); if (e) throw c.httpErr(e, 409); } // V3-47 (QA-9)
   const lines = o.lines.map((l) => { const q = input.loadedQty?.[l.productId]; return { productId: l.productId, qty: q === undefined ? l.qty : Math.round(Number(q)) }; });
   if (lines.some((l) => !(Number.isInteger(l.qty) && l.qty >= 0))) throw c.httpErr('Loaded cases must be whole numbers ≥ 0', 422);
@@ -267,6 +268,7 @@ export async function loadReexport(c: Ctx, id: ID, input: ReexportLoadInput): Pr
   const leg = m.addLeg(sh.id, o.routeId, truckId!, driverId!, at + 2 * 36e5, loaded.map((l) => ({ productId: l.productId, loadedQty: l.qty })));
   leg.status = 'Loaded'; sh.status = m.deriveShipmentStatus(sh);
   if (price !== null) { const cur = priced!.check.currency as import('../types').Currency; const rate = R.fxFor(m.db.fxRates ?? seed.seedFxRates(), cur, at); m.db.costs.push({ id: m.uid('cost'), entityId: sh.entityId, shipmentId: sh.id, legId: leg.id, kind: 'Transport', amount: price, currency: cur, docRef: `Agreed at loading ${new Date(at).toISOString().slice(0, 10)}`, fxRate: rate, amountUsd: Math.round((price / rate) * 100) / 100 }); }
+  queueOps(from.id, { kind: 'load', truckId, prevTruckId: o.truckId }, { entityId: o.entityId, driverId }); // V3-93: the truck leaves the warehouse queue
   Object.assign(o, { status: 'Loaded', shipmentId: sh.id, truckId, driverId, loadedById: c.current!.id, loadedAt: new Date(at).toISOString(), lines: o.lines.map((l) => ({ ...l, loadedQty: lines.find((x) => x.productId === l.productId)!.qty })) });
   m.notify('Goods transfer loaded', `${o.ref}: ${m.truckReg(truckId!)} loaded at ${warehouseName(from)} for ${warehouseName(to)}`, `#/shipments/${sh.id}`, ['receiver', 'truck_planner', 'director'], o.entityId);
   c.log('POST', `/reexports/${id}/load`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} loaded on ${m.truckReg(truckId!)}` });
@@ -279,6 +281,7 @@ export async function cancelReexport(c: Ctx, id: ID, reason?: string): Promise<R
   if (!(M.canRaiseReexport(u(c), o.fromWarehouseId) || A_isDirector(c))) throw c.httpErr('Only the warehouse that sends it or a director cancels it', 403);
   if (o.status !== 'Open') throw c.httpErr('Only an order not loaded yet can be cancelled', 409);
   o.status = 'Cancelled'; o.note = [o.note, reason ? `Cancelled: ${reason}` : 'Cancelled'].filter(Boolean).join(' · ');
+  queueOps(o.fromWarehouseId, { kind: 'cancel', truckId: o.truckId }, o); // V3-93: its truck waits again
   c.log('POST', `/reexports/${id}/cancel`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref} cancelled` });
   return c.commit(orderOut(o));
 }
@@ -301,15 +304,22 @@ export async function transferView(c: Ctx, shipmentId: ID): Promise<TransferView
   });
 }
 /** V3-85: a truck from the list for a transfer (same checks as the API). */
-function checkTruck(c: Ctx, truckId: unknown, driverId: unknown, cases: number, except?: ID) {
+function checkTruck(c: Ctx, truckId: unknown, driverId: unknown, cases: number, o: { fromWarehouseId: ID; truckId?: ID | null }) {
   const t = m.db.trucks.find((x) => x.id === truckId); if (!t) throw c.httpErr('Pick the truck', 422);
   if (!m.db.drivers.some((d) => d.id === driverId)) throw c.httpErr('Pick the driver', 422);
-  const e = M.transferTruckError(t, cases, truckBusy(t.id, except) ?? m.db.shipments.some((s) => s.legs.some((l) => l.truckId === t.id && l.status !== 'Acknowledged' && l.status !== 'Cancelled')), m.db.moneySettings);
+  const e = M.transferTruckError(t, cases, truckBusy(t.id, o) ?? m.db.shipments.some((s) => s.legs.some((l) => l.truckId === t.id && l.status !== 'Acknowledged' && l.status !== 'Cancelled')), m.db.moneySettings);
   if (e) throw c.httpErr(e, 409);
 }
-/** V3-88: in a PO loading queue or assigned to another open transfer (the API's truckBusy). */
-const truckBusy = (truckId: ID, except?: ID): 'queued' | undefined =>
-  m.db.waiting.some((w) => w.truckId === truckId && (w.status === 'Waiting' || w.status === 'Assigned')) || R.transferWaiting(m.db.reexports ?? [], except).some((w) => w.truckId === truckId) ? 'queued' : undefined;
+/** V3-88, V3-93: waiting in another queue or assigned to another open transfer (the API's truckBusy). */
+const truckBusy = (truckId: ID, o: { fromWarehouseId: ID; truckId?: ID | null }): 'queued' | undefined => transferTruckBusy(m.db.waiting, truckId, o);
+/** V3-93: a transfer's changes to the queue at its sending warehouse (as the API), then the queue renumbered. */
+function queueOps(wh: ID, ev: Parameters<typeof transferQueueOps>[2], add: { entityId: ID; driverId?: ID | null }) {
+  for (const op of transferQueueOps(m.db.waiting, wh, ev)) {
+    if (op.kind === 'add') { m.db.waiting.push({ id: m.uid('wl'), entityId: add.entityId, loadingPointId: wh, truckId: op.truckId, driverId: add.driverId ?? '', arrivedAt: new Date().toISOString(), position: 0, status: op.status }); continue; }
+    const e = m.db.waiting.find((w) => w.id === op.id)!; e.status = op.status; if (op.position !== undefined) e.position = op.position; if (op.status === 'Assigned') e.entityId = add.entityId;
+  }
+  m.db.waiting.filter((w) => w.loadingPointId === wh && w.status === 'Waiting').sort((a, b) => a.position - b.position || a.arrivedAt.localeCompare(b.arrivedAt)).forEach((w, k) => (w.position = k + 1));
+}
 /** V3-85: change the new prices of an open transfer (the people who raise it; same rules as the API). */
 export async function setReexportPrices(c: Ctx, id: ID, input: { prices?: Record<ID, number> }): Promise<ReexportOrder> {
   start(c); feat(c, 're-export');
@@ -349,8 +359,9 @@ export async function assignReexportTruck(c: Ctx, id: ID, input: { truckId?: ID;
   if (!o || !seesOrder(c, o)) throw c.httpErr('Goods transfer not found', 404);
   if (!M.canRaiseReexport(u(c), o.fromWarehouseId)) throw c.httpErr('The truck is assigned by the warehouse that sends it, the transport manager or a director', 403);
   if (o.status !== 'Open') throw c.httpErr('This transfer is already loaded', 409);
-  checkTruck(c, input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0), o.id);
+  checkTruck(c, input?.truckId, input?.driverId, o.lines.reduce((a, l) => a + l.qty, 0), o);
   const before = { truckId: o.truckId ?? null, driverId: o.driverId ?? null };
+  queueOps(o.fromWarehouseId, { kind: 'assign', truckId: input.truckId, prevTruckId: o.truckId }, { entityId: o.entityId, driverId: input.driverId }); // V3-93: from the warehouse queue
   Object.assign(o, { truckId: input.truckId, driverId: input.driverId });
   c.log('POST', `/reexports/${id}/truck`, { recordType: 'reexport', recordId: id, entityId: o.entityId, summary: `${o.ref}: truck ${m.truckReg(input.truckId!)}`, before, after: { truckId: o.truckId, driverId: o.driverId } });
   return c.commit(orderOut(o));
@@ -412,9 +423,8 @@ export function busyTrucks(roles: Role[]): BusyTruck[] {
   const out = new Map<ID, BusyTruck>();
   const cp = (id: ID) => (seed.checkpoints.find((c) => c.id === id)?.name ?? '').split(' (')[0];
   for (const sh of m.db.shipments) for (const l of sh.legs) if (l.truckId && l.status !== 'Acknowledged' && l.status !== 'Cancelled') out.set(l.truckId, { truckId: l.truckId, why: 'trip', place: `on a trip to ${cp(l.toId)}`.trim() });
-  for (const w of m.db.waiting) if (w.status === 'Waiting' || w.status === 'Assigned') { const s = seed.suppliers.find((x) => x.id === w.loadingPointId); out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' ') }); }
-  // V3-88: a truck assigned to an open goods transfer waits to load at the sending warehouse
-  for (const w of R.transferWaiting(m.db.reexports ?? [])) { const x = wh(w.warehouseId); out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: `waiting to load at ${x ? warehouseName(x) : 'a warehouse'}` }); }
+  // V3-93: one source: PO queues and warehouse queues (a truck assigned to an open goods transfer is Assigned there)
+  for (const w of m.db.waiting) if (w.status === 'Waiting' || w.status === 'Assigned') { const s = seed.suppliers.find((x) => x.id === w.loadingPointId), x = wh(w.loadingPointId); out.set(w.truckId, { truckId: w.truckId, why: 'queued', place: x ? (w.status === 'Assigned' ? `waiting to load at ${warehouseName(x)}` : `in the ${warehouseName(x)} queue`) : `in the ${s?.code ?? ''} ${s?.city ?? ''} queue`.replace(/\s+/g, ' '), at: w.loadingPointId }); }
   return [...out.values()];
 }
 

@@ -8,6 +8,7 @@
   import { lookup, ref, reexports, warehouse, type ReexportOrder, type User, type WarehouseStockRow } from '@btw/api';
   import { fmtDate, fmtNum, router } from '@btw/ui';
   import { canLoadReexport, canRaiseReexport } from '@btw/api/money';
+  import { loadsAtWarehouse } from '@btw/api/access';
   import { can } from '../lib/features';
   import { canGroup, company, GROUP, setCompany } from '../lib/company.svelte';
   import { companyBrand } from '../lib/companies';
@@ -27,11 +28,14 @@
   const raiser = $derived(ref().warehouses.some((w) => canRaiseReexport(user, w.id)));
   const loader = $derived(ref().warehouses.some((w) => canLoadReexport(user, w.id)));
   const seesCosts = $derived(can(user, 'truck-expenses'));
+  // V3-93: the warehouse managers load at their warehouses (loading points); without the Truck desk they see the queue here
+  const queueWhs = $derived(can(user, 'loading') ? [] : ref().warehouses.filter((x) => x.active !== false && loadsAtWarehouse(user, x.id)).map((x) => x.id));
+  let version = $state(0);
   const allCos = $derived(!canGroup(user)); // V3-85
   let orders = $state<ReexportOrder[] | null>(null);
   let stock = $state<WarehouseStockRow[]>([]);
   const w = watch(async () => {
-    orders = await reexports.list({ all: allCos });
+    orders = await reexports.list({ all: allCos }); version++;
     if (raiser) stock = (await warehouse.stock({})).filter((r) => r.held > 0);
   });
   const f = queryFilters({ show: '', q: '', route: '', company: '' });
@@ -83,6 +87,7 @@
   {#snippet primary()}{#if raiser}<button class="btn btn-primary" onclick={newTransfer} disabled={!stock.length}><Plus size={18} aria-hidden="true" />New goods transfer</button>{/if}{/snippet}
 </PageHeader>
 <ErrorState error={w.error} onretry={w.retry} compact={w.loaded} />
+{#if queueWhs.length && (tab === 'all' || tab === 'open')}{#await import('../components/transfers/WarehouseQueue.svelte') then Q}<Q.default {user} whs={queueWhs} {version} />{/await}{/if}
 <Tabs label="Goods transfers by progress" {tabs} value={tab} onselect={(k) => f.set('show', k === 'all' ? '' : k)} />
 
 <DataTable id="reexports" label="Goods transfers" noun="transfers" rows={orders ? listed : null} {columns} rowKey={(o) => o.id} initialSort={{ key: 'raised', dir: 'desc' }} filename="goods-transfers"
