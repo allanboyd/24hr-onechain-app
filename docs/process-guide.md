@@ -272,6 +272,37 @@ Tabs: **Board** (lanes Waiting & loading, On the road, Delayed, Arrived; views L
 
 Checks: a truck is in one queue at a time; a truck on a trip joins a queue only once its goods are received.
 
+### Warehouses are loading points
+Every warehouse is a loading point for the goods transfers that leave it. Queues lists the warehouses after the supplier points (for people with goods transfers).
+
+1. Truck desk → **Queues**, pick the warehouse (for example **Rwanda – Gisenyi**).
+2. **Add truck to queue**, as at a supplier point. Move trucks up or down, or remove one with a reason.
+3. **To load** lists the goods transfers leaving the warehouse. **Assign from queue** picks #1 in the queue (the queued trucks are listed first, under Waiting here). The truck leaves the queue and waits for that transfer.
+4. **Load** opens the load form with the assigned truck. **Recently loaded** lists the transfers loaded there.
+
+| Queue at a warehouse | Add a truck at a warehouse |
+|---|---|
+| ![Queue at Gisenyi](process-guide/img/05-queues-warehouse.jpg) | ![Add truck to queue at Gisenyi](process-guide/img/05-add-truck-warehouse.jpg) |
+
+| Assign from the queue | A warehouse loader's queue |
+|---|---|
+| ![Assign truck from the queue](process-guide/img/05-assign-from-queue.jpg) | ![Gisenyi loader](process-guide/img/05-loader-queue.jpg) |
+
+**Who does what at a warehouse**
+
+| | Who |
+|---|---|
+| See the queue | office roles; the warehouse's managers and loaders |
+| Add, move, remove trucks | the transport manager and directors (any warehouse); the warehouse's managers and loaders (a truck arrives) |
+| Assign a truck to a transfer | the transport manager, directors, the warehouse's managers |
+| Load | the warehouse's managers (no loader setup needed), the loaders assigned to the warehouse, the transport manager, directors |
+
+- A loader is assigned to a warehouse in Settings & alerts → **Users & access**: **Loading points** lists the supplier points and, under Warehouses, the warehouses. A loader there loads but does not raise transfers or see prices. A loader of another warehouse is refused.
+- Cancelling a transfer, or changing its truck, puts the truck back at the front of the queue. Removing an assigned truck from the queue takes it off the transfer.
+- A truck in a warehouse queue is busy like in any queue: it can't join another queue or another transfer.
+
+![A loader with a warehouse under Loading points](process-guide/img/15-user-loader-warehouse.jpg)
+
 ### Record loading
 1. **Queues → To load** lists the order trucks ready to load.
 2. Press **Record loading**.
@@ -311,13 +342,13 @@ Checks: a truck is in one queue at a time; a truck on a trip joins a queue only 
 
 1. Truck desk → **Goods transfers**. Tiles: To load (and how many need a truck), On the road, Trip costs missing, Unpaid.
 2. **New goods transfer** raises one from a warehouse's stock, with the new prices at the receiving warehouse.
-3. **To load** is grouped by warehouse: "Waiting to load at Kigali". Press **Assign truck**, then **Load**. Testfie can enter the agreed transport price in the load form.
+3. **To load** is grouped by warehouse: "Waiting to load at Kigali", with how many trucks are in that warehouse's queue (the link opens it on Queues). Press **Assign truck** (the queued trucks come first), then **Load**. Testfie can enter the agreed transport price in the load form.
 4. **On the road** shows where the truck is, its last check-in and the driver. **Truck** opens the truck, **Check in** opens the shipment.
 5. **Trip costs**: **Enter trip costs** (or No extra costs), **Agreed price**, **Pay**. Several trucks at once: Costs → **Record payment** → Several trucks.
 6. **Received** lists the transfers signed for.
 
 **Checks**
-- A truck assigned to a transfer waits to load at that warehouse: it can't join a PO queue or another transfer until it is loaded or changed.
+- A truck assigned to a transfer waits to load at that warehouse (it is in the warehouse queue, assigned): it can't join a PO queue or another transfer until it is loaded or changed.
 - The truck limits and "on a trip" apply as for PO trucks.
 - Costs → Fees has a filter: All trips, Purchase orders, Goods transfers.
 - Loaders and warehouse managers don't record payments.
@@ -528,7 +559,7 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 | Raise, with the new prices at the receiving warehouse | directors, the transport manager (any warehouse), the manager of the sending warehouse (Asie, Yonas) | **New goods transfer** |
 | Change the new prices | the same people, until it is loaded | **Save prices** on the transfer |
 | Assign truck | the same people | the transfer's steps, **Assign truck** (or in the new transfer form) |
-| Load | the same people, and the **loaders of the sending warehouse** | **Load on a truck** on the transfer, or **Load** on its To load row |
+| Load | the same people, and the **loaders assigned to the sending warehouse** | **Load on a truck** on the transfer, **Load** on its To load row, or Truck desk → Queues at the warehouse |
 | Check in (the truck leaves) | the transport manager, directors, the sending warehouse's people | the shipment page, **Check in** |
 | Trip costs | the transport manager, directors | **Trip costs** on the transfer, its row, or its shipment |
 | Receive | the manager of the receiving warehouse, directors | **Receive** (section 9) |
@@ -546,6 +577,12 @@ PO 10 + (100 + 900) / 1,000 + 120 / 600 = 10 + 1.00 + 0.20 = **USD 11.20 per cas
 - Who sees it: directors, the transport manager, and the managers of the sending or the receiving warehouse. The trip cost lines stay with directors and the transport manager. Loaders and drivers see no prices.
 
 People without the Group view see the transfers of all their companies. Opening or loading one of another company switches to that company.
+
+**The queue at the warehouse.** The sending warehouse is a loading point (section 5). Its managers see **Trucks waiting at <warehouse>** at the top of Goods transfers and add a truck that arrives. **Load** starts on the assigned truck, else #1 in the queue.
+
+| The manager's queue | The manager loads |
+|---|---|
+| ![Trucks waiting at Gisenyi](process-guide/img/10-manager-queue.jpg) | ![Load from the queue](process-guide/img/10-manager-load.jpg) |
 
 ![Goods transfers](process-guide/img/10-transfers.jpg)
 
